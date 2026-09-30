@@ -1,4 +1,6 @@
-# aio-fit: system design
+# Eddy: system design
+
+> Product name **Eddy** (repo folder `aio-fit`). Domain **eddy.au**: API and MCP at `https://api.eddy.au`, OAuth and web sign-in pages on the same host. iOS bundle ID `au.eddy.app`.
 
 - **Date:** 2026-09-30
 - **Status:** Draft, awaiting user review
@@ -53,7 +55,7 @@ A personal, all-in-one training app that replaces Hevy.
 | Auth | Sign in with Apple (app and OAuth web page) | The user has an Apple Developer membership; ready for public release |
 | Exercise data | free-exercise-db (Unlicense) as the base; ExerciseDB v1 GIFs and wger media behind a swappable provider | MuscleWiki rejected: free keys only work in its playground, and its ToS bans storing media |
 | Heatmap | MuscleMap (SwiftUI, MIT) behind `BodyMapView`; 3D (Z-Anatomy → USDZ) later | Near-ready 2D now, with a contained path to 3D |
-| Health | Read body weight, heart-rate parameters and workouts (runs etc.); write aio-fit workouts | User choice "B"; no Watch app |
+| Health | Read body weight, heart-rate parameters and workouts (runs etc.); write Eddy workouts | User choice "B"; no Watch app |
 | Routines and plans | Stored as a JSON document | Nothing queries inside them; simple sync |
 | Self-calibration | Deferred to after the recovery milestone | Needs months of data |
 
@@ -99,7 +101,7 @@ aio-fit/
 
 Personal use is orders of magnitude below these limits.
 
-**Possible small cost:** Sign in with Apple for the web flow may need a verified custom domain rather than `*.workers.dev`. That would be about $15 AUD/yr, and we confirm it at implementation.
+**Domain:** the user owns `eddy.au`. The Worker is served at `api.eddy.au` as a Workers custom domain. The same host serves the web return URL for Sign in with Apple.
 
 ## 4. Data sources and licensing
 
@@ -110,7 +112,7 @@ Personal use is orders of magnitude below these limits.
 | Exercise photos and videos | wger | CC-BY-SA, attribution per item | Optional per exercise |
 | Calisthenics and flexibility ladders | Our own curation (see the research doc) | Our own text | `data/skills/*.json` |
 | Whole foods | AFCD Release 3 (FSANZ) | CC BY-SA 3.0 AU + FSANZ terms (licence link, limitation statement) | Converted to SQL. Seeded into D1 and bundled in the app (~1.6k rows) |
-| Barcodes | Open Food Facts API | ODbL; send the `User-Agent: aio-fit/1.0 (ed@kranz.au)` header | Looked up through the Worker, cached in `foods` |
+| Barcodes | Open Food Facts API | ODbL; send the `User-Agent: Eddy/1.0 (ed@kranz.au)` header | Looked up through the Worker, cached in `foods` |
 | Fallback foods | USDA FoodData Central | CC0 | Searched through the Worker when OFF misses |
 | Heatmap | MuscleMap (SPM) | MIT | `BodyMapView` implementation |
 
@@ -466,7 +468,7 @@ Used when `doc.guided` is set or when the user taps "Follow along". It runs a ti
   - date of birth and biological sex (for HRmax and TRIMP defaults);
   - `HKWorkout`s via an anchored query.
 
-  Workouts whose source is aio-fit are excluded, so our own writes are never re-imported. Imported workouts become `activities` with a route-derived descent where available.
+  Workouts whose source is Eddy are excluded, so Eddy's own writes are never re-imported. Imported workouts become `activities` with a route-derived descent where available.
 - **Writes:** `HKWorkout` of type traditionalStrengthTraining or functionalStrengthTraining (calisthenics) or flexibility (guided mobility), with start and end times.
 
 ### Hevy import
@@ -511,7 +513,7 @@ Used when `doc.guided` is set or when the user taps "Follow along". It runs a ti
 - **Cost:**
   - The Apple Developer membership, which the user already has.
   - Cloudflare's free tier.
-  - Possibly a domain (about $15 AUD/yr, see §3).
+  - The `eddy.au` domain, which the user already owns.
 
 ## 14. Milestones
 
