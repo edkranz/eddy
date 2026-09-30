@@ -1,0 +1,158 @@
+import Foundation
+import SwiftData
+
+/// Outcome of one sync run.
+struct SyncReport: Equatable, Sendable {
+    var pushed = 0
+    var pulled = 0
+    var rejected: [SyncRejection] = []
+    var cursor = 0
+}
+
+/// Client sync loop (contracts §5): push dirty rows in batches of ≤500, pull pages while
+/// `has_more`, persist the cursor in UserDefaults `eddy.sync.cursor`.
+@MainActor
+final class SyncEngine {
+    static let cursorKey = "eddy.sync.cursor"
+    static let pushBatchSize = 500
+
+    private let context: ModelContext
+    private let api: any SyncAPI
+    private let defaults: UserDefaults
+    private let types: [any SyncRecord.Type]
+    private var inFlight: Task<SyncReport, Error>?
+
+    private(set) var lastReport: SyncReport?
+    private(set) var lastError: Error?
+
+    init(context: ModelContext, api: any SyncAPI, defaults: UserDefaults = .standard,
+         types: [any SyncRecord.Type] = SyncRegistry.types) {
+        self.context = context
+        self.api = api
+        self.defaults = defaults
+        self.types = types
+    }
+
+    var cursor: Int {
+        get { defaults.integer(forKey: Self.cursorKey) }
+        set { defaults.set(newValue, forKey: Self.cursorKey) }
+    }
+
+    /// Runs one sync. Concurrent callers share the in-flight run.
+    @discardableResult
+    func sync() async throws -> SyncReport {
+        if let inFlight { return try await inFlight.value }
+        let task = Task { try await self.run() }
+        inFlight = task
+        defer { inFlight = nil }
+        do {
+            let report = try await task.value
+            lastReport = report
+            lastError = nil
+            return report
+        } catch {
+            lastError = error
+            throw error
+        }
+    }
+
+    /// Sync and swallow errors (for fire-and-forget triggers such as app foreground).
+    func syncQuietly() async {
+        _ = try? await sync()
+    }
+
+    // MARK: - Loop
+
+    private func run() async throws -> SyncReport {
+        var report = SyncReport()
+        let outbox = try collectOutbox()
+        let batches = stride(from: 0, to: outbox.count, by: Self.pushBatchSize).map {
+            Array(outbox[$0..<min($0 + Self.pushBatchSize, outbox.count)])
+        }
+
+        var hasMore = true
+        // At least one request, even with nothing to push, so we always pull.
+        for batch in (batches.isEmpty ? [[]] : batches) {
+            let response = try await api.sync(SyncRequest(cursor: cursor, changes: batch.map(\.change)))
+            try markPushed(batch, rejected: response.rejected)
+            report.pushed += batch.count - response.rejected.count
+            report.rejected += response.rejected
+            report.pulled += try applyPage(response)
+            hasMore = response.hasMore
+        }
+        while hasMore {
+            let response = try await api.sync(SyncRequest(cursor: cursor, changes: []))
+            report.pulled += try applyPage(response)
+            hasMore = response.hasMore
+        }
+        report.cursor = cursor
+        return report
+    }
+
+    // MARK: - Push
+
+    private struct Pending {
+        let record: any SyncRecord
+        let updatedAt: Date
+        let change: SyncChange
+    }
+
+    private func collectOutbox() throws -> [Pending] {
+        let held = try LiveWorkoutHoldback.heldIds(in: context)
+        var out: [Pending] = []
+        for type in types {
+            for record in try type.fetchDirty(in: context) where !held.contains(record.syncId) {
+                out.append(Pending(record: record, updatedAt: record.updatedAt,
+                                   change: SyncChange(table: type.tableName, row: record.toRow())))
+            }
+        }
+        return out
+    }
+
+    /// Accepted rows become clean unless they were edited while the request was in flight.
+    private func markPushed(_ batch: [Pending], rejected: [SyncRejection]) throws {
+        let rejectedKeys = Set(rejected.map { "\($0.table)/\($0.id)" })
+        for p in batch where !rejectedKeys.contains("\(p.change.table)/\(p.record.syncId)") {
+            if p.record.updatedAt == p.updatedAt { p.record.needsSync = false }
+        }
+        try context.save()
+    }
+
+    // MARK: - Pull
+
+    private func applyPage(_ response: SyncResponse) throws -> Int {
+        var applied = 0
+        for change in response.changes {
+            guard let type = types.first(where: { $0.tableName == change.table }) else {
+                continue   // a table from a newer milestone: ignore
+            }
+            try type.apply(row: change.row, in: context)
+            applied += 1
+        }
+        try context.save()
+        if response.cursor > cursor { cursor = response.cursor }
+        return applied
+    }
+}
+
+/// In-progress workouts are local-only until finished (spec §6). This finds the wire ids
+/// of the active workout, its exercises and their sets so the outbox can skip them.
+enum LiveWorkoutHoldback {
+    @MainActor
+    static func heldIds(in context: ModelContext) throws -> Set<String> {
+        let active = try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil }))
+        var ids = Set<String>()
+        for w in active {
+            ids.insert(w.syncId)
+            let wid = w.id
+            let wexes = try context.fetch(FetchDescriptor<WorkoutExercise>(predicate: #Predicate { $0.workoutId == wid }))
+            for e in wexes {
+                ids.insert(e.syncId)
+                let eid = e.id
+                let sets = try context.fetch(FetchDescriptor<WorkoutSet>(predicate: #Predicate { $0.workoutExerciseId == eid }))
+                ids.formUnion(sets.map(\.syncId))
+            }
+        }
+        return ids
+    }
+}

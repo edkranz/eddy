@@ -1,0 +1,175 @@
+import Foundation
+import SwiftData
+import Synchronization
+import Testing
+@testable import Eddy
+
+@MainActor
+struct SyncEngineTests {
+    func response(cursor: Int, hasMore: Bool = false, changes: [SyncChange] = [], rejected: [SyncRejection] = []) -> SyncResponse {
+        SyncResponse(cursor: cursor, hasMore: hasMore, changes: changes, rejected: rejected)
+    }
+
+    @Test func pushesDirtyRowsThenPullsAllPagesAndSavesCursor() async throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        let folder = RoutineFolder(name: "Push", createdAt: t0, updatedAt: t0)
+        context.insert(folder)
+        try context.save()
+
+        let remoteId = UUIDv7.make()
+        let remote: Row = ["id": .string(remoteId.wireString), "name": .string("Legs"), "sort": .number(1),
+                           "created_at": .string(iso(t0)), "updated_at": .string(iso(t0)), "deleted_at": .null,
+                           "server_seq": .number(11)]
+        let api = FakeSyncAPI(responses: [
+            response(cursor: 10, hasMore: true, changes: [SyncChange(table: "routine_folders", row: folder.toRow())]),
+            response(cursor: 11, changes: [SyncChange(table: "routine_folders", row: remote)]),
+        ])
+        let engine = SyncEngine(context: context, api: api, defaults: defaults)
+        let report = try await engine.sync()
+
+        #expect(api.requests.count == 2)
+        #expect(api.requests[0].cursor == 0)
+        #expect(api.requests[0].changes.map(\.table) == ["routine_folders"])
+        #expect(api.requests[1].cursor == 10)
+        #expect(api.requests[1].changes.isEmpty)
+        #expect(report.pushed == 1)
+        #expect(report.pulled == 2)
+        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 11)
+        #expect(folder.needsSync == false)
+        #expect(try RoutineFolder.find(id: remoteId, in: context)?.name == "Legs")
+    }
+
+    @Test func pushesInBatchesOf500() async throws {
+        let context = try makeContext()
+        for i in 0..<1_201 { context.insert(RoutineFolder(name: "F\(i)", createdAt: t0, updatedAt: t0)) }
+        try context.save()
+        let api = FakeSyncAPI(responses: [response(cursor: 1), response(cursor: 2), response(cursor: 3)])
+        let engine = SyncEngine(context: context, api: api, defaults: makeDefaults())
+        let report = try await engine.sync()
+        #expect(api.requests.map(\.changes.count) == [500, 500, 201])
+        #expect(report.pushed == 1_201)
+        #expect(try RoutineFolder.fetchDirty(in: context).isEmpty)
+    }
+
+    @Test func rejectedRowsStayInOutbox() async throws {
+        let context = try makeContext()
+        let ok = RoutineFolder(name: "OK", createdAt: t0, updatedAt: t0)
+        let bad = RoutineFolder(name: "Bad", createdAt: t0, updatedAt: t0)
+        context.insert(ok); context.insert(bad)
+        try context.save()
+        let api = FakeSyncAPI(responses: [response(cursor: 1, rejected: [SyncRejection(table: "routine_folders", id: bad.syncId, reason: "forbidden")])])
+        let report = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(ok.needsSync == false)
+        #expect(bad.needsSync == true)
+        #expect(report.rejected.map(\.id) == [bad.syncId])
+        #expect(report.pushed == 1)
+    }
+
+    @Test func holdsBackInProgressWorkout() async throws {
+        let context = try makeContext()
+        let live = Workout(name: "Live", startedAt: t0)
+        let wex = WorkoutExercise(workoutId: live.id, exerciseId: "pushups", sort: 0)
+        let set = WorkoutSet(workoutExerciseId: wex.id, sort: 0, reps: 10)
+        let done = Workout(name: "Done", startedAt: t0, endedAt: t0.addingTimeInterval(60))
+        context.insert(live); context.insert(wex); context.insert(set); context.insert(done)
+        try context.save()
+
+        let api = FakeSyncAPI(responses: [response(cursor: 1)])
+        _ = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        let pushedIds = api.requests[0].changes.compactMap { $0.row.string("id") }
+        #expect(pushedIds == [done.syncId])
+        #expect(live.needsSync && wex.needsSync && set.needsSync)
+    }
+
+    @Test func pushOrderIsParentsFirst() async throws {
+        let context = try makeContext()
+        let w = Workout(name: "Done", startedAt: t0, endedAt: t0.addingTimeInterval(60))
+        let e = WorkoutExercise(workoutId: w.id, exerciseId: "pushups", sort: 0)
+        let s = WorkoutSet(workoutExerciseId: e.id, sort: 0, reps: 10)
+        context.insert(s); context.insert(e); context.insert(w)
+        try context.save()
+        let api = FakeSyncAPI(responses: [response(cursor: 1)])
+        _ = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(api.requests[0].changes.map(\.table) == ["workouts", "workout_exercises", "sets"])
+    }
+
+    @Test func editDuringFlightStaysDirty() async throws {
+        let context = try makeContext()
+        let folder = RoutineFolder(name: "A", createdAt: t0, updatedAt: t0)
+        context.insert(folder)
+        try context.save()
+        let api = EditingSyncAPI { folder.touch(at: t0.addingTimeInterval(5)) }
+        _ = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(folder.needsSync)
+    }
+
+    @Test func offlineLeavesEverythingDirtyAndCursorUnchanged() async throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        defaults.set(4, forKey: SyncEngine.cursorKey)
+        let folder = RoutineFolder(name: "A", createdAt: t0, updatedAt: t0)
+        context.insert(folder)
+        try context.save()
+        let engine = SyncEngine(context: context, api: FailingSyncAPI(), defaults: defaults)
+        await #expect(throws: APIError.transport("offline")) { try await engine.sync() }
+        #expect(folder.needsSync)
+        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 4)
+    }
+
+    @Test func ignoresTablesFromLaterMilestones() async throws {
+        let context = try makeContext()
+        let api = FakeSyncAPI(responses: [response(cursor: 3, changes: [SyncChange(table: "planned_workouts", row: ["id": .string("x")])])])
+        let report = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(report.pulled == 0)
+        #expect(report.cursor == 3)
+    }
+
+    @Test func pulledTombstoneIsApplied() async throws {
+        let context = try makeContext()
+        let folder = RoutineFolder(name: "A", createdAt: t0, updatedAt: t0, needsSync: false)
+        context.insert(folder)
+        try context.save()
+        var row = folder.toRow()
+        row["deleted_at"] = .string(iso(t0.addingTimeInterval(9)))
+        row["updated_at"] = .string(iso(t0.addingTimeInterval(9)))
+        let api = FakeSyncAPI(responses: [response(cursor: 2, changes: [SyncChange(table: "routine_folders", row: row)])])
+        _ = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(folder.isDeleted)
+        #expect(folder.needsSync == false)
+    }
+}
+
+/// Mutates local data while the request is "on the wire".
+@MainActor
+final class EditingSyncAPI: SyncAPI {
+    let edit: @MainActor () -> Void
+    init(edit: @escaping @MainActor () -> Void) { self.edit = edit }
+    func sync(_ request: SyncRequest) async throws -> SyncResponse {
+        edit()
+        return SyncResponse(cursor: 1, hasMore: false, changes: [], rejected: [])
+    }
+}
+
+// MARK: - Fakes
+
+/// Scripted /v1/sync server: returns queued responses and records requests.
+final class FakeSyncAPI: SyncAPI {
+    private let state = Mutex<(requests: [SyncRequest], responses: [SyncResponse])>(([], []))
+
+    init(responses: [SyncResponse]) { state.withLock { $0.responses = responses } }
+
+    var requests: [SyncRequest] { state.withLock { $0.requests } }
+
+    func sync(_ request: SyncRequest) async throws -> SyncResponse {
+        try state.withLock { s in
+            s.requests.append(request)
+            guard !s.responses.isEmpty else { throw APIError.transport("no scripted response") }
+            return s.responses.removeFirst()
+        }
+    }
+}
+
+struct FailingSyncAPI: SyncAPI {
+    func sync(_ request: SyncRequest) async throws -> SyncResponse { throw APIError.transport("offline") }
+}
