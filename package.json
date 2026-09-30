@@ -5,6 +5,8 @@
   "engines": { "node": ">=26" },
   "scripts": {
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "seed:fetch": "pnpm --filter @eddy/data fetch-sources",
+    "seed:build": "pnpm --filter @eddy/data build"
   }
 }

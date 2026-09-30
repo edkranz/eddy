@@ -1,0 +1,36 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { toJson, toSql } from '../src/emit';
+import { buildReference } from '../src/pipeline';
+import type { Reference } from '../src/types';
+
+const root = new URL('../../', import.meta.url);
+const at = (p: string) => new URL(p, root);
+const readJson = async <T>(p: string): Promise<T> => JSON.parse(await readFile(at(p), 'utf8')) as T;
+
+const fedbPath = 'data/sources/free-exercise-db.json';
+if (!existsSync(at(fedbPath))) {
+  console.error('Missing data/sources/free-exercise-db.json. Run `pnpm seed:fetch` first.');
+  process.exit(1);
+}
+const jsonOut = 'ios/Eddy/Resources/reference.json';
+const previous = existsSync(at(jsonOut)) ? await readJson<Reference>(jsonOut) : null;
+
+const ref = buildReference({
+  fedb: await readJson(fedbPath),
+  muscles: await readJson('data/curated/muscles.json'),
+  muscleMap: await readJson('data/curated/fedb-muscle-map.json'),
+  overrides: await readJson('data/curated/exercise-overrides.json'),
+  extras: await readJson('data/curated/exercises-extra.json'),
+  previous,
+});
+
+await mkdir(at('backend/seed/'), { recursive: true });
+await mkdir(at('ios/Eddy/Resources/'), { recursive: true });
+await writeFile(at('backend/seed/reference.sql'), toSql(ref));
+await writeFile(at(jsonOut), toJson(ref));
+await writeFile(at('data/version.json'), JSON.stringify({ version: ref.version }, null, 2) + '\n');
+console.log(
+  `reference v${ref.version}${previous && previous.version === ref.version ? ' (unchanged)' : ''}: ` +
+    `${ref.muscles.length} muscles, ${ref.exercises.length} exercises`,
+);
