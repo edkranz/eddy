@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { errorHandler, notFound } from './lib/errors';
+import { referenceRoutes } from './reference/routes';
 import { syncRoutes } from './sync/routes';
 
 export function buildApp(): Hono<AppEnv> {
@@ -11,5 +12,6 @@ export function buildApp(): Hono<AppEnv> {
   app.get('/v1/health', (c) => c.json({ ok: true }));
   app.route('/v1/auth', authRoutes);
   app.route('/v1/sync', syncRoutes);
+  app.route('/v1/reference', referenceRoutes);
   return app;
 }
