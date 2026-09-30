@@ -437,3 +437,21 @@ enum SyncRegistry { static let types: [any SyncRecord.Type] }   // each mileston
 3. **Local:** put the Team ID in `ios/Config/Local.xcconfig` for device builds.
 
 Plans deliver code that runs and is tested locally, on the simulator with dev auth and with `wrangler dev`. Deployment steps check these prerequisites and skip with a clear message when they are missing.
+
+## 12. Additions from M1a (backend foundation)
+
+1. **Tooling pin:** Vitest 3 requires `@cloudflare/vitest-pool-workers` 0.12.21 (the last Vitest 3 release). Its workerd is dated 2026-03-10, so `compatibility_date` is `2026-03-01`. Upgrading to Vitest 4 moves both.
+2. **Error code** `internal` (500) for unexpected exceptions.
+3. **Equipment vocabulary** (`exercises.equipment`, `equipment_profiles.equipment`): `barbell, ez_bar, dumbbell, kettlebell, cable, machine, bands, medicine_ball, exercise_ball, foam_roller, bench, pull_up_bar, dip_bars, rings, parallettes, other`. `[]` means bodyweight. `parallettes` was added for M5 (reconciliation R2). Source of truth: `data/src/vocab.ts`.
+4. **Reference rows** (`GET /v1/reference`, `reference.json`) carry every table column in wire format. Exercises include `user_id: null, created_at, updated_at, deleted_at: null, server_seq: 0`. Rows keep the `ref_version` in which they last changed.
+5. **Sync:**
+   - A column missing from a pushed row is left unchanged on update (DEFAULT on insert).
+   - Rejection reasons: `unknown_table`, `invalid_id`, `invalid_updated_at`, `invalid_created_at`, `invalid_deleted_at`, `invalid_value:<column>`, `invalid_doc`, `forbidden`, `constraint: <message>`.
+   - `routines.doc` must parse as `TemplateDoc`.
+6. **First sign-in** creates `user_settings` (id = user id) with defaults: Rogue band ratings, and plates 25×2, 20, 15, 10, 5, 2.5, 1.25 per side.
+7. **Hevy import:**
+   - `mappings` is optional.
+   - A Hevy superset becomes `workout_exercises.superset = "hevy-<superset_id>"`.
+   - Imported cardio sets have `rir = null`.
+   - `external_ref = "hevy:<start UTC ISO>|<title>"`.
+   - `import_jobs.payload` is gzip+base64 JSON.
