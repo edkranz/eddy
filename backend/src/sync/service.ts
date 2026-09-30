@@ -1,0 +1,193 @@
+import { allocateSeq } from '../db/seq';
+import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
+import { isUuid } from '../lib/ids';
+import { toJsonColumn } from '../lib/json';
+import { toIso } from '../lib/time';
+import { TemplateDoc } from '../shared/template-doc';
+import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
+
+/** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
+const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
+  routines: (row) => (!('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc'),
+};
+
+interface Candidate {
+  table: string;
+  def: SyncTableDef;
+  id: string;
+  updatedAt: string;
+  /** Column → D1 value, only for columns present in the incoming row (plus SC columns). */
+  values: Map<string, unknown>;
+}
+
+type Encoded = { ok: true; candidate: Candidate } | { ok: false; reason: string };
+
+function encodeValue(def: SyncTableDef, col: string, v: unknown): { ok: true; value: unknown } | { ok: false } {
+  if (def.json.includes(col)) return { ok: true, value: v === null ? null : toJsonColumn(v) };
+  if (def.bool.includes(col)) {
+    if (v === null) return { ok: true, value: null };
+    if (v === true || v === 1) return { ok: true, value: 1 };
+    if (v === false || v === 0) return { ok: true, value: 0 };
+    return { ok: false };
+  }
+  if (v === null || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))) return { ok: true, value: v };
+  if (typeof v === 'boolean') return { ok: true, value: v ? 1 : 0 };
+  return { ok: false };
+}
+
+function encode(userId: string, change: SyncChange): Encoded {
+  const def = SYNC_TABLES[change.table];
+  if (!def) return { ok: false, reason: 'unknown_table' };
+  const row = change.row;
+  const id = row.id;
+  if (!isUuid(id)) return { ok: false, reason: 'invalid_id' };
+  if (change.table === 'user_settings' && id !== userId) return { ok: false, reason: 'forbidden' };
+  const updatedAt = toIso(row.updated_at);
+  if (!updatedAt) return { ok: false, reason: 'invalid_updated_at' };
+  const createdAt = row.created_at === undefined ? updatedAt : toIso(row.created_at);
+  if (!createdAt) return { ok: false, reason: 'invalid_created_at' };
+
+  const validator = ROW_VALIDATORS[change.table];
+  const invalid = validator ? validator(row) : null;
+  if (invalid) return { ok: false, reason: invalid };
+
+  const values = new Map<string, unknown>();
+  for (const col of def.columns) {
+    if (!Object.hasOwn(row, col)) continue;
+    const enc = encodeValue(def, col, row[col]);
+    if (!enc.ok) return { ok: false, reason: `invalid_value:${col}` };
+    values.set(col, enc.value);
+  }
+  values.set('user_id', userId);
+  values.set('created_at', createdAt);
+  values.set('updated_at', updatedAt);
+  if (Object.hasOwn(row, 'deleted_at')) {
+    if (row.deleted_at === null) values.set('deleted_at', null);
+    else {
+      const deletedAt = toIso(row.deleted_at);
+      if (!deletedAt) return { ok: false, reason: 'invalid_deleted_at' };
+      values.set('deleted_at', deletedAt);
+    }
+  }
+  return { ok: true, candidate: { table: change.table, def, id, updatedAt, values } };
+}
+
+async function loadExisting(
+  db: D1Database,
+  table: string,
+  ids: string[],
+): Promise<Map<string, { user_id: string | null; updated_at: string }>> {
+  const out = new Map<string, { user_id: string | null; updated_at: string }>();
+  for (let i = 0; i < ids.length; i += 90) {
+    const chunk = ids.slice(i, i + 90);
+    const { results } = await db
+      .prepare(`SELECT id, user_id, updated_at FROM ${table} WHERE id IN (${chunk.map(() => '?').join(', ')})`)
+      .bind(...chunk)
+      .all<{ id: string; user_id: string | null; updated_at: string }>();
+    for (const r of results) out.set(r.id, { user_id: r.user_id, updated_at: r.updated_at });
+  }
+  return out;
+}
+
+/**
+ * INSERT for new rows, UPDATE for existing ones. (An UPSERT would not do: SQLite checks NOT NULL on the
+ * proposed insert row before conflict resolution, so a partial row could never update an existing one.)
+ */
+function writeStatement(db: D1Database, c: Candidate, exists: boolean, seq: number): D1PreparedStatement {
+  if (exists) {
+    const cols = [...c.values.keys()].filter((col) => col !== 'id' && col !== 'user_id' && col !== 'created_at');
+    const params = cols.map((col) => c.values.get(col));
+    const sql = `UPDATE ${c.table} SET ${[...cols, 'server_seq'].map((col) => `${col} = ?`).join(', ')} WHERE id = ? AND user_id = ?`;
+    return db.prepare(sql).bind(...params, seq, c.id, c.values.get('user_id'));
+  }
+  const cols = [...c.values.keys(), 'server_seq'];
+  const sql = `INSERT INTO ${c.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`;
+  return db.prepare(sql).bind(...c.values.values(), seq);
+}
+
+/**
+ * Applies pushed rows with last-writer-wins on updated_at (contracts §5 rules 1–5).
+ * Rows that lose LWW are skipped silently; rows that break a rule are returned in `rejected`.
+ */
+export async function applyChanges(
+  db: D1Database,
+  userId: string,
+  changes: SyncChange[],
+): Promise<{ applied: number; rejected: Rejection[] }> {
+  const rejected: Rejection[] = [];
+  // Last occurrence of the same (table, id) in one request wins, unless an earlier one is newer.
+  const byKey = new Map<string, Candidate>();
+  for (const change of changes) {
+    const enc = encode(userId, change);
+    if (!enc.ok) {
+      rejected.push({ table: change.table, id: String(change.row.id ?? ''), reason: enc.reason });
+      continue;
+    }
+    const key = `${enc.candidate.table}\u0000${enc.candidate.id}`;
+    const prev = byKey.get(key);
+    if (!prev || enc.candidate.updatedAt >= prev.updatedAt) byKey.set(key, enc.candidate);
+  }
+
+  const accepted: { c: Candidate; exists: boolean }[] = [];
+  const byTable = new Map<string, Candidate[]>();
+  for (const c of byKey.values()) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
+  for (const [table, list] of byTable) {
+    const existing = await loadExisting(db, table, list.map((c) => c.id));
+    for (const c of list) {
+      const cur = existing.get(c.id);
+      if (cur && cur.user_id !== userId) {
+        rejected.push({ table, id: c.id, reason: 'forbidden' });
+        continue;
+      }
+      if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
+      accepted.push({ c, exists: cur !== undefined });
+    }
+  }
+  if (accepted.length === 0) return { applied: 0, rejected };
+
+  const first = await allocateSeq(db, userId, accepted.length);
+  const statements = accepted.map((a, i) => writeStatement(db, a.c, a.exists, first + i));
+  try {
+    await db.batch(statements);
+    return { applied: accepted.length, rejected };
+  } catch {
+    // One bad row (e.g. a NOT NULL column missing on insert) aborts the whole batch. Retry row by row
+    // so the good rows land and the bad ones are reported.
+    let applied = 0;
+    for (let i = 0; i < statements.length; i++) {
+      try {
+        await statements[i]!.run();
+        applied++;
+      } catch (err) {
+        const { c } = accepted[i]!;
+        const message = err instanceof Error ? err.message : String(err);
+        rejected.push({ table: c.table, id: c.id, reason: `constraint: ${message}` });
+      }
+    }
+    return { applied, rejected };
+  }
+}
+
+/** Returns the user's rows with server_seq > cursor across all synced tables, oldest first. */
+export async function pullChanges(
+  db: D1Database,
+  userId: string,
+  cursor: number,
+  limit: number = MAX_PULL,
+): Promise<{ cursor: number; has_more: boolean; changes: SyncChange[] }> {
+  const merged: { seq: number; change: SyncChange }[] = [];
+  for (const [table, def] of Object.entries(SYNC_TABLES)) {
+    const { results } = await db
+      .prepare(`SELECT * FROM ${table} WHERE user_id = ? AND server_seq > ? ORDER BY server_seq LIMIT ?`)
+      .bind(userId, cursor, limit + 1)
+      .all<Record<string, unknown>>();
+    for (const r of results) merged.push({ seq: r.server_seq as number, change: { table, row: decodeRow(def, r) } });
+  }
+  merged.sort((a, b) => a.seq - b.seq);
+  const page = merged.slice(0, limit);
+  return {
+    cursor: page.length > 0 ? page[page.length - 1]!.seq : cursor,
+    has_more: merged.length > limit,
+    changes: page.map((p) => p.change),
+  };
+}

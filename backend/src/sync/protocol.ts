@@ -1,0 +1,22 @@
+import { z } from 'zod';
+
+export const MAX_PUSH = 500;
+export const MAX_PULL = 1000;
+
+export const SyncChange = z.object({ table: z.string().min(1), row: z.record(z.string(), z.unknown()) });
+export const SyncRequest = z.object({
+  cursor: z.number().int().min(0),
+  changes: z.array(SyncChange).max(MAX_PUSH),
+});
+export const Rejection = z.object({ table: z.string(), id: z.string(), reason: z.string() });
+export const SyncResponse = z.object({
+  cursor: z.number().int().min(0),
+  has_more: z.boolean(),
+  changes: z.array(SyncChange),
+  rejected: z.array(Rejection),
+});
+
+export type SyncChange = z.infer<typeof SyncChange>;
+export type SyncRequest = z.infer<typeof SyncRequest>;
+export type Rejection = z.infer<typeof Rejection>;
+export type SyncResponse = z.infer<typeof SyncResponse>;
