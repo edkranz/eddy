@@ -74,6 +74,26 @@ struct RoutineStore {
         return r
     }
 
+    /// Writes a draft to an existing routine or creates a new one.
+    @discardableResult
+    func save(_ draft: RoutineDraft, into routine: Routine?) throws -> Routine {
+        let doc = try draft.buildDoc()
+        guard let routine else {
+            return try createRoutine(name: draft.name, folderId: draft.folderId,
+                                     notes: draft.notes.isEmpty ? nil : draft.notes, doc: doc)
+        }
+        if routine.folderId != draft.folderId {
+            routine.sort = (try routines(in: draft.folderId).map(\.sort).max() ?? -1) + 1
+        }
+        routine.name = draft.name.trimmingCharacters(in: .whitespaces)
+        routine.notes = draft.notes.isEmpty ? nil : draft.notes
+        routine.folderId = draft.folderId
+        routine.doc = doc
+        routine.touch(at: clock())
+        try context.save()
+        return routine
+    }
+
     func deleteRoutine(_ routine: Routine) throws {
         routine.markDeleted(at: clock())
         try context.save()
