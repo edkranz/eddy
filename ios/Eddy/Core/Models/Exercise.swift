@@ -1,0 +1,154 @@
+import Foundation
+import SwiftData
+
+/// Table `exercises`. `userId == nil` means a global reference row (read-only);
+/// otherwise a custom exercise that syncs like any user row.
+@Model
+final class Exercise {
+    @Attribute(.unique) var id: String
+    var userId: String?
+    var name: String
+    var source: String
+    var category: String
+    /// Required equipment (JSON array). Empty means bodyweight.
+    var equipment: [String]
+    var mechanic: String?
+    var force: String?
+    var level: String?
+    var instructions: [String]
+    var trackingType: String
+    var bwFactor: Double?
+    var eccentricHeavy: Bool
+    var straightArm: Bool
+    var muscles: [ExerciseMuscle]
+    var media: [MediaItem]
+    var aliases: [String]
+    var refVersion: Int?
+    var createdAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+    var serverSeq: Int
+    var needsSync: Bool
+
+    init(id: String, userId: String? = nil, name: String, source: String = "custom",
+         category: ExerciseCategory = .strength, equipment: [String] = [],
+         mechanic: String? = nil, force: String? = nil, level: String? = nil, instructions: [String] = [],
+         trackingType: TrackingType = .weightReps, bwFactor: Double? = nil, eccentricHeavy: Bool = false,
+         straightArm: Bool = false, muscles: [ExerciseMuscle] = [], media: [MediaItem] = [],
+         aliases: [String] = [], refVersion: Int? = nil, createdAt: Date = .now, updatedAt: Date = .now,
+         deletedAt: Date? = nil, serverSeq: Int = 0, needsSync: Bool = false) {
+        self.id = id; self.userId = userId; self.name = name; self.source = source
+        self.category = category.rawValue; self.equipment = equipment; self.mechanic = mechanic
+        self.force = force; self.level = level; self.instructions = instructions
+        self.trackingType = trackingType.rawValue; self.bwFactor = bwFactor
+        self.eccentricHeavy = eccentricHeavy; self.straightArm = straightArm; self.muscles = muscles
+        self.media = media; self.aliases = aliases; self.refVersion = refVersion
+        self.createdAt = createdAt; self.updatedAt = updatedAt; self.deletedAt = deletedAt
+        self.serverSeq = serverSeq; self.needsSync = needsSync
+    }
+
+    var isCustom: Bool { userId != nil || source == "custom" }
+    var tracking: TrackingType { TrackingType(rawValue: trackingType) ?? .weightReps }
+    var categoryKind: ExerciseCategory { ExerciseCategory(rawValue: category) ?? .strength }
+    var primaryMuscleIds: [String] { muscles.filter { $0.role == .primary }.map(\.muscleId) }
+    var secondaryMuscleIds: [String] { muscles.filter { $0.role == .secondary }.map(\.muscleId) }
+
+    static func find(id: String, in context: ModelContext) throws -> Exercise? {
+        var d = FetchDescriptor<Exercise>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return try context.fetch(d).first
+    }
+
+    /// Copies every non-sync column from a wire row.
+    /// Tolerant decoding: JSON columns may arrive as JSON values or JSON strings, and
+    /// `instructions` may be a string or an array of strings.
+    func update(from row: Row) {
+        userId = row.string("user_id")
+        name = row.string("name") ?? name
+        source = row.string("source") ?? source
+        category = row.string("category") ?? category
+        if let list = row.json("equipment", as: [String].self) {
+            equipment = list
+        } else if let single = row.string("equipment") {
+            equipment = single == "body only" ? [] : [single]
+        }
+        mechanic = row.string("mechanic")
+        force = row.string("force")
+        level = row.string("level")
+        if let list = row.json("instructions", as: [String].self) {
+            instructions = list
+        } else if let text = row.string("instructions") {
+            instructions = text.split(separator: "\n").map(String.init)
+        }
+        trackingType = row.string("tracking_type") ?? trackingType
+        bwFactor = row.double("bw_factor")
+        eccentricHeavy = row.bool("eccentric_heavy") ?? false
+        straightArm = row.bool("straight_arm") ?? false
+        muscles = row.json("muscles", as: [ExerciseMuscle].self) ?? []
+        media = row.json("media", as: [MediaItem].self) ?? []
+        aliases = row.json("aliases", as: [String].self) ?? []
+        refVersion = row.int("ref_version")
+    }
+
+    /// Reference rows from /v1/reference or the bundled reference.json. Always overwrite; never dirty.
+    static func upsertReference(rows: [Row], in context: ModelContext) throws {
+        let existing = try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.userId == nil }))
+        var byId = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for row in rows {
+            let id = try row.requireString("id")
+            let ex = byId[id] ?? {
+                let ex = Exercise(id: id, name: id, source: "free-exercise-db")
+                context.insert(ex)
+                byId[id] = ex
+                return ex
+            }()
+            ex.update(from: row)
+            ex.userId = nil
+            ex.applySyncColumns(row)
+        }
+    }
+}
+
+extension Exercise: SyncRecord {
+    static let tableName = "exercises"
+    var syncId: String { id }
+
+    func toRow() -> Row {
+        var row = syncColumns()
+        row["name"] = .string(name)
+        row["source"] = .string(source)
+        row["category"] = .string(category)
+        row["equipment"] = .array(equipment.map(JSONValue.string))
+        row["mechanic"] = .from(mechanic)
+        row["force"] = .from(force)
+        row["level"] = .from(level)
+        row["instructions"] = .array(instructions.map(JSONValue.string))
+        row["tracking_type"] = .string(trackingType)
+        row["bw_factor"] = .from(bwFactor)
+        row["eccentric_heavy"] = .bool(eccentricHeavy)
+        row["straight_arm"] = .bool(straightArm)
+        row["muscles"] = (try? JSONValue.encode(muscles)) ?? .array([])
+        row["media"] = (try? JSONValue.encode(media)) ?? .array([])
+        row["aliases"] = .array(aliases.map(JSONValue.string))
+        row["ref_version"] = .from(refVersion)
+        return row
+    }
+
+    static func apply(row: Row, in context: ModelContext) throws {
+        let id = try row.requireString("id")
+        let incoming = try row.requireDate("updated_at")
+        let existing = try find(id: id, in: context)
+        guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
+        let ex = existing ?? {
+            let ex = Exercise(id: id, name: id)
+            context.insert(ex)
+            return ex
+        }()
+        ex.update(from: row)
+        ex.applySyncColumns(row)
+    }
+
+    static func fetchDirty(in context: ModelContext) throws -> [Exercise] {
+        try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.needsSync }))
+    }
+}
