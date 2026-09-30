@@ -1,0 +1,3 @@
+# Copy to backend/.dev.vars (gitignored) for `pnpm dev`.
+DEV_AUTH=1
+SESSION_SECRET=local-dev-secret-change-me-0123456789abcdef

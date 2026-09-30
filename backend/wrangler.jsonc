@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "eddy-api",
+  "main": "src/index.ts",
+  // Must not be newer than the workerd bundled with @cloudflare/vitest-pool-workers 0.12.21 (2026-03-10).
+  "compatibility_date": "2026-03-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
+  // 17:00 UTC = 03:00 AEST. The nightly recovery snapshot lands in M3; M1 registers a no-op handler.
+  "triggers": { "crons": ["0 17 * * *"] },
+  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "eddy",
+      // Replaced by scripts/deploy.sh with the real ID from `wrangler d1 create eddy`. Local dev and tests ignore it.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true }
+}

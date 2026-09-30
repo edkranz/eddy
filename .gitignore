@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+data/sources/
+ios/Eddy.xcodeproj/
+ios/Config/Local.xcconfig
+.DS_Store
+coverage/

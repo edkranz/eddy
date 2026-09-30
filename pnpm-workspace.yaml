@@ -1,0 +1,8 @@
+packages:
+  - backend
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false
+minimumReleaseAgeExclude:
+  - hono@4.13.12
