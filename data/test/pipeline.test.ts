@@ -1,0 +1,130 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { REF_TIMESTAMP, sqlLiteral, toJson, toSql } from '../src/emit';
+import { applyOverrides } from '../src/overrides';
+import { buildReference, type BuildInputs } from '../src/pipeline';
+import type { ExerciseDef, FedbExercise, FedbMuscleMap, MuscleDef, Reference } from '../src/types';
+import { validateReference } from '../src/validate';
+import { assignRefVersions } from '../src/versioning';
+
+const read = <T>(p: string): T => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8')) as T;
+const muscles = read<MuscleDef[]>('../curated/muscles.json');
+const muscleMap = read<FedbMuscleMap>('../curated/fedb-muscle-map.json');
+
+const FEDB: FedbExercise[] = [
+  {
+    id: 'Pullups', name: 'Pullups', force: 'pull', level: 'beginner', mechanic: 'compound', equipment: 'body only',
+    primaryMuscles: ['lats'], secondaryMuscles: ['biceps', 'middle back'], instructions: ['Pull.'], category: 'strength',
+    images: ['Pullups/0.jpg'],
+  },
+  {
+    id: 'Barbell_Squat', name: 'Barbell Squat', force: 'push', level: 'beginner', mechanic: 'compound', equipment: 'barbell',
+    primaryMuscles: ['quadriceps'], secondaryMuscles: ['glutes'], instructions: ["Squat, don't bounce."], category: 'strength',
+    images: [],
+  },
+];
+
+function inputs(over: Partial<BuildInputs> = {}): BuildInputs {
+  return {
+    fedb: FEDB,
+    muscles,
+    muscleMap,
+    overrides: [{ id: 'pullups', equipment: ['pull_up_bar'], aliases: ['Pull Up'] }],
+    extras: [],
+    previous: null,
+    ...over,
+  };
+}
+
+describe('applyOverrides', () => {
+  const base = buildReference(inputs({ overrides: [] })).exercises as unknown as ExerciseDef[];
+  it('replaces fields and appends aliases', () => {
+    const out = applyOverrides(base, [{ id: 'pullups', bw_factor: 0.9, aliases: ['Pull Up', 'Pull Up'] }]);
+    const pu = out.find((e) => e.id === 'pullups')!;
+    expect(pu.bw_factor).toBe(0.9);
+    expect(pu.aliases).toEqual(['Pull Up']);
+  });
+  it('rejects unknown ids', () => {
+    expect(() => applyOverrides(base, [{ id: 'nope' }])).toThrow(/unknown exercise "nope"/);
+  });
+});
+
+describe('buildReference', () => {
+  it('builds version 1 with every row at ref_version 1', () => {
+    const ref = buildReference(inputs());
+    expect(ref.version).toBe(1);
+    expect(ref.muscles).toHaveLength(22);
+    expect(ref.exercises.map((e) => e.id)).toEqual(['barbell-squat', 'pullups']);
+    expect(ref.exercises.every((e) => e.ref_version === 1 && e.user_id === null && e.created_at === REF_TIMESTAMP)).toBe(true);
+    expect(ref.exercises[1]).toMatchObject({ equipment: ['pull_up_bar'], aliases: ['Pull Up'], bw_factor: 1 });
+    expect(ref).toMatchObject({ skills: [], skill_steps: [], skill_step_prereqs: [], foods: [] });
+  });
+
+  it('keeps the version when nothing changed, and bumps only changed rows', () => {
+    const v1 = buildReference(inputs());
+    expect(buildReference(inputs({ previous: v1 })).version).toBe(1);
+    const v2 = buildReference(inputs({ previous: v1, overrides: [{ id: 'pullups', equipment: ['pull_up_bar'], aliases: ['Pull Up', 'Pullup'] }] }));
+    expect(v2.version).toBe(2);
+    expect(v2.exercises.find((e) => e.id === 'pullups')!.ref_version).toBe(2);
+    expect(v2.exercises.find((e) => e.id === 'barbell-squat')!.ref_version).toBe(1);
+    expect(v2.muscles.every((m) => m.ref_version === 1)).toBe(true);
+  });
+
+  it('bumps when an exercise disappears', () => {
+    const v1 = buildReference(inputs());
+    expect(buildReference(inputs({ previous: v1, fedb: FEDB.slice(0, 1) })).version).toBe(2);
+  });
+
+  it('fails with a readable list of problems', () => {
+    const bad = [{ ...FEDB[0]!, id: 'Mystery', name: 'Mystery', primaryMuscles: ['wings'] }];
+    expect(() => buildReference(inputs({ fedb: bad, overrides: [] }))).toThrow(/fedb muscle "wings" is not mapped/);
+  });
+});
+
+describe('validateReference', () => {
+  it('flags missing primaries, unknown equipment, alias clashes and bw_factor on loaded lifts', () => {
+    const ref = buildReference(inputs());
+    const broken: Reference = {
+      ...ref,
+      exercises: ref.exercises.map((e) =>
+        e.id === 'barbell-squat'
+          ? { ...e, muscles: [{ muscle_id: 'quads', role: 'secondary' }], equipment: ['hoverboard'], aliases: ['pull up'], bw_factor: 0.5 }
+          : e,
+      ),
+    };
+    expect(validateReference(broken)).toEqual([
+      'barbell-squat: unknown equipment hoverboard',
+      'barbell-squat: no primary muscle',
+      'barbell-squat: bw_factor on a loaded exercise',
+      'pullups: name/alias "Pull Up" already used by barbell-squat',
+    ]);
+  });
+});
+
+describe('assignRefVersions', () => {
+  it('starts at 1 with no previous build', () => {
+    expect(assignRefVersions(null, muscles, []).version).toBe(1);
+  });
+});
+
+describe('emit', () => {
+  it('escapes SQL literals', () => {
+    expect(sqlLiteral("it's")).toBe("'it''s'");
+    expect(sqlLiteral(null)).toBe('NULL');
+    expect(sqlLiteral(true)).toBe('1');
+    expect(sqlLiteral(['a'])).toBe(`'["a"]'`);
+    expect(() => sqlLiteral('a\nb')).toThrow(/newline/);
+  });
+  it('writes one statement per line, ending with the version', () => {
+    const ref = buildReference(inputs());
+    const lines = toSql(ref).trimEnd().split('\n');
+    expect(lines).toHaveLength(22 + 2 + 1);
+    expect(lines.every((l) => l.startsWith('INSERT OR REPLACE INTO ') && l.endsWith(');'))).toBe(true);
+    expect(lines.at(-1)).toBe("INSERT OR REPLACE INTO reference_meta (key, value) VALUES ('version', '1');");
+    expect(lines.find((l) => l.includes("'barbell-squat'"))).toContain(`'["Squat, don''t bounce."]'`);
+  });
+  it('writes JSON that parses back to the reference', () => {
+    const ref = buildReference(inputs());
+    expect(JSON.parse(toJson(ref))).toEqual(ref);
+  });
+});
