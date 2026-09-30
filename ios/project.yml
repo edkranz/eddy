@@ -1,0 +1,114 @@
+name: Eddy
+options:
+  bundleIdPrefix: au.eddy
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.2"
+  createIntermediateGroups: true
+  groupSortPosition: top
+configs:
+  Debug: debug
+  Release: release
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Eddy:
+    type: application
+    platform: iOS
+    sources:
+      - path: Eddy
+        excludes:
+          - "Info.plist"
+          - "Eddy.entitlements"
+      - path: Shared
+    dependencies:
+      - target: EddyWidgets
+        embed: true
+        codeSign: true
+    info:
+      path: Eddy/Info.plist
+      properties:
+        CFBundleDisplayName: Eddy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        EddyAPIBaseURL: $(API_BASE_URL)
+        NSSupportsLiveActivities: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    entitlements:
+      path: Eddy/Eddy.entitlements
+      properties:
+        com.apple.developer.applesignin: [Default]
+        com.apple.security.application-groups: [group.au.eddy.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_APP_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+    scheme:
+      testTargets:
+        - EddyTests
+        - EddyUITests
+      gatherCoverageData: false
+  EddyWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: EddyWidgets
+        excludes:
+          - "Info.plist"
+          - "EddyWidgets.entitlements"
+      - path: Shared
+    info:
+      path: EddyWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Eddy Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: EddyWidgets/EddyWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.au.eddy.app]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_WIDGETS_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+  EddyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: EddyTests
+    dependencies:
+      - target: Eddy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  EddyUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: EddyUITests
+    dependencies:
+      - target: Eddy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Eddy
