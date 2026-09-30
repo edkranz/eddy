@@ -1,4 +1,4 @@
-import { allocateSeq } from '../db/seq';
+import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
 import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
@@ -93,16 +93,17 @@ async function loadExisting(
  * INSERT for new rows, UPDATE for existing ones. (An UPSERT would not do: SQLite checks NOT NULL on the
  * proposed insert row before conflict resolution, so a partial row could never update an existing one.)
  */
-function writeStatement(db: D1Database, c: Candidate, exists: boolean, seq: number): D1PreparedStatement {
+function writeStatement(db: D1Database, c: Candidate, exists: boolean, userId: string, fromEnd: number): D1PreparedStatement {
   if (exists) {
     const cols = [...c.values.keys()].filter((col) => col !== 'id' && col !== 'user_id' && col !== 'created_at');
     const params = cols.map((col) => c.values.get(col));
-    const sql = `UPDATE ${c.table} SET ${[...cols, 'server_seq'].map((col) => `${col} = ?`).join(', ')} WHERE id = ? AND user_id = ?`;
-    return db.prepare(sql).bind(...params, seq, c.id, c.values.get('user_id'));
+    const sets = [...cols.map((col) => `${col} = ?`), `server_seq = ${SEQ_FROM_COUNTER}`];
+    const sql = `UPDATE ${c.table} SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`;
+    return db.prepare(sql).bind(...params, userId, fromEnd, c.id, c.values.get('user_id'));
   }
-  const cols = [...c.values.keys(), 'server_seq'];
-  const sql = `INSERT INTO ${c.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`;
-  return db.prepare(sql).bind(...c.values.values(), seq);
+  const cols = [...c.values.keys()];
+  const sql = `INSERT INTO ${c.table} (${[...cols, 'server_seq'].join(', ')}) VALUES (${[...cols.map(() => '?'), SEQ_FROM_COUNTER].join(', ')})`;
+  return db.prepare(sql).bind(...c.values.values(), userId, fromEnd);
 }
 
 /**
@@ -145,21 +146,22 @@ export async function applyChanges(
   }
   if (accepted.length === 0) return { applied: 0, rejected };
 
-  const first = await allocateSeq(db, userId, accepted.length);
-  const statements = accepted.map((a, i) => writeStatement(db, a.c, a.exists, first + i));
+  // Seqs are reserved inside the same transaction as the writes (see db/seq.ts).
+  const n = accepted.length;
+  const statements = accepted.map((a, i) => writeStatement(db, a.c, a.exists, userId, n - 1 - i));
   try {
-    await db.batch(statements);
-    return { applied: accepted.length, rejected };
+    await db.batch([reserveSeqStatement(db, userId, n), ...statements]);
+    return { applied: n, rejected };
   } catch {
     // One bad row (e.g. a NOT NULL column missing on insert) aborts the whole batch. Retry row by row
     // so the good rows land and the bad ones are reported.
     let applied = 0;
-    for (let i = 0; i < statements.length; i++) {
+    for (let i = 0; i < n; i++) {
+      const { c, exists } = accepted[i]!;
       try {
-        await statements[i]!.run();
+        await db.batch([reserveSeqStatement(db, userId, 1), writeStatement(db, c, exists, userId, 0)]);
         applied++;
       } catch (err) {
-        const { c } = accepted[i]!;
         const message = err instanceof Error ? err.message : String(err);
         rejected.push({ table: c.table, id: c.id, reason: `constraint: ${message}` });
       }

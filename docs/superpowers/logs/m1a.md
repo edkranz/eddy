@@ -45,3 +45,32 @@ Each entry: task, what differed, why.
   - `GET https://api.eddy.au/v1/reference` returns 401 `unauthorized`.
   - `/v1/health` returns `{"ok":true}`.
   - `POST /v1/auth/dev` returns 404, which shows `DEV_AUTH` is not set in production.
+
+## Final review fix: `server_seq` is reserved inside the write transaction
+
+- **What differed:** the plan reserved seqs with `allocateSeq` and wrote the rows in a later statement, both in
+  `applyChanges` and in the Hevy commit. A push that runs concurrently, such as the app syncing during a long
+  Hevy commit, could commit higher seqs first. A pull in that gap moved the device cursor past rows that were
+  not written yet, and those rows never reached the device.
+  - Now each `db.batch` starts with `reserveSeqStatement(n)`, and every row takes
+    `server_seq = SEQ_FROM_COUNTER` (defined in `backend/src/db/seq.ts`).
+  - `allocateSeq` is kept, as the contract names it, but nothing in M1a calls it.
+- **Why:** the whole-branch review found this (Important). `backend/test/seq-ordering.test.ts` reproduces both
+  cases. It failed before the fix and passes after it.
+
+## Final review: rulings on other findings
+
+- **Reference exercises removed upstream are not tombstoned** (`data/src/versioning.ts`): not fixed. The
+  free-exercise-db source is pinned to one commit and the build is stable, so no row can disappear today.
+  - Handle it in the change that first bumps the fedb pin or removes a curated row: emit the removed rows with
+    `deleted_at` set.
+  - Cost if wrong: after such a change, stale library rows stay on devices and in D1.
+- **Minors deferred** (not fixed):
+  - `SYNC_TABLES` lookup should use `Object.hasOwn`.
+  - UPDATE has no `updated_at` guard against overlapping pushes.
+  - An unparseable Hevy `end_time` becomes NULL.
+  - An invalid `timezone` makes preview return 500.
+  - The Hevy dedupe key depends on the time zone.
+  - Two overlapping commits of the same job return 500.
+  - A client-supplied email overwrites the stored one.
+  - Refresh-token reuse is not detected, and access tokens ignore `revoked_at`.

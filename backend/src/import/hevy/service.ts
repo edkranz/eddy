@@ -1,4 +1,4 @@
-import { allocateSeq } from '../../db/seq';
+import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../../db/seq';
 import { loadExercises, type ExerciseRow } from '../../exercises/repo';
 import { gunzipBase64, gzipBase64 } from '../../lib/compress';
 import { badRequest, notFoundError } from '../../lib/errors';
@@ -126,15 +126,16 @@ function workoutStatements(
   now: string,
   nextSeq: () => number,
 ): D1PreparedStatement[] {
+  // nextSeq() yields the row's distance from the end of its batch; SEQ_FROM_COUNTER turns it into server_seq.
   const stmts: D1PreparedStatement[] = [];
   const workoutId = uuidv7(Date.parse(w.start_time));
   stmts.push(
     db
       .prepare(
         `INSERT INTO workouts (id, name, started_at, ended_at, source, notes, external_ref, user_id, created_at, updated_at, server_seq)
-         VALUES (?, ?, ?, ?, 'hevy_import', ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, 'hevy_import', ?, ?, ?, ?, ?, ${SEQ_FROM_COUNTER})`,
       )
-      .bind(workoutId, w.title, w.start_time, w.end_time, w.description, externalRef(w), userId, now, now, nextSeq()),
+      .bind(workoutId, w.title, w.start_time, w.end_time, w.description, externalRef(w), userId, now, now, userId, nextSeq()),
   );
   w.exercises.forEach((hx, i) => {
     const exercise = resolve(hx);
@@ -143,9 +144,9 @@ function workoutStatements(
       db
         .prepare(
           `INSERT INTO workout_exercises (id, workout_id, exercise_id, sort, superset, notes, user_id, created_at, updated_at, server_seq)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${SEQ_FROM_COUNTER})`,
         )
-        .bind(wexId, workoutId, exercise.id, i, hx.superset_id === null ? null : `hevy-${hx.superset_id}`, hx.notes, userId, now, now, nextSeq()),
+        .bind(wexId, workoutId, exercise.id, i, hx.superset_id === null ? null : `hevy-${hx.superset_id}`, hx.notes, userId, now, now, userId, nextSeq()),
     );
     hx.sets.forEach((s, j) => {
       const v = convertSet(s, exercise, hx.hevy_name);
@@ -154,11 +155,11 @@ function workoutStatements(
           .prepare(
             `INSERT INTO sets (id, workout_exercise_id, sort, type, weight_kg, added_kg, assist_kg, reps, hold_s, duration_s,
                                distance_m, rir, rir_estimated, user_id, created_at, updated_at, server_seq)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SEQ_FROM_COUNTER})`,
           )
           .bind(
             uuidv7(), wexId, j, v.type, v.weight_kg, v.added_kg, v.assist_kg, v.reps, v.hold_s, v.duration_s,
-            v.distance_m, v.rir, v.rir_estimated, userId, now, now, nextSeq(),
+            v.distance_m, v.rir, v.rir_estimated, userId, now, now, userId, nextSeq(),
           ),
       );
     });
@@ -212,21 +213,32 @@ export async function commitHevyImport(
   }
 
   if (fresh.length > 0) {
-    const rowCount = fresh.reduce((n, w) => n + 1 + w.exercises.reduce((m, e) => m + 1 + e.sets.length, 0), 0);
-    let seq = await allocateSeq(db, userId, rowCount);
-    const nextSeq = () => seq++;
     const now = nowIso();
     const resolve = (e: HevyExercise) => exercises.get(resolved[e.hevy_name]!)!;
-    let batch: D1PreparedStatement[] = [];
+    const rowsIn = (w: HevyWorkout) => 1 + w.exercises.reduce((m, e) => m + 1 + e.sets.length, 0);
+    // Group whole workouts into batches, then reserve each batch's seqs inside that batch's transaction
+    // (see db/seq.ts) so a concurrent pull can never skip rows from a batch that commits later.
+    const groups: HevyWorkout[][] = [];
+    let group: HevyWorkout[] = [];
+    let groupRows = 0;
     for (const w of fresh) {
-      const stmts = workoutStatements(db, userId, w, resolve, now, nextSeq);
-      if (batch.length > 0 && batch.length + stmts.length > BATCH_STATEMENTS) {
-        await db.batch(batch);
-        batch = [];
+      const rows = rowsIn(w);
+      if (group.length > 0 && groupRows + rows > BATCH_STATEMENTS) {
+        groups.push(group);
+        group = [];
+        groupRows = 0;
       }
-      batch.push(...stmts);
+      group.push(w);
+      groupRows += rows;
     }
-    if (batch.length > 0) await db.batch(batch);
+    groups.push(group);
+    for (const g of groups) {
+      const n = g.reduce((sum, w) => sum + rowsIn(w), 0);
+      let i = 0;
+      const nextSeq = () => n - 1 - i++;
+      const writes = g.flatMap((w) => workoutStatements(db, userId, w, resolve, now, nextSeq));
+      await db.batch([reserveSeqStatement(db, userId, n), ...writes]);
+    }
   }
 
   await db.prepare(`DELETE FROM import_jobs WHERE id = ?`).bind(importId).run();
