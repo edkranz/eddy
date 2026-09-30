@@ -1,0 +1,43 @@
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+
+const SC = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'];
+const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises'];
+
+async function columns(table: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
+  return results.map((r) => r.name);
+}
+
+describe('0001_core migration', () => {
+  it('creates every M1 table', async () => {
+    const { results } = await env.DB.prepare(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'`,
+    ).all<{ name: string }>();
+    expect(results.map((r) => r.name).sort()).toEqual(
+      [
+        'equipment_profiles', 'exercises', 'hevy_exercise_map', 'import_jobs', 'muscles', 'reference_meta',
+        'routine_folders', 'routines', 'sessions', 'sets', 'sync_counters', 'user_settings', 'users',
+        'workout_exercises', 'workouts',
+      ].sort(),
+    );
+  });
+
+  it.each(SYNCED)('%s has the standard sync columns and a _sync index', async (table) => {
+    expect(await columns(table)).toEqual(expect.arrayContaining(SC));
+    const idx = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?`)
+      .bind(`idx_${table}_sync`)
+      .first();
+    expect(idx).not.toBeNull();
+  });
+
+  it('enforces one external_ref per user on workouts', async () => {
+    const ins = (id: string, user: string) =>
+      env.DB.prepare(
+        `INSERT INTO workouts (id, name, started_at, external_ref, user_id, created_at, updated_at) VALUES (?, 'W', 'x', 'hevy:1', ?, 'x', 'x')`,
+      ).bind(id, user);
+    await ins('w1', 'u1').run();
+    await ins('w2', 'u2').run();
+    await expect(ins('w3', 'u1').run()).rejects.toThrow(/UNIQUE/);
+  });
+});
