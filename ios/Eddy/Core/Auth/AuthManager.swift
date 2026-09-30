@@ -1,0 +1,85 @@
+import AuthenticationServices
+import Foundation
+import Observation
+
+/// Owns the signed-in state. Tokens live in a TokenStore (Keychain in the app).
+@MainActor
+@Observable
+final class AuthManager {
+    enum State: Equatable {
+        case signedOut
+        case signedIn(userId: UUID)
+    }
+
+    private(set) var state: State
+    private(set) var lastError: String?
+    private let api: any AuthAPI
+    private let tokens: any TokenStore
+
+    init(api: any AuthAPI, tokens: any TokenStore) {
+        self.api = api
+        self.tokens = tokens
+        if let stored = tokens.load(), let id = UUID(uuidString: stored.userId) {
+            state = .signedIn(userId: id)
+        } else {
+            state = .signedOut
+        }
+    }
+
+    var userId: UUID? {
+        if case .signedIn(let id) = state { return id }
+        return nil
+    }
+
+    /// Handles the result of `SignInWithAppleButton`.
+    func handleAppleSignIn(_ result: Result<ASAuthorization, Error>) async {
+        switch result {
+        case .failure(let error):
+            if (error as? ASAuthorizationError)?.code != .canceled { lastError = error.localizedDescription }
+        case .success(let auth):
+            guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
+                  let tokenData = credential.identityToken,
+                  let token = String(data: tokenData, encoding: .utf8) else {
+                lastError = "Apple did not return an identity token."
+                return
+            }
+            await signInWithApple(identityToken: token, email: credential.email)
+        }
+    }
+
+    func signInWithApple(identityToken: String, email: String?) async {
+        await complete { try await self.api.signInWithApple(identityToken: identityToken, email: email) }
+    }
+
+    /// Debug builds only: POST /v1/auth/dev (the backend returns 404 unless DEV_AUTH=1).
+    func devSignIn(appleSub: String = "dev-user") async {
+        await complete { try await self.api.devSignIn(appleSub: appleSub) }
+    }
+
+    func signOut() {
+        tokens.clear()
+        state = .signedOut
+    }
+
+    /// Called by APIClient when a refresh fails: the session is gone.
+    func sessionExpired() {
+        tokens.clear()
+        state = .signedOut
+        lastError = "Your session expired. Please sign in again."
+    }
+
+    private func complete(_ call: () async throws -> AuthTokens) async {
+        do {
+            let t = try await call()
+            guard let id = UUID(uuidString: t.userId) else {
+                lastError = "The server returned an invalid user id."
+                return
+            }
+            tokens.save(t)
+            lastError = nil
+            state = .signedIn(userId: id)
+        } catch {
+            lastError = String(describing: error)
+        }
+    }
+}
