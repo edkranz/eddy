@@ -1,0 +1,68 @@
+export interface SyncTableDef {
+  /** Every column except the standard sync columns (SC), which the sync service handles itself. */
+  columns: readonly string[];
+  /** Columns stored as TEXT JSON in D1 and sent as real JSON values on the wire. */
+  json: readonly string[];
+  /** Columns stored as INTEGER 0/1 in D1 and sent as true/false on the wire. */
+  bool: readonly string[];
+}
+
+export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
+
+export const SYNC_TABLES: Record<string, SyncTableDef> = {
+  user_settings: {
+    columns: [
+      'id', 'units', 'timezone', 'sex', 'birth_year', 'training_status', 'preferred_training_time', 'hr_rest', 'hr_max',
+      'protein_g_per_kg', 'bar_kg', 'plates', 'bands', 'default_rest_s', 'preferences',
+    ],
+    json: ['plates', 'bands', 'preferences'],
+    bool: [],
+  },
+  equipment_profiles: {
+    columns: ['id', 'name', 'equipment', 'default_weekdays', 'sort'],
+    json: ['equipment', 'default_weekdays'],
+    bool: [],
+  },
+  // Custom exercises only: global reference rows (user_id NULL) are never accepted or returned by sync.
+  exercises: {
+    columns: [
+      'id', 'name', 'source', 'category', 'equipment', 'mechanic', 'force', 'level', 'instructions', 'tracking_type',
+      'bw_factor', 'eccentric_heavy', 'straight_arm', 'muscles', 'media', 'aliases', 'ref_version',
+    ],
+    json: ['equipment', 'instructions', 'muscles', 'media', 'aliases'],
+    bool: ['eccentric_heavy', 'straight_arm'],
+  },
+  routine_folders: { columns: ['id', 'name', 'sort'], json: [], bool: [] },
+  routines: { columns: ['id', 'folder_id', 'name', 'notes', 'doc', 'sort'], json: ['doc'], bool: [] },
+  workouts: {
+    columns: [
+      'id', 'name', 'started_at', 'ended_at', 'routine_id', 'planned_workout_id', 'equipment_profile_id', 'source',
+      'notes', 'external_ref',
+    ],
+    json: [],
+    bool: [],
+  },
+  workout_exercises: { columns: ['id', 'workout_id', 'exercise_id', 'sort', 'superset', 'notes'], json: [], bool: [] },
+  sets: {
+    columns: [
+      'id', 'workout_exercise_id', 'sort', 'type', 'side', 'weight_kg', 'added_kg', 'assist_kg', 'reps', 'hold_s',
+      'duration_s', 'distance_m', 'rir', 'rir_estimated', 'completed_at', 'is_max_test',
+    ],
+    json: [],
+    bool: ['rir_estimated', 'is_max_test'],
+  },
+};
+
+/** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
+export function decodeRow(def: SyncTableDef, row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...row };
+  for (const col of def.json) {
+    const v = out[col];
+    if (typeof v === 'string') out[col] = JSON.parse(v);
+  }
+  for (const col of def.bool) {
+    const v = out[col];
+    if (v !== null && v !== undefined) out[col] = v === 1 || v === true;
+  }
+  return out;
+}
