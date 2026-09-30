@@ -1,0 +1,246 @@
+import SwiftData
+import SwiftUI
+
+/// Full-screen live workout: a card per exercise, a row per set, rest timer bar, tools.
+struct LiveWorkoutView: View {
+    let session: WorkoutSession
+    @Environment(AppModel.self) private var app
+
+    @State private var previous: [String: [SetSnapshot]] = [:]
+    @State private var summary: WorkoutSummary?
+    @State private var addingExercise = false
+    @State private var reordering = false
+    @State private var swapTarget: WorkoutExercise?
+    @State private var plateTarget: PlateTarget?
+    @State private var warmupTarget: WorkoutExercise?
+    @State private var notesTarget: WorkoutExercise?
+    @State private var notesText = ""
+    @State private var confirmFinish = false
+    @State private var confirmDiscard = false
+
+    struct PlateTarget: Identifiable {
+        let id = UUID()
+        var kg: Double?
+    }
+
+    var body: some View {
+        if let summary {
+            WorkoutSummaryView(summary: summary, formatter: app.formatter) { app.closeFinishedWorkout() }
+        } else {
+            workoutBody
+        }
+    }
+
+    private var workoutBody: some View {
+        let exercises = session.exercises
+        return NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        Label { Text(session.workout.startedAt, style: .timer).monospacedDigit() } icon: { Image(systemName: "stopwatch") }
+                        Spacer()
+                        Text("\(completedCount(exercises)) sets").foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
+                    exerciseSection(wex, exIndex: exIndex)
+                }
+                Section {
+                    Button("Add exercise", systemImage: "plus") { addingExercise = true }
+                        .accessibilityIdentifier("addExercise")
+                    if exercises.count > 1 {
+                        Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(session.workout.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityIdentifier("workoutMenu")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Finish") { confirmFinish = true }
+                        .bold()
+                        .accessibilityIdentifier("finishWorkout")
+                }
+            }
+            .safeAreaInset(edge: .bottom) { RestTimerBar(timer: app.restTimer) }
+            .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
+            .alert("Finish workout?", isPresented: $confirmFinish) {
+                Button("Finish") { summary = app.finishActiveWorkout() }
+                    .accessibilityIdentifier("confirmFinish")
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Sets you haven't ticked will be discarded.")
+            }
+            .alert("Discard workout?", isPresented: $confirmDiscard) {
+                Button("Discard", role: .destructive) { app.discardActiveWorkout() }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
+                TextField("Notes", text: $notesText)
+                Button("Save") { if let t = notesTarget { try? session.setNotes(notesText, for: t) } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .sheet(isPresented: $addingExercise) {
+                ExercisePickerView { e in
+                    _ = try? session.addExercise(e.id, restS: app.settings?.defaultRestS ?? 120)
+                }
+            }
+            .sheet(item: $swapTarget) { wex in
+                SwapExerciseView(exerciseId: wex.exerciseId, profileId: session.workout.equipmentProfileId) { newId in
+                    try? session.swapExercise(wex, to: newId)
+                }
+            }
+            .sheet(item: $plateTarget) { target in
+                PlateCalculatorView(initialKg: target.kg, settings: app.settings, formatter: app.formatter)
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $warmupTarget) { wex in
+                WarmupSheet(session: session, wex: wex, previous: previous[wex.exerciseId] ?? [],
+                            settings: app.settings, formatter: app.formatter)
+                    .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
+        }
+    }
+
+    @ViewBuilder
+    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int) -> some View {
+        let exercise = session.exercise(for: wex)
+        let tracking = exercise?.tracking ?? .weightReps
+        let sets = session.sets(for: wex)
+        let prev = previous[wex.exerciseId] ?? []
+        Section {
+            if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+            ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
+                let typeIndex = Self.typeIndex(of: set, in: sets)
+                SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
+                           previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
+                           formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
+                           idSuffix: "\(exIndex)-\(setIndex)", session: session) {
+                    if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
+                        app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
+                    }
+                }
+                .swipeActions {
+                    Button("Delete", role: .destructive) { try? session.removeSet(set) }
+                }
+            }
+            Button("Add set", systemImage: "plus") { _ = try? session.addSet(to: wex) }
+                .font(.subheadline)
+                .accessibilityIdentifier("addSet-\(exIndex)")
+        } header: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exercise?.name ?? wex.exerciseId).font(.headline).textCase(nil)
+                        .accessibilityIdentifier("exerciseName-\(exIndex)")
+                    if let s = wex.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint).textCase(nil) }
+                }
+                Spacer()
+                Menu {
+                    Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
+                    Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
+                    if tracking == .weightReps {
+                        Button("Plate calculator", systemImage: "circle.grid.2x1") {
+                            plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
+                        }
+                        Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
+                    }
+                    Menu("Rest timer") {
+                        ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
+                            Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
+                        }
+                    }
+                    if wex.superset != nil {
+                        Button("Remove from superset") { try? session.removeFromSuperset(wex) }
+                    } else {
+                        Button("Superset with next") { try? session.supersetWithNext(wex) }
+                    }
+                    Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3)
+                }
+                .accessibilityIdentifier("exerciseMenu-\(exIndex)")
+            }
+        }
+    }
+
+    private func loadPrevious(_ exercises: [WorkoutExercise]) {
+        for wex in exercises where previous[wex.exerciseId] == nil {
+            previous[wex.exerciseId] = (try? PreviousPerformance.lastSets(
+                exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id, in: session.context)) ?? []
+        }
+    }
+
+    private func completedCount(_ exercises: [WorkoutExercise]) -> Int {
+        exercises.reduce(0) { $0 + session.sets(for: $1).filter(\.isCompleted).count }
+    }
+
+    /// Position of the set among sets of the same kind (warm-ups vs everything else).
+    static func typeIndex(of set: WorkoutSet, in sets: [WorkoutSet]) -> Int {
+        let isWarmup = set.setType == .warmup
+        return sets.filter { ($0.setType == .warmup) == isWarmup }.firstIndex { $0.id == set.id } ?? 0
+    }
+
+    /// "1", "2"… for working sets; "W", "D", "F", "N" for the other types.
+    static func label(for set: WorkoutSet, in sets: [WorkoutSet]) -> String {
+        guard set.setType == .normal else { return set.setType.shortLabel }
+        let normals = sets.filter { $0.setType == .normal }
+        return "\((normals.firstIndex { $0.id == set.id } ?? 0) + 1)"
+    }
+}
+
+/// Bottom bar with the running rest countdown.
+struct RestTimerBar: View {
+    let timer: RestTimerController
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            if timer.state.isRunning(at: context.date) {
+                HStack(spacing: 16) {
+                    ProgressView(value: timer.state.progress(at: context.date))
+                        .progressViewStyle(.circular)
+                    Text(UnitFormatter.duration(timer.state.remaining(at: context.date)))
+                        .font(.title2.bold()).monospacedDigit()
+                        .accessibilityIdentifier("restRemaining")
+                    Spacer()
+                    Button("−15") { timer.adjust(by: -15) }.buttonStyle(.bordered)
+                    Button("+15") { timer.adjust(by: 15) }.buttonStyle(.bordered)
+                    Button("Skip") { timer.skip() }.buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("skipRest")
+                }
+                .padding()
+                .background(.regularMaterial)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("restTimer")
+            }
+        }
+    }
+}
+
+/// Drag-to-reorder list of the workout's exercises.
+struct ReorderExercisesView: View {
+    let session: WorkoutSession
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(session.exercises) { wex in
+                    Text(session.exercise(for: wex)?.name ?? wex.exerciseId)
+                }
+                .onMove { from, to in try? session.moveExercises(from: from, to: to) }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Reorder")
+            .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
