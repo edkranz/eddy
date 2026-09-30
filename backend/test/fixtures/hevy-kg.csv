@@ -1,0 +1,39 @@
+"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Bench Press (Barbell)",,"Paused first rep, elbows ""tucked""",0,"warmup",60,10,,,
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Bench Press (Barbell)",,"Paused first rep, elbows ""tucked""",1,"normal",100,6,,,8
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Bench Press (Barbell)",,"Paused first rep, elbows ""tucked""",2,"normal",100,6,,,8.5
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Bench Press (Barbell)",,"Paused first rep, elbows ""tucked""",3,"failure",100,5,,,10
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Incline Bench Press (Dumbbell)",0,"",0,"normal",32.5,10,,,8
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Incline Bench Press (Dumbbell)",0,"",1,"normal",32.5,9,,,9
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Lateral Raise (Dumbbell)",0,"",0,"normal",12,15,,,9
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Lateral Raise (Dumbbell)",0,"",1,"dropset",8,10,,,10
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Triceps Dip (Weighted)",,"",0,"normal",10,8,,,8
+"Push Day","10 Mar 2025, 07:02","10 Mar 2025, 08:10","Felt strong, slept 8h","Plank",,"",0,"normal",,,,60,
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Pull Up",,"",0,"normal",,10,,,8
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Pull Up",,"",1,"normal",,8,,,9
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Pull Up (Weighted)",,"",0,"normal",10,5,,,8
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Lat Pulldown (Cable)",1,"",0,"normal",60,10,,,7
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Lat Pulldown (Cable)",1,"",1,"normal",60,10,,,8
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Face Pull",1,"",0,"normal",20,15,,,
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Face Pull",1,"",1,"normal",20,15,,,
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Seated Cable Row - V Grip (Cable)",,"",0,"normal",55,12,,,8
+"Pull Day","12 Mar 2025, 18:30","12 Mar 2025, 19:35","","Bicep Curl (Dumbbell)",,"",0,"normal",14,10,,,9
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Squat (Barbell)",,"",0,"warmup",60,8,,,
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Squat (Barbell)",,"",1,"normal",120,5,,,7
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Squat (Barbell)",,"",2,"normal",120,5,,,8
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Squat (Barbell)",,"",3,"normal",120,5,,,
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Romanian Deadlift (Barbell)",,"",0,"normal",100,8,,,8
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Romanian Deadlift (Barbell)",,"",1,"normal",100,8,,,8
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Leg Press (Machine)",,"",0,"normal",200,12,,,9
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Standing Calf Raise (Machine)",,"",0,"normal",80,15,,,
+"Leg Day","15 Mar 2025, 06:45","15 Mar 2025, 07:50","Knee felt ok.
+Next time +2.5kg","Cable Woodchopper Deluxe",,"",0,"normal",25,12,,,
+"Morning Run","16 Mar 2025, 06:00","16 Mar 2025, 06:31","","Running",,"",0,"normal",,,5.2,1860,
