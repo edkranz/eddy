@@ -1,0 +1,309 @@
+import Foundation
+import Observation
+import SwiftData
+
+/// The live workout. Every mutation is saved immediately so a crash or kill loses nothing;
+/// `WorkoutSession.resume(in:)` reopens the in-progress workout on next launch.
+///
+/// Rows of an in-progress workout have never been synced (SyncEngine holds them back), so
+/// removing a set or exercise, or discarding the workout, deletes the SwiftData rows outright
+/// instead of writing tombstones.
+@MainActor
+@Observable
+final class WorkoutSession {
+    let context: ModelContext
+    let workout: Workout
+    /// Bumped on every mutation so SwiftUI views re-read the fetched rows.
+    private(set) var revision = 0
+    private let clock: () -> Date
+
+    init(workout: Workout, context: ModelContext, clock: @escaping () -> Date = { .now }) {
+        self.workout = workout
+        self.context = context
+        self.clock = clock
+    }
+
+    // MARK: - Start / resume
+
+    static func startEmpty(name: String = "Workout", profileId: UUID? = nil, in context: ModelContext,
+                           clock: @escaping () -> Date = { .now }) throws -> WorkoutSession {
+        let now = clock()
+        let w = Workout(name: name, startedAt: now, equipmentProfileId: profileId, createdAt: now, updatedAt: now)
+        context.insert(w)
+        try context.save()
+        return WorkoutSession(workout: w, context: context, clock: clock)
+    }
+
+    /// Materialises a routine's TemplateDoc into workout exercises and sets.
+    /// Per-side exercises get a left and a right row for each template set.
+    static func start(routine: Routine, defaultRestS: Int, profileId: UUID? = nil, in context: ModelContext,
+                      clock: @escaping () -> Date = { .now }) throws -> WorkoutSession {
+        let session = try startEmpty(name: routine.name, profileId: profileId, in: context, clock: clock)
+        session.workout.routineId = routine.id
+        for item in routine.doc.allItems {
+            let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
+            let wex = try session.insertExercise(item.exerciseId, restS: item.restS ?? defaultRestS,
+                                                 superset: item.superset, notes: item.notes)
+            var sort = 0
+            for t in item.sets {
+                for side in sides(for: tracking) {
+                    let s = WorkoutSet(workoutExerciseId: wex.id, sort: sort, type: t.type, side: side,
+                                       weightKg: t.weightKg, addedKg: t.addedKg, assistKg: t.assistKg,
+                                       holdS: t.holdS, durationS: t.durationS, distanceM: t.distanceM,
+                                       createdAt: session.clock(), updatedAt: session.clock())
+                    s.targetRepsMin = t.repsMin
+                    s.targetRepsMax = t.repsMax
+                    s.targetRir = t.rirTarget
+                    context.insert(s)
+                    sort += 1
+                }
+            }
+        }
+        try session.commit()
+        return session
+    }
+
+    static func resume(in context: ModelContext) throws -> WorkoutSession? {
+        try Workout.active(in: context).map { WorkoutSession(workout: $0, context: context) }
+    }
+
+    // MARK: - Reads
+
+    var exercises: [WorkoutExercise] {
+        _ = revision
+        return (try? WorkoutExercise.forWorkout(workout.id, in: context)) ?? []
+    }
+
+    func sets(for wex: WorkoutExercise) -> [WorkoutSet] {
+        _ = revision
+        return (try? WorkoutSet.forExercise(wex.id, in: context)) ?? []
+    }
+
+    func exercise(for wex: WorkoutExercise) -> Exercise? {
+        try? Exercise.find(id: wex.exerciseId, in: context)
+    }
+
+    // MARK: - Exercises
+
+    @discardableResult
+    func addExercise(_ exerciseId: String, restS: Int) throws -> WorkoutExercise {
+        let wex = try insertExercise(exerciseId, restS: restS, superset: nil, notes: nil)
+        let tracking = exercise(for: wex)?.tracking ?? .weightReps
+        for (i, side) in Self.sides(for: tracking).enumerated() {
+            context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: i, side: side, createdAt: clock(), updatedAt: clock()))
+        }
+        try commit()
+        return wex
+    }
+
+    func removeExercise(_ wex: WorkoutExercise) throws {
+        for s in sets(for: wex) { context.delete(s) }
+        context.delete(wex)
+        try context.save()
+        try renumberExercises()
+        try commit()
+    }
+
+    /// Moves exercises like `List.onMove`.
+    func moveExercises(from source: IndexSet, to destination: Int) throws {
+        var list = exercises
+        list.move(fromOffsets: source, toOffset: destination)
+        for (i, e) in list.enumerated() where e.sort != i {
+            e.sort = i
+            e.touch(at: clock())
+        }
+        try commit()
+    }
+
+    /// Replaces the exercise but keeps the logged sets.
+    func swapExercise(_ wex: WorkoutExercise, to exerciseId: String) throws {
+        wex.exerciseId = exerciseId
+        wex.touch(at: clock())
+        try commit()
+    }
+
+    /// Links `wex` with the exercise after it into a superset (reusing its label if it has one).
+    func supersetWithNext(_ wex: WorkoutExercise) throws {
+        let list = exercises
+        guard let i = list.firstIndex(where: { $0.id == wex.id }), i + 1 < list.count else { return }
+        let label = wex.superset ?? list[i + 1].superset ?? nextSupersetLabel(in: list)
+        for e in [list[i], list[i + 1]] {
+            e.superset = label
+            e.touch(at: clock())
+        }
+        try commit()
+    }
+
+    func removeFromSuperset(_ wex: WorkoutExercise) throws {
+        wex.superset = nil
+        wex.touch(at: clock())
+        try commit()
+    }
+
+    func setNotes(_ notes: String, for wex: WorkoutExercise) throws {
+        wex.notes = notes.isEmpty ? nil : notes
+        wex.touch(at: clock())
+        try commit()
+    }
+
+    /// Rest seconds for this exercise (local only; 0 = no timer).
+    func setRest(_ seconds: Int, for wex: WorkoutExercise) throws {
+        wex.restS = seconds
+        try commit()
+    }
+
+    // MARK: - Sets
+
+    /// Adds a set, copying load from the last set so the user only edits what changed.
+    @discardableResult
+    func addSet(to wex: WorkoutExercise, type: SetType = .normal) throws -> WorkoutSet {
+        let existing = sets(for: wex)
+        let last = existing.last
+        let s = WorkoutSet(workoutExerciseId: wex.id, sort: (last?.sort ?? -1) + 1, type: type,
+                           side: last?.setSide.map { $0 == .left ? .right : .left },
+                           weightKg: last?.weightKg, addedKg: last?.addedKg, assistKg: last?.assistKg,
+                           createdAt: clock(), updatedAt: clock())
+        context.insert(s)
+        try commit()
+        return s
+    }
+
+    func removeSet(_ set: WorkoutSet) throws {
+        context.delete(set)
+        try commit()
+    }
+
+    /// Applies an edit to a set and saves.
+    func update(_ set: WorkoutSet, _ edit: (WorkoutSet) -> Void) throws {
+        edit(set)
+        set.touch(at: clock())
+        try commit()
+    }
+
+    /// Marks a set done. Empty inputs take the previous performance (tap-the-check-to-repeat).
+    func complete(_ set: WorkoutSet, fallback: SetSnapshot? = nil) throws {
+        if let f = fallback {
+            if set.weightKg == nil { set.weightKg = f.weightKg }
+            if set.addedKg == nil { set.addedKg = f.addedKg }
+            if set.assistKg == nil { set.assistKg = f.assistKg }
+            if set.reps == nil { set.reps = f.reps }
+            if set.holdS == nil { set.holdS = f.holdS }
+            if set.durationS == nil { set.durationS = f.durationS }
+            if set.distanceM == nil { set.distanceM = f.distanceM }
+        }
+        if set.reps == nil, let target = set.targetRepsMax ?? set.targetRepsMin { set.reps = target }
+        set.completedAt = clock()
+        set.touch(at: clock())
+        try commit()
+    }
+
+    func uncomplete(_ set: WorkoutSet) throws {
+        set.completedAt = nil
+        set.touch(at: clock())
+        try commit()
+    }
+
+    /// Inserts generated warm-up sets before the existing sets of an exercise.
+    func insertWarmups(_ warmups: [WarmupSet], into wex: WorkoutExercise) throws {
+        let existing = sets(for: wex)
+        for (i, w) in warmups.enumerated() {
+            context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: i, type: .warmup, weightKg: w.weightKg,
+                                      reps: w.reps, createdAt: clock(), updatedAt: clock()))
+        }
+        for (j, s) in existing.enumerated() {
+            s.sort = warmups.count + j
+            s.touch(at: clock())
+        }
+        try commit()
+    }
+
+    /// Rest to start after completing a set of `wex`, or nil for no timer. Inside a superset
+    /// the timer only runs after the last exercise of the group (you move straight on otherwise).
+    func restSeconds(after wex: WorkoutExercise, defaultRestS: Int) -> Int? {
+        if let label = wex.superset {
+            let members = exercises.filter { $0.superset == label }
+            if let last = members.last, last.id != wex.id { return nil }
+        }
+        let rest = wex.restS ?? defaultRestS
+        return rest > 0 ? rest : nil
+    }
+
+    // MARK: - Finish / discard
+
+    /// Ends the workout: drops unfinished sets and empty exercises, stamps `endedAt`, and marks
+    /// every remaining row dirty so the next sync pushes the whole workout.
+    @discardableResult
+    func finish() throws -> WorkoutSummary {
+        let now = clock()
+        var logs: [WorkoutSummary.ExerciseLog] = []
+        for wex in exercises {
+            let all = sets(for: wex)
+            for s in all where !s.isCompleted { context.delete(s) }
+            let done = all.filter(\.isCompleted)
+            if done.isEmpty {
+                context.delete(wex)
+                continue
+            }
+            for (i, s) in done.enumerated() {
+                s.sort = i
+                s.touch(at: now)
+            }
+            wex.touch(at: now)
+            let ex = exercise(for: wex)
+            logs.append(.init(exerciseId: wex.exerciseId, name: ex?.name ?? wex.exerciseId,
+                              tracking: ex?.tracking ?? .weightReps, sets: done.map(SetSnapshot.init)))
+        }
+        try context.save()
+        try renumberExercises()
+        workout.endedAt = now
+        workout.touch(at: now)
+        try commit()
+        let best = try WorkoutSummary.previousBest(exerciseIds: Set(logs.map(\.exerciseId)), excluding: workout.id, in: context)
+        return WorkoutSummary.make(durationS: now.timeIntervalSince(workout.startedAt), logs: logs, previousBestE1rm: best)
+    }
+
+    /// Throws the workout away entirely (it was never synced).
+    func discard() throws {
+        for wex in (try? WorkoutExercise.forWorkout(workout.id, in: context)) ?? [] {
+            for s in sets(for: wex) { context.delete(s) }
+            context.delete(wex)
+        }
+        context.delete(workout)
+        try context.save()
+        revision += 1
+    }
+
+    // MARK: - Private
+
+    /// Per-side exercises log a left and a right row; everything else one row with no side.
+    static func sides(for tracking: TrackingType) -> [SetSide?] {
+        tracking.isPerSide ? [.left, .right] : [nil]
+    }
+
+    private func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?) throws -> WorkoutExercise {
+        let sort = (exercises.last?.sort ?? -1) + 1
+        let wex = WorkoutExercise(workoutId: workout.id, exerciseId: exerciseId, sort: sort, superset: superset,
+                                  notes: notes, restS: restS, createdAt: clock(), updatedAt: clock())
+        context.insert(wex)
+        try context.save()
+        return wex
+    }
+
+    private func renumberExercises() throws {
+        for (i, e) in exercises.enumerated() where e.sort != i {
+            e.sort = i
+            e.touch(at: clock())
+        }
+    }
+
+    private func nextSupersetLabel(in list: [WorkoutExercise]) -> String {
+        let used = Set(list.compactMap(\.superset))
+        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init).first { !used.contains($0) } ?? UUIDv7.string()
+    }
+
+    private func commit() throws {
+        workout.updatedAt = clock()
+        try context.save()
+        revision += 1
+    }
+}
