@@ -1,0 +1,19 @@
+{
+  "abdominals": [{ "muscle_id": "abs", "weight": 1 }],
+  "abductors": [{ "muscle_id": "abductors", "weight": 1 }],
+  "adductors": [{ "muscle_id": "adductors", "weight": 1 }],
+  "biceps": [{ "muscle_id": "biceps", "weight": 1 }],
+  "calves": [{ "muscle_id": "calves", "weight": 1 }],
+  "chest": [{ "muscle_id": "chest", "weight": 1 }],
+  "forearms": [{ "muscle_id": "forearms", "weight": 1 }],
+  "glutes": [{ "muscle_id": "glutes", "weight": 1 }],
+  "hamstrings": [{ "muscle_id": "hamstrings", "weight": 1 }],
+  "lats": [{ "muscle_id": "lats", "weight": 1 }],
+  "lower back": [{ "muscle_id": "lower_back", "weight": 1 }],
+  "middle back": [{ "muscle_id": "upper_back", "weight": 1 }, { "muscle_id": "rear_delts", "weight": 0.5 }],
+  "neck": [{ "muscle_id": "neck", "weight": 1 }],
+  "quadriceps": [{ "muscle_id": "quads", "weight": 1 }],
+  "shoulders": [{ "muscle_id": "front_delts", "weight": 1 }, { "muscle_id": "side_delts", "weight": 0.5 }],
+  "traps": [{ "muscle_id": "traps", "weight": 1 }],
+  "triceps": [{ "muscle_id": "triceps", "weight": 1 }]
+}
