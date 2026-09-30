@@ -14,7 +14,7 @@
       "binding": "DB",
       "database_name": "eddy",
       // Replaced by scripts/deploy.sh with the real ID from `wrangler d1 create eddy`. Local dev and tests ignore it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d9f9f6ae-069e-4c57-8e23-a755c3b96825",
       "migrations_dir": "migrations"
     }
   ],

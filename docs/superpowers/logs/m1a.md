@@ -24,3 +24,24 @@ Each entry: task, what differed, why.
 
 - **What differed:** item 3 of the appended §12 includes `parallettes` in the vocabulary.
 - **Why:** reconciliation R2.
+
+## Deploy (R10): done by hand, not by `deploy.sh`
+
+- **Zone check:** `eddy.au` is active on the logged-in account (Cloudflare API, `zones?name=eddy.au`).
+- **What differed:** I ran the steps one at a time instead of `deploy.sh`:
+  1. `wrangler d1 create eddy --location oc`, and wrote its ID into `backend/wrangler.jsonc`
+     (`d9f9f6ae-069e-4c57-8e23-a755c3b96825`).
+  2. Applied the migrations remotely and loaded `seed/reference.sql` remotely.
+  3. Deployed once with a temporary config that had no routes and `workers_dev: false`.
+  4. `wrangler secret put SESSION_SECRET` with a fresh random 48-character value. The value was not recorded.
+  5. Ran a dry-run `domains/changeset` for `api.eddy.au`: `conflicting: []`, and no other Worker owns the hostname.
+  6. Ran `wrangler deploy` with the real config, which attached the `api.eddy.au` custom domain.
+- **Why:**
+  - In a non-TTY shell, `wrangler deploy` sets `override_existing_dns_record: true` for custom domains.
+  - The OAuth token cannot read DNS records.
+  - The dry run proved nothing existing would be overwritten before the domain was attached.
+  - `deploy.sh` would also have set a 64-character secret, but the task asked for 48 characters.
+- **Smoke test:**
+  - `GET https://api.eddy.au/v1/reference` returns 401 `unauthorized`.
+  - `/v1/health` returns `{"ok":true}`.
+  - `POST /v1/auth/dev` returns 404, which shows `DEV_AUTH` is not set in production.
