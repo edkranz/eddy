@@ -1,0 +1,234 @@
+import { allocateSeq } from '../../db/seq';
+import { loadExercises, type ExerciseRow } from '../../exercises/repo';
+import { gunzipBase64, gzipBase64 } from '../../lib/compress';
+import { badRequest, notFoundError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { nowIso } from '../../lib/time';
+import { matchHevyNames, type Suggestion } from './match';
+import { parseHevyCsv, type HevyExercise, type HevySet, type HevyWorkout } from './parse';
+
+export const JOB_TTL_MS = 24 * 3600 * 1000;
+const DEFAULT_TZ = 'Australia/Sydney';
+/** Max statements per D1 batch. Whole workouts are never split across batches. */
+const BATCH_STATEMENTS = 200;
+
+interface ImportPayload {
+  v: 1;
+  workouts: HevyWorkout[];
+  /** hevy_name → exercise_id for names the matcher resolved on its own. */
+  matches: Record<string, string>;
+}
+
+export interface PreviewResult {
+  import_id: string;
+  workouts: number;
+  sets: number;
+  unmatched: { hevy_name: string; suggestions: Suggestion[] }[];
+}
+
+export interface CommitResult {
+  imported_workouts: number;
+  skipped_duplicates: number;
+}
+
+/** Dedupe key per spec §10: start time + title. */
+export function externalRef(w: HevyWorkout): string {
+  return `hevy:${w.start_time}|${w.title}`;
+}
+
+/** RIR = 10 − RPE, clamped to the 0–5 scale; a missing RPE means RIR 2, flagged as estimated. */
+export function rirFromRpe(rpe: number | null): { rir: number; rir_estimated: 0 | 1 } {
+  if (rpe === null) return { rir: 2, rir_estimated: 1 };
+  return { rir: Math.min(5, Math.max(0, Math.round(10 - rpe))), rir_estimated: 0 };
+}
+
+/** Maps one Hevy set onto our set columns, using the matched exercise's tracking type. */
+export function convertSet(s: HevySet, exercise: Pick<ExerciseRow, 'tracking_type'>, hevyName: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    type: s.type,
+    weight_kg: null,
+    added_kg: null,
+    assist_kg: null,
+    reps: s.reps,
+    hold_s: null,
+    duration_s: s.duration_s,
+    distance_m: s.distance_m,
+  };
+  switch (exercise.tracking_type) {
+    case 'bodyweight_reps':
+    case 'reps_per_side':
+      if (/assist/i.test(hevyName)) out.assist_kg = s.weight_kg;
+      else out.added_kg = s.weight_kg;
+      break;
+    case 'hold':
+    case 'hold_per_side':
+      out.hold_s = s.duration_s;
+      out.duration_s = null;
+      out.added_kg = s.weight_kg;
+      break;
+    default:
+      out.weight_kg = s.weight_kg;
+  }
+  if (exercise.tracking_type === 'duration' || exercise.tracking_type === 'distance_duration') {
+    // Effort is not rated for cardio; RIR would be meaningless.
+    out.rir = null;
+    out.rir_estimated = 0;
+  } else Object.assign(out, rirFromRpe(s.rpe));
+  return out;
+}
+
+async function userTimezone(db: D1Database, userId: string): Promise<string> {
+  const row = await db.prepare(`SELECT timezone FROM user_settings WHERE id = ?`).bind(userId).first<{ timezone: string }>();
+  return row?.timezone ?? DEFAULT_TZ;
+}
+
+async function userMap(db: D1Database, userId: string): Promise<Map<string, string>> {
+  const { results } = await db
+    .prepare(`SELECT hevy_name, exercise_id FROM hevy_exercise_map WHERE user_id = ?`)
+    .bind(userId)
+    .all<{ hevy_name: string; exercise_id: string }>();
+  return new Map(results.map((r) => [r.hevy_name, r.exercise_id]));
+}
+
+function distinctNames(workouts: HevyWorkout[]): string[] {
+  return [...new Set(workouts.flatMap((w) => w.exercises.map((e) => e.hevy_name)))];
+}
+
+export async function previewHevyImport(db: D1Database, userId: string, csv: string): Promise<PreviewResult> {
+  await db.prepare(`DELETE FROM import_jobs WHERE created_at < ?`).bind(new Date(Date.now() - JOB_TTL_MS).toISOString()).run();
+  const workouts = parseHevyCsv(csv, await userTimezone(db, userId));
+  if (workouts.length === 0) throw badRequest('CSV contains no workouts');
+
+  const results = matchHevyNames(distinctNames(workouts), await loadExercises(db, userId), await userMap(db, userId));
+  const matches: Record<string, string> = {};
+  for (const r of results) if (r.exercise_id) matches[r.hevy_name] = r.exercise_id;
+
+  const importId = uuidv7();
+  const payload: ImportPayload = { v: 1, workouts, matches };
+  await db
+    .prepare(`INSERT INTO import_jobs (id, user_id, payload, created_at) VALUES (?, ?, ?, ?)`)
+    .bind(importId, userId, await gzipBase64(JSON.stringify(payload)), nowIso())
+    .run();
+
+  return {
+    import_id: importId,
+    workouts: workouts.length,
+    sets: workouts.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.length, 0), 0),
+    unmatched: results.filter((r) => r.exercise_id === null).map((r) => ({ hevy_name: r.hevy_name, suggestions: r.suggestions })),
+  };
+}
+
+function workoutStatements(
+  db: D1Database,
+  userId: string,
+  w: HevyWorkout,
+  resolve: (e: HevyExercise) => ExerciseRow,
+  now: string,
+  nextSeq: () => number,
+): D1PreparedStatement[] {
+  const stmts: D1PreparedStatement[] = [];
+  const workoutId = uuidv7(Date.parse(w.start_time));
+  stmts.push(
+    db
+      .prepare(
+        `INSERT INTO workouts (id, name, started_at, ended_at, source, notes, external_ref, user_id, created_at, updated_at, server_seq)
+         VALUES (?, ?, ?, ?, 'hevy_import', ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(workoutId, w.title, w.start_time, w.end_time, w.description, externalRef(w), userId, now, now, nextSeq()),
+  );
+  w.exercises.forEach((hx, i) => {
+    const exercise = resolve(hx);
+    const wexId = uuidv7();
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO workout_exercises (id, workout_id, exercise_id, sort, superset, notes, user_id, created_at, updated_at, server_seq)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(wexId, workoutId, exercise.id, i, hx.superset_id === null ? null : `hevy-${hx.superset_id}`, hx.notes, userId, now, now, nextSeq()),
+    );
+    hx.sets.forEach((s, j) => {
+      const v = convertSet(s, exercise, hx.hevy_name);
+      stmts.push(
+        db
+          .prepare(
+            `INSERT INTO sets (id, workout_exercise_id, sort, type, weight_kg, added_kg, assist_kg, reps, hold_s, duration_s,
+                               distance_m, rir, rir_estimated, user_id, created_at, updated_at, server_seq)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            uuidv7(), wexId, j, v.type, v.weight_kg, v.added_kg, v.assist_kg, v.reps, v.hold_s, v.duration_s,
+            v.distance_m, v.rir, v.rir_estimated, userId, now, now, nextSeq(),
+          ),
+      );
+    });
+  });
+  return stmts;
+}
+
+export async function commitHevyImport(
+  db: D1Database,
+  userId: string,
+  importId: string,
+  mappings: Record<string, string>,
+): Promise<CommitResult> {
+  const job = await db
+    .prepare(`SELECT payload FROM import_jobs WHERE id = ? AND user_id = ? AND created_at >= ?`)
+    .bind(importId, userId, new Date(Date.now() - JOB_TTL_MS).toISOString())
+    .first<{ payload: string }>();
+  if (!job) throw notFoundError(`Import '${importId}' not found or expired`);
+  const payload = JSON.parse(await gunzipBase64(job.payload)) as ImportPayload;
+
+  const exercises = new Map((await loadExercises(db, userId)).map((e) => [e.id, e]));
+  const unknown = Object.values(mappings).filter((id) => !exercises.has(id));
+  if (unknown.length > 0) throw badRequest('Mappings reference unknown exercises', { unknown_exercise_ids: [...new Set(unknown)] });
+  const resolved: Record<string, string> = { ...payload.matches, ...mappings };
+  const missing = distinctNames(payload.workouts).filter((n) => !resolved[n] || !exercises.has(resolved[n]!));
+  if (missing.length > 0) throw badRequest('Some Hevy exercises are not mapped', { missing });
+
+  const mapEntries = Object.entries(mappings);
+  if (mapEntries.length > 0) {
+    await db.batch(
+      mapEntries.map(([name, id]) =>
+        db.prepare(`INSERT OR REPLACE INTO hevy_exercise_map (user_id, hevy_name, exercise_id) VALUES (?, ?, ?)`).bind(userId, name, id),
+      ),
+    );
+  }
+
+  const { results } = await db
+    .prepare(`SELECT external_ref FROM workouts WHERE user_id = ? AND external_ref LIKE 'hevy:%'`)
+    .bind(userId)
+    .all<{ external_ref: string }>();
+  const seen = new Set(results.map((r) => r.external_ref));
+  const fresh: HevyWorkout[] = [];
+  let skipped = 0;
+  for (const w of payload.workouts) {
+    const ref = externalRef(w);
+    if (seen.has(ref)) skipped++;
+    else {
+      seen.add(ref);
+      fresh.push(w);
+    }
+  }
+
+  if (fresh.length > 0) {
+    const rowCount = fresh.reduce((n, w) => n + 1 + w.exercises.reduce((m, e) => m + 1 + e.sets.length, 0), 0);
+    let seq = await allocateSeq(db, userId, rowCount);
+    const nextSeq = () => seq++;
+    const now = nowIso();
+    const resolve = (e: HevyExercise) => exercises.get(resolved[e.hevy_name]!)!;
+    let batch: D1PreparedStatement[] = [];
+    for (const w of fresh) {
+      const stmts = workoutStatements(db, userId, w, resolve, now, nextSeq);
+      if (batch.length > 0 && batch.length + stmts.length > BATCH_STATEMENTS) {
+        await db.batch(batch);
+        batch = [];
+      }
+      batch.push(...stmts);
+    }
+    if (batch.length > 0) await db.batch(batch);
+  }
+
+  await db.prepare(`DELETE FROM import_jobs WHERE id = ?`).bind(importId).run();
+  return { imported_workouts: fresh.length, skipped_duplicates: skipped };
+}
