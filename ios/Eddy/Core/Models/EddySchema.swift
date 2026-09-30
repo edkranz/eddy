@@ -4,7 +4,7 @@ import SwiftData
 /// All SwiftData model types and the container factory.
 enum EddySchema {
     static let models: [any PersistentModel.Type] = [
-        Muscle.self, Exercise.self,
+        Muscle.self, Exercise.self, UserSettings.self, EquipmentProfile.self,
     ]
 
     /// Opens the store. If an on-disk store cannot be opened (for example a development build

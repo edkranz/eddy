@@ -1,0 +1,127 @@
+import Foundation
+import SwiftData
+
+/// Table `user_settings`. One row per user; `id == user_id`.
+@Model
+final class UserSettings {
+    @Attribute(.unique) var id: UUID
+    var units: String
+    var timezone: String
+    var sex: String?
+    var birthYear: Int?
+    var trainingStatus: String
+    var preferredTrainingTime: String
+    var hrRest: Double?
+    var hrMax: Double?
+    var proteinGPerKg: Double
+    var barKg: Double
+    var plates: [PlateSpec]
+    var bands: [BandSpec]
+    var defaultRestS: Int
+    /// JSON object bytes (goals, days per week, free text for Claude).
+    var preferences: Data
+    var createdAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+    var serverSeq: Int
+    var needsSync: Bool
+
+    static let defaultPlates: [PlateSpec] = [
+        PlateSpec(kg: 25, count: 4), PlateSpec(kg: 20, count: 2), PlateSpec(kg: 15, count: 2),
+        PlateSpec(kg: 10, count: 2), PlateSpec(kg: 5, count: 2), PlateSpec(kg: 2.5, count: 2),
+        PlateSpec(kg: 1.25, count: 2),
+    ]
+    /// Approximate assistance of Rogue Monster bands, editable in Settings.
+    static let defaultBands: [BandSpec] = [
+        BandSpec(color: "orange", kg: 5), BandSpec(color: "red", kg: 10), BandSpec(color: "black", kg: 16),
+        BandSpec(color: "purple", kg: 23), BandSpec(color: "green", kg: 30), BandSpec(color: "blue", kg: 40),
+    ]
+
+    init(id: UUID, units: UnitSystem = .metric, timezone: String = "Australia/Sydney",
+         trainingStatus: String = "trained", barKg: Double = 20,
+         plates: [PlateSpec] = UserSettings.defaultPlates, bands: [BandSpec] = UserSettings.defaultBands,
+         defaultRestS: Int = 120, createdAt: Date = .now, updatedAt: Date = .now, needsSync: Bool = false) {
+        self.id = id; self.units = units.rawValue; self.timezone = timezone; self.sex = nil
+        self.birthYear = nil; self.trainingStatus = trainingStatus; self.preferredTrainingTime = "07:00"
+        self.hrRest = nil; self.hrMax = nil; self.proteinGPerKg = 1.6; self.barKg = barKg
+        self.plates = plates; self.bands = bands; self.defaultRestS = defaultRestS
+        self.preferences = Data("{}".utf8); self.createdAt = createdAt; self.updatedAt = updatedAt
+        self.deletedAt = nil; self.serverSeq = 0; self.needsSync = needsSync
+    }
+
+    var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }
+    var formatter: UnitFormatter { UnitFormatter(system: unitSystem) }
+
+    static func find(id: UUID, in context: ModelContext) throws -> UserSettings? {
+        var d = FetchDescriptor<UserSettings>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return try context.fetch(d).first
+    }
+
+    /// The user's settings row. If none exists yet, inserts defaults stamped at the epoch and
+    /// not dirty, so any row the server already holds wins on the first pull and defaults are
+    /// only pushed once the user edits something.
+    static func current(userId: UUID, in context: ModelContext) throws -> UserSettings {
+        if let s = try find(id: userId, in: context) { return s }
+        let epoch = Date(timeIntervalSince1970: 0)
+        let s = UserSettings(id: userId, createdAt: epoch, updatedAt: epoch, needsSync: false)
+        context.insert(s)
+        return s
+    }
+}
+
+extension UserSettings: SyncRecord {
+    static let tableName = "user_settings"
+    var syncId: String { id.wireString }
+
+    func toRow() -> Row {
+        var row = syncColumns()
+        row["units"] = .string(units)
+        row["timezone"] = .string(timezone)
+        row["sex"] = .from(sex)
+        row["birth_year"] = .from(birthYear)
+        row["training_status"] = .string(trainingStatus)
+        row["preferred_training_time"] = .string(preferredTrainingTime)
+        row["hr_rest"] = .from(hrRest)
+        row["hr_max"] = .from(hrMax)
+        row["protein_g_per_kg"] = .number(proteinGPerKg)
+        row["bar_kg"] = .number(barKg)
+        row["plates"] = (try? JSONValue.encode(plates)) ?? .array([])
+        row["bands"] = (try? JSONValue.encode(bands)) ?? .array([])
+        row["default_rest_s"] = .from(defaultRestS)
+        row["preferences"] = (try? JSONDecoder().decode(JSONValue.self, from: preferences)) ?? .object([:])
+        return row
+    }
+
+    static func apply(row: Row, in context: ModelContext) throws {
+        let id = try row.requireUUID("id")
+        let incoming = try row.requireDate("updated_at")
+        let existing = try find(id: id, in: context)
+        guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
+        let s = existing ?? {
+            let s = UserSettings(id: id)
+            context.insert(s)
+            return s
+        }()
+        s.units = row.string("units") ?? "metric"
+        s.timezone = row.string("timezone") ?? "Australia/Sydney"
+        s.sex = row.string("sex")
+        s.birthYear = row.int("birth_year")
+        s.trainingStatus = row.string("training_status") ?? "trained"
+        s.preferredTrainingTime = row.string("preferred_training_time") ?? "07:00"
+        s.hrRest = row.double("hr_rest")
+        s.hrMax = row.double("hr_max")
+        s.proteinGPerKg = row.double("protein_g_per_kg") ?? 1.6
+        s.barKg = row.double("bar_kg") ?? 20
+        s.plates = row.json("plates", as: [PlateSpec].self) ?? UserSettings.defaultPlates
+        s.bands = row.json("bands", as: [BandSpec].self) ?? UserSettings.defaultBands
+        s.defaultRestS = row.int("default_rest_s") ?? 120
+        let prefs = row.json("preferences", as: JSONValue.self) ?? .object([:])
+        s.preferences = (try? JSONEncoder().encode(prefs)) ?? Data("{}".utf8)
+        s.applySyncColumns(row)
+    }
+
+    static func fetchDirty(in context: ModelContext) throws -> [UserSettings] {
+        try context.fetch(FetchDescriptor<UserSettings>(predicate: #Predicate { $0.needsSync }))
+    }
+}
