@@ -29,7 +29,7 @@ function zonedParts(utcMs: number, timeZone: string): Record<string, number> {
 }
 
 /** Offset of `timeZone` from UTC at the instant `utcMs`, in ms (Sydney in winter: +36_000_000). */
-function tzOffsetMs(utcMs: number, timeZone: string): number {
+export function tzOffsetMs(utcMs: number, timeZone: string): number {
   const p = zonedParts(utcMs, timeZone);
   const asUtc = Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!);
   return asUtc - Math.floor(utcMs / 1000) * 1000;

@@ -1,8 +1,9 @@
-import { localToUtcIso } from './time';
+import { localDate, localToUtcIso, tzOffsetMs } from './time';
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 
 export function isLocalDate(s: string): boolean {
   if (!LOCAL_DATE.test(s)) return false;
@@ -39,4 +40,37 @@ export function formatLocal(epoch: number, timeZone: string): string {
   return new Intl.DateTimeFormat('en-AU', {
     timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(new Date(epoch));
+}
+
+/** 'HH:MM' (24h, two digits each) → minutes after midnight, else null. */
+export function parseHhmm(s: string): number | null {
+  const match = HH_MM.exec(s);
+  return match ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5)) : null;
+}
+
+/** The local calendar date of epoch ms `epochMs` in `timeZone`. */
+export function localDateOf(epochMs: number, timeZone: string): string {
+  return localDate(new Date(epochMs).toISOString(), timeZone);
+}
+
+/** ISO weekday of a local date: 1 = Monday … 7 = Sunday. */
+export function isoWeekday(date: string): number {
+  const w = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return w === 0 ? 7 : w;
+}
+
+/**
+ * M8: epoch ms of wall time `minutes` after midnight on `date` in `timeZone`, or null when that wall time does not
+ * exist (spring-forward gap). A repeated wall time (fall-back) gives its first occurrence, like iOS `.first`.
+ * Unlike `zonedDateTimeToEpoch`, a gap time is not moved forward: GTG prompts skip it.
+ */
+export function wallTimeToEpoch(date: string, minutes: number, timeZone: string): number | null {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const naive = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60, 0);
+  const candidates = new Set<number>();
+  for (const probe of [naive - 12 * HOUR_MS, naive, naive + 12 * HOUR_MS]) {
+    candidates.add(naive - tzOffsetMs(probe, timeZone));
+  }
+  const valid = [...candidates].filter((c) => c + tzOffsetMs(c, timeZone) === naive).sort((a, b) => a - b);
+  return valid[0] ?? null;
 }
