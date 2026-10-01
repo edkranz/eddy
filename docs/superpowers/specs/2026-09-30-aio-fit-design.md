@@ -112,7 +112,7 @@ Personal use is orders of magnitude below these limits.
 | Exercise photos and videos | wger | CC-BY-SA, attribution per item | Optional per exercise |
 | Calisthenics and flexibility ladders | Our own curation (see the research doc) | Our own text | `data/skills/*.json` |
 | Whole foods | AFCD Release 3 (FSANZ) | CC BY-SA 3.0 AU + FSANZ terms (licence link, limitation statement) | Converted to SQL. Seeded into D1 and bundled in the app (~1.6k rows) |
-| Barcodes | Open Food Facts API | ODbL; send the `User-Agent: Eddy/1.0 (ed@kranz.au)` header | Looked up through the Worker, cached in `foods` |
+| Barcodes | Open Food Facts API | ODbL; send the `User-Agent: Eddy/1.0 (+https://api.eddy.au)` header | Looked up through the Worker, cached in `foods` |
 | Fallback foods | USDA FoodData Central | CC0 | Searched through the Worker when OFF misses |
 | Heatmap | MuscleMap (SPM) | MIT | `BodyMapView` implementation |
 

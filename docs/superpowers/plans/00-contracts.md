@@ -16,6 +16,13 @@ Every milestone plan MUST follow this document. It fixes the names, schema, wire
 5. **Criterion JSON (M5)** extends spec §5: `{ type: 'reps', sets, target, max_rir?, per_side?, added_load_bw_pct? } | { type: 'hold', sets, target, per_side? } | { type: 'negatives', sets, target, eccentric_s, per_side? } | { type: 'measurement', metric, unit: 'cm'|'deg'|'s', comparator: 'lte'|'gte', target } | { type: 'self_assessed', description }`. `max_rir` is coaching advice only: a set that reaches the target counts whatever its RIR (reconciliation R5). The zod source of truth is `backend/src/shared/skills.ts`.
 
 6. **GTG engine inputs (M8):** `EngineInput` gains optional `gtgPrograms` and `plannedSessions`, which `TrainingState.gtg` and the `gtg_fatigue` plan rule need. Wall-clock ↔ epoch conversion reuses `backend/src/lib/zoned.ts` and `lib/time.ts` (M4/M6), not a new `engine/zoned.ts`.
+7. **foods (M9):** `source TEXT NOT NULL DEFAULT 'custom'`, `protein_per_100g REAL NOT NULL`, `servings TEXT NOT NULL DEFAULT '[]'`. `SYNC_TABLES.foods` omits `source` and `ref_version` (listed in `SERVER_ONLY_COLUMNS`), so every synced food is `custom`. Global rows (`user_id NULL`) are AFCD reference rows (`ref_version` set) or cached OFF/USDA rows (`ref_version NULL`, `server_seq 0`, IDs `off-<barcode>` / `usda-<fdcId>`); they are never pulled, and a push onto one is rejected (`invalid_id` or `forbidden`).
+8. **food_logs.note (M9):** always holds the display label snapshot (food name at log time, or quick-add text), so a log renders on devices that never cached its food.
+9. **saved_meals.items (M9):** JSON `[{ food_id: string|null, name, grams: number|null, protein_g, kcal: number|null }]`.
+10. **TrainingState.protein (M9):** `{ today_g, target_g: number|null, avg_7d_g } | null`. `target_g` is null without a body weight; `avg_7d_g` averages the 7 complete local days before today that have at least one log (0 if none).
+11. **iOS custom foods (M9):** SwiftData `CustomFood` (`id: UUID`, `SyncRecord`, table `foods`). `Food` (`id: String`) holds only AFCD and cached OFF/USDA rows and is never synced.
+12. **AFCD pipeline (M9):** `data/scripts/fetch-afcd.ts` downloads only with `--accept-afcd-licence` or `AFCD_ACCEPT_LICENCE=1`; the build commits `data/derived/afcd-foods.json` (stable per-row `ref_version`) and `data/derived/AFCD-NOTICE.txt`, and reuses them when the xlsx is absent (no foods at all when neither exists).
+13. **Open Food Facts User-Agent (M9):** `Eddy/1.0 (+https://api.eddy.au)` (no personal email address in the header).
 
 ## 1. Repo layout
 
@@ -224,9 +231,10 @@ CREATE TABLE import_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TE
 
 ### 0009_protein.sql (M9)
 
-- `foods (id TEXT PK, user_id TEXT NULL, source, name, brand, barcode, protein_per_100g REAL, kcal_per_100g REAL, servings TEXT, ref_version INTEGER, created_at, updated_at, deleted_at, server_seq)`
-- `food_logs (id, at TEXT, food_id TEXT, grams REAL, protein_g REAL NOT NULL, kcal REAL, note TEXT, <SC>)`
+- `foods (id TEXT PK, user_id TEXT NULL, source TEXT NOT NULL DEFAULT 'custom', name, brand, barcode, protein_per_100g REAL NOT NULL, kcal_per_100g REAL, servings TEXT NOT NULL DEFAULT '[]', ref_version INTEGER, created_at, updated_at, deleted_at, server_seq)` + `idx_foods_barcode`
+- `food_logs (id, at TEXT, food_id TEXT, grams REAL, protein_g REAL NOT NULL, kcal REAL, note TEXT, <SC>)` + `idx_food_logs_at (user_id, at)`
 - `saved_meals (id, name, items TEXT, <SC>)`
+- Food wire object: `{ id, source, name, brand, barcode, protein_per_100g, kcal_per_100g, servings: [{ label, grams }] }` (+ `ref_version` for reference rows)
 
 M7 (mobility) has no migration. Its data lives in `exercises`, `routines.doc.guided` and `sets`.
 

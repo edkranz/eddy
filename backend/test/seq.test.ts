@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { allocateSeq } from '../src/db/seq';
-import { decodeRow, SYNC_TABLES } from '../src/db/sync-tables';
+import { decodeRow, SERVER_ONLY_COLUMNS, SYNC_TABLES } from '../src/db/sync-tables';
 
 describe('allocateSeq', () => {
   it('hands out consecutive ranges per user', async () => {
@@ -20,10 +20,10 @@ describe('allocateSeq', () => {
 });
 
 describe('SYNC_TABLES', () => {
-  it('registers the M1–M8 tables', () => {
+  it('registers the M1–M9 tables', () => {
     expect(Object.keys(SYNC_TABLES).sort()).toEqual(
       [
-        'activities', 'body_measurements', 'equipment_profiles', 'exercises', 'gtg_programs', 'gtg_sets', 'planned_workouts', 'progress_photos', 'routine_folders', 'routines', 'sets',
+        'activities', 'body_measurements', 'equipment_profiles', 'exercises', 'food_logs', 'foods', 'gtg_programs', 'gtg_sets', 'planned_workouts', 'progress_photos', 'routine_folders', 'routines', 'saved_meals', 'sets',
         'skill_measurements', 'user_muscle_overrides', 'user_settings', 'user_skill_goals', 'workout_exercises', 'workouts',
       ],
     );
@@ -31,7 +31,7 @@ describe('SYNC_TABLES', () => {
   it('matches the D1 columns exactly (registry columns + SC)', async () => {
     for (const [table, def] of Object.entries(SYNC_TABLES)) {
       const { results } = await env.DB.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
-      const expected = [...def.columns, 'user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'].sort();
+      const expected = [...def.columns, ...(SERVER_ONLY_COLUMNS[table] ?? []), 'user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'].sort();
       expect(results.map((r) => r.name).sort(), table).toEqual(expected);
       for (const c of [...def.json, ...def.bool]) expect(def.columns, `${table}.${c}`).toContain(c);
     }

@@ -99,6 +99,21 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     bool: ['active'],
   },
   gtg_sets: { columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at'], json: [], bool: [] },
+  // M9 protein. Custom foods only: `source` and `ref_version` are deliberately NOT listed, so the column
+  // defaults ('custom' / NULL) always apply and a client can never forge an AFCD/OFF/USDA row. Global rows
+  // (user_id NULL) are never pulled, and a push onto one is rejected as `forbidden`.
+  foods: {
+    columns: ['id', 'name', 'brand', 'barcode', 'protein_per_100g', 'kcal_per_100g', 'servings'],
+    json: ['servings'],
+    bool: [],
+  },
+  food_logs: { columns: ['id', 'at', 'food_id', 'grams', 'protein_g', 'kcal', 'note'], json: [], bool: [] },
+  saved_meals: { columns: ['id', 'name', 'items'], json: ['items'], bool: [] },
+};
+
+/** D1 columns of a synced table that sync never writes (server-owned). The registry test allows them. */
+export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
+  foods: ['source', 'ref_version'],
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
