@@ -55,6 +55,9 @@ struct TodayView: View {
                 if !gtgPrograms.isEmpty {
                     Section { GTGTodayCard() }
                 }
+                Section("Protein") {
+                    ProteinRingCard(size: 110)
+                }
                 if groups.isEmpty {
                     Section("Plan") {
                         Text("No plan for today. Run your morning Claude routine, or ask Claude to plan today's workout, then pull down to check for it.")

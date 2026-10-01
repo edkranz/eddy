@@ -1,0 +1,184 @@
+import SwiftData
+import SwiftUI
+
+enum FuelSheet: Identifiable {
+    case quickAdd, search, scan, saveMeal
+    case edit(FoodLog)
+
+    var id: String {
+        switch self {
+        case .quickAdd: "quickAdd"
+        case .search: "search"
+        case .scan: "scan"
+        case .saveMeal: "saveMeal"
+        case .edit(let log): "edit-\(log.id.uuidString)"
+        }
+    }
+}
+
+struct FuelView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
+    @Query private var logs: [FoodLog]
+    @Query(filter: #Predicate<SavedMeal> { $0.deletedAt == nil }, sort: \SavedMeal.name) private var meals: [SavedMeal]
+    @Query private var settings: [UserSettings]
+    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
+           sort: \BodyMeasurement.at, order: .reverse)
+    private var weights: [BodyMeasurement]
+    @State private var sheet: FuelSheet?
+    @State private var errorMessage: String?
+
+    init() {
+        let since = Date.now.addingTimeInterval(-9 * 86_400)
+        _logs = Query(filter: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= since },
+                      sort: \FoodLog.at, order: .reverse)
+    }
+
+    private var store: FuelStore { app.fuelStore(context) }
+    private var timeZone: TimeZone { settings.first.flatMap { TimeZone(identifier: $0.timezone) } ?? .current }
+    private var entries: [ProteinEntry] { logs.map { ProteinEntry(at: $0.at, proteinG: $0.proteinG) } }
+    private var summary: ProteinSummaryValue {
+        ProteinMath.summary(entries: entries, now: .now, timeZone: timeZone,
+                            gPerKg: settings.first?.proteinGPerKg ?? ProteinMath.defaultGPerKg,
+                            bodyweightKg: weights.first?.value)
+    }
+    private var todayLogs: [FoodLog] {
+        let today = ProteinMath.dayKey(.now, timeZone)
+        return logs.filter { ProteinMath.dayKey($0.at, timeZone) == today }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ProteinRingView(summary: summary, size: 160)
+                        .frame(maxWidth: .infinity)
+                    HStack(spacing: 12) {
+                        actionButton("Quick add", systemImage: "plus.circle.fill", id: "fuel-quick-add") { sheet = .quickAdd }
+                        actionButton("Search", systemImage: "magnifyingglass", id: "fuel-search") { sheet = .search }
+                        actionButton("Scan", systemImage: "barcode.viewfinder", id: "fuel-scan") { sheet = .scan }
+                    }
+                }
+                .listRowBackground(Color.clear)
+
+                Section("Saved meals") { mealsRow }
+
+                Section {
+                    if todayLogs.isEmpty {
+                        Text("Nothing logged today.").foregroundStyle(.secondary)
+                    }
+                    ForEach(todayLogs) { log in
+                        Button { sheet = .edit(log) } label: { logRow(log) }
+                            .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing) {
+                                Button(role: .destructive) { perform { try store.delete(log) } } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                                Button { sheet = .edit(log) } label: { Label("Edit", systemImage: "pencil") }
+                                    .tint(.orange)
+                            }
+                    }
+                } header: {
+                    HStack {
+                        Text("Today")
+                        Spacer()
+                        if !todayLogs.isEmpty {
+                            Button("Save as meal") { sheet = .saveMeal }.font(.caption)
+                        }
+                    }
+                }
+
+                Section("Last 7 days") {
+                    ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
+                                     targetG: summary.targetG)
+                }
+            }
+            .navigationTitle("Fuel")
+            .sheet(item: $sheet) { sheetContent($0) }
+            .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
+                                                          set: { if !$0 { errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorMessage ?? "")
+            }
+        }
+    }
+
+    private func actionButton(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder
+    private var mealsRow: some View {
+        if meals.isEmpty {
+            Text("Log food, then “Save as meal” for one-tap logging.").foregroundStyle(.secondary)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(meals) { meal in
+                        Button { perform { _ = try store.logMeal(meal) } } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(meal.name).font(.subheadline.bold()).lineLimit(1)
+                                Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(10)
+                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func logRow(_ log: FoodLog) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(log.displayTitle).lineLimit(1)
+                Text(log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text("\(DecimalInput.format(log.proteinG)) g").monospacedDigit().bold()
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: FuelSheet) -> some View {
+        switch sheet {
+        case .quickAdd:
+            QuickAddSheet { protein, note in perform { _ = try store.quickAdd(proteinG: protein, note: note) } }
+        case .search:
+            FoodSearchView(store: store, api: app.foodsAPI) { self.sheet = nil }
+        case .scan:
+            ScanFoodView(store: store, api: app.foodsAPI) { self.sheet = nil }
+        case .saveMeal:
+            SaveMealSheet(logs: todayLogs) { name, chosen in _ = try store.saveMeal(name: name, from: chosen) }
+        case .edit(let log):
+            EditLogSheet(log: log,
+                         onSaveGrams: { grams in perform { try store.update(log, grams: grams) } },
+                         onSaveProtein: { protein in perform { try store.update(log, proteinG: protein) } },
+                         onDelete: { perform { try store.delete(log) } })
+        }
+    }
+
+    private func perform(_ action: () throws -> Void) {
+        do {
+            try action()
+        } catch let error as FuelError {
+            errorMessage = error.message
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
