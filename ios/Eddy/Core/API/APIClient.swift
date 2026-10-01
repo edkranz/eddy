@@ -29,27 +29,45 @@ actor APIClient {
 
     /// Sends a request and returns the raw body of a 2xx response.
     func sendData(_ endpoint: Endpoint) async throws -> Data {
-        let (data, status) = try await perform(endpoint, accessToken: endpoint.requiresAuth ? tokens.load()?.accessToken : nil)
-        if status == 401 && endpoint.requiresAuth {
-            let fresh: AuthTokens
-            do {
-                fresh = try await refreshedTokens()
-            } catch let error as APIError where Self.sessionIsDead(error) {
-                tokens.clear()
-                await onSessionExpired()
-                throw APIError.unauthorized
-            }
-            // Anything else (offline, timeout, lost or garbled response, 5xx) keeps the session so a
-            // later refresh can still succeed.
-            let (retryData, retryStatus) = try await perform(endpoint, accessToken: fresh.accessToken)
-            if retryStatus == 401 {
-                tokens.clear()
-                await onSessionExpired()
-                throw APIError.unauthorized
-            }
-            return try check(retryData, status: retryStatus)
+        guard endpoint.requiresAuth else {
+            let (data, status) = try await perform(endpoint, accessToken: nil)
+            return try check(data, status: status)
         }
-        return try check(data, status: status)
+        let (data, response) = try await authorized { self.request(for: endpoint, accessToken: $0) }
+        return try check(data, status: response.statusCode)
+    }
+
+    /// Sends a hand-built request (multipart upload, binary or CSV download) with the bearer token, refreshing
+    /// once on 401 exactly like typed calls. Returns the response whatever its status; the caller interprets it.
+    func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await authorized { token in
+            var r = request
+            if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            return r
+        }
+    }
+
+    /// Runs `build(accessToken)`; on 401 refreshes once and retries with the new token.
+    private func authorized(_ build: (String?) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await transport(build(tokens.load()?.accessToken))
+        guard response.statusCode == 401 else { return (data, response) }
+        let fresh: AuthTokens
+        do {
+            fresh = try await refreshedTokens()
+        } catch let error as APIError where Self.sessionIsDead(error) {
+            tokens.clear()
+            await onSessionExpired()
+            throw APIError.unauthorized
+        }
+        // Anything else (offline, timeout, lost or garbled response, 5xx) keeps the session so a
+        // later refresh can still succeed.
+        let (retryData, retryResponse) = try await transport(build(fresh.accessToken))
+        if retryResponse.statusCode == 401 {
+            tokens.clear()
+            await onSessionExpired()
+            throw APIError.unauthorized
+        }
+        return (retryData, retryResponse)
     }
 
     /// Only an explicit rejection of the refresh token (401, or an OAuth-style `invalid_grant`), or having
@@ -85,6 +103,11 @@ actor APIClient {
     }
 
     private func perform(_ endpoint: Endpoint, accessToken: String?) async throws -> (Data, Int) {
+        let (data, response) = try await transport(request(for: endpoint, accessToken: accessToken))
+        return (data, response.statusCode)
+    }
+
+    private nonisolated func request(for endpoint: Endpoint, accessToken: String?) -> URLRequest {
         var components = URLComponents(url: baseURL.appending(path: endpoint.path), resolvingAgainstBaseURL: false)!
         if !endpoint.query.isEmpty { components.queryItems = endpoint.query }
         var request = URLRequest(url: components.url!)
@@ -93,9 +116,14 @@ actor APIClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let contentType = endpoint.contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    private func transport(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await session.data(for: request)
-            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return (data, http)
         } catch {
             throw APIError.transport(error.localizedDescription)
         }

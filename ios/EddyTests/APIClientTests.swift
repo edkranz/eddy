@@ -41,6 +41,33 @@ struct APIClientTests {
         #expect(tokens.load()?.refreshToken == "R2")
     }
 
+    /// The raw-request seam (photos, CSV export) gets the same bearer token and refresh-once-on-401 as typed calls,
+    /// and hands back non-2xx responses for the caller to interpret.
+    @Test func authorizedTransportAttachesTokenRefreshesOn401AndReturnsRawResponses() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let calls = Locked<[String]>([])
+        let session = MockURLProtocol.session { request, _ in
+            let path = request.url!.path
+            calls.mutate { $0.append("\(path) \(request.value(forHTTPHeaderField: "Authorization") ?? "-")") }
+            if path == "/v1/auth/refresh" { return (200, tokensJSON(access: "new", refresh: "R2")) }
+            if request.value(forHTTPHeaderField: "Authorization") == "Bearer old" {
+                return (401, json(["error": ["code": "unauthorized", "message": "expired"]]))
+            }
+            return path.hasSuffix("/missing") ? (404, Data()) : (200, Data([7, 7]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens)
+        let transport: any AuthorizedTransport = client
+        #expect(transport.baseURL == base)
+
+        let (data, response) = try await transport.data(for: URLRequest(url: base.appending(path: "v1/photos/abc")))
+        #expect(response.statusCode == 200)
+        #expect(data == Data([7, 7]))
+        #expect(calls.value == ["/v1/photos/abc Bearer old", "/v1/auth/refresh -", "/v1/photos/abc Bearer new"])
+
+        let (_, missing) = try await transport.data(for: URLRequest(url: base.appending(path: "v1/photos/missing")))
+        #expect(missing.statusCode == 404)
+    }
+
     @Test func deadRefreshSignsOut() async throws {
         let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
         let expired = Locked(false)

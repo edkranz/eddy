@@ -165,6 +165,7 @@ final class AppModel {
         restTimer.skip()
         activeSession = nil
         try? LocalStore.wipeUserData(context)
+        try? PhotoStore.shared.removeAll()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
         auth.signOut()
     }
