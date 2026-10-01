@@ -141,7 +141,7 @@ struct LiveWorkoutView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise?.name ?? wex.exerciseId).font(.headline).textCase(nil)
                         .accessibilityIdentifier("exerciseName-\(exIndex)")
-                    NextTargetHint(exerciseId: wex.exerciseId, formatWeight: app.formatter.format(kg:))
+                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
                     if let s = wex.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint).textCase(nil) }
                 }
                 Spacer()

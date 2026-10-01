@@ -28,6 +28,20 @@ struct UnitFormatter: Sendable, Equatable {
         "\(Self.trim(displayWeight(kg))) \(weightUnit)"
     }
 
+    /// Pound steps for loads the engine suggests (the engine works in kg).
+    static let targetStepLb = 2.5
+
+    /// A load the engine suggested: kg unchanged for metric; for imperial, snapped to the 2.5 lb grid so
+    /// it can be loaded with lb plates. `roundUp` (a load increase) takes the first step at or above the
+    /// suggestion, so an increase never rounds back to the weight just lifted; otherwise the nearest step.
+    func formatTarget(kg: Double, roundUp: Bool) -> String {
+        guard system == .imperial else { return format(kg: kg) }
+        let lb = displayWeight(kg)
+        let step = Self.targetStepLb
+        let steps = roundUp ? ((lb - 0.01) / step).rounded(.up) : (lb / step).rounded()
+        return "\(Self.trim(steps * step)) \(weightUnit)"
+    }
+
     /// Number only, for text fields: "62.5".
     func inputString(kg: Double?) -> String {
         guard let kg else { return "" }

@@ -25,6 +25,14 @@ struct UnitFormatterTests {
         }
     }
 
+    @Test func targetWeightUsesTheTwoAndAHalfPoundGrid() {
+        #expect(metric.formatTarget(kg: 102.5, roundUp: true) == "102.5 kg")
+        #expect(imperial.formatTarget(kg: 27.5, roundUp: true) == "62.5 lb")     // 60.63 lb
+        #expect(imperial.formatTarget(kg: 27.5, roundUp: false) == "60 lb")
+        #expect(imperial.formatTarget(kg: 102.058, roundUp: true) == "225 lb")   // 224.9997 lb, float noise
+        #expect(imperial.formatTarget(kg: 13.84, roundUp: false) == "30 lb")
+    }
+
     @Test func emptyInputString() {
         #expect(metric.inputString(kg: nil) == "")
     }

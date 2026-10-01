@@ -2,14 +2,14 @@ import Foundation
 
 /// One-line hint for the live workout, from TrainingState.exercises_next[].next_target.
 enum NextTargetFormatter {
-    static func text(_ t: TrainingState.NextTarget, weight: (Double) -> String) -> String? {
+    static func text(_ t: TrainingState.NextTarget, units: UnitFormatter) -> String? {
         switch t.action {
         case .increaseLoad, .addRep, .reduceAssist:
             guard let reps = t.reps, !reps.isEmpty else { return nil }
-            return "Next: \(load(t, weight: weight)) · \(repsText(reps))"
+            return "Next: \(load(t, units: units)) · \(repsText(reps))"
         case .repeatSame:
             guard let reps = t.reps, !reps.isEmpty else { return nil }
-            return "Next: \(load(t, weight: weight)) · \(repsText(reps)) at RIR \(t.rirTarget)"
+            return "Next: \(load(t, units: units)) · \(repsText(reps)) at RIR \(t.rirTarget)"
         case .addHold:
             guard let holds = t.holdS, !holds.isEmpty else { return nil }
             return "Next: holds \(holds.map(NumberText.short).joined(separator: "/")) s"
@@ -26,10 +26,18 @@ enum NextTargetFormatter {
         return reps.map(String.init).joined(separator: "/") + " reps"
     }
 
-    static func load(_ t: TrainingState.NextTarget, weight: (Double) -> String) -> String {
-        if let w = t.weightKg { return weight(w) }
-        if let a = t.assistKg { return "assist \(weight(a))" }
-        if let added = t.addedKg, added > 0 { return "BW + \(weight(added))" }
+    /// The engine works in kg. A load it suggests (increase_load, reduce_assist) is shown on the user's
+    /// plate grid (2.5 lb for imperial); a load the user already lifted (add_rep, repeat) is shown as logged.
+    static func load(_ t: TrainingState.NextTarget, units: UnitFormatter) -> String {
+        let suggested = t.action == .increaseLoad || t.action == .reduceAssist
+        func show(_ kg: Double, roundUp: Bool) -> String {
+            suggested ? units.formatTarget(kg: kg, roundUp: roundUp) : units.format(kg: kg)
+        }
+        // A percentage increase can be smaller than half a 2.5 lb step, so it rounds up; the fixed
+        // 2.5 kg steps for added and assist weight (≈ 5.5 lb) round to the nearest step.
+        if let w = t.weightKg { return show(w, roundUp: t.action == .increaseLoad) }
+        if let a = t.assistKg { return "assist \(show(a, roundUp: false))" }
+        if let added = t.addedKg, added > 0 { return "BW + \(show(added, roundUp: false))" }
         return "bodyweight"
     }
 }
