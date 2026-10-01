@@ -12,6 +12,8 @@ Every milestone plan MUST follow this document. It fixes the names, schema, wire
 1. **Exercise muscles:** stored as a JSON column `exercises.muscles` (`[{ "muscle_id": "chest", "role": "primary" }]`), not in an `exercise_muscles` table. This keeps custom exercises syncable as a single row. The engine and substitutes load all exercises into memory (about 1k rows).
 2. **API key prefix:** `eddy_`, not `aiofit_`.
 3. **Web sign-in:** Sign in with Apple for the web uses Services ID `au.eddy.web` on the return URL `https://api.eddy.au/oauth/apple/callback`.
+4. **Skill goal history (M5):** `user_skill_goals` has an extra `step_history` TEXT JSON column (`[{ "step_id": string, "at": iso }]`, appended on every step change). The `skill_step_jump` plan check needs advance times.
+5. **Criterion JSON (M5)** extends spec §5: `{ type: 'reps', sets, target, max_rir?, per_side?, added_load_bw_pct? } | { type: 'hold', sets, target, per_side? } | { type: 'negatives', sets, target, eccentric_s, per_side? } | { type: 'measurement', metric, unit: 'cm'|'deg'|'s', comparator: 'lte'|'gte', target } | { type: 'self_assessed', description }`. `max_rir` is coaching advice only: a set that reaches the target counts whatever its RIR (reconciliation R5). The zod source of truth is `backend/src/shared/skills.ts`.
 
 ## 1. Repo layout
 
@@ -205,7 +207,7 @@ CREATE TABLE import_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TE
 - `skills (id TEXT PK slug, name, kind, straight_arm INTEGER, description, ref_version INTEGER)`
 - `skill_steps (id TEXT PK slug, skill_id, sort INTEGER, exercise_id TEXT, name, criterion TEXT, ref_version)`
 - `skill_step_prereqs (step_id, requires_step_id, PRIMARY KEY(step_id, requires_step_id))`
-- `user_skill_goals (id, skill_id, current_step_id, active INTEGER, started_at TEXT, <SC>)`
+- `user_skill_goals (id, skill_id, current_step_id, active INTEGER, started_at TEXT, step_history TEXT JSON DEFAULT '[]', <SC>)`
 - `skill_measurements (id, skill_id, step_id, metric TEXT, value REAL, unit TEXT, at TEXT, <SC>)`
 
 ### 0006_health.sql (M6)
@@ -279,7 +281,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 | M3 | GET `/training-state` | | `TrainingState` (§7) |
 | M4 | POST `/plans/validate` | `{ date, doc, equipment_profile_id? }` | `{ warnings: Warning[] }` |
 | M4 | GET/POST `/api-keys`, DELETE `/api-keys/:id` | | |
-| M5 | GET `/skills/:id/progress` | | |
+| M5 | GET `/skills/:id/progress` | | `SkillProgress` (zod in `backend/src/shared/skills.ts`); 404 `not_found` with `details.suggestions` for unknown skills |
 | M9 | GET `/foods/search?q=`, GET `/foods/barcode/:code` | | `{ foods: Food[] }` / `{ food: Food \| null }` |
 
 **Import preview state:** the parsed import is held in D1 table `import_jobs (id, user_id, payload TEXT, created_at)`, which is part of the M1 migration and not synced. It is deleted on commit, or when older than 24h.
@@ -411,6 +413,7 @@ ios/
 - `id: UUID` for synced rows (`@Attribute(.unique)`), and `id: String` for reference rows.
 - Every synced model has `updatedAt: Date`, `createdAt: Date`, `deletedAt: Date?`, `serverSeq: Int`, `needsSync: Bool`.
 - Relationships are **not** SwiftData `@Relationship`s. Foreign keys are stored as `UUID`/`String` fields, which keeps sync generic and mirrors the server. Queries use `#Predicate` on the FK.
+- `Skill.skillDescription` maps the `skills.description` column (Core Data reserves `description`). `SkillStep.criterionData` holds the criterion JSON and `SkillStep.requiresStepIds` holds the `skill_step_prereqs` edges. `SkillGoal.stepHistoryData` holds `step_history`.
 
 **Sync protocol on iOS:**
 
