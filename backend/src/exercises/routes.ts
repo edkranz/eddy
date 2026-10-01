@@ -4,6 +4,7 @@ import type { AppEnv } from '../env';
 import { rankByName } from '../lib/fuzzy';
 import { parseJsonColumn } from '../lib/json';
 import { notFoundError } from '../lib/errors';
+import { getExerciseProgress } from './progress-service';
 import { loadExercises } from './repo';
 import { findSubstitutes } from './substitutes';
 
@@ -37,3 +38,8 @@ exerciseRoutes.get('/:id/substitutes', async (c) => {
   }
   return c.json({ substitutes: findSubstitutes(target, all, available) });
 });
+
+/** GET /v1/exercises/:id/progress */
+exerciseRoutes.get('/:id/progress', async (c) =>
+  c.json(await getExerciseProgress(c.env.DB, c.var.userId, c.req.param('id'))),
+);

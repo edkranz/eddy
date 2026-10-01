@@ -271,7 +271,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 | M1 | GET `/exercises/:id/substitutes?profile=<id>` | | `{ substitutes: [{ exercise_id, name, score }] }` (max 10) |
 | M1 | POST `/import/hevy/preview` | `text/csv` body | `{ import_id, workouts: n, sets: n, unmatched: [{ hevy_name, suggestions: [{ exercise_id, name, score }] }] }` |
 | M1 | POST `/import/hevy/commit` | `{ import_id, mappings: { [hevy_name]: exercise_id } }` | `{ imported_workouts, skipped_duplicates }` |
-| M2 | GET `/exercises/:id/progress` | | `{ e1rm: [{ at, value }], best_sets: [...], prs: [...], volume: [{ week, kg }] }` |
+| M2 | GET `/exercises/:id/progress` | | `{ exercise_id, tracking_type, e1rm: [{ at, value, approximate }], best_sets: [{ at, workout_id, set_id, weight_kg, reps, hold_s, e1rm }], prs: [{ kind: heaviest_weight\|best_e1rm\|best_volume_set\|longest_hold\|most_reps_at_weight, value, at, workout_id, set_id, weight_kg, reps, hold_s }], volume: [{ week /* local Monday */, kg }] }` (404 `not_found` with `details.suggestions`) |
 | M2 | POST `/photos` (multipart), GET `/photos/:id` | | |
 | M2 | GET `/export/workouts.csv` | | CSV |
 | M3 | GET `/training-state` | | `TrainingState` (§7) |
