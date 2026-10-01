@@ -60,6 +60,20 @@ struct ReferencePayload: Decodable, Sendable {
     var version: Int
     var muscles: [Row]?
     var exercises: [Row]?
+    // M5 skill trees.
+    var skills: [SkillDTO]?
+    var skillSteps: [SkillStepDTO]?
+    var skillStepPrereqs: [SkillStepPrereqDTO]?
+
+    enum CodingKeys: String, CodingKey {
+        case version, muscles, exercises, skills
+        case skillSteps = "skill_steps"
+        case skillStepPrereqs = "skill_step_prereqs"
+    }
+
+    var skillPayload: SkillReferencePayload {
+        SkillReferencePayload(skills: skills, skillSteps: skillSteps, skillStepPrereqs: skillStepPrereqs)
+    }
 }
 
 struct SubstituteDTO: Codable, Equatable, Sendable {

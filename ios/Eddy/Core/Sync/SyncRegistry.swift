@@ -16,6 +16,8 @@ enum SyncRegistry {
         ProgressPhoto.self,
         MuscleOverride.self,
         PlannedWorkout.self,
+        SkillGoal.self,
+        SkillMeasurement.self,
     ]
 
     static func type(forTable table: String) -> (any SyncRecord.Type)? {

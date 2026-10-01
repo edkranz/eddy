@@ -10,6 +10,7 @@ enum EddySchema {
         BodyMeasurement.self, ProgressPhoto.self,
         MuscleOverride.self,
         PlannedWorkout.self,
+        Skill.self, SkillStep.self, SkillGoal.self, SkillMeasurement.self,
     ]
 
     /// Opens the store. If an on-disk store cannot be opened (for example a development build
