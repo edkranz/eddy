@@ -24,6 +24,11 @@ export function photoKey(userId: string, id: string, ext: string): string {
 
 export const photoRoutes = new Hono<AppEnv>();
 photoRoutes.use('*', requireUser);
+// MEDIA is optional until R2 is enabled on the Cloudflare account (see wrangler.jsonc).
+photoRoutes.use('*', async (c, next) => {
+  if (!c.env.MEDIA) throw new ApiError(503, 'storage_unavailable', 'Photo storage is not set up yet');
+  await next();
+});
 
 photoRoutes.post(
   '/',
@@ -54,7 +59,7 @@ photoRoutes.post(
     if (existing?.deleted_at) throw new ApiError(409, 'conflict', 'photo was deleted');
 
     const key = photoKey(userId, id, ext);
-    await c.env.MEDIA.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+    await c.env.MEDIA!.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
 
     const now = nowIso();
     const createdAt = existing?.created_at ?? now;
@@ -92,7 +97,7 @@ photoRoutes.get('/:id', async (c) => {
   if (!row || !row.r2_key.startsWith(`photos/${userId}/`) || row.r2_key.includes('..')) {
     throw new ApiError(404, 'not_found', 'photo not found');
   }
-  const object = await c.env.MEDIA.get(row.r2_key);
+  const object = await c.env.MEDIA!.get(row.r2_key);
   if (!object) throw new ApiError(404, 'not_found', 'photo not found');
   const headers = new Headers();
   object.writeHttpMetadata(headers);
@@ -107,7 +112,8 @@ photoRoutes.get('/:id', async (c) => {
  * (contracts §5 rule 7); only the image is purged. The keys are rebuilt from the user and photo ids, because a
  * synced row's r2_key is client-supplied and must never pick which object gets deleted.
  */
-export async function purgeDeletedPhotos(env: { DB: D1Database; MEDIA: R2Bucket }, userId: string, ids: string[]): Promise<void> {
+export async function purgeDeletedPhotos(env: { DB: D1Database; MEDIA?: R2Bucket }, userId: string, ids: string[]): Promise<void> {
+  if (!env.MEDIA) return; // no R2 yet: there are no stored bytes to purge
   const candidates = ids.filter(isUuid);
   if (candidates.length === 0) return;
   const { results } = await env.DB

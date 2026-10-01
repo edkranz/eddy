@@ -21,6 +21,13 @@
   ],
   // OAuth grants, clients and tokens for /mcp (workers-oauth-provider). Namespace title: eddy-api-OAUTH_KV.
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "608a98115b71409d9d553448ebd14dd4" }],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "eddy-media" }],
+  // Progress photos (M2). R2 is not enabled on the Cloudflare account yet (bucket creation fails with error 10042), so
+  // the binding is left out and /v1/photos answers 503 storage_unavailable. Once R2 is enabled:
+  //   npx wrangler r2 bucket create eddy-media
+  // then restore this line and redeploy:
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "eddy-media" }],
+  // wrangler dev: keep the request URL at http://localhost:8787 (by default it takes the route's host, api.eddy.au),
+  // so the OAuth issuer and resource match PUBLIC_BASE_URL in .dev.vars.
+  "dev": { "port": 8787, "local_protocol": "http", "upstream_protocol": "http", "host": "localhost:8787" },
   "observability": { "enabled": true }
 }

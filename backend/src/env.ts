@@ -2,7 +2,8 @@ import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 
 export interface Env {
   DB: D1Database;
-  MEDIA: R2Bucket;
+  /** R2 `eddy-media`. Optional: R2 is not enabled on the account yet, and photo routes answer 503 without it. */
+  MEDIA?: R2Bucket;
   SESSION_SECRET: string;
   APPLE_BUNDLE_ID: string;
   /** Public origin of this Worker, no trailing slash: https://api.eddy.au (prod) or http://localhost:8787 (dev). */

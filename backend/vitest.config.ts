@@ -17,6 +17,8 @@ export default defineWorkersConfig(async () => {
           singleWorker: true,
           wrangler: { configPath: './wrangler.jsonc' },
           miniflare: {
+            // wrangler.jsonc leaves MEDIA out until R2 is enabled in production; tests keep a local bucket.
+            r2Buckets: ['MEDIA'],
             bindings: {
               TEST_MIGRATIONS: migrations,
               TEST_SEED: seed,
