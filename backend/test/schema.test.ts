@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 const SC = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'];
-const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises', 'body_measurements', 'progress_photos', 'user_muscle_overrides', 'planned_workouts', 'user_skill_goals', 'skill_measurements', 'activities'];
+const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises', 'body_measurements', 'progress_photos', 'user_muscle_overrides', 'planned_workouts', 'user_skill_goals', 'skill_measurements', 'activities', 'gtg_programs', 'gtg_sets'];
 
 async function columns(table: string): Promise<string[]> {
   const { results } = await env.DB.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
@@ -10,7 +10,7 @@ async function columns(table: string): Promise<string[]> {
 }
 
 describe('0001_core migration', () => {
-  it('creates every M1–M6 table', async () => {
+  it('creates every M1–M8 table', async () => {
     const { results } = await env.DB.prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'`,
     ).all<{ name: string }>();
@@ -29,6 +29,8 @@ describe('0001_core migration', () => {
         'skills', 'skill_steps', 'skill_step_prereqs', 'user_skill_goals', 'skill_measurements',
         // M6 (0006_health)
         'activities',
+        // M8 (0008_gtg)
+        'gtg_programs', 'gtg_sets',
       ].sort(),
     );
   });

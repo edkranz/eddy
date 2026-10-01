@@ -89,6 +89,16 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     bool: [],
     naturalKey: ['hk_uuid'],
   },
+  // M8 grease the groove
+  gtg_programs: {
+    columns: [
+      'id', 'exercise_id', 'reps_per_set', 'window_start', 'window_end', 'interval_min', 'weekdays', 'active',
+      'current_max', 'max_tested_at',
+    ],
+    json: ['weekdays'],
+    bool: ['active'],
+  },
+  gtg_sets: { columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at'], json: [], bool: [] },
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
