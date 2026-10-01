@@ -8,6 +8,7 @@ import { errorHandler, notFound } from './lib/errors';
 import { photoRoutes } from './photos/routes';
 import { referenceRoutes } from './reference/routes';
 import { syncRoutes } from './sync/routes';
+import { trainingStateRoutes } from './training-state/routes';
 
 export function buildApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -21,5 +22,6 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/import/hevy', hevyImportRoutes);
   app.route('/v1/photos', photoRoutes);
   app.route('/v1/export', exportRoutes);
+  app.route('/v1/training-state', trainingStateRoutes);
   return app;
 }
