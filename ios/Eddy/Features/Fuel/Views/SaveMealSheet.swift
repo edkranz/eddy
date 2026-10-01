@@ -1,0 +1,65 @@
+import SwiftUI
+
+struct SaveMealSheet: View {
+    let logs: [FoodLog]
+    let onSave: (String, [FoodLog]) throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var selected: Set<UUID>
+    @State private var errorText: String?
+
+    init(logs: [FoodLog], onSave: @escaping (String, [FoodLog]) throws -> Void) {
+        self.logs = logs
+        self.onSave = onSave
+        _selected = State(initialValue: Set(logs.map(\.id)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("e.g. Usual breakfast", text: $name)
+                }
+                Section("Items") {
+                    ForEach(logs) { log in
+                        Toggle(isOn: binding(for: log.id)) {
+                            VStack(alignment: .leading) {
+                                Text(log.displayTitle)
+                                Text("\(DecimalInput.format(log.proteinG)) g protein").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if let errorText {
+                    Section { Text(errorText).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Save as meal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        do {
+                            try onSave(name, logs.filter { selected.contains($0.id) })
+                            dismiss()
+                        } catch let error as FuelError {
+                            errorText = error.message
+                        } catch {
+                            errorText = error.localizedDescription
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func binding(for id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { selected.contains(id) },
+            set: { isOn in
+                if isOn { selected.insert(id) } else { selected.remove(id) }
+            }
+        )
+    }
+}
