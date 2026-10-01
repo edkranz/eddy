@@ -16,6 +16,8 @@ export interface Env {
   APPLE_TEAM_ID?: string;
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
+  /** api.data.gov key for USDA FoodData Central (M9, secret). Unset → DEMO_KEY (very low rate limit). */
+  USDA_API_KEY?: string;
   /** "1" only in .dev.vars and tests. Never set in production. */
   DEV_AUTH?: string;
 }

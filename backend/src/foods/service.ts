@@ -58,15 +58,20 @@ export async function searchFoods(deps: FoodsDeps, rawQ: string, limit = 25): Pr
   if (local.length >= LOCAL_ENOUGH) return local;
 
   const errors: UpstreamError[] = [];
+  let attempted = 1;
   const off = await attempt(errors, () => offSearch(q, deps.fetcher), []);
-  const usda = local.length + off.length < LOCAL_ENOUGH
-    ? await attempt(errors, () => usdaSearch(q, deps.usdaApiKey, deps.fetcher), [])
-    : [];
+  let usda: Food[] = [];
+  if (local.length + off.length < LOCAL_ENOUGH) {
+    attempted++;
+    usda = await attempt(errors, () => usdaSearch(q, deps.usdaApiKey, deps.fetcher), []);
+  }
   const online = mergeFoods([off, usda], limit);
   if (online.length > 0) await cacheFoods(deps.db, online, (deps.now ?? nowIso)());
 
   const merged = mergeFoods([local, online], limit);
-  if (merged.length === 0 && errors.length > 0) throw upstreamFailure(errors);
+  // Nothing found: a 502 only when no upstream answered at all. When one answered "no hits" and another failed
+  // (USDA on DEMO_KEY is often rate-limited), the empty result is the best answer we have.
+  if (merged.length === 0 && errors.length === attempted) throw upstreamFailure(errors);
   return merged;
 }
 

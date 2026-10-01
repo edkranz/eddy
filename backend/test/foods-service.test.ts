@@ -68,6 +68,11 @@ describe('searchFoods', () => {
     await expect(searchFoods(d, 'nothingmatchesthis')).rejects.toMatchObject({ status: 502, code: 'upstream_error' });
   });
 
+  it('returns [] when OFF answered with nothing and only USDA failed (e.g. DEMO_KEY rate limit)', async () => {
+    const d = await deps(upstream({ usda: () => json({ error: { code: 'OVER_RATE_LIMIT' } }, 429) }).fetcher);
+    expect(await searchFoods(d, 'nothingmatchesusdadown')).toEqual([]);
+  });
+
   it('returns [] when every source answered with nothing', async () => {
     const d = await deps(upstream({}).fetcher);
     expect(await searchFoods(d, 'nothingmatcheseither')).toEqual([]);
