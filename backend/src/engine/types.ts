@@ -1,0 +1,97 @@
+// Engine contracts (00-contracts.md §7). Pure types: no I/O, no runtime code.
+// SetType and TrackingType are M2's (engine/e1rm.ts), re-exported so the engine has one vocabulary.
+import type { SetType, TrackingType } from './e1rm';
+
+export type { SetType, TrackingType };
+export type TrainingStatus = 'trained' | 'untrained';
+export type MuscleRole = 'primary' | 'secondary';
+export type ExerciseCategory = 'strength' | 'calisthenics' | 'stretch' | 'mobility' | 'cardio';
+
+/** One canonical muscle's parameters after user overrides. `tauH` is the BASE τ; the
+ *  training-status multiplier is applied inside recoveryAt via effectiveTauH. */
+export interface MuscleParams { id: string; tauH: number; capacityC: number; weeklyMin: number; weeklyMax: number }
+
+/** A user_muscle_overrides row. null = "use the reference value". */
+export interface MuscleOverride {
+  muscleId: string; tauH: number | null; capacityC: number | null; weeklyMin: number | null; weeklyMax: number | null;
+}
+
+export interface FatigueEvent {
+  at: number;        // epoch ms
+  muscleId: string;
+  poolA: number;     // decays with the muscle's τ
+  poolB: number;     // damage pool, decays with τ = 60h
+  hardSets: number;  // fractional hard sets, for weekly volume
+}
+
+export interface EngineExercise {
+  id: string;
+  name: string;
+  category: ExerciseCategory;
+  mechanic: 'compound' | 'isolation' | null;
+  equipment: string[];
+  trackingType: TrackingType;
+  bwFactor: number | null;
+  eccentricHeavy: boolean;
+  straightArm: boolean;
+  muscles: { muscleId: string; role: MuscleRole }[];
+}
+
+export interface EngineSet {
+  id: string;
+  workoutId: string;
+  workoutStartedAt: number; // epoch ms
+  exerciseId: string;
+  at: number;               // completed_at, or the workout's started_at when completed_at is null
+  sort: number;             // order inside the workout (exercise sort * 1000 + set sort)
+  type: SetType;
+  side: 'left' | 'right' | null;
+  weightKg: number | null;
+  addedKg: number | null;
+  assistKg: number | null;
+  reps: number | null;
+  holdS: number | null;
+  durationS: number | null;
+  distanceM: number | null;
+  rir: number | null;
+  rirEstimated: boolean;
+  isMaxTest: boolean;
+}
+
+/** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */
+export interface TemplateTarget { repsMin: number | null; repsMax: number | null; holdS: number | null; rirTarget: number | null }
+
+/** user_settings.bar_kg and user_settings.plates (per-side counts). */
+export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[] }
+
+// ---- Placeholders filled by later milestones (M6, M8, M5, M9). M3 always passes []. ----
+export interface EngineGtgSet { id: string; programId: string; exerciseId: string; reps: number; status: 'done' | 'skipped'; at: number }
+export interface EngineActivity {
+  id: string; type: 'run' | 'walk' | 'cycle' | 'swim' | 'yoga' | 'flexibility' | 'other';
+  startedAt: number; endedAt: number; distanceM: number | null; hrAvg: number | null; hrMax: number | null;
+  ascentM: number | null; descentM: number | null; intensityOverride: 'light' | 'moderate' | 'hard' | null;
+}
+export interface EngineSkillGoal { id: string; skillId: string; currentStepId: string | null; active: boolean; startedAt: number }
+export interface EngineSkillMeasurement { id: string; skillId: string; stepId: string | null; metric: string; value: number; unit: string; at: number }
+
+export interface EngineInput {
+  now: number;
+  timezone: string;
+  trainingStatus: TrainingStatus;
+  muscles: MuscleParams[];
+  exercises: Map<string, EngineExercise>;
+  sets: EngineSet[];
+  gtgSets: EngineGtgSet[];
+  activities: EngineActivity[];
+  bodyweightKg: number | null;
+  hrRest: number | null;
+  hrMax: number | null;
+  sex: 'male' | 'female' | null;
+  proteinGPerKg: number;
+  foodLogs: { at: number; proteinG: number }[];
+  skillGoals: EngineSkillGoal[];
+  skillMeasurements: EngineSkillMeasurement[];
+  // M3 additions to the §7 contract (documented deviation):
+  templateTargets: Map<string, TemplateTarget>;
+  plateInventory: PlateInventory;
+}

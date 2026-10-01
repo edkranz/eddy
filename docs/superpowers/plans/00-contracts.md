@@ -309,6 +309,17 @@ export function computeTrainingState(input: EngineInput): TrainingState
 
 **Warnings (M4):** `{ code: 'under_recovered'|'over_weekly_max'|'equipment_missing'|'straight_arm_spacing'|'skill_step_jump'|'interference', muscle_id?, exercise_id?, message }`.
 
+**M3 additions (decided in the M3 plan):**
+- `EngineInput` also has `templateTargets: Map<string, TemplateTarget>` (`{ repsMin, repsMax, holdS, rirTarget }`, all `number | null`, from the most recent routine; M4 adds plans) and `plateInventory: { barKg: number; plates: { kg: number; count: number }[] }`.
+- `readyAt` returns `null` when recovery is already ≥ threshold at `from`. On the wire `ready_at: null` means "ready now".
+- `exercises_next[]`: `e1rm_trend: 'up'|'flat'|'down'|null`; `next_target: { action: 'increase_load'|'add_rep'|'add_hold'|'reduce_assist'|'repeat'|'next_progression', weight_kg, added_kg, assist_kg: number|null, reps: int[]|null, hold_s: number[]|null, reps_min, reps_max: int|null, rir_target: int } | null`; `deload_flag?: { reasons: ('e1rm_stall'|'rir_drift'|'recovery_not_rebounding'|'no_deload_8w')[] }`.
+- `equipment_profile_today` is `null` until M4.
+- New fatigue sources are appended in `engine/events.ts` `allEvents(input)`; `computeTrainingState` only reads events from there.
+- `engine/load.ts` loads 56 days of sets (8-week deload rule, 28-day novelty look-back). `recoveryAt` sums only events with `0 ≤ t − at ≤ 21 d`.
+- `muscles.musclemap_ids` entries are `"<front|back>:<MuscleMap.Muscle rawValue>"`, e.g. `"front:front-deltoid"`.
+- `recovery_snapshots` has `UNIQUE (user_id, at)`.
+- `SetType` and `TrackingType` are M2's (`engine/e1rm.ts`); `engine/types.ts` re-exports them.
+
 ## 8. TemplateDoc
 
 Stored in `routines.doc` and `planned_workouts.doc`:

@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+// Wire shape of GET /v1/training-state and recovery_snapshots.state (spec §7.6).
+// Later milestones fill skills (M5), activities_7d (M6), gtg (M8), protein (M9),
+// equipment_profile_today (M4). M3 returns [] / null for them.
+
+export const DeloadReason = z.enum(['e1rm_stall', 'rir_drift', 'recovery_not_rebounding', 'no_deload_8w']);
+export type DeloadReason = z.infer<typeof DeloadReason>;
+
+export const NextTargetAction = z.enum([
+  'increase_load', 'add_rep', 'add_hold', 'reduce_assist', 'repeat', 'next_progression',
+]);
+export type NextTargetAction = z.infer<typeof NextTargetAction>;
+
+export const NextTarget = z.object({
+  action: NextTargetAction,
+  weight_kg: z.number().nullable(),           // external load (weight_reps, weighted reps_per_side)
+  added_kg: z.number().nullable(),            // bodyweight exercises
+  assist_kg: z.number().nullable(),           // bodyweight exercises with assistance
+  reps: z.array(z.number().int()).nullable(), // one entry per working set, in order
+  hold_s: z.array(z.number()).nullable(),     // one entry per working set, in order
+  reps_min: z.number().int().nullable(),
+  reps_max: z.number().int().nullable(),
+  rir_target: z.number().int(),
+});
+export type NextTarget = z.infer<typeof NextTarget>;
+
+export const MuscleState = z.object({
+  id: z.string(),
+  recovery_pct: z.number().min(0).max(100),
+  ready_at: z.string().nullable(),            // null = already ≥ 90%
+  weekly_hard_sets: z.number().min(0),
+  target_min: z.number(),
+  target_max: z.number(),
+  stretch_min_7d: z.number().optional(),      // M7
+});
+export type MuscleState = z.infer<typeof MuscleState>;
+
+export const ExerciseNext = z.object({
+  exercise_id: z.string(),
+  last_performed_at: z.string(),
+  e1rm_trend: z.enum(['up', 'flat', 'down']).nullable(),
+  next_target: NextTarget.nullable(),
+  deload_flag: z.object({ reasons: z.array(DeloadReason).min(1) }).optional(),
+});
+export type ExerciseNext = z.infer<typeof ExerciseNext>;
+
+export const SkillState = z.object({
+  skill_id: z.string(), current_step: z.string().nullable(), progress_pct: z.number(),
+  ready_to_advance: z.boolean(), stalled: z.boolean(),
+});
+export type SkillState = z.infer<typeof SkillState>;
+export const Activities7d = z.object({ run_km: z.number(), run_min: z.number(), last_hard_run_at: z.string().nullable() });
+export type Activities7d = z.infer<typeof Activities7d>;
+export const ProteinState = z.object({ today_g: z.number(), target_g: z.number().nullable(), avg_7d_g: z.number() });
+export type ProteinState = z.infer<typeof ProteinState>;
+export const GtgState = z.object({ program_id: z.string(), sets_today: z.number().int(), reps_today: z.number().int() });
+export type GtgState = z.infer<typeof GtgState>;
+
+export const TrainingState = z.object({
+  as_of: z.string(),
+  params_version: z.number().int(),
+  muscles: z.array(MuscleState),
+  exercises_next: z.array(ExerciseNext),
+  skills: z.array(SkillState),
+  activities_7d: Activities7d.nullable(),
+  protein: ProteinState.nullable(),
+  gtg: z.array(GtgState),
+  equipment_profile_today: z.string().nullable(),
+});
+export type TrainingState = z.infer<typeof TrainingState>;
