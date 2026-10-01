@@ -40,6 +40,7 @@ enum LocalStore {
         try context.delete(model: PlannedWorkout.self)
         try context.delete(model: SkillGoal.self)
         try context.delete(model: SkillMeasurement.self)
+        try context.delete(model: ImportedActivity.self)
         try context.save()
     }
 
