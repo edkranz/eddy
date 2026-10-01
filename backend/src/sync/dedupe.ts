@@ -31,3 +31,43 @@ export function naturalKeyOf(def: SyncTableDef, row: Record<string, unknown>): s
   if (values.some((v) => v === undefined || v === null)) return null;
   return JSON.stringify(values);
 }
+
+/**
+ * Bulk form of findNaturalKeyConflict for one push: returns row id → id of another row of the user that already uses
+ * its natural key. Single-column keys are read with chunked IN queries (one per 90 rows, like loadExisting) so a large
+ * HealthKit backlog does not cost one D1 query per row; multi-column keys fall back to per-row lookups.
+ */
+export async function findNaturalKeyConflicts(
+  db: D1Database,
+  table: string,
+  def: SyncTableDef,
+  userId: string,
+  rows: Record<string, unknown>[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const key = def.naturalKey;
+  if (!key || key.length === 0 || rows.length === 0) return out;
+  if (key.length > 1) {
+    for (const row of rows) {
+      const other = await findNaturalKeyConflict(db, table, def, userId, row);
+      if (other) out.set(String(row.id), other);
+    }
+    return out;
+  }
+  const col = key[0]!;
+  const values = [...new Set(rows.map((r) => r[col]).filter((v) => v !== undefined && v !== null))];
+  const owners = new Map<unknown, string[]>();
+  for (let i = 0; i < values.length; i += 90) {
+    const chunk = values.slice(i, i + 90);
+    const { results } = await db
+      .prepare(`SELECT id, ${col} AS k FROM ${table} WHERE user_id = ? AND ${col} IN (${chunk.map(() => '?').join(', ')})`)
+      .bind(userId, ...chunk)
+      .all<{ id: string; k: unknown }>();
+    for (const r of results) owners.set(r.k, [...(owners.get(r.k) ?? []), r.id]);
+  }
+  for (const row of rows) {
+    const other = (owners.get(row[col]) ?? []).find((id) => id !== String(row.id));
+    if (other) out.set(String(row.id), other);
+  }
+  return out;
+}

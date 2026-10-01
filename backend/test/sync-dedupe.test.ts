@@ -66,3 +66,36 @@ describe('sync with duplicate hk_uuid', () => {
     ]);
   });
 });
+
+describe('natural-key lookups are batched', () => {
+  /** Counts the statements a push prepares (D1 limits queries per Worker invocation). */
+  function countingDb(db: D1Database): { db: D1Database; prepared: () => number } {
+    let n = 0;
+    const proxy = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'prepare') return (sql: string) => { n++; return target.prepare(sql); };
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    });
+    return { db: proxy, prepared: () => n };
+  }
+
+  it('a 200-row first import of activities uses a handful of lookups, not one per row', async () => {
+    const { userId } = await createTestUser(env);
+    const { applyChanges } = await import('../src/sync/service');
+    const rows = Array.from({ length: 200 }, (_, i) => ({
+      table: 'activities',
+      row: { ...row(`0192f000-0000-7000-8000-${String(i).padStart(12, '0')}`), hk_uuid: `hk-${i}` },
+    }));
+    rows.push({ table: 'activities', row: { ...row('0192f000-0000-7000-8000-00000000ffff'), hk_uuid: 'hk-7' } });
+    const counted = countingDb(env.DB);
+    const result = await applyChanges(counted.db, userId, rows);
+    expect(result.applied).toBe(200);
+    expect(result.rejected).toEqual([
+      { table: 'activities', id: '0192f000-0000-7000-8000-00000000ffff', reason: 'duplicate: hk_uuid already used by 0192f000-0000-7000-8000-000000000007' },
+    ]);
+    // loadExisting (3 chunks) + natural keys (3 chunks) + seq + 200 writes are prepared; per-row lookups would add ~200.
+    expect(counted.prepared()).toBeLessThan(220);
+  });
+});
