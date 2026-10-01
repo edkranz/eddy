@@ -21,6 +21,13 @@ function toPlanExercises(catalog: Map<string, CatalogExercise>): Map<string, Pla
   return out;
 }
 
+/** `YYYY-MM-DD` plus `n` calendar days. */
+function addDays(date: string, n: number): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Planned sessions from `fromDate` up to the day before `beforeDate`. Keeps one variant per variant_group per day.
  * A started or done plan is left out: its logged sets are already in the history.
@@ -58,6 +65,10 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
   const earlierPlans = (
     await earlierSessions(db, userId, today, args.date, args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
   ).filter((p) => p.at < at);
+  // M5 straight_arm_spacing looks 48 h ahead too: sessions on the next two days (never fatigue-projected).
+  const laterPlans = (
+    await earlierSessions(db, userId, addDays(args.date, 1), addDays(args.date, 3), args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
+  ).filter((p) => p.at > at);
   const engine = await loadEngineInput(db, userId, now);
   // M3 loads only the exercises in the logged sets; the projected sessions need theirs too.
   const missing = [...new Set([args.doc, ...earlierPlans.map((p) => p.doc)].flatMap(docExerciseIds))].filter((id) => !engine.exercises.has(id));
@@ -70,6 +81,7 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
     profile: args.profile,
     plan: { id: args.excludePlanId ?? 'candidate', doc: args.doc, at },
     earlierPlans,
+    laterPlans,
     timezone: settings.timezone,
   });
   return { warnings, at, timezone: settings.timezone };

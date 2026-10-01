@@ -145,3 +145,21 @@ describe('POST /v1/plans/validate', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('validatePlanForUser: straight-arm spacing (M5)', () => {
+  const leverDoc = { v: 1 as const, blocks: [{ kind: 'main' as const, items: [{ exercise_id: 'tuck-front-lever', sets: [{ type: 'normal' as const, hold_s: 10 }] }] }] };
+
+  it('flags a straight-arm plan the day before another planned straight-arm session', async () => {
+    const { userId } = await user();
+    await insertPlanned(userId, '2026-10-06', leverDoc);
+    const r = await validatePlanForUser(env.DB, userId, { date: '2026-10-05', doc: leverDoc, profile: null }, NOW);
+    expect(r.warnings.find((w) => w.code === 'straight_arm_spacing')?.message).toContain('planned 24h before another straight-arm session');
+  });
+
+  it('is quiet when the next straight-arm session is three days later', async () => {
+    const { userId } = await user();
+    await insertPlanned(userId, '2026-10-08', leverDoc);
+    const r = await validatePlanForUser(env.DB, userId, { date: '2026-10-05', doc: leverDoc, profile: null }, NOW);
+    expect(r.warnings.map((w) => w.code)).not.toContain('straight_arm_spacing');
+  });
+});

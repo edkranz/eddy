@@ -6,6 +6,7 @@ import {
   equipmentMissingRule, overWeeklyMaxRule, PLAN_RULES, projectEvents, trainedMuscles, underRecoveredRule,
   type PlanExercise, type PlanRuleContext,
 } from '../src/engine/validate-plan';
+import { skillStepJumpRule, straightArmSpacingRule } from '../src/engine/skill-rules';
 import type { TemplateDoc } from '../src/shared/template-doc';
 
 const AT = Date.parse('2026-10-01T07:00:00.000Z');
@@ -93,8 +94,8 @@ describe('equipmentMissingRule', () => {
 });
 
 describe('extension points', () => {
-  it('start with the M4 rules', () => {
-    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule]);
+  it('start with the M4 rules, then the M5 skill rules', () => {
+    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule, straightArmSpacingRule, skillStepJumpRule]);
   });
   it('projects through M3 allEvents with the plan sets added at the plan time', () => {
     const engine = {

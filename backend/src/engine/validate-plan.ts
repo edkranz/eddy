@@ -4,6 +4,7 @@ import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
 import { planToEngineSets } from './plan-sets';
+import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
 import type { EngineInput, FatigueEvent, MuscleParams } from './types';
 
 export const UNDER_RECOVERED_PCT = 85;
@@ -26,6 +27,11 @@ export interface PlanValidationInput {
   profile: PlanProfile | null;
   plan: ProjectedPlan;
   earlierPlans: ProjectedPlan[];
+  /**
+   * M5: planned sessions in the 48 h after this plan (one variant per slot). Only straight_arm_spacing reads them;
+   * they never enter the fatigue projection.
+   */
+  laterPlans?: ProjectedPlan[];
   timezone: string;
 }
 export interface PlanRuleContext extends PlanValidationInput {
@@ -126,7 +132,13 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
 };
 
 /** Plan checks. M5 appends straight-arm spacing and skill-step jumps; M6 appends interference. */
-export const PLAN_RULES: PlanRule[] = [underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule];
+export const PLAN_RULES: PlanRule[] = [
+  underRecoveredRule,
+  overWeeklyMaxRule,
+  equipmentMissingRule,
+  straightArmSpacingRule,
+  skillStepJumpRule,
+];
 
 /** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */
 export function validatePlan(input: PlanValidationInput): Warning[] {

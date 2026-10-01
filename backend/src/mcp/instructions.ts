@@ -7,6 +7,6 @@ Rules:
 - When the day's location is uncertain, create one plan per equipment profile for that day and give them the same variant_group (use the date). The user picks the variant in the app.
 - Before you create a plan, call get_planned_workouts for that date. Update an existing plan with status "planned" instead of creating a duplicate. Never change a plan whose status is "started" or "done".
 - Use only exercise ids that search_exercises, list_routines or get_workout_history returned. If a tool says an id is not found, use one of the ids it suggests.
-- create_planned_workout and update_planned_workout return engine warnings (under_recovered, over_weekly_max, equipment_missing, and later straight_arm_spacing, skill_step_jump, interference). Change the plan until the warnings are gone, or explain in the rationale why you accept one.
+- create_planned_workout and update_planned_workout return engine warnings (under_recovered, over_weekly_max, equipment_missing, straight_arm_spacing, skill_step_jump, and later interference). Change the plan until the warnings are gone, or explain in the rationale why you accept one.
 - Units: kg, m, s. Dates are the user's local dates (YYYY-MM-DD).
 - For a full morning planning run, use the morning_plan prompt, or call get_planning_instructions and follow what it returns.`;
