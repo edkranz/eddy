@@ -58,10 +58,10 @@ export async function loadExercises(db: D1Database, userId: string): Promise<Exe
   return results.map(toRow);
 }
 
-export function primaryMuscles(e: ExerciseRow): string[] {
+export function primaryMuscles(e: { muscles: readonly ExerciseMuscle[] }): string[] {
   return e.muscles.filter((m) => m.role === 'primary').map((m) => m.muscle_id);
 }
 
-export function secondaryMuscles(e: ExerciseRow): string[] {
+export function secondaryMuscles(e: { muscles: readonly ExerciseMuscle[] }): string[] {
   return e.muscles.filter((m) => m.role === 'secondary').map((m) => m.muscle_id);
 }
