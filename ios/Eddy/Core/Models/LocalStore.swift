@@ -15,6 +15,8 @@ enum LocalStore {
         try context.delete(model: UserSettings.self)
         try context.delete(model: Exercise.self, where: #Predicate { $0.userId != nil })
         try context.delete(model: RejectedChange.self)
+        try context.delete(model: BodyMeasurement.self)
+        try context.delete(model: ProgressPhoto.self)
         try context.save()
     }
 
