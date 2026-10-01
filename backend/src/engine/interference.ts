@@ -116,6 +116,25 @@ export function runBeforeLegs(doc: TemplateDoc, exercises: ReadonlyMap<string, E
   return null;
 }
 
+/**
+ * Logged workouts as [first set, last set] windows with their fractional hard leg sets. A logged set is hard when it is
+ * not a warm-up and its RIR is 4 or less (a missing RIR counts as 2), weighted like planned sets (legRoleWeight).
+ */
+export function loggedLegSessions(input: EngineInput): { workoutId: string; start: number; end: number; sets: number }[] {
+  const byWorkout = new Map<string, { workoutId: string; start: number; end: number; sets: number }>();
+  for (const s of input.sets) {
+    if (s.type === 'warmup' || (s.rir ?? 2) > 4) continue;
+    const w = legRoleWeight(input.exercises.get(s.exerciseId));
+    if (w === 0) continue;
+    const cur = byWorkout.get(s.workoutId) ?? { workoutId: s.workoutId, start: s.workoutStartedAt, end: s.at, sets: 0 };
+    cur.start = Math.min(cur.start, s.at);
+    cur.end = Math.max(cur.end, s.at);
+    cur.sets += w;
+    byWorkout.set(s.workoutId, cur);
+  }
+  return [...byWorkout.values()];
+}
+
 /** Time between a [start, end] window and an instant; 0 when the instant is inside it. */
 export function gapMs(w: { start: number; end: number }, at: number): number {
   if (at < w.start) return w.start - at;
@@ -192,17 +211,25 @@ export function interferenceWarnings({ input, doc, at, otherPlanned }: Interfere
   if (docRuns.length > 0) {
     const longest = Math.max(...docRuns);
     const runWindow = { start: at, end: at + longest * MS_PER_MIN };
-    let best: { gap: number; p: PlannedSessionRef; sets: number } | null = null;
+    let best: { gap: number; describe: string; sets: number } | null = null;
     for (const p of otherPlanned) {
       const sets = legHardSets(p.doc, input.exercises);
       if (sets < HEAVY_LEG_SETS) continue;
       const gap = gapMs(runWindow, p.at);
-      if (!best || gap < best.gap) best = { gap, p, sets };
+      if (!best || gap < best.gap) best = { gap, describe: `the heavy leg session in plan ${p.id}`, sets };
+    }
+    // Spec §7.3 is symmetric: a hard run planned soon after heavy legs that were already trained also counts.
+    for (const session of loggedLegSessions(input)) {
+      if (session.sets < HEAVY_LEG_SETS) continue;
+      const gap = Math.max(0, session.start - runWindow.end, runWindow.start - session.end);
+      if (!best || gap < best.gap) {
+        best = { gap, describe: `the heavy leg session logged at ${formatLocal(session.start, input.timezone)}`, sets: session.sets };
+      }
     }
     if (best) {
       const w = graded(
         best.gap,
-        `This session's ${Math.round(longest)} min hard/long run is ${hoursText(best.gap)} from the heavy leg session in plan ${best.p.id} (${best.sets} hard leg sets). Keep them at least 6h, ideally 24h, apart.`,
+        `This session's ${Math.round(longest)} min hard/long run is ${hoursText(best.gap)} from ${best.describe} (${best.sets} hard leg sets). Keep them at least 6h, ideally 24h, apart.`,
       );
       if (w) warnings.push(w);
     }

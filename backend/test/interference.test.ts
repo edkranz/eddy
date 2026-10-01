@@ -3,6 +3,7 @@ import {
   interferenceWarnings, legHardSets, plannedRunIsHardOrLong, plannedRunMinutes, runBeforeLegs, SOFT_WARNING_PREFIX,
 } from '../src/engine/interference';
 import type { TemplateDoc } from '../src/shared/template-doc';
+import type { EngineSet } from '../src/engine/types';
 import { activity, engineInput, exercise, HOUR, MIN, NOW } from './engine-input';
 
 const exercises = new Map([
@@ -145,5 +146,44 @@ describe('runs inside the same session', () => {
   it('does not treat a stationary bike as a run', () => {
     const bike: TemplateDoc = { v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'bicycling-stationary', sets: [{ type: 'normal', duration_s: 5400 }] }, ...heavyLegs.blocks[1]!.items] }] };
     expect(interferenceWarnings({ input: input(), doc: bike, at: AT, otherPlanned: [] })).toEqual([]);
+  });
+});
+
+describe('planned runs near logged heavy leg sessions', () => {
+  const runPlan = (minutes: number): TemplateDoc => ({
+    v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'running-treadmill', sets: [{ type: 'normal', duration_s: minutes * 60 }] }] }],
+  });
+  /** A logged workout `hoursBefore` AT: `n` sets of the exercise, the last set 1 h after the start. */
+  const logged = (workoutId: string, exerciseId: string, n: number, hoursBefore: number, rir: number | null = 2): EngineSet[] =>
+    Array.from({ length: n }, (_, i) => {
+      const start = AT - hoursBefore * HOUR;
+      return {
+        id: `${workoutId}-${i}`, workoutId, workoutStartedAt: start, exerciseId, at: start + ((i + 1) / n) * HOUR, sort: i,
+        type: 'normal', side: null, weightKg: 100, addedKg: null, assistKg: null, reps: 5, holdS: null, durationS: null,
+        distanceM: null, rir, rirEstimated: false, isMaxTest: false,
+      };
+    });
+  const withSets = (sets: EngineSet[]) => engineInput({ exercises, sets });
+
+  it('soft-warns a hard planned run 10h after a logged heavy leg session', () => {
+    // 7 squat sets end 9 h before AT -> 9.0h gap
+    const w = interferenceWarnings({ input: withSets(logged('legs', 'squat', 7, 10)), doc: runPlan(70), at: AT, otherPlanned: [] });
+    expect(w).toHaveLength(1);
+    expect(w[0]!.code).toBe('interference');
+    expect(w[0]!.message.startsWith(SOFT_WARNING_PREFIX)).toBe(true);
+    expect(w[0]!.message).toContain('9.0h');
+  });
+
+  it('warns within 6h, and ignores light, easy-RIR or old leg sessions and easy runs', () => {
+    const near = interferenceWarnings({ input: withSets(logged('legs', 'squat', 6, 4)), doc: runPlan(70), at: AT, otherPlanned: [] });
+    expect(near).toHaveLength(1);
+    expect(near[0]!.message.startsWith(SOFT_WARNING_PREFIX)).toBe(false);
+    const quiet = (sets: EngineSet[], minutes = 70) =>
+      interferenceWarnings({ input: withSets(sets), doc: runPlan(minutes), at: AT, otherPlanned: [] });
+    expect(quiet(logged('few', 'squat', 5, 4))).toEqual([]);
+    expect(quiet(logged('easy', 'squat', 8, 4, 5))).toEqual([]);
+    expect(quiet(logged('old', 'squat', 8, 30))).toEqual([]);
+    expect(quiet(logged('bench', 'bench', 10, 4))).toEqual([]);
+    expect(quiet(logged('legs', 'squat', 8, 4), 40)).toEqual([]);
   });
 });
