@@ -2,6 +2,7 @@ import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingSt
 import {
   e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
 } from './deload';
+import { activitiesSummary7d } from './cardio';
 import { allEvents } from './events';
 import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
@@ -74,7 +75,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     muscles,
     exercises_next: exercisesNext,
     skills: evaluateSkills(input).map(toSkillSummary),
-    activities_7d: null,
+    activities_7d: activitiesSummary7d(input),
     protein: null,
     gtg: [],
     equipment_profile_today: null,

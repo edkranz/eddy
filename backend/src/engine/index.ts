@@ -4,6 +4,7 @@ export { setEvents, isFatiguingSet, isNewToUser } from './set-events';
 export { recoveryAt, readyAt } from './recovery';
 export { weeklyHardSets } from './volume';
 export { allEvents } from './events';
+export * from './cardio';
 export { templateTargets, type TemplateSource } from './template-targets';
 export { exerciseSessions, type ExerciseSession } from './sessions';
 export { nextTarget, loadGrid, roundUpToGrid, isLowerBody } from './progression';

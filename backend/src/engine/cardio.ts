@@ -1,4 +1,5 @@
 // Cardio → set-equivalents (SE). Constants are heuristic (docs/research/training-science.md, "Cardio").
+import type { Activities7d } from '../shared/training-state';
 import type { ActivityIntensity, ActivityType, EngineActivity, EngineInput, FatigueEvent } from './types';
 
 export const MS_PER_MIN = 60_000;
@@ -227,4 +228,31 @@ export function activityEvents(input: EngineInput): FatigueEvent[] {
     }
   }
   return events.sort((x, y) => x.at - y.at);
+}
+
+export type { Activities7d };
+
+/**
+ * run_km and run_min: runs started in the last 7 × 24h.
+ * last_hard_run_at: start of the latest hard or long run in all loaded history (load.ts loads 90 days).
+ */
+export function activitiesSummary7d(input: EngineInput): Activities7d {
+  const hr: HrParams = { hrRest: input.hrRest, hrMax: input.hrMax, sex: input.sex };
+  const from = input.now - 7 * MS_PER_DAY;
+  let meters = 0;
+  let minutes = 0;
+  let lastHard: number | null = null;
+  for (const a of input.activities) {
+    if (a.type !== 'run' || a.startedAt > input.now) continue;
+    if (a.startedAt >= from) {
+      meters += a.distanceM ?? 0;
+      minutes += durationMin(a);
+    }
+    if ((lastHard == null || a.startedAt > lastHard) && isHardOrLong(activityLoad(a, hr, input.activities))) lastHard = a.startedAt;
+  }
+  return {
+    run_km: Math.round(meters / 100) / 10,
+    run_min: Math.round(minutes),
+    last_hard_run_at: lastHard == null ? null : new Date(lastHard).toISOString(),
+  };
 }
