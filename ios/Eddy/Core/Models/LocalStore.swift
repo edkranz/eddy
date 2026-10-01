@@ -17,6 +17,7 @@ enum LocalStore {
         guard let owner, owner != userId else { return false }
         try wipeUserData(context)
         defaults.removeObject(forKey: SyncEngine.cursorKey)
+        HealthDefaults.forgetImportState(in: defaults)
         try? photos.removeAll()
         return true
     }

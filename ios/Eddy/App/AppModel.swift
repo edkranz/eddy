@@ -24,6 +24,8 @@ final class AppModel {
     let isUITesting: Bool
     @ObservationIgnored let syncEngine: SyncEngine?
     @ObservationIgnored let reference: ReferenceLoader
+    /// Apple Health import, export and observers (M6). Inert (unavailable) in UI-test runs.
+    @ObservationIgnored private(set) var health: HealthSyncCoordinator!
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let presenter: any RestAlertPresenting
 
@@ -88,6 +90,16 @@ final class AppModel {
             _ = try? reference.loadBundledIfNeeded()
         }
         activeSession = try? WorkoutSession.resume(in: context)
+
+        health = HealthSyncCoordinator(
+            service: uiTesting ? DisabledHealthService() : HealthKitService.shared,
+            context: context,
+            defaults: defaults,
+            // Pushes the import and pulls the server's rows, then refreshes recovery (calves turn orange after a run).
+            syncNow: { [weak self] in await self?.refresh(afterLocalChange: true) }
+        )
+        // Observer queries must be registered at launch for HealthKit background delivery.
+        Task { [weak self] in await self?.health.startBackgroundObservation() }
     }
 
     // MARK: - Lifecycle
@@ -219,6 +231,7 @@ final class AppModel {
         trainingState.clear()
         skillProgress.clear()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
+        HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
     }
 }

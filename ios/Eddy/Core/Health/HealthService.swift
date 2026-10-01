@@ -16,3 +16,15 @@ protocol HealthService: AnyObject, Sendable {
     /// Starts observer queries (and background delivery) for workouts and body mass. Safe to call more than once.
     func startObserving(onChange: @escaping @Sendable () async -> Void) async
 }
+
+/// Health switched off: UI-test runs (no permission sheet, no HealthKit) and devices without Health data.
+final class DisabledHealthService: HealthService {
+    var isAvailable: Bool { false }
+    func requestAuthorization() async throws {}
+    func workouts(after anchor: Data?) async throws -> HealthWorkoutBatch { HealthWorkoutBatch(added: [], deleted: [], newAnchor: anchor) }
+    func bodyMass(after anchor: Data?) async throws -> HealthBodyMassBatch { HealthBodyMassBatch(added: [], deleted: [], newAnchor: anchor) }
+    func latestRestingHeartRate() async throws -> Double? { nil }
+    func profile() async throws -> HealthProfile { HealthProfile(birthYear: nil, sex: nil) }
+    func save(_ workout: HealthWorkoutToSave) async throws {}
+    func startObserving(onChange: @escaping @Sendable () async -> Void) async {}
+}

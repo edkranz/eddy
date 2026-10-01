@@ -19,9 +19,24 @@ struct RootView: View {
                     }
             }
         }
-        .task(id: app.auth.userId) { await app.refresh() }
+        .task(id: app.auth.userId) {
+            await app.refresh()
+            // M6: new runs and weigh-ins from Apple Health (a no-op until Health is connected).
+            if app.auth.userId != nil { await app.health.importAndSync() }
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await app.refresh() } }
+            switch phase {
+            case .active:
+                Task {
+                    await app.refresh()
+                    // M6: new runs and weigh-ins from Apple Health (a no-op until Health is connected).
+                    if app.auth.userId != nil { await app.health.importAndSync() }
+                }
+            case .background:
+                if app.health.hasRequestedAuthorization { BackgroundRefresh.schedule() }
+            default:
+                break
+            }
         }
     }
 }
