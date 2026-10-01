@@ -19,3 +19,17 @@ Each entry: task, what differed, why.
 
 - **What differed:** the plan's "replace this block" text for `00-contracts.md` omits the `enum SyncRegistry …` line that sits inside the same fenced block. Only the `protocol SyncRecord` lines were replaced; the `SyncRegistry` line stays, and the deviation note sits under the block.
 - **Why:** the plan's replacement text did not match the file byte for byte, and deleting the `SyncRegistry` contract was not intended.
+
+## Test counts differ from the plan's `Expected:` lines
+
+- **What differed:** every full `EddyTests` run reports 3 more tests and 1 more suite than the plan says (final: 137 tests in 35 suites, against the plan's 134 in 34).
+- **Why:** the 3 added tests are `EquipmentCatalogTests` (2, R2) and `EddySchemaTests.storeUsesCompleteUntilFirstUserAuthentication` (1, R7). The plan's own interim counts at Tasks 22 and 25 are also inconsistent with its per-task deltas. Every run passed.
+
+## Task 27: the UI test was checked for vacuity
+
+- **What differed:** the end-to-end XCUITest passed on its first run because the features already existed. To prove it can fail, the seeded previous weight was changed for one run (60 → 61 kg). The test failed at the "60 kg × 8" assertion, and the change was then reverted. No code changed.
+
+## Final state
+
+- Contracts §10 command: `** TEST SUCCEEDED **`. 137 unit tests in 35 suites and `LiveWorkoutUITests.testLogRoutineWorkoutEndToEnd` pass. There are zero Swift compiler warnings.
+- **Manual or device checks:** the Live Activity (lock screen and Dynamic Island) and the rest notification are only covered through a fake presenter. The store file-protection class needs a device check (R7). The dev sign-in run against `wrangler dev` (plan Task 27 Step 4) needs M1a. Sign in with Apple needs the Apple Developer portal setup (contracts §11).
