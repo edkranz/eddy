@@ -49,12 +49,14 @@ final class TrainingStateStore {
                 followUp = false
                 await fetchOnce()
             } while followUp
+            // Same main-actor step as the last followUp check: a refresh() arriving after this starts a new
+            // fetch instead of waiting on a task that has already finished.
+            inFlight = nil
+            isRefreshing = false
         }
         inFlight = task
         isRefreshing = true
         await task.value
-        inFlight = nil
-        isRefreshing = false
     }
 
     private func fetchOnce() async {

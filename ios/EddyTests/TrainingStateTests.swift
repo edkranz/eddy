@@ -121,6 +121,22 @@ struct TrainingStateStoreTests {
         #expect(store.state?.muscles.count == 2)
     }
 
+    /// A refresh requested after the running fetch finished, but before its caller resumed, must fetch again
+    /// (the in-flight marker is cleared in the same main-actor step that ends the fetch loop).
+    @Test func refreshRequestedJustAfterAFetchFinishesIsNotDropped() async throws {
+        for _ in 0..<20 {
+            let gate = FetchGate()
+            let store = TrainingStateStore(fetch: { try await gate.fetch() }, cacheURL: tempURL())
+            let first = Task { await store.refresh() }
+            await gate.waitForCalls(1)
+            await gate.release()
+            while store.state == nil { await Task.yield() }   // the fetch loop has ended
+            await store.refresh()
+            await first.value
+            #expect(await gate.calls == 2)
+        }
+    }
+
     /// Sign-out while a fetch is in flight: the late response must not bring the old user's heatmap back.
     @Test func fetchThatFinishesAfterClearIsDiscarded() async throws {
         let url = tempURL()
