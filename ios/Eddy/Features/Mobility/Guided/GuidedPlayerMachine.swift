@@ -169,3 +169,70 @@ struct GuidedPlayerMachine: Sendable {
             completedAt: at)
     }
 }
+
+// MARK: - Controls (same file so the private helpers above are reachable)
+
+extension GuidedPlayerMachine {
+    struct Boundary: Equatable, Sendable {
+        let fireAt: Date
+        let text: String
+    }
+
+    mutating func pause(at now: Date) -> [GuidedEffect] {
+        guard phase == .running else { return [] }
+        let settled = tick(at: now)
+        guard phase == .running else { return settled }
+        phase = .paused
+        pausedAt = now
+        return settled + [.speak("Paused.")]
+    }
+
+    mutating func resume(at now: Date) -> [GuidedEffect] {
+        guard phase == .paused, let pausedAt else { return [] }
+        stepStart = stepStart.addingTimeInterval(now.timeIntervalSince(pausedAt))
+        self.pausedAt = nil
+        phase = .running
+        return [.speak("Resuming.")]
+    }
+
+    /// Ends the current step now (logging a hold that ran ≥ 5 s) and starts the next one. Resumes if paused.
+    mutating func skip(at now: Date) -> [GuidedEffect] {
+        guard phase == .running || phase == .paused else { return [] }
+        let logged = complete(at: now, elapsedS: elapsed(at: now))
+        pausedAt = nil
+        phase = .running
+        return logged + advance(from: now, now: now)
+    }
+
+    /// ≥ 3 s into a step: restart it. Otherwise jump to the previous work step (skipping switch/rest steps).
+    /// A redone work step logs again with the same `stepIndex`, so the recorder replaces its row.
+    mutating func back(at now: Date) -> [GuidedEffect] {
+        guard phase == .running || phase == .paused else { return [] }
+        var target = index
+        if elapsed(at: now) < Self.restartThresholdS {
+            var i = index - 1
+            while i >= 0, steps[i].kind != .work { i -= 1 }
+            if i >= 0 { target = i }
+        }
+        pausedAt = nil
+        phase = .running
+        return enter(target, at: now, announce: true)
+    }
+
+    /// Start times of the next steps and the finish, for lock-screen notifications while suspended.
+    func upcomingBoundaries(limit: Int) -> [Boundary] {
+        guard phase == .running, var t = deadline else { return [] }
+        var out: [Boundary] = []
+        var i = index + 1
+        while out.count < limit {
+            guard i < steps.count else {
+                out.append(Boundary(fireAt: t, text: "Routine complete."))
+                break
+            }
+            if let text = Self.cueText(for: steps[i], previous: nil) { out.append(Boundary(fireAt: t, text: text)) }
+            t = t.addingTimeInterval(TimeInterval(steps[i].durationS))
+            i += 1
+        }
+        return out
+    }
+}
