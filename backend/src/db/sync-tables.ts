@@ -54,6 +54,12 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
   // M2 History
   body_measurements: { columns: ['id', 'kind', 'value', 'unit', 'source', 'at'], json: [], bool: [] },
   progress_photos: { columns: ['id', 'r2_key', 'pose', 'at'], json: [], bool: [] },
+  // M3
+  user_muscle_overrides: {
+    columns: ['id', 'muscle_id', 'tau_h', 'capacity_c', 'weekly_target_min', 'weekly_target_max'],
+    json: [],
+    bool: [],
+  },
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */

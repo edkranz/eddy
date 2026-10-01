@@ -20,11 +20,11 @@ describe('allocateSeq', () => {
 });
 
 describe('SYNC_TABLES', () => {
-  it('registers the M1 and M2 tables', () => {
+  it('registers the M1, M2 and M3 tables', () => {
     expect(Object.keys(SYNC_TABLES).sort()).toEqual(
       [
         'body_measurements', 'equipment_profiles', 'exercises', 'progress_photos', 'routine_folders', 'routines', 'sets',
-        'user_settings', 'workout_exercises', 'workouts',
+        'user_muscle_overrides', 'user_settings', 'workout_exercises', 'workouts',
       ],
     );
   });
