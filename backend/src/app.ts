@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { apiKeyRoutes } from './apikeys/routes';
 import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { exerciseRoutes } from './exercises/routes';
@@ -23,5 +24,6 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/photos', photoRoutes);
   app.route('/v1/export', exportRoutes);
   app.route('/v1/training-state', trainingStateRoutes);
+  app.route('/v1/api-keys', apiKeyRoutes);
   return app;
 }
