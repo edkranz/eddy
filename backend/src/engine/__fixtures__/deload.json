@@ -1,0 +1,189 @@
+{
+  "now": "2026-09-30T08:00:00.000Z",
+  "exercises": [
+    {
+      "id": "barbell-bench-press",
+      "category": "strength",
+      "mechanic": "compound",
+      "equipment": ["barbell"],
+      "trackingType": "weight_reps",
+      "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+    },
+    {"id": "pull-up", "category": "calisthenics", "mechanic": "compound", "equipment": [], "trackingType": "bodyweight_reps", "bwFactor": 1, "muscles": [{"muscleId": "lats", "role": "primary"}]}
+  ],
+  "chest": {"id": "chest", "tauH": 30, "capacityC": 8, "weeklyMin": 10, "weeklyMax": 20},
+  "progress": [
+    {
+      "name": "e1RM flat then falling: stalled, trend down",
+      "why": "Epley: 100x8@2 -> 100x(1+10/30) = 133.3; 100x7@2 -> 100x(1+9/30) = 130.0. 133.3 < 133.3x1.01 and 130 < 133.3x1.01 -> stalled. 130 <= 133.3x0.99 = 132.0 -> down.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w3-0", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 7, "rir": 2}
+      ],
+      "expected": {"bests": [133.3, 133.3, 130], "trend": "down", "stalled": true, "drift": false}
+    },
+    {
+      "name": "e1RM rising after a flat session: not stalled, trend up",
+      "why": "102.5x8@2 -> 102.5x(1+10/30) = 136.7 >= 133.3x1.01 = 134.6 -> up, not stalled.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w3-0", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 102.5, "reps": 8, "rir": 2}
+      ],
+      "expected": {"bests": [133.3, 133.3, 136.7], "trend": "up", "stalled": false, "drift": false}
+    },
+    {
+      "name": "two flat sessions: trend flat, too few sessions to stall",
+      "why": "stall needs 3 sessions (2 changes).",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2}
+      ],
+      "expected": {"bests": [133.3, 133.3], "trend": "flat", "stalled": false, "drift": false}
+    },
+    {
+      "name": "same load and reps, RIR one lower than last session: RIR drift",
+      "why": "prev 100x8@3 (e1RM 100x(1+11/30) = 136.7), latest 100x8@2 (133.3): max RIR at key 100x8 fell 3 -> 2 -> drift; 133.3 <= 136.7x0.99 = 135.3 -> down.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 3},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 3},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 1}
+      ],
+      "expected": {"bests": [136.7, 133.3], "trend": "down", "stalled": false, "drift": true}
+    },
+    {
+      "name": "estimated RIR is ignored for drift",
+      "why": "latest RIR is rir_estimated (from a Hevy import without RPE) -> no comparable key -> no drift.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 3},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2, "rirEstimated": true}
+      ],
+      "expected": {"bests": [136.7, 133.3], "trend": "down", "stalled": false, "drift": false}
+    },
+    {
+      "name": "different load is not compared for drift",
+      "why": "100x8 vs 102.5x8 are different keys.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 3},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 102.5, "reps": 8, "rir": 1}
+      ],
+      "expected": {"bests": [136.7, 133.3], "trend": "down", "stalled": false, "drift": false}
+    },
+    {
+      "name": "sets above 10 reps give no e1RM",
+      "why": "60x15 -> reps > 10 -> null; only one usable session -> trend null.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 60, "reps": 15, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2}
+      ],
+      "expected": {"bests": [null, 133.3], "trend": null, "stalled": false, "drift": false}
+    },
+    {
+      "name": "bodyweight exercise uses BW x bw_factor + added",
+      "why": "BW 80, factor 1: 80x(1+12/30) = 112.0; +5 kg -> 85x1.4 = 119.0 -> up.",
+      "exercise": "pull-up",
+      "bodyweightKg": 80,
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2, "addedKg": 5}
+      ],
+      "expected": {"bests": [112, 119], "trend": "up", "stalled": false, "drift": false}
+    }
+  ],
+  "rebound": [
+    {
+      "name": "two sessions in a row started under 70%: flagged",
+      "why": "6 failure sets @RIR0 -> chest A = 6x1.2 = 7.2 per session; prior session 25d earlier makes them familiar (B=0). At t1 (24h after t0): 7.2 x e^(-24/25.5) = 2.809214 -> 64.88%. At t2: 7.2 x (0.152231 + 0.390169) = 3.905 -> 51.18%. Both < 70.",
+      "sets": [
+        {"id": "wp-0", "workoutId": "wp", "workoutStartedAt": "2026-09-02T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w0-0", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-1", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-2", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-3", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-4", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-5", "workoutId": "w0", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-3", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-4", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-5", "workoutId": "w1", "workoutStartedAt": "2026-09-28T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0}
+      ],
+      "expected": true
+    },
+    {
+      "name": "sessions 72h apart rebound: not flagged",
+      "why": "at t1: 7.2 x e^(-72/25.5) = 7.2 x 0.059396 = 0.4277 -> 94.65%.",
+      "sets": [
+        {"id": "wp-0", "workoutId": "wp", "workoutStartedAt": "2026-08-30T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w0-0", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-1", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-2", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-3", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-4", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-5", "workoutId": "w0", "workoutStartedAt": "2026-09-24T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-3", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-4", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-5", "workoutId": "w1", "workoutStartedAt": "2026-09-27T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0}
+      ],
+      "expected": false
+    },
+    {
+      "name": "only the latest two sessions matter",
+      "why": "t1 = t0+24h -> 64.88% (< 70) but t2 = t1+72h -> 7.2 x (e^(-72/25.5) + e^(-96/25.5)) = 7.2 x (0.059396 + 0.023174) = 0.5945 -> 92.57%.",
+      "sets": [
+        {"id": "wp-0", "workoutId": "wp", "workoutStartedAt": "2026-09-01T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w0-0", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-1", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-2", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-3", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-4", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-5", "workoutId": "w0", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-3", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-4", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w1-5", "workoutId": "w1", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-30T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0}
+      ],
+      "expected": false
+    },
+    {
+      "name": "a single session is never flagged",
+      "why": "needs 2 sessions.",
+      "sets": [
+        {"id": "w0-0", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-1", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-2", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-3", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 3, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-4", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 4, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0},
+        {"id": "w0-5", "workoutId": "w0", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 5, "type": "failure", "weightKg": 100, "reps": 8, "rir": 0}
+      ],
+      "expected": false
+    }
+  ],
+  "noDeload": [
+    {"name": "8 steady weeks: flagged", "why": "blocks [10 x 8]: min 10 > 0.7 x 10 = 7 and > 0", "weeklySets": [10, 10, 10, 10, 10, 10, 10, 10], "expected": true},
+    {"name": "one lighter week (5 <= 7): not flagged", "why": "min 5 <= 0.7 x 10", "weeklySets": [10, 10, 10, 5, 10, 10, 10, 10], "expected": false},
+    {"name": "boundary: 7 is exactly 0.7 x 10 -> counts as a reduction", "why": "7 > 7 is false", "weeklySets": [10, 10, 10, 10, 10, 10, 10, 7], "expected": false},
+    {"name": "small wobble (8 > 7): flagged", "why": "min 8 > 7", "weeklySets": [10, 8, 10, 9, 10, 10, 8, 10], "expected": true},
+    {"name": "less than 8 weeks of history: not flagged", "why": "oldest block empty -> min 0", "weeklySets": [10, 10, 10, 10, 10, 10, 10, 0], "expected": false}
+  ]
+}
