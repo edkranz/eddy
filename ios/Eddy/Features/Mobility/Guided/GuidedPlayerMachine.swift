@@ -1,0 +1,171 @@
+import Foundation
+
+/// A work step that should be written as a `sets` row. Keyed by `stepIndex` so a redone step replaces its row.
+struct LoggedHold: Equatable, Sendable {
+    let stepIndex: Int
+    let itemIndex: Int
+    let setIndex: Int
+    let exerciseId: String
+    let trackingType: String
+    let side: GuidedSide?
+    let holdS: Double?
+    let durationS: Double?
+    let reps: Int?
+    let completedAt: Date
+}
+
+enum GuidedHaptic: Equatable, Sendable { case stepStart, countdown, finish }
+
+enum GuidedEffect: Equatable, Sendable {
+    case speak(String)
+    case haptic(GuidedHaptic)
+    case log(LoggedHold)
+    case finished
+}
+
+/// Pure, value-type state machine for the guided player. Time only enters through `at:` arguments, and
+/// every deadline is a wall-clock `Date`, so a suspended app catches up exactly when it resumes.
+struct GuidedPlayerMachine: Sendable {
+    enum Phase: Equatable, Sendable { case idle, running, paused, finished }
+
+    static let minLoggedS: TimeInterval = 5
+    static let tenSecondCueMinStepS = 20
+    static let staleCueS: TimeInterval = 2
+    static let restartThresholdS: TimeInterval = 3
+    static let completeText = "Routine complete. Nice work."
+
+    let steps: [GuidedStep]
+    private(set) var index = 0
+    private(set) var phase: Phase = .idle
+    /// Wall-clock start of the current step, shifted forward by pauses.
+    private(set) var stepStart = Date.distantPast
+    private(set) var pausedAt: Date?
+    private var firedCues: Set<Int> = []
+
+    init(steps: [GuidedStep]) { self.steps = steps }
+
+    var current: GuidedStep? { steps.indices.contains(index) ? steps[index] : nil }
+
+    var deadline: Date? { current.map { stepStart.addingTimeInterval(TimeInterval($0.durationS)) } }
+
+    func elapsed(at now: Date) -> TimeInterval {
+        guard let step = current else { return 0 }
+        let duration = TimeInterval(step.durationS)
+        switch phase {
+        case .idle: return 0
+        case .finished: return duration
+        case .paused: return min(duration, max(0, (pausedAt ?? now).timeIntervalSince(stepStart)))
+        case .running: return min(duration, max(0, now.timeIntervalSince(stepStart)))
+        }
+    }
+
+    func remaining(at now: Date) -> TimeInterval {
+        guard let step = current else { return 0 }
+        return max(0, TimeInterval(step.durationS) - elapsed(at: now))
+    }
+
+    mutating func start(at now: Date) -> [GuidedEffect] {
+        guard phase == .idle else { return [] }
+        guard !steps.isEmpty else {
+            phase = .finished
+            return [.finished]
+        }
+        phase = .running
+        return enter(0, at: now, announce: true)
+    }
+
+    /// Advances through every step whose deadline has passed (logging each completed work step once),
+    /// then emits countdown cues for the step that is current at `now`.
+    mutating func tick(at now: Date) -> [GuidedEffect] {
+        guard phase == .running else { return [] }
+        var effects: [GuidedEffect] = []
+        while phase == .running, let end = deadline, now >= end {
+            effects += complete(at: end, elapsedS: TimeInterval(steps[index].durationS))
+            effects += advance(from: end, now: now)
+        }
+        if phase == .running { effects += countdownCues(at: now) }
+        return effects
+    }
+
+    /// Ends the routine early (user tapped "Save what I did"). Logs the current hold if it ran ≥ 5 s.
+    mutating func finish(at now: Date) -> [GuidedEffect] {
+        guard phase == .running || phase == .paused else { return [] }
+        let effects = complete(at: now, elapsedS: elapsed(at: now))
+        phase = .finished
+        pausedAt = nil
+        return effects + [.haptic(.finish), .finished]
+    }
+
+    static func cueText(for step: GuidedStep, previous: GuidedStep?) -> String? {
+        switch step.kind {
+        case .prepare:
+            return "Get ready. First up: \(step.exerciseName)."
+        case .switchSides:
+            return "Switch sides."
+        case .transition:
+            return "Rest. Next: \(step.nextName ?? step.exerciseName)."
+        case .work:
+            if step.side == .right, previous?.kind == .switchSides { return "Go." }
+            var text = step.exerciseName
+            if let reps = step.targetReps { text += ", \(reps) reps" }
+            if let side = step.side { text += ", \(side.rawValue) side" }
+            return text + "."
+        }
+    }
+
+    // MARK: - Internals (private members stay usable from the extension in this file)
+
+    private mutating func enter(_ i: Int, at start: Date, announce: Bool) -> [GuidedEffect] {
+        index = i
+        stepStart = start
+        firedCues = []
+        guard announce else { return [] }
+        var effects: [GuidedEffect] = [.haptic(.stepStart)]
+        if let text = Self.cueText(for: steps[i], previous: i > 0 ? steps[i - 1] : nil) { effects.append(.speak(text)) }
+        return effects
+    }
+
+    private mutating func advance(from start: Date, now: Date) -> [GuidedEffect] {
+        let next = index + 1
+        guard next < steps.count else { return finishRun() }
+        return enter(next, at: start, announce: now.timeIntervalSince(start) < Self.staleCueS)
+    }
+
+    private mutating func finishRun() -> [GuidedEffect] {
+        phase = .finished
+        pausedAt = nil
+        return [.haptic(.finish), .speak(Self.completeText), .finished]
+    }
+
+    private func complete(at end: Date, elapsedS: TimeInterval) -> [GuidedEffect] {
+        guard let step = current, step.kind == .work, elapsedS >= Self.minLoggedS else { return [] }
+        return [.log(Self.logEntry(step: step, stepIndex: index, elapsedS: elapsedS, at: end))]
+    }
+
+    private mutating func countdownCues(at now: Date) -> [GuidedEffect] {
+        guard let step = current else { return [] }
+        let rem = remaining(at: now)
+        var thresholds = [3, 2, 1]
+        if step.kind == .work, step.durationS >= Self.tenSecondCueMinStepS { thresholds.insert(10, at: 0) }
+        var effects: [GuidedEffect] = []
+        for t in thresholds where !firedCues.contains(t) && rem <= Double(t) {
+            firedCues.insert(t)
+            guard rem > Double(t) - 1 else { continue } // crossed while suspended: stay quiet
+            effects.append(t == 10 ? .speak("10 seconds") : .haptic(.countdown))
+        }
+        return effects
+    }
+
+    static func logEntry(step: GuidedStep, stepIndex: Int, elapsedS: TimeInterval, at: Date) -> LoggedHold {
+        let secs = elapsedS.rounded()
+        let isHold = step.trackingType == "hold" || step.trackingType == "hold_per_side"
+        let isDuration = step.trackingType == "duration"
+        return LoggedHold(
+            stepIndex: stepIndex, itemIndex: step.itemIndex, setIndex: step.setIndex, exerciseId: step.exerciseId,
+            trackingType: step.trackingType, side: step.side,
+            holdS: isHold ? secs : nil,
+            durationS: isHold ? nil : secs,
+            reps: (isHold || isDuration) ? nil : step.targetReps,
+            completedAt: at)
+    }
+}
