@@ -38,6 +38,9 @@ struct SettingsView: View {
                 }
                 NavigationLink("Muscle recovery") { MuscleOverridesView() }
             }
+            Section("Health") {
+                NavigationLink("Apple Health & heart rate") { HealthSettingsView(store: store, settings: s) }
+            }
             Section("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
                     LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))

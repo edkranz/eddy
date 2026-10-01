@@ -4,6 +4,9 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(HealthDefaults.requested) private var healthRequested = false
+    @AppStorage(HealthDefaults.onboardingDismissed) private var healthOnboardingDismissed = false
+    @State private var showHealthOnboarding = false
 
     var body: some View {
         Group {
@@ -11,6 +14,11 @@ struct RootView: View {
                 SignInView()
             } else {
                 MainTabView()
+                    .task {
+                        // M6: ask once on a device with Apple Health (never in UI tests: the service is disabled there).
+                        showHealthOnboarding = app.health.isAvailable && !healthRequested && !healthOnboardingDismissed
+                    }
+                    .sheet(isPresented: $showHealthOnboarding) { HealthOnboardingView().environment(app) }
                     .fullScreenCover(isPresented: Binding(get: { app.activeSession != nil }, set: { _ in })) {
                         if let session = app.activeSession {
                             LiveWorkoutView(session: session)
