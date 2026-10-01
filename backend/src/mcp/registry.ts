@@ -2,6 +2,7 @@ import type { McpRegistrar } from './context';
 import { registerDocsAndPrompts } from './docs';
 import { registerActivityTools } from './tools/activities';
 import { registerExerciseTools } from './tools/exercises';
+import { registerGtgTools } from './tools/gtg';
 import { registerHistoryTools } from './tools/history';
 import { registerPlanTools } from './tools/plans';
 import { registerPreferenceTools } from './tools/preferences';
@@ -24,5 +25,6 @@ export const MCP_REGISTRARS: McpRegistrar[] = [
   registerPlanTools,
   registerSkillsTools,
   registerActivityTools,
+  registerGtgTools,
   registerDocsAndPrompts,
 ];

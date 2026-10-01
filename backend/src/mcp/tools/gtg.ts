@@ -1,0 +1,166 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import { z } from 'zod';
+import { writeSyncedRow } from '../../db/server-write';
+import { suggestRepsPerSet } from '../../engine/gtg';
+import { loadCatalog } from '../../exercises/catalog';
+import { requireExercise } from '../../exercises/resolve';
+import { getGtgProgram, listGtgPrograms, listGtgSets, listMaxTests, type GtgProgramRow } from '../../gtg/repo';
+import { buildGtgSummary } from '../../gtg/summary';
+import { ApiError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { parseHhmm } from '../../lib/zoned';
+import { loadPlanSettings } from '../../plans/settings';
+import type { ToolContext } from '../context';
+import { run } from '../result';
+
+const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'use 24h HH:MM, e.g. 09:00');
+const WEEKDAYS = z.array(z.number().int().min(1).max(7)).min(1).max(7)
+  .describe('ISO weekdays: 1 = Monday … 7 = Sunday');
+const INTERVAL = z.number().int().min(15).max(480);
+const REPS = z.number().int().min(1).max(100);
+const MAX = z.number().int().min(1).max(500);
+
+/** null when valid; otherwise an actionable message. GTG windows never cross midnight (end must be after start). */
+export function validateWindow(start: string, end: string): string | null {
+  const s = parseHhmm(start);
+  const e = parseHhmm(end);
+  if (s === null || e === null) return 'window_start and window_end must be 24h HH:MM, e.g. 09:00';
+  if (e <= s) return 'window_end must be after window_start on the same day; GTG windows cannot cross midnight';
+  return null;
+}
+
+const normaliseWeekdays = (days: number[]) => [...new Set(days)].sort((a, b) => a - b);
+const bad = (message: string) => new ApiError(400, 'bad_request', message);
+
+function wire(row: GtgProgramRow): Record<string, unknown> {
+  return { ...row };
+}
+
+async function save(ctx: ToolContext, row: GtgProgramRow): Promise<GtgProgramRow> {
+  const written = await writeSyncedRow(ctx.db, ctx.userId, 'gtg_programs', wire(row));
+  return { ...row, created_at: written.created_at as string, updated_at: written.updated_at as string };
+}
+
+export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
+  server.registerTool(
+    'create_gtg_program',
+    {
+      title: 'Create a grease-the-groove program',
+      description:
+        'Create a GTG (grease the groove) program: the app sends a prompt every interval_min minutes inside a daily local window ' +
+        '(window_start..window_end, same day) on the given ISO weekdays, and the user logs each set from the notification. ' +
+        'Keep reps at about 50% of max and never near failure. Each GTG set adds light fatigue (role x 0.15) but no weekly volume. ' +
+        'Provide reps_per_set, or current_max to use 50% of it. The app schedules prompts on its next open or background refresh.',
+      inputSchema: z.object({
+        exercise_id: z.string().min(1).describe('Exercise id, e.g. "pullups" or "pushups". Use search_exercises to find ids.'),
+        reps_per_set: REPS.optional(),
+        current_max: MAX.optional().describe('Latest max reps; sets max_tested_at to now'),
+        window_start: HHMM.default('09:00'),
+        window_end: HHMM.default('17:00'),
+        interval_min: INTERVAL.default(60),
+        weekdays: WEEKDAYS.default([1, 2, 3, 4, 5]),
+        active: z.boolean().default(true),
+      }),
+    },
+    async (args) =>
+      run(async () => {
+        const exercise = requireExercise(args.exercise_id, await loadCatalog(ctx.db, ctx.userId));
+        const windowError = validateWindow(args.window_start, args.window_end);
+        if (windowError) throw bad(windowError);
+        if (args.reps_per_set === undefined && args.current_max === undefined) {
+          throw bad('provide reps_per_set, or current_max so Eddy can use 50% of the max');
+        }
+        const now = new Date(ctx.now()).toISOString();
+        const program = await save(ctx, {
+          id: uuidv7(), exercise_id: exercise.id,
+          reps_per_set: args.reps_per_set ?? suggestRepsPerSet(args.current_max as number),
+          window_start: args.window_start, window_end: args.window_end, interval_min: args.interval_min,
+          weekdays: normaliseWeekdays(args.weekdays), active: args.active,
+          current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null,
+          created_at: now, updated_at: now, deleted_at: null,
+        });
+        return {
+          program,
+          note: `Created GTG for ${exercise.name}. The app schedules prompts on its next open or background refresh.`,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'update_gtg_program',
+    {
+      title: 'Update a grease-the-groove program',
+      description:
+        'Change a GTG program. Setting current_max records a max test (max_tested_at = now) and returns suggested_reps_per_set ' +
+        '(50% of max) WITHOUT changing reps_per_set; confirm with the user, then call again with reps_per_set. ' +
+        'Set active=false to pause, deleted=true to remove.',
+      inputSchema: z.object({
+        program_id: z.string().min(1),
+        reps_per_set: REPS.optional(),
+        current_max: MAX.optional(),
+        window_start: HHMM.optional(),
+        window_end: HHMM.optional(),
+        interval_min: INTERVAL.optional(),
+        weekdays: WEEKDAYS.optional(),
+        active: z.boolean().optional(),
+        deleted: z.boolean().optional(),
+      }),
+    },
+    async (args) =>
+      run(async () => {
+        const existing = await getGtgProgram(ctx.db, ctx.userId, args.program_id);
+        if (!existing) {
+          throw new ApiError(404, 'not_found', `program '${args.program_id}' not found; call get_gtg_summary to list program ids`);
+        }
+        const now = new Date(ctx.now()).toISOString();
+        const next: GtgProgramRow = {
+          ...existing,
+          reps_per_set: args.reps_per_set ?? existing.reps_per_set,
+          window_start: args.window_start ?? existing.window_start,
+          window_end: args.window_end ?? existing.window_end,
+          interval_min: args.interval_min ?? existing.interval_min,
+          weekdays: args.weekdays ? normaliseWeekdays(args.weekdays) : existing.weekdays,
+          active: args.active ?? existing.active,
+          current_max: args.current_max ?? existing.current_max,
+          max_tested_at: args.current_max !== undefined ? now : existing.max_tested_at,
+          deleted_at: args.deleted ? now : existing.deleted_at,
+        };
+        const windowError = validateWindow(next.window_start, next.window_end);
+        if (windowError) throw bad(windowError);
+        const program = await save(ctx, next);
+        const suggested = args.current_max !== undefined ? suggestRepsPerSet(args.current_max) : null;
+        return {
+          program,
+          suggested_reps_per_set: suggested,
+          note: suggested !== null && args.reps_per_set === undefined
+            ? `Max recorded. Suggest ${suggested} reps per set (currently ${program.reps_per_set}); confirm with the user before changing it.`
+            : args.deleted ? 'Deleted.' : 'Updated.',
+        };
+      }),
+  );
+
+  server.registerTool(
+    'get_gtg_summary',
+    {
+      title: 'Grease-the-groove summary',
+      description:
+        "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), " +
+        'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it).',
+      inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) =>
+      run(async () => {
+        const now = ctx.now();
+        const [programs, sets, maxTests, settings, catalog] = await Promise.all([
+          listGtgPrograms(ctx.db, ctx.userId),
+          listGtgSets(ctx.db, ctx.userId, new Date(now - (args.days + 1) * 86_400_000).toISOString()),
+          listMaxTests(ctx.db, ctx.userId),
+          loadPlanSettings(ctx.db, ctx.userId),
+          loadCatalog(ctx.db, ctx.userId),
+        ]);
+        const exerciseNames = new Map([...catalog.values()].map((e) => [e.id, e.name]));
+        return buildGtgSummary({ now, timezone: settings.timezone, days: args.days, programs, sets, maxTests, exerciseNames });
+      }),
+  );
+}
