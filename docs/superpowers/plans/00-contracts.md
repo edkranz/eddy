@@ -562,3 +562,25 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
   a guided session suppresses prompts until local midnight. `GTGNotificationDelegate` is the app's only
   `UNUserNotificationCenterDelegate`; its actions (Done / Skip / Other reps…, no `.foreground`) write through the
   `GTGLogStore` `@ModelActor` and then sync. The BGAppRefresh task is M6's `au.eddy.app.refresh`.
+
+## 16. M9 additions (protein)
+
+- **Foods:** `backend/src/foods/` — `types.ts` (zod `Food` wire object), `barcode.ts` (`normalizeBarcode` 8–14
+  digits, `barcodeVariants` UPC-A ⇄ EAN-13 ⇄ GTIN-14, `barcodeKey`), `rank.ts` (mirrored by iOS `FoodRanker`),
+  `repo.ts` (D1 search over global rows plus the caller's live custom foods; barcode cache across variants;
+  `cacheFoods` writes only `off`/`usda` global rows), `off.ts` (product v2 + search-a-licious, UA
+  `Eddy/1.0 (+https://api.eddy.au)`), `usda.ts` (`USDA_API_KEY` or `DEMO_KEY`), `service.ts` (local first; OFF, then
+  USDA only while fewer than 8 results; 502 `upstream_error` only when nothing was found and every attempted upstream
+  failed; barcode: cache → OFF → USDA, a clean miss is `{ food: null }`), `routes.ts`, `protein-service.ts`.
+  Upstream calls time out after 5 s and send only the query or barcode.
+- **Engine:** `engine/protein.ts` `proteinSummary` fills `TrainingState.protein` (local days in the user's zone);
+  `engine/load.ts` `loadFoodLogs` (9 days) and `loadProteinContext`.
+- **MCP:** `log_food(items[{ name, grams?, protein_g?, kcal?, food_id? }], at?, dry_run?)` (atomic; quick add when
+  `protein_g` without `food_id`; seqs reserved in the write batch) and `get_protein_log(from?, to?)` (≤ 92 days),
+  in `mcp/tools/protein.ts`.
+- **Data:** `data/src/foods/` + `scripts/fetch-afcd.ts`. AFCD rows are versioned with the rest of the reference
+  (`BuildInputs.foods`); `reference.sql` gets the FSANZ notice as `--` comments and one INSERT per food.
+- **iOS:** `Food` (reference/cached, local `lastUsedAt`), `CustomFood`/`FoodLog`/`SavedMeal` (synced; wiped on
+  sign-out, which also clears `lastUsedAt`). `ProteinMath` mirrors the engine for the instant ring. `FoodCatalog`
+  searches offline on every keystroke; online search only on submit. `BarcodeLookup` is local first, then the
+  Worker. Settings → Protein (1.2–2.2 g/kg) writes through `SettingsStore.setProteinGPerKg`.
