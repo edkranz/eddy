@@ -97,6 +97,7 @@ export interface ExerciseRow extends ExerciseDef {
   server_seq: 0;
 }
 
+import type { ReferenceFood } from './foods/types';
 import type { RoutineTemplate } from './mobility';
 import type { PrereqRow, SkillRow, SkillStepRow } from './skills';
 
@@ -108,7 +109,8 @@ export interface Reference {
   skills: SkillRow[];
   skill_steps: SkillStepRow[];
   skill_step_prereqs: PrereqRow[];
-  foods: unknown[];
+  /** M9: AFCD reference foods (empty until the FSANZ licence is accepted and the xlsx is built). */
+  foods: ReferenceFood[];
   /** M7: built-in guided routine templates. Bundle-only: not in D1, not in GET /v1/reference. */
   routine_templates: RoutineTemplate[];
 }

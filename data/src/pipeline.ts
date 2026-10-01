@@ -5,6 +5,7 @@ import { buildRoutineTemplates, type RoutineTemplateSource } from './mobility';
 import { applyOverrides } from './overrides';
 import { buildSkillRows, validateSkillRows, type SkillFile } from './skills';
 import { transformFedb } from './transform';
+import type { FoodSeed } from './foods/types';
 import type { ExerciseDef, ExerciseOverride, FedbExercise, FedbMuscleMap, MuscleDef, Reference } from './types';
 import { validateReference } from './validate';
 import { assignRefVersions } from './versioning';
@@ -22,6 +23,8 @@ export interface BuildInputs {
   skills?: SkillFile[];
   /** M7 built-in routine templates (data/curated/routine-templates.json). Omitted means none. */
   routineTemplates?: RoutineTemplateSource[];
+  /** M9 AFCD foods (data/src/foods/build-foods.ts). Omitted means none. */
+  foods?: FoodSeed[];
 }
 
 /** Pure: sources in, validated Reference out. Throws with every problem listed when validation fails. */
@@ -41,13 +44,13 @@ export function buildReference(input: BuildInputs): Reference {
   if (skillErrors.length > 0) throw new Error(`skill data invalid:\n  - ${skillErrors.join('\n  - ')}`);
   // M7: templates are checked against the final exercise list (ids, guidable tracking, set timing).
   const routineTemplates = buildRoutineTemplates(input.routineTemplates ?? [], new Map(defs.map((d) => [d.id, d])));
-  const versioned = assignRefVersions(input.previous, input.muscles, defs, skillRows);
+  const versioned = assignRefVersions(input.previous, input.muscles, defs, skillRows, input.foods ?? []);
   const ref: Reference = {
     version: versioned.version,
     muscles: versioned.muscles,
     exercises: defs.map((d) => toExerciseRow(d, versioned.exerciseVersions.get(d.id)!)),
     ...versioned.skills,
-    foods: [],
+    foods: versioned.foods,
     routine_templates: routineTemplates,
   };
   const errors = validateReference(ref);

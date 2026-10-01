@@ -5,9 +5,9 @@ import { defineWorkersConfig, readD1Migrations } from '@cloudflare/vitest-pool-w
 export default defineWorkersConfig(async () => {
   const migrations = await readD1Migrations(path.join(__dirname, 'migrations'));
   const seedPath = path.join(__dirname, 'seed', 'reference.sql');
-  // The seed builder emits exactly one SQL statement per line.
+  // The seed builder emits exactly one SQL statement per line (plus `--` comment lines, e.g. the FSANZ notice).
   const seed = existsSync(seedPath)
-    ? readFileSync(seedPath, 'utf8').split('\n').filter((line) => line.trim().length > 0)
+    ? readFileSync(seedPath, 'utf8').split('\n').filter((line) => line.trim().length > 0 && !line.startsWith('--'))
     : [];
   return {
     test: {

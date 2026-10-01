@@ -1,3 +1,5 @@
+import { assignFoodRefVersions, foodsChanged } from './foods/sql';
+import type { FoodSeed, ReferenceFood } from './foods/types';
 import type { SkillRows } from './skills';
 import type { ExerciseDef, MuscleDef, MuscleRow, Reference } from './types';
 
@@ -21,6 +23,8 @@ export interface Versioned {
   exerciseVersions: Map<string, number>;
   /** Skill rows with their ref_version set (M5). A step whose prerequisites changed counts as changed. */
   skills: SkillRows;
+  /** M9 AFCD foods with their ref_version. */
+  foods: ReferenceFood[];
 }
 
 function skillKey(s: SkillRows['skills'][number]): string {
@@ -47,6 +51,7 @@ export function assignRefVersions(
   muscles: MuscleDef[],
   exercises: ExerciseDef[],
   skills: SkillRows = { skills: [], skill_steps: [], skill_step_prereqs: [] },
+  foods: readonly FoodSeed[] = [],
 ): Versioned {
   const prevVersion = prev?.version ?? 0;
   const prevMuscles = new Map((prev?.muscles ?? []).map((m) => [m.id, m]));
@@ -92,6 +97,8 @@ export function assignRefVersions(
   const stepIds = new Set(skills.skill_steps.map((s) => s.id));
   if ([...prevSteps.keys()].some((id) => !stepIds.has(id))) changed = true;
 
+  if (foodsChanged(foods, prev?.foods ?? [])) changed = true;
+
   const version = changed ? next : prevVersion;
   return {
     version,
@@ -102,5 +109,6 @@ export function assignRefVersions(
       skill_steps: stepRows.map(({ st, same, oldVersion }) => ({ ...st, ref_version: same ? oldVersion! : version })),
       skill_step_prereqs: skills.skill_step_prereqs,
     },
+    foods: assignFoodRefVersions(foods, prev?.foods ?? [], version),
   };
 }
