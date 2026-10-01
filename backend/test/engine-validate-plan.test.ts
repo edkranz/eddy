@@ -56,6 +56,21 @@ describe('trainedMuscles', () => {
   it('uses primary muscles of items with at least one non-warm-up set', () => {
     expect([...trainedMuscles(doc, exercises)]).toEqual(['chest']);
   });
+
+  it('skips stretch and mobility items: stretching a muscle does not need it recovered (M7)', () => {
+    const withStretch = new Map(exercises).set('pec-stretch', {
+      id: 'pec-stretch', name: 'Doorway Pec Stretch', category: 'stretch', equipment: [], straightArm: false,
+      muscles: [{ muscle_id: 'chest', role: 'primary' }],
+    }).set('hip-cars', {
+      id: 'hip-cars', name: 'Hip CARs', category: 'mobility', equipment: [], straightArm: false,
+      muscles: [{ muscle_id: 'hip_flexors', role: 'primary' }],
+    });
+    const stretchDoc: TemplateDoc = { v: 1, guided: true, blocks: [{ kind: 'main', items: [
+      { exercise_id: 'pec-stretch', sets: [{ type: 'normal', hold_s: 45 }] },
+      { exercise_id: 'hip-cars', sets: [{ type: 'normal', reps_min: 5, duration_s: 30 }] },
+    ] }] };
+    expect([...trainedMuscles(stretchDoc, withStretch)]).toEqual([]);
+  });
 });
 
 describe('underRecoveredRule', () => {

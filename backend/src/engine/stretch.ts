@@ -12,7 +12,7 @@ const PER_SIDE = new Set(['hold_per_side', 'reps_per_side']);
  * True for stretch and mobility exercises, whose time counts toward the stretching dose (spec §7.2).
  * They add no fatigue and no weekly hard sets: set-events.ts `isFatiguingSet` excludes them (spec §7.1).
  */
-export function isStretchExercise(ex: Pick<EngineExercise, 'category'> | { category: string } | undefined): boolean {
+export function isStretchExercise(ex: { category?: string } | undefined): boolean {
   return ex !== undefined && (ex.category === 'stretch' || ex.category === 'mobility');
 }
 

@@ -7,6 +7,7 @@ import { interferenceRule, type PlannedSessionRef } from './interference';
 import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
 import type { EngineInput, FatigueEvent, MuscleParams } from './types';
+import { isStretchExercise } from './stretch';
 
 export const UNDER_RECOVERED_PCT = 85;
 const WEEK_MS = 7 * 86_400_000;
@@ -16,6 +17,8 @@ const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none']);
 export interface PlanExercise {
   id: string;
   name: string;
+  /** M7: stretch/mobility items never make a muscle "trained" (spec §7.1). Absent means a training exercise. */
+  category?: string;
   equipment: string[];
   muscles: { muscle_id: string; role: 'primary' | 'secondary' }[];
   straightArm: boolean;
@@ -56,7 +59,7 @@ export function trainedMuscles(doc: TemplateDoc, exercises: Map<string, PlanExer
     for (const item of block.items) {
       if (!item.sets.some((s) => s.type !== 'warmup')) continue;
       const ex = exercises.get(item.exercise_id);
-      if (!ex) continue;
+      if (!ex || isStretchExercise(ex)) continue; // spec §7.1: stretching a muscle never needs it recovered
       for (const m of ex.muscles) if (m.role === 'primary') out.add(m.muscle_id);
     }
   }

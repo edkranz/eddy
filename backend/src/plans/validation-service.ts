@@ -21,7 +21,7 @@ export interface ValidationOutcome { warnings: Warning[]; at: number; timezone: 
 function toPlanExercises(catalog: Map<string, CatalogExercise>): Map<string, PlanExercise> {
   const out = new Map<string, PlanExercise>();
   for (const e of catalog.values()) {
-    out.set(e.id, { id: e.id, name: e.name, equipment: e.equipment, muscles: e.muscles, straightArm: e.straight_arm });
+    out.set(e.id, { id: e.id, name: e.name, category: e.category, equipment: e.equipment, muscles: e.muscles, straightArm: e.straight_arm });
   }
   return out;
 }
