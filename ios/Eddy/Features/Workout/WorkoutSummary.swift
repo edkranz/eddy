@@ -57,13 +57,15 @@ struct WorkoutSummary: Equatable, Sendable {
     @MainActor
     static func previousBest(exerciseIds: Set<String>, excluding workoutId: UUID, in context: ModelContext) throws -> [String: Double] {
         var out: [String: Double] = [:]
-        let finished = Set(try context.fetch(FetchDescriptor<Workout>(
-            predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil })).map(\.id))
+        let finished = Dictionary(try context.fetch(FetchDescriptor<Workout>(
+            predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil })).map { ($0.id, $0.isImported) },
+            uniquingKeysWith: { a, _ in a })
         for exerciseId in exerciseIds {
             let wexes = try context.fetch(FetchDescriptor<WorkoutExercise>(
                 predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil }))
-            for e in wexes where e.workoutId != workoutId && finished.contains(e.workoutId) {
-                for s in try WorkoutSet.forExercise(e.id, in: context) where s.isCompleted && s.setType != .warmup {
+            for e in wexes where e.workoutId != workoutId {
+                guard let imported = finished[e.workoutId] else { continue }
+                for s in try WorkoutSet.forExercise(e.id, in: context) where (s.isCompleted || imported) && s.setType != .warmup {
                     if let v = e1rm(weightKg: s.weightKg, reps: s.reps, rir: s.rir) {
                         out[exerciseId] = max(out[exerciseId] ?? 0, v)
                     }

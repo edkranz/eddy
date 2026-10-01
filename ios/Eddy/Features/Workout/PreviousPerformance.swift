@@ -45,7 +45,8 @@ enum PreviousPerformance {
             let inWorkout = wexes.filter { $0.workoutId == w.id }.sorted { $0.sort < $1.sort }
             var out: [SetSnapshot] = []
             for e in inWorkout {
-                out += try WorkoutSet.forExercise(e.id, in: context).filter(\.isCompleted).map(SetSnapshot.init)
+                out += try WorkoutSet.forExercise(e.id, in: context)
+                    .filter { $0.isCompleted || w.isImported }.map(SetSnapshot.init)
             }
             if !out.isEmpty { return out }
         }

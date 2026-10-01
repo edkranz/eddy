@@ -32,6 +32,10 @@ final class Workout {
 
     var isInProgress: Bool { endedAt == nil && deletedAt == nil }
 
+    /// Imported history (e.g. Hevy). Its sets have no `completedAt` because the export has no
+    /// per-set tick time, but every one of them was performed, so they count as logged.
+    var isImported: Bool { source != "app" }
+
     static func find(id: UUID, in context: ModelContext) throws -> Workout? {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1

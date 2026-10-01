@@ -26,6 +26,23 @@ struct PreviousPerformanceTests {
         #expect(try PreviousPerformance.lastSets(exerciseId: "squat", excludingWorkoutId: nil, in: context).isEmpty)
     }
 
+    /// Hevy-imported sets arrive with completed_at = NULL (the CSV has no per-set tick time), and
+    /// unticked sets never survive finish() in the app, so every set of an imported workout counts.
+    @Test func hevyImportedSetsWithoutCompletedAtCount() throws {
+        let context = try makeContext()
+        let w = Workout(name: "Push Day", startedAt: t0, endedAt: t0.addingTimeInterval(3600), source: "hevy_import")
+        let e = WorkoutExercise(workoutId: w.id, exerciseId: "bench", sort: 0)
+        context.insert(w); context.insert(e)
+        context.insert(WorkoutSet(workoutExerciseId: e.id, sort: 0, weightKg: 100, reps: 6, rir: 2))
+        context.insert(WorkoutSet(workoutExerciseId: e.id, sort: 1, weightKg: 102.5, reps: 5, rir: 1))
+        try context.save()
+
+        let prev = try PreviousPerformance.lastSets(exerciseId: "bench", excludingWorkoutId: nil, in: context)
+        #expect(prev.map(\.weightKg) == [100, 102.5])
+        let best = try WorkoutSummary.previousBest(exerciseIds: ["bench"], excluding: UUID(), in: context)
+        #expect(best["bench"] != nil)
+    }
+
     @Test func matchesWarmupsAndWorkingSetsSeparately() {
         let prev = [SetSnapshot(type: .warmup, weightKg: 20), SetSnapshot(type: .normal, weightKg: 60),
                     SetSnapshot(type: .failure, weightKg: 62.5)]
