@@ -30,7 +30,7 @@
   {"id":"good-morning","aliases":["Good Morning (Barbell)"]},
   {"id":"barbell-hip-thrust","category":"strength","muscles":[{"muscle_id":"glutes","role":"primary"},{"muscle_id":"hamstrings","role":"secondary"}],"aliases":["Hip Thrust (Barbell)","Hip Thrust"]},
   {"id":"barbell-glute-bridge","category":"strength","aliases":["Glute Bridge (Barbell)"]},
-  {"id":"natural-glute-ham-raise","eccentric_heavy":true,"tracking_type":"bodyweight_reps","aliases":["Nordic Hamstring Curl","Nordic Curl"]},
+  {"id":"natural-glute-ham-raise","eccentric_heavy":true,"tracking_type":"bodyweight_reps"},
   {"id":"hyperextensions-back-extensions","aliases":["Back Extension","Hyperextension"]},
   {"id":"thigh-abductor","aliases":["Hip Abduction (Machine)"]},
   {"id":"thigh-adductor","aliases":["Hip Adduction (Machine)"]},
