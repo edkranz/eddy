@@ -7,5 +7,7 @@ export { allEvents } from './events';
 export { templateTargets, type TemplateSource } from './template-targets';
 export { exerciseSessions, type ExerciseSession } from './sessions';
 export { nextTarget, loadGrid, roundUpToGrid, isLowerBody } from './progression';
-export { sessionBestE1rm, e1rmTrend, e1rmStalled, rirDrift, recoveryNotRebounding, noDeloadIn8Weeks } from './deload';
+export {
+  sessionBestE1rm, sessionPerformance, type SessionPerformance, e1rmTrend, e1rmStalled, rirDrift, recoveryNotRebounding, noDeloadIn8Weeks,
+} from './deload';
 export { computeTrainingState } from './state';

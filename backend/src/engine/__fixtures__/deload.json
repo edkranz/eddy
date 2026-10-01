@@ -90,6 +90,57 @@
         {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2, "addedKg": 5}
       ],
       "expected": {"bests": [112, 119], "trend": "up", "stalled": false, "drift": false}
+    },
+    {
+      "name": "reps climbing at the same load is progress, not a stall",
+      "why": "100 kg 8/8/8 -> 9/8/8 -> 9/9/8 -> 9/9/9 (the add_rep path). Session-best e1RM: 133.3, 136.7, 136.7, 136.7 (flat for the last two changes), but total reps at the top load rise 24 -> 25 -> 26 -> 27, so every change is progress -> not stalled.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-20T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-20T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-20T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 9, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w3-0", "workoutId": "w3", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 9, "rir": 2},
+        {"id": "w3-1", "workoutId": "w3", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 9, "rir": 2},
+        {"id": "w3-2", "workoutId": "w3", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w4-0", "workoutId": "w4", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 9, "rir": 2},
+        {"id": "w4-1", "workoutId": "w4", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 9, "rir": 2},
+        {"id": "w4-2", "workoutId": "w4", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 9, "rir": 2}
+      ],
+      "expected": {"bests": [133.3,136.7,136.7,136.7], "trend": "flat", "stalled": false, "drift": false}
+    },
+    {
+      "name": "a repeat session right after an increase_load is not a stall",
+      "why": "100x10x3 (140.0) -> 102.5x6x3 (129.8, down) -> 102.5x6x3 (129.8, flat). The load went up on the first change, so only one change lacks progress -> not stalled (the bests alone would say stalled).",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 102.5, "reps": 6, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 102.5, "reps": 6, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 102.5, "reps": 6, "rir": 2},
+        {"id": "w3-0", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 102.5, "reps": 6, "rir": 2},
+        {"id": "w3-1", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 102.5, "reps": 6, "rir": 2},
+        {"id": "w3-2", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 102.5, "reps": 6, "rir": 2}
+      ],
+      "expected": {"bests": [140,129.8,129.8], "trend": "flat", "stalled": false, "drift": false}
+    },
+    {
+      "name": "lower load with no e1RM gain, then no gain again: stalled",
+      "why": "100x8x3 (133.3) -> 95x8x3 (95x1.3333 = 126.7: load down, e1RM down) -> 95x8x3 (flat, same reps) -> two changes without progress -> stalled.",
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w1-2", "workoutId": "w1", "workoutStartedAt": "2026-09-23T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 95, "reps": 8, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 95, "reps": 8, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-26T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 95, "reps": 8, "rir": 2},
+        {"id": "w3-0", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 95, "reps": 8, "rir": 2},
+        {"id": "w3-1", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 95, "reps": 8, "rir": 2},
+        {"id": "w3-2", "workoutId": "w3", "workoutStartedAt": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 95, "reps": 8, "rir": 2}
+      ],
+      "expected": {"bests": [133.3,126.7,126.7], "trend": "flat", "stalled": true, "drift": false}
     }
   ],
   "rebound": [

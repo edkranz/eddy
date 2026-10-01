@@ -1,4 +1,4 @@
-import { e1rm } from './e1rm';
+import { e1rm, effectiveLoad } from './e1rm';
 import { REBOUND_THRESHOLD_PCT, VOLUME_WINDOW_MS } from './params';
 import { recoveryAt } from './recovery';
 import type { ExerciseSession } from './sessions';
@@ -34,12 +34,48 @@ export function e1rmTrend(bests: (number | null)[]): 'up' | 'flat' | 'down' | nu
   return 'flat';
 }
 
-/** Rule 1: the last two session-to-session changes were both below +1% (flat or falling). */
-export function e1rmStalled(bests: (number | null)[]): boolean {
-  const v = bests.filter((b): b is number => b !== null);
+/** What a session achieved at its heaviest working load. */
+export interface SessionPerformance {
+  loadKg: number;        // heaviest effective load of a working (normal/failure) set
+  topReps: number;       // total reps of the working sets at that load
+  best: number | null;   // session-best e1RM (sessionBestE1rm)
+}
+
+const LOAD_EPS = 1e-6;
+
+/** Heaviest working load and the reps done at it; null when no working set has a computable load. */
+export function sessionPerformance(
+  session: ExerciseSession, ex: EngineExercise, bodyweightKg: number | null,
+): SessionPerformance | null {
+  const ctx = { trackingType: ex.trackingType, bwFactor: ex.bwFactor, bodyweightKg };
+  const loaded = session.sets
+    .filter(isWorkingSet)
+    .map((s) => ({ kg: effectiveLoad(s, ctx)?.kg ?? null, reps: s.reps ?? 0 }))
+    .filter((x): x is { kg: number; reps: number } => x.kg !== null);
+  if (loaded.length === 0) return null;
+  const loadKg = Math.max(...loaded.map((x) => x.kg));
+  const topReps = loaded.filter((x) => x.kg >= loadKg - LOAD_EPS).reduce((sum, x) => sum + x.reps, 0);
+  return { loadKg, topReps, best: sessionBestE1rm(session, ex, bodyweightKg) };
+}
+
+/** A session-to-session change counts as progress when the top load went up, the reps at an unchanged
+ *  top load went up, or the session-best e1RM rose by at least 1%. */
+function progressed(prev: SessionPerformance, cur: SessionPerformance): boolean {
+  if (cur.loadKg > prev.loadKg + LOAD_EPS) return true;
+  if (Math.abs(cur.loadKg - prev.loadKg) <= LOAD_EPS && cur.topReps > prev.topReps) return true;
+  return prev.best !== null && cur.best !== null && cur.best >= prev.best * (1 + TREND_BAND);
+}
+
+/**
+ * Rule 1: performance flat or falling over the last 2 session-to-session changes (needs 3 sessions).
+ * Judged at the working load rather than by session-best e1RM alone, so following the app's own
+ * double progression (+1 rep on the lowest set, or a load jump that restarts at reps_min) is never a stall.
+ */
+export function e1rmStalled(perf: (SessionPerformance | null)[]): boolean {
+  const v = perf.filter((p): p is SessionPerformance => p !== null);
   if (v.length < 3) return false;
-  const [b1, b2, b3] = v.slice(-3) as [number, number, number];
-  return b2 < b1 * (1 + TREND_BAND) && b3 < b2 * (1 + TREND_BAND);
+  const [p1, p2, p3] = v.slice(-3) as [SessionPerformance, SessionPerformance, SessionPerformance];
+  return !progressed(p1, p2) && !progressed(p2, p3);
 }
 
 function setKey(s: EngineSet): string {

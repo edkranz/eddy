@@ -1,5 +1,7 @@
 import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
-import { e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm } from './deload';
+import {
+  e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
+} from './deload';
 import { allEvents } from './events';
 import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
@@ -47,7 +49,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     if (!latest) continue;
     const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
     const reasons: DeloadReason[] = [];
-    if (e1rmStalled(bests)) reasons.push('e1rm_stall');
+    if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
     if (rirDrift(sessions)) reasons.push('rir_drift');
     if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
       reasons.push('recovery_not_rebounding');

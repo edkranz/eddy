@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm } from '../../src/engine/deload';
+import {
+  e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
+} from '../../src/engine/deload';
 import { DAY_MS } from '../../src/engine/params';
 import { exerciseSessions } from '../../src/engine/sessions';
 import { setEvents } from '../../src/engine/set-events';
@@ -23,7 +25,7 @@ describe('e1RM trend, stall and RIR drift', () => {
       const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
       expect(bests).toEqual(c.expected.bests);
       expect(e1rmTrend(bests)).toBe(c.expected.trend);
-      expect(e1rmStalled(bests)).toBe(c.expected.stalled);
+      expect(e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))).toBe(c.expected.stalled);
       expect(rirDrift(sessions)).toBe(c.expected.drift);
     });
   }
