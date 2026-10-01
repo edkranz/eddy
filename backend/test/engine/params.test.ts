@@ -16,6 +16,12 @@ describe('effortFactor / effectiveRir', () => {
     expect(effectiveRir(null)).toBe(2);
     expect(effectiveRir(Number.NaN)).toBe(2);
   });
+  it('a failure set without RIR is RIR 0 (as in M2 e1rm.effectiveRir), a logged RIR still wins', () => {
+    expect(effectiveRir(null, 'failure')).toBe(0);
+    expect(effortFactor(null, 'failure')).toBe(1.0);
+    expect(effectiveRir(1, 'failure')).toBe(1);
+    expect(effectiveRir(null, 'normal')).toBe(2);
+  });
 });
 
 describe('effectiveTauH', () => {

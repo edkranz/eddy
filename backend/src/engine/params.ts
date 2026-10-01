@@ -1,4 +1,4 @@
-import type { MuscleOverride, MuscleParams, TrainingStatus } from './types';
+import type { MuscleOverride, MuscleParams, SetType, TrainingStatus } from './types';
 
 /** Bump whenever a constant or formula in engine/ changes. Stored with every snapshot. */
 export const ENGINE_PARAMS_VERSION = 1;
@@ -30,14 +30,15 @@ export const OVERRIDE_BOUNDS = {
 // E(RIR): RIR0 1.0, 1 0.9, 2 0.8, 3 0.65, 4 0.5, 5+ 0.15
 const EFFORT: readonly number[] = [1.0, 0.9, 0.8, 0.65, 0.5, 0.15];
 
-/** RIR used by the engine: missing → 2, clamped to 0..5, rounded. */
-export function effectiveRir(rir: number | null): number {
-  if (rir === null || !Number.isFinite(rir)) return MISSING_RIR;
+/** RIR used by the engine: clamped to 0..5, rounded. Missing → 2, except a failure set, which is
+ *  RIR 0 by definition (the same rule as M2's e1rm.effectiveRir). */
+export function effectiveRir(rir: number | null, type?: SetType): number {
+  if (rir === null || !Number.isFinite(rir)) return type === 'failure' ? 0 : MISSING_RIR;
   return Math.min(5, Math.max(0, Math.round(rir)));
 }
 
-export function effortFactor(rir: number | null): number {
-  return EFFORT[effectiveRir(rir)]!;
+export function effortFactor(rir: number | null, type?: SetType): number {
+  return EFFORT[effectiveRir(rir, type)]!;
 }
 
 export function effectiveTauH(tauH: number, status: TrainingStatus): number {

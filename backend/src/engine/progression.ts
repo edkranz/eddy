@@ -62,7 +62,7 @@ export function nextTarget(
   const work = latest.sets.filter(isWorkingSet);
   if (work.length === 0) return null;
   const rirTarget = template?.rirTarget ?? DEFAULT_RIR_TARGET;
-  const meetsRir = (s: EngineSet) => effectiveRir(s.rir) >= rirTarget;
+  const meetsRir = (s: EngineSet) => effectiveRir(s.rir, s.type) >= rirTarget;
   const base: NextTarget = {
     action: 'repeat', weight_kg: null, added_kg: null, assist_kg: null, reps: null, hold_s: null,
     reps_min: null, reps_max: null, rir_target: rirTarget,

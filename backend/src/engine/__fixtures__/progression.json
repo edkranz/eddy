@@ -310,6 +310,19 @@
       "inventory": null
     },
     {
+      "name": "failure sets without RIR do not meet the RIR target: repeat",
+      "why": "3 x 100 kg x 10 to failure, RIR not logged -> RIR 0 < target 2 -> all at reps_max but below target RIR -> repeat (not increase_load).",
+      "exercise": {"id": "barbell-bench-press", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "type": "failure", "weightKg": 100, "reps": 10, "rir": null},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 10, "rir": null},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 10, "rir": null}
+      ],
+      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
       "name": "kettlebell: 4 kg steps",
       "why": "lower body 16 x 1.05 = 16.8 -> nearest 4 kg step = 16 (= current) -> next step 20.",
       "exercise": {

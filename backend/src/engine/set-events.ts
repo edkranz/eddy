@@ -34,7 +34,7 @@ export function isNewToUser(set: EngineSet, starts: number[] | undefined): boole
  * Spec §7.1. For each fatiguing set at or before `now`:
  *   f = role(1 | 0.5) × E(RIR) × M_fail(1.2 if type=failure or RIR 0) × side(0.5 if left/right row)
  *   pool A += f; pool B += 0.3 × f when eccentric_heavy, type=negative, or new to the user.
- *   hardSets += role × side when RIR ≤ 4 (missing RIR counts as 2).
+ *   hardSets += role × side when RIR ≤ 4 (missing RIR counts as 2, or 0 on a failure set).
  * Events are NOT windowed here: recoveryAt applies the 21-day window relative to its own t.
  */
 export function setEvents(input: EngineInput): FatigueEvent[] {
@@ -44,10 +44,10 @@ export function setEvents(input: EngineInput): FatigueEvent[] {
     if (set.at > input.now) continue;
     const exercise = input.exercises.get(set.exerciseId);
     if (!exercise || !isFatiguingSet(set, exercise)) continue;
-    const rir = effectiveRir(set.rir);
+    const rir = effectiveRir(set.rir, set.type);
     const failure = set.type === 'failure' || rir === 0 ? FAILURE_MULTIPLIER : 1;
     const side = set.side === null ? 1 : SIDE_FACTOR;
-    const f = effortFactor(set.rir) * failure * side;
+    const f = effortFactor(set.rir, set.type) * failure * side;
     const damaging =
       exercise.eccentricHeavy || set.type === 'negative' || isNewToUser(set, starts.get(set.exerciseId));
     const hard = rir <= HARD_SET_MAX_RIR ? side : 0;
