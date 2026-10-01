@@ -40,6 +40,11 @@ enum Endpoints {
         Endpoint(method: .get, path: "/v1/reference", query: [URLQueryItem(name: "since", value: String(since))])
     }
 
+    /// GET /v1/training-state (M3): the server-computed recovery, volume and next targets.
+    static func trainingState() -> Endpoint {
+        Endpoint(method: .get, path: TrainingStateStore.path)
+    }
+
     static func substitutes(exerciseId: String, profileId: UUID?) -> Endpoint {
         let encoded = exerciseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? exerciseId
         var q: [URLQueryItem] = []

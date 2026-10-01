@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import Eddy
+
+struct TrainingStateTests {
+    // Same shape as backend/src/engine/__fixtures__/state.json "expected" (trimmed to 2 muscles).
+    static let json = """
+    {
+      "as_of": "2026-09-30T08:00:00.000Z", "params_version": 1,
+      "muscles": [
+        { "id": "chest", "recovery_pct": 82.3, "ready_at": "2026-10-01T02:50:03.732Z", "weekly_hard_sets": 3, "target_min": 10, "target_max": 20 },
+        { "id": "quads", "recovery_pct": 100, "ready_at": null, "weekly_hard_sets": 0, "target_min": 12, "target_max": 18 }
+      ],
+      "exercises_next": [
+        { "exercise_id": "barbell-bench-press", "last_performed_at": "2026-09-29T08:00:00.000Z", "e1rm_trend": null,
+          "next_target": { "action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 } },
+        { "exercise_id": "pull-up", "last_performed_at": "2026-09-27T07:00:00.000Z", "e1rm_trend": "flat",
+          "next_target": { "action": "something_new", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [9, 8, 8], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 },
+          "deload_flag": { "reasons": ["e1rm_stall"] } }
+      ],
+      "skills": [], "activities_7d": null, "protein": null, "gtg": [], "equipment_profile_today": null
+    }
+    """
+
+    @Test func decodesServerShape() throws {
+        let state = try TrainingState.decode(Data(Self.json.utf8))
+        #expect(state.paramsVersion == 1)
+        #expect(state.asOf == Date(timeIntervalSince1970: 1_790_755_200))
+        #expect(state.muscles[0].recoveryPct == 82.3)
+        #expect(state.muscles[0].readyAt != nil)
+        #expect(state.muscles[1].readyAt == nil)
+        #expect(state.exercisesNext[0].nextTarget?.action == .increaseLoad)
+        #expect(state.exercisesNext[0].nextTarget?.reps == [6, 6, 6])
+        #expect(state.exercisesNext[1].e1rmTrend == .flat)
+        #expect(state.exercisesNext[1].deloadFlag?.reasons == ["e1rm_stall"])
+    }
+
+    @Test func unknownActionDecodesAsUnknown() throws {
+        let state = try TrainingState.decode(Data(Self.json.utf8))
+        #expect(state.exercisesNext[1].nextTarget?.action == .unknown)
+    }
+
+    @Test func acceptsDatesWithoutFractionalSeconds() throws {
+        let json = Self.json.replacingOccurrences(of: "2026-09-30T08:00:00.000Z", with: "2026-09-30T08:00:00Z")
+        let state = try TrainingState.decode(Data(json.utf8))
+        #expect(state.asOf == Date(timeIntervalSince1970: 1_790_755_200))
+    }
+}
+
+@MainActor
+struct TrainingStateStoreTests {
+    private func tempURL() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "eddy-tests-\(UUID().uuidString)/training-state.json")
+    }
+
+    @Test func refreshCachesAndReloads() async throws {
+        let url = tempURL()
+        let store = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: url)
+        #expect(store.state == nil)
+        await store.refresh()
+        #expect(store.state?.muscles.count == 2)
+        #expect(store.lastError == nil)
+        let offline = TrainingStateStore(fetch: { throw URLError(.notConnectedToInternet) }, cacheURL: url)
+        #expect(offline.state?.muscles.count == 2) // loaded from disk in init
+    }
+
+    @Test func failedRefreshKeepsCachedStateAndSetsError() async throws {
+        let url = tempURL()
+        let good = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: url)
+        await good.refresh()
+        let bad = TrainingStateStore(fetch: { throw URLError(.timedOut) }, cacheURL: url)
+        await bad.refresh()
+        #expect(bad.state?.paramsVersion == 1)
+        #expect(bad.lastError != nil)
+    }
+
+    @Test func malformedResponseDoesNotOverwriteCache() async throws {
+        let url = tempURL()
+        let good = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: url)
+        await good.refresh()
+        let garbage = TrainingStateStore(fetch: { Data(#"{"nope":1}"#.utf8) }, cacheURL: url)
+        await garbage.refresh()
+        #expect(garbage.lastError != nil)
+        let reloaded = TrainingStateStore(fetch: { Data() }, cacheURL: url)
+        #expect(reloaded.state?.muscles.count == 2)
+    }
+
+    @Test func staleAfterFifteenMinutes() async throws {
+        let store = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: tempURL())
+        #expect(store.isStale())
+        await store.refresh()
+        let asOf = store.state!.asOf
+        #expect(!store.isStale(now: asOf.addingTimeInterval(14 * 60)))
+        #expect(store.isStale(now: asOf.addingTimeInterval(16 * 60)))
+    }
+
+    @Test func clearForgetsStateAndDeletesTheCache() async throws {
+        let url = tempURL()
+        let store = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: url)
+        await store.refresh()
+        store.clear()
+        #expect(store.state == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let next = TrainingStateStore(fetch: { throw URLError(.notConnectedToInternet) }, cacheURL: url)
+        #expect(next.state == nil) // another account never sees this user's heatmap
+    }
+
+    @Test func lookups() async throws {
+        let store = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: tempURL())
+        await store.refresh()
+        #expect(store.recoveryById["chest"] == 82.3)
+        #expect(store.next(for: "pull-up")?.e1rmTrend == .flat)
+        #expect(store.next(for: "nope") == nil)
+    }
+}

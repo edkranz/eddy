@@ -17,6 +17,8 @@ final class AppModel {
     let auth: AuthManager
     let api: APIClient
     let restTimer: RestTimerController
+    /// Server-computed recovery state (M3), cached on disk for offline "as of" display.
+    let trainingState: TrainingStateStore
     let isUITesting: Bool
     @ObservationIgnored let syncEngine: SyncEngine?
     @ObservationIgnored let reference: ReferenceLoader
@@ -50,6 +52,13 @@ final class AppModel {
         api = APIClient(baseURL: AppConfig.apiBaseURL(), tokens: tokens, onSessionExpired: { await relay.fire() })
         auth = AuthManager(api: api, tokens: tokens)
         relay.auth = auth
+        let client = api
+        trainingState = TrainingStateStore(
+            fetch: { try await client.sendData(Endpoints.trainingState()) },
+            cacheURL: uiTesting
+                ? FileManager.default.temporaryDirectory.appending(path: "eddy-uitesting/training-state.json")
+                : TrainingStateStore.defaultCacheURL)
+        if uiTesting { trainingState.clear() }
 
         let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
         self.presenter = presenter
@@ -72,7 +81,10 @@ final class AppModel {
     /// Called when signed in and whenever the app becomes active.
     func refresh(afterLocalChange: Bool = false) async {
         guard let userId = auth.userId, let syncEngine else { return }
-        if (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true { activeSession = nil }
+        if (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true {
+            activeSession = nil
+            trainingState.clear()
+        }
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -81,6 +93,8 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             try await syncEngine.sync(afterLocalChange: afterLocalChange)
             lastSyncError = nil
+            // The server recomputes recovery from what was just pushed.
+            await trainingState.refresh()
         } catch {
             lastSyncError = String(describing: error)
         }
@@ -172,6 +186,7 @@ final class AppModel {
         activeSession = nil
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
+        trainingState.clear()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
         auth.signOut()
     }
