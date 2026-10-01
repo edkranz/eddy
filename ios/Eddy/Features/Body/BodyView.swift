@@ -1,12 +1,18 @@
 import SwiftUI
 
 enum BodySegment: String, CaseIterable, Identifiable {
-    case recovery, measurements
+    case recovery, skills, measurements
     var id: String { rawValue }
-    var title: String { self == .recovery ? "Recovery" : "Measurements" }
+    var title: String {
+        switch self {
+        case .recovery: "Recovery"
+        case .skills: "Skills"
+        case .measurements: "Measurements"
+        }
+    }
 }
 
-/// Body tab (spec §10): Recovery (M3) and Measurements (M2). M5 adds a Skills segment between the two.
+/// Body tab (spec §10): Recovery (M3), Skills (M5) and Measurements (M2).
 struct BodyView: View {
     @State private var segment: BodySegment = .recovery
 
@@ -21,6 +27,7 @@ struct BodyView: View {
                 .accessibilityIdentifier("bodySegment")
                 switch segment {
                 case .recovery: RecoveryView()
+                case .skills: SkillsView()
                 case .measurements: MeasurementsView()
                 }
             }

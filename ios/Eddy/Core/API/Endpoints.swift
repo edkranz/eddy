@@ -61,6 +61,12 @@ enum Endpoints {
         Endpoint(method: .get, path: TrainingStateStore.path)
     }
 
+    /// GET /v1/skills/:id/progress (M5): the server engine's progress on one skill ladder.
+    static func skillProgress(skillId: String) -> Endpoint {
+        let encoded = skillId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? skillId
+        return Endpoint(method: .get, path: "/v1/skills/\(encoded)/progress")
+    }
+
     static func substitutes(exerciseId: String, profileId: UUID?) -> Endpoint {
         let encoded = exerciseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? exerciseId
         var q: [URLQueryItem] = []

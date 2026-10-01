@@ -19,6 +19,8 @@ final class AppModel {
     let restTimer: RestTimerController
     /// Server-computed recovery state (M3), cached on disk for offline "as of" display.
     let trainingState: TrainingStateStore
+    /// Server-computed skill progress (M5), one cached response per skill.
+    let skillProgress: SkillProgressStore
     let isUITesting: Bool
     @ObservationIgnored let syncEngine: SyncEngine?
     @ObservationIgnored let reference: ReferenceLoader
@@ -66,6 +68,11 @@ final class AppModel {
                 ? FileManager.default.temporaryDirectory.appending(path: "eddy-uitesting/training-state.json")
                 : TrainingStateStore.defaultCacheURL)
         if uiTesting { trainingState.clear() }
+        skillProgress = uiTesting
+            ? SkillProgressStore(fetch: { _ in throw URLError(.notConnectedToInternet) },
+                                 cacheDirectory: FileManager.default.temporaryDirectory.appending(path: "eddy-uitesting/skill-progress"))
+            : SkillProgressStore.live(api: client)
+        if uiTesting { skillProgress.clear() }
 
         let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
         self.presenter = presenter
@@ -91,6 +98,7 @@ final class AppModel {
         if (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true {
             activeSession = nil
             trainingState.clear()
+            skillProgress.clear()
         }
         isSyncing = true
         defer { isSyncing = false }
@@ -209,6 +217,7 @@ final class AppModel {
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
         trainingState.clear()
+        skillProgress.clear()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
         auth.signOut()
     }
