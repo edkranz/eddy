@@ -29,11 +29,14 @@ final class ReferenceLoader {
     /// Imports the bundled file if it is newer than what is loaded. Returns true if it imported.
     @discardableResult
     func loadBundledIfNeeded() throws -> Bool {
-        let payload = try JSONDecoder().decode(ReferencePayload.self, from: bundled())
-        if let version, version >= payload.version { return false }
-        try apply(payload)
+        let data = try bundled()
+        // Every launch runs this on the main actor: compare the version before decoding ~2 MB of rows.
+        if let version, version >= (try JSONDecoder().decode(VersionProbe.self, from: data)).version { return false }
+        try apply(try JSONDecoder().decode(ReferencePayload.self, from: data))
         return true
     }
+
+    private struct VersionProbe: Decodable { let version: Int }
 
     /// Fetches and applies the server delta. Returns the new version.
     @discardableResult
