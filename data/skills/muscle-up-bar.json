@@ -1,0 +1,15 @@
+{
+  "id": "muscle-up-bar",
+  "name": "Muscle-up (bar)",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Pull-over-the-bar ladder. Needs solid pull-ups and dips, then 3 × 5 chest-to-bar pull-ups, before explosive pulls, negatives and kipping reps lead to strict and wide-grip muscle-ups.",
+  "steps": [
+    {"id": "muscle-up-bar-chest-to-bar", "name": "Chest-to-bar pull-up", "exercise_id": "chest-to-bar-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 5, "max_rir": 2}, "requires": ["pull-up-pull-up", "dips-bar-dip"]},
+    {"id": "muscle-up-bar-explosive-pull-up", "name": "Explosive pull-up", "exercise_id": "explosive-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "muscle-up-bar-negative", "name": "Muscle-up negative", "exercise_id": "bar-muscle-up-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "muscle-up-bar-kipping", "name": "Kipping muscle-up", "exercise_id": "kipping-bar-muscle-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "muscle-up-bar-strict", "name": "Strict muscle-up", "exercise_id": "strict-bar-muscle-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "muscle-up-bar-wide", "name": "Wide / no-false-grip muscle-up", "exercise_id": "wide-grip-bar-muscle-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}

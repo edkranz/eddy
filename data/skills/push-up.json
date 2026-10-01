@@ -1,0 +1,20 @@
+{
+  "id": "push-up",
+  "name": "Push-up to one-arm push-up",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Horizontal pressing ladder from wall push-ups to the one-arm push-up. Archer and uneven push-ups need 3 × 10 per side before one-arm work. Pseudo planche push-ups branch toward the planche.",
+  "steps": [
+    {"id": "push-up-wall", "name": "Wall push-up", "exercise_id": "wall-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "push-up-incline", "name": "Incline push-up", "exercise_id": "incline-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "push-up-knee", "name": "Knee push-up", "exercise_id": "knee-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "push-up-push-up", "name": "Push-up", "exercise_id": "pushups", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "push-up-diamond", "name": "Diamond push-up", "exercise_id": "diamond-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "push-up-archer", "name": "Archer push-up", "exercise_id": "archer-push-up", "criterion": {"type": "reps", "sets": 3, "target": 10, "max_rir": 2, "per_side": true}},
+    {"id": "push-up-uneven", "name": "Uneven push-up", "exercise_id": "uneven-push-up", "criterion": {"type": "reps", "sets": 3, "target": 10, "max_rir": 2, "per_side": true}},
+    {"id": "push-up-elevated-oapu", "name": "Elevated one-arm push-up", "exercise_id": "elevated-one-arm-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "push-up-straddle-oapu", "name": "Straddle one-arm push-up", "exercise_id": "straddle-one-arm-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "push-up-oapu", "name": "One-arm push-up", "exercise_id": "one-arm-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "push-up-pseudo-planche", "name": "Pseudo planche push-up", "exercise_id": "pseudo-planche-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}, "requires": ["push-up-push-up"]}
+  ]
+}

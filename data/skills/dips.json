@@ -1,0 +1,20 @@
+{
+  "id": "dips",
+  "name": "Dips",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Dip ladder on parallel bars, with a rings branch. Support holds and negatives lead to bar dips, L-dips and weighted dips; the rings branch adds turned-out supports and dips.",
+  "steps": [
+    {"id": "dips-support-hold", "name": "Support hold", "exercise_id": "parallel-bar-support-hold", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "dips-negative", "name": "Dip negative", "exercise_id": "dip-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "dips-bar-dip", "name": "Bar dip", "exercise_id": "dips-triceps-version", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-l-dip", "name": "L-sit dip", "exercise_id": "l-sit-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-weighted", "name": "Weighted dip", "exercise_id": "weighted-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-ring-support", "name": "Ring support hold", "exercise_id": "ring-support-hold", "criterion": {"type": "hold", "sets": 3, "target": 30}, "requires": ["dips-support-hold"]},
+    {"id": "dips-rto-support", "name": "Rings-turned-out support", "exercise_id": "rto-support-hold", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "dips-ring-negative", "name": "Ring dip negative", "exercise_id": "ring-dip-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "dips-ring-dip", "name": "Ring dip", "exercise_id": "ring-dips", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-rto-dip", "name": "Rings-turned-out dip", "exercise_id": "rto-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-weighted-ring-dip", "name": "Weighted ring dip", "exercise_id": "weighted-ring-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}

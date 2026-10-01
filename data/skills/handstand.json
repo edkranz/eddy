@@ -1,0 +1,17 @@
+{
+  "id": "handstand",
+  "name": "Handstand",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Balance ladder from wall work to a freestanding handstand, then a one-arm handstand branch. A 60 s chest-to-wall hold also gates the handstand push-up ladder.",
+  "steps": [
+    {"id": "handstand-wall-plank", "name": "Wall plank", "exercise_id": "wall-plank", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "handstand-back-to-wall", "name": "Back-to-wall handstand", "exercise_id": "back-to-wall-handstand", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "handstand-chest-to-wall", "name": "Chest-to-wall handstand", "exercise_id": "chest-to-wall-handstand", "criterion": {"type": "hold", "sets": 1, "target": 60}},
+    {"id": "handstand-toe-heel-pulls", "name": "Toe and heel pulls", "exercise_id": "wall-toe-heel-pulls", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "handstand-freestanding-10", "name": "Freestanding handstand 10 s", "exercise_id": "freestanding-handstand", "criterion": {"type": "hold", "sets": 3, "target": 10}},
+    {"id": "handstand-freestanding-30", "name": "Freestanding handstand 30 s", "exercise_id": "freestanding-handstand", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "handstand-freestanding-60", "name": "Freestanding handstand 60 s", "exercise_id": "freestanding-handstand", "criterion": {"type": "hold", "sets": 1, "target": 60}},
+    {"id": "handstand-one-arm", "name": "One-arm handstand", "exercise_id": "one-arm-handstand", "criterion": {"type": "hold", "sets": 3, "target": 15, "per_side": true}, "requires": ["handstand-freestanding-60"]}
+  ]
+}

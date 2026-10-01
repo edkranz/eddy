@@ -1,0 +1,20 @@
+{
+  "id": "pull-up",
+  "name": "Pull-up to one-arm pull-up",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Vertical pulling ladder from scapular pulls to the one-arm pull-up. Weighted pull-ups at +40% body weight gate one-arm work. Band-assisted pull-ups are an alternative early path.",
+  "steps": [
+    {"id": "pull-up-scapular-pull", "name": "Scapular pull", "exercise_id": "scapular-pull", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "pull-up-arch-hang", "name": "Arch hang", "exercise_id": "arch-hang", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "pull-up-negative", "name": "Pull-up negative", "exercise_id": "pull-up-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "pull-up-pull-up", "name": "Pull-up", "exercise_id": "pullups", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "pull-up-l-pull-up", "name": "L-sit pull-up", "exercise_id": "l-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "pull-up-archer", "name": "Archer / typewriter pull-up", "exercise_id": "archer-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "pull-up-weighted", "name": "Weighted pull-up (+40% BW)", "exercise_id": "weighted-pull-ups", "criterion": {"type": "reps", "sets": 3, "target": 5, "max_rir": 2, "added_load_bw_pct": 40}},
+    {"id": "pull-up-assisted-oap", "name": "Assisted one-arm pull-up", "exercise_id": "assisted-one-arm-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "pull-up-oap-negative", "name": "One-arm pull-up negative", "exercise_id": "one-arm-pull-up-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5, "per_side": true}},
+    {"id": "pull-up-oap", "name": "One-arm pull-up", "exercise_id": "one-arm-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "pull-up-band-assisted", "name": "Band-assisted pull-up (alternative)", "exercise_id": "band-assisted-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}, "requires": ["pull-up-arch-hang"]}
+  ]
+}

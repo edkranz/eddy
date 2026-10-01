@@ -1,0 +1,17 @@
+{
+  "id": "hspu",
+  "name": "Handstand push-up",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Vertical pressing ladder from pike push-ups to handstand push-ups on rings. Inverted steps require a solid chest-to-wall handstand; freestanding reps also need a freestanding hold.",
+  "steps": [
+    {"id": "hspu-pike", "name": "Pike push-up", "exercise_id": "pike-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "hspu-elevated-pike", "name": "Elevated pike push-up", "exercise_id": "elevated-pike-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "hspu-headstand", "name": "Headstand push-up", "exercise_id": "headstand-push-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}, "requires": ["hspu-elevated-pike", "handstand-chest-to-wall"]},
+    {"id": "hspu-wall-negative", "name": "Wall HSPU negative", "exercise_id": "wall-hspu-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "hspu-wall", "name": "Wall handstand push-up", "exercise_id": "handstand-push-ups", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "hspu-deficit", "name": "Deficit wall HSPU", "exercise_id": "deficit-wall-hspu", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "hspu-freestanding", "name": "Freestanding HSPU", "exercise_id": "freestanding-hspu", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}, "requires": ["hspu-deficit", "handstand-freestanding-30"]},
+    {"id": "hspu-rings", "name": "Rings HSPU", "exercise_id": "rings-hspu", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}

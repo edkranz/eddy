@@ -1,0 +1,15 @@
+{
+  "id": "muscle-up-rings",
+  "name": "Muscle-up (rings)",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Ring muscle-up ladder built on a false grip. Needs a false-grip hang, ring dips and a rings-turned-out support before false-grip pulls and transitions.",
+  "steps": [
+    {"id": "muscle-up-rings-false-grip-hang", "name": "False-grip hang", "exercise_id": "false-grip-hang", "criterion": {"type": "hold", "sets": 3, "target": 30}, "requires": ["pull-up-pull-up"]},
+    {"id": "muscle-up-rings-false-grip-pull-up", "name": "False-grip pull-up", "exercise_id": "false-grip-ring-pull-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}, "requires": ["muscle-up-rings-false-grip-hang", "dips-ring-dip", "dips-rto-support"]},
+    {"id": "muscle-up-rings-low-ring-transition", "name": "Low-ring transition", "exercise_id": "low-ring-transition", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "muscle-up-rings-negative", "name": "Ring muscle-up negative", "exercise_id": "ring-muscle-up-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "muscle-up-rings-kipping", "name": "Kipping ring muscle-up", "exercise_id": "kipping-ring-muscle-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "muscle-up-rings-strict", "name": "Strict ring muscle-up", "exercise_id": "strict-ring-muscle-up", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}
