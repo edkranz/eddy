@@ -52,11 +52,18 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSHealthShareUsageDescription: "Eddy reads your workouts, heart rate, resting heart rate, body weight, date of birth and sex from Apple Health so your recovery map includes runs and rides."
+        NSHealthUpdateUsageDescription: "Eddy saves the strength, calisthenics and mobility sessions you log as workouts in Apple Health."
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [au.eddy.app.refresh]
     entitlements:
       path: Eddy/Eddy.entitlements
       properties:
         com.apple.developer.applesignin: [Default]
         com.apple.security.application-groups: [group.au.eddy.app]
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_APP_BUNDLE_ID)
