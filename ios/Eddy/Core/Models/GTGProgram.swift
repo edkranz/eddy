@@ -1,0 +1,97 @@
+import Foundation
+import SwiftData
+
+/// A grease-the-groove program (table `gtg_programs`, M8): prompts every `intervalMin` minutes inside a daily local
+/// window on ISO weekdays. The window never crosses midnight (`windowEnd` is after `windowStart`).
+@Model
+final class GTGProgram {
+    @Attribute(.unique) var id: UUID
+    var exerciseId: String
+    var repsPerSet: Int
+    var windowStart: String          // "HH:MM" local
+    var windowEnd: String            // "HH:MM" local
+    var intervalMin: Int
+    var weekdays: [Int]              // ISO 1 = Monday … 7 = Sunday
+    var active: Bool
+    var currentMax: Int?
+    var maxTestedAt: Date?
+    var createdAt: Date
+    var updatedAt: Date
+    var deletedAt: Date?
+    var serverSeq: Int
+    var needsSync: Bool
+
+    init(id: UUID = UUIDv7.make(), exerciseId: String, repsPerSet: Int,
+         windowStart: String = "09:00", windowEnd: String = "17:00", intervalMin: Int = 60,
+         weekdays: [Int] = [1, 2, 3, 4, 5], active: Bool = true,
+         currentMax: Int? = nil, maxTestedAt: Date? = nil, now: Date = .now) {
+        self.id = id
+        self.exerciseId = exerciseId
+        self.repsPerSet = repsPerSet
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.intervalMin = intervalMin
+        self.weekdays = Array(Set(weekdays)).sorted()
+        self.active = active
+        self.currentMax = currentMax
+        self.maxTestedAt = maxTestedAt
+        self.createdAt = now
+        self.updatedAt = now
+        self.deletedAt = nil
+        self.serverSeq = 0
+        self.needsSync = true
+    }
+
+    static func find(id: UUID, in context: ModelContext) throws -> GTGProgram? {
+        var d = FetchDescriptor<GTGProgram>(predicate: #Predicate { $0.id == id })
+        d.fetchLimit = 1
+        return try context.fetch(d).first
+    }
+}
+
+extension GTGProgram: SyncRecord {
+    static let tableName = "gtg_programs"
+    var syncId: String { id.wireString }
+
+    func toRow() -> Row {
+        var row = syncColumns()
+        row["exercise_id"] = .string(exerciseId)
+        row["reps_per_set"] = .from(repsPerSet)
+        row["window_start"] = .string(windowStart)
+        row["window_end"] = .string(windowEnd)
+        row["interval_min"] = .from(intervalMin)
+        row["weekdays"] = .array(Array(Set(weekdays)).sorted().map { .number(Double($0)) })
+        row["active"] = .bool(active)
+        row["current_max"] = .from(currentMax)
+        row["max_tested_at"] = .from(maxTestedAt)
+        return row
+    }
+
+    static func apply(row: Row, in context: ModelContext) throws {
+        let id = try row.requireUUID("id")
+        let incoming = try row.requireDate("updated_at")
+        let existing = try find(id: id, in: context)
+        guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
+        let target = existing ?? {
+            let p = GTGProgram(id: id, exerciseId: "", repsPerSet: 1, now: incoming)
+            context.insert(p)
+            return p
+        }()
+        target.exerciseId = row.string("exercise_id") ?? target.exerciseId
+        target.repsPerSet = RowField.int(row, "reps_per_set") ?? target.repsPerSet
+        target.windowStart = row.string("window_start") ?? target.windowStart
+        target.windowEnd = row.string("window_end") ?? target.windowEnd
+        target.intervalMin = RowField.int(row, "interval_min") ?? target.intervalMin
+        if let days = row["weekdays"]?.arrayValue ?? row.json("weekdays", as: [JSONValue].self) {
+            target.weekdays = Array(Set(days.compactMap(\.intValue))).sorted()
+        }
+        target.active = row.bool("active") ?? target.active
+        target.currentMax = RowField.int(row, "current_max")
+        target.maxTestedAt = row.date("max_tested_at")
+        target.applySyncColumns(row)
+    }
+
+    static func fetchDirty(in context: ModelContext) throws -> [GTGProgram] {
+        try context.fetch(FetchDescriptor<GTGProgram>(predicate: #Predicate { $0.needsSync }))
+    }
+}

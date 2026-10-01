@@ -19,6 +19,8 @@ enum SyncRegistry {
         SkillGoal.self,
         SkillMeasurement.self,
         ImportedActivity.self,
+        GTGProgram.self,
+        GTGSet.self,
     ]
 
     static func type(forTable table: String) -> (any SyncRecord.Type)? {

@@ -42,6 +42,8 @@ enum LocalStore {
         try context.delete(model: SkillGoal.self)
         try context.delete(model: SkillMeasurement.self)
         try context.delete(model: ImportedActivity.self)
+        try context.delete(model: GTGSet.self)
+        try context.delete(model: GTGProgram.self)
         try context.save()
     }
 
