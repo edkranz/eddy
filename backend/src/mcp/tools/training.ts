@@ -1,0 +1,21 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import { z } from 'zod';
+import { loadEngineInput } from '../../engine/load';
+import { computeTrainingState } from '../../engine/state';
+import { TrainingState } from '../../shared/training-state';
+import type { ToolContext } from '../context';
+import { run } from '../result';
+
+export function registerTrainingTools(server: McpServer, ctx: ToolContext): void {
+  server.registerTool(
+    'get_training_state',
+    {
+      title: 'Get training state',
+      description:
+        "Call this first. Returns Eddy's training-engine output as of now: per muscle recovery_pct (0-100), ready_at (when it reaches 90%), weekly_hard_sets against target_min and target_max; per exercise last_performed_at, e1rm_trend, next_target (double progression) and deload_flag; skill progress; runs in the last 7 days; protein; grease-the-groove sets today; and equipment_profile_today. Use these numbers as given.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => run(async () => TrainingState.parse(computeTrainingState(await loadEngineInput(ctx.db, ctx.userId, ctx.now())))),
+  );
+}
