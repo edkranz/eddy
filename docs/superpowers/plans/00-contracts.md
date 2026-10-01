@@ -287,7 +287,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 
 **Import preview state:** the parsed import is held in D1 table `import_jobs (id, user_id, payload TEXT, created_at)`, which is part of the M1 migration and not synced. It is deleted on commit, or when older than 24h.
 
-## 7. Engine contracts (M3 defines; M5, M6, M8 and M9 extend)
+## 7. Engine contracts (M3 defines; M5, M6, M7, M8 and M9 extend)
 
 ```ts
 // engine/types.ts
@@ -315,6 +315,20 @@ export function computeTrainingState(input: EngineInput): TrainingState
 ```
 
 `TrainingState` is exactly the shape in spec §7.6, as a zod schema in `shared/training-state.ts`. Later milestones fill fields that M3 returns as empty arrays or null (`skills`, `activities_7d`, `protein`, `gtg`).
+
+**Stretch dose (M7):**
+- `EngineInput.flexibilityGoalMuscles?: string[]` is filled by `engine/load.ts`. It holds, for each active goal on a
+  `kind = 'flexibility'` skill:
+  - the primary muscles of exercises referenced by the skill's steps;
+  - plus `FLEX_SKILL_MUSCLES[skill_id]` (`engine/stretch.ts`).
+- `TrainingState.muscles[].stretch_min_7d` is present **only** for those muscles, and is 0 when nothing was done.
+- It measures minutes of `stretch`/`mobility` time in (now − 7 d, now] on primary muscles, at full time:
+  - `hold_s`, else `duration_s`;
+  - per-side tracking with `side` NULL counts ×2;
+  - one set is capped at 600 s;
+  - all set types count.
+- Target is `STRETCH_TARGET_MIN_7D = 10`.
+- Stretch and mobility sets add no fatigue events and no weekly hard sets (M3's `isFatiguingSet`).
 
 **Warnings (M4):** `{ code: 'under_recovered'|'over_weekly_max'|'equipment_missing'|'straight_arm_spacing'|'skill_step_jump'|'interference', muscle_id?, exercise_id?, message }`.
 

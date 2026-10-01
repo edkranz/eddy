@@ -47,3 +47,47 @@ export function stretchMinutes7d(input: Pick<EngineInput, 'now' | 'sets' | 'exer
   }
   return new Map([...seconds].map(([id, s]) => [id, Math.round((s / 60) * 10) / 10]));
 }
+
+/**
+ * Muscles each seeded flexibility skill (M5, data/skills) targets, keyed by skill id
+ * (training-science.md "Flexibility metrics"). Unioned with the primary muscles of exercises its steps reference.
+ */
+export const FLEX_SKILL_MUSCLES: Readonly<Record<string, readonly string[]>> = {
+  'toe-touch': ['hamstrings', 'calves', 'lower_back'],
+  'straight-leg-raise': ['hamstrings'],
+  'front-splits-left': ['hamstrings', 'hip_flexors', 'quads'],
+  'front-splits-right': ['hamstrings', 'hip_flexors', 'quads'],
+  'middle-splits': ['adductors', 'hamstrings'],
+  pancake: ['adductors', 'hamstrings', 'lower_back'],
+  bridge: ['lats', 'chest', 'hip_flexors', 'abs', 'quads'],
+  'deep-squat': ['adductors', 'glutes', 'calves'],
+  'ankle-dorsiflexion': ['calves'],
+  'overhead-shoulder': ['lats', 'chest', 'front_delts'],
+};
+
+/** Sorted, unique muscles targeted by the given flexibility skills. */
+export function resolveFlexGoalMuscles(
+  skillIds: string[],
+  stepExercises: { skillId: string; exerciseId: string }[],
+  exercises: Map<string, { muscles: { muscleId: string; role: string }[] }>,
+): string[] {
+  const goals = new Set(skillIds);
+  const out = new Set<string>();
+  for (const id of goals) for (const m of FLEX_SKILL_MUSCLES[id] ?? []) out.add(m);
+  for (const step of stepExercises) {
+    if (!goals.has(step.skillId)) continue;
+    for (const m of exercises.get(step.exerciseId)?.muscles ?? []) if (m.role === 'primary') out.add(m.muscleId);
+  }
+  return [...out].sort();
+}
+
+/** Attaches stretch_min_7d to muscles targeted by active flexibility goals (spec §7.2); others are returned unchanged. */
+export function withStretchMinutes<M extends { id: string }>(
+  muscles: M[],
+  input: Pick<EngineInput, 'now' | 'sets' | 'exercises' | 'flexibilityGoalMuscles'>,
+): (M & { stretch_min_7d?: number })[] {
+  const goal = new Set(input.flexibilityGoalMuscles ?? []);
+  if (goal.size === 0) return muscles;
+  const minutes = stretchMinutes7d(input);
+  return muscles.map((m) => (goal.has(m.id) ? { ...m, stretch_min_7d: minutes.get(m.id) ?? 0 } : m));
+}

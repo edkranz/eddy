@@ -151,4 +151,6 @@ export interface EngineInput {
   // M3 additions to the §7 contract (documented deviation):
   templateTargets: Map<string, TemplateTarget>;
   plateInventory: PlateInventory;
+  /** M7: muscles targeted by the user's active flexibility skill goals (filled by engine/load.ts). */
+  flexibilityGoalMuscles?: string[];
 }

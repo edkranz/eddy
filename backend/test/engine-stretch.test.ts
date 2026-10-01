@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { setEvents } from '../src/engine/set-events';
 import { computeTrainingState } from '../src/engine/state';
-import { MAX_STRETCH_SET_S, isStretchExercise, stretchMinutes7d, stretchSecondsForSet } from '../src/engine/stretch';
+import {
+  FLEX_SKILL_MUSCLES, MAX_STRETCH_SET_S, isStretchExercise, resolveFlexGoalMuscles, stretchMinutes7d, stretchSecondsForSet,
+  withStretchMinutes,
+} from '../src/engine/stretch';
+import { TrainingState } from '../src/shared/training-state';
 import { EXERCISES, HOUR, NOW, baseInput, set } from './fixtures/engine-stretch';
 
 const E = (id: string) => EXERCISES.get(id)!;
@@ -87,5 +91,56 @@ describe('guards: stretch and mobility sets are fatigue-neutral (spec 7.1, 7.2)'
       expect(m.weekly_hard_sets).toBe(0);
       expect(m.recovery_pct).toBe(100);
     }
+  });
+});
+
+describe('resolveFlexGoalMuscles', () => {
+  it('uses the curated map for known skill ids', () => {
+    expect(resolveFlexGoalMuscles(['front-splits-left'], [], EXERCISES)).toEqual([...FLEX_SKILL_MUSCLES['front-splits-left']!].sort());
+  });
+  it('adds primary muscles of exercises referenced by the skill steps', () => {
+    expect(resolveFlexGoalMuscles(['custom-skill'], [{ skillId: 'custom-skill', exerciseId: 'half-split-stretch' }], EXERCISES)).toEqual(['hamstrings']);
+  });
+  it("unions, dedupes and sorts across goals, ignoring unknown exercises and other skills' steps", () => {
+    expect(resolveFlexGoalMuscles(
+      ['pancake', 'custom-skill'],
+      [{ skillId: 'custom-skill', exerciseId: 'deep-squat-hold' }, { skillId: 'custom-skill', exerciseId: 'nope' }, { skillId: 'other', exerciseId: 'cat-cow' }],
+      EXERCISES,
+    )).toEqual(['adductors', 'calves', 'glutes', 'hamstrings', 'lower_back']);
+  });
+  it('returns nothing for an unknown skill without exercise steps', () => {
+    expect(resolveFlexGoalMuscles(['mystery'], [], EXERCISES)).toEqual([]);
+  });
+});
+
+describe('stretch_min_7d in TrainingState', () => {
+  const sets = [
+    set({ exerciseId: 'half-split-stretch', holdS: 60, side: 'left' }),
+    set({ exerciseId: 'half-split-stretch', holdS: 60, side: 'right' }),
+  ];
+
+  it('is present only for flexibility-goal muscles, 0 when none was done', () => {
+    const state = computeTrainingState(baseInput({ sets, flexibilityGoalMuscles: ['hamstrings', 'adductors'] }));
+    const by = new Map(state.muscles.map((m) => [m.id, m]));
+    expect(by.get('hamstrings')!.stretch_min_7d).toBe(2);
+    expect(by.get('adductors')!.stretch_min_7d).toBe(0);
+    expect(by.get('glutes')).not.toHaveProperty('stretch_min_7d');
+    expect(by.get('chest')).not.toHaveProperty('stretch_min_7d');
+    expect(() => TrainingState.parse(state)).not.toThrow();
+  });
+
+  it('is absent everywhere when there is no active flexibility goal', () => {
+    for (const goals of [undefined, []]) {
+      const state = computeTrainingState(baseInput({ sets, flexibilityGoalMuscles: goals }));
+      expect(state.muscles.some((m) => 'stretch_min_7d' in m)).toBe(false);
+    }
+  });
+
+  it('withStretchMinutes leaves the muscle objects otherwise untouched', () => {
+    const muscles = [{ id: 'hamstrings', recovery_pct: 90 }, { id: 'chest', recovery_pct: 80 }];
+    expect(withStretchMinutes(muscles, baseInput({ sets, flexibilityGoalMuscles: ['hamstrings'] }))).toEqual([
+      { id: 'hamstrings', recovery_pct: 90, stretch_min_7d: 2 },
+      { id: 'chest', recovery_pct: 80 },
+    ]);
   });
 });
