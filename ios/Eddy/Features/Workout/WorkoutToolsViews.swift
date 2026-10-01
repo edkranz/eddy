@@ -175,6 +175,8 @@ struct SwapExerciseView: View {
 struct WorkoutSummaryView: View {
     let summary: WorkoutSummary
     let formatter: UnitFormatter
+    /// The finished workout. Its PRs (M2 rules: every record kind, measured against earlier history) are listed.
+    var workoutId: UUID?
     let onDone: () -> Void
 
     var body: some View {
@@ -190,18 +192,8 @@ struct WorkoutSummaryView: View {
                     }
                     LabeledContent("Volume", value: formatter.format(kg: summary.volumeKg))
                 }
-                if !summary.prs.isEmpty {
-                    Section("Personal records") {
-                        ForEach(summary.prs, id: \.exerciseId) { pr in
-                            HStack {
-                                Label(pr.exerciseName, systemImage: "trophy.fill")
-                                Spacer()
-                                Text("e1RM \(formatter.format(kg: pr.e1rmKg))")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("pr-\(pr.exerciseId)")
-                            }
-                        }
-                    }
+                if let workoutId {
+                    WorkoutPRSection(workoutId: workoutId)
                 }
             }
             .navigationTitle("Workout complete")

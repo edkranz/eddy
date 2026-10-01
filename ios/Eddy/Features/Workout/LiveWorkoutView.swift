@@ -25,7 +25,7 @@ struct LiveWorkoutView: View {
 
     var body: some View {
         if let summary {
-            WorkoutSummaryView(summary: summary, formatter: app.formatter) { app.closeFinishedWorkout() }
+            WorkoutSummaryView(summary: summary, formatter: app.formatter, workoutId: session.workout.id) { app.closeFinishedWorkout() }
         } else {
             workoutBody
         }
