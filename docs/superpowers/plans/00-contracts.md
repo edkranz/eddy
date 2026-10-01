@@ -338,7 +338,7 @@ export function computeTrainingState(input: EngineInput): TrainingState
 - Target is `STRETCH_TARGET_MIN_7D = 10`.
 - Stretch and mobility sets add no fatigue events and no weekly hard sets (M3's `isFatiguingSet`).
 
-**Warnings (M4):** `{ code: 'under_recovered'|'over_weekly_max'|'equipment_missing'|'straight_arm_spacing'|'skill_step_jump'|'interference', muscle_id?, exercise_id?, message }`.
+**Warnings (M4):** `{ code: 'under_recovered'|'over_weekly_max'|'equipment_missing'|'straight_arm_spacing'|'skill_step_jump'|'interference'|'gtg_fatigue', muscle_id?, exercise_id?, message }`. M8 adds `gtg_fatigue`: GTG work (logged plus remaining prompts) leaves a main-session primary muscle below 85%. `validatePlan` drops a `gtg_fatigue` for a muscle that already has `under_recovered` (R6).
 
 **M3 additions (decided in the M3 plan):**
 - `EngineInput` also has `templateTargets: Map<string, TemplateTarget>` (`{ repsMin, repsMax, holdS, rirTarget }`, all `number | null`, from the most recent routine; M4 adds plans) and `plateInventory: { barKg: number; plates: { kg: number; count: number }[] }`.

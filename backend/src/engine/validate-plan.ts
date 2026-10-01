@@ -3,6 +3,7 @@ import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
+import { gtgFatigueRule } from './gtg-rule';
 import { interferenceRule, type PlannedSessionRef } from './interference';
 import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
@@ -140,7 +141,7 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
   return out;
 };
 
-/** Plan checks. M5 appended straight-arm spacing and skill-step jumps; M6 appended interference. */
+/** Plan checks. M5 appended straight-arm spacing and skill-step jumps; M6 interference; M8 GTG fatigue. */
 export const PLAN_RULES: PlanRule[] = [
   underRecoveredRule,
   overWeeklyMaxRule,
@@ -148,7 +149,14 @@ export const PLAN_RULES: PlanRule[] = [
   straightArmSpacingRule,
   skillStepJumpRule,
   interferenceRule,
+  gtgFatigueRule,
 ];
+
+/** Reconciliation R6: a muscle already warned `under_recovered` gets no duplicate `gtg_fatigue`. */
+function dropDuplicateGtgWarnings(warnings: Warning[]): Warning[] {
+  const under = new Set(warnings.filter((w) => w.code === 'under_recovered').map((w) => w.muscle_id));
+  return warnings.filter((w) => w.code !== 'gtg_fatigue' || !under.has(w.muscle_id));
+}
 
 /** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */
 export function validatePlan(input: PlanValidationInput): Warning[] {
@@ -160,5 +168,5 @@ export function validatePlan(input: PlanValidationInput): Warning[] {
     trainedMuscles: trainedMuscles(input.plan.doc, input.exercises),
     muscleParams: new Map(input.engine.muscles.map((m) => [m.id, m])),
   };
-  return PLAN_RULES.flatMap((rule) => rule(ctx));
+  return dropDuplicateGtgWarnings(PLAN_RULES.flatMap((rule) => rule(ctx)));
 }

@@ -4,6 +4,7 @@ import { TemplateDoc } from './template-doc';
 
 export const WarningCode = z.enum([
   'under_recovered', 'over_weekly_max', 'equipment_missing', 'straight_arm_spacing', 'skill_step_jump', 'interference',
+  'gtg_fatigue',
 ]);
 export const Warning = z.object({
   code: WarningCode,
