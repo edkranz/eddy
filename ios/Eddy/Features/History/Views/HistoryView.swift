@@ -1,0 +1,53 @@
+import SwiftData
+import SwiftUI
+
+struct HistoryView: View {
+    @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.endedAt != nil },
+           sort: \Workout.startedAt, order: .reverse)
+    private var workouts: [Workout]
+    @Query private var settings: [UserSettings]
+    @State private var month = Date.now
+    @State private var selectedDay: Date?
+
+    private var calendar: Calendar {
+        EddyCalendar.calendar(timeZoneId: settings.first?.timezone ?? EddyCalendar.defaultTimeZoneId)
+    }
+
+    private var visible: [Workout] {
+        if let selectedDay {
+            return workouts.filter { calendar.isDate($0.startedAt, inSameDayAs: selectedDay) }
+        }
+        return workouts.filter { calendar.isDate($0.startedAt, equalTo: month, toGranularity: .month) }
+    }
+
+    private var sectionTitle: String {
+        if let selectedDay {
+            return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
+        }
+        return "This month"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    MonthCalendarView(month: $month, selectedDay: $selectedDay,
+                                      workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
+                                      calendar: calendar)
+                }
+                Section(sectionTitle) {
+                    if visible.isEmpty {
+                        Text("No workouts logged.").foregroundStyle(.secondary)
+                    }
+                    ForEach(visible) { workout in
+                        NavigationLink(value: workout.id) {
+                            WorkoutRow(workout: workout, timeZone: calendar.timeZone)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("History")
+            .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }
+        }
+    }
+}

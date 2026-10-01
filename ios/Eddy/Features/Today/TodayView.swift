@@ -45,22 +45,3 @@ struct TodayView: View {
         }
     }
 }
-
-/// One line in a workout list: name, date, duration.
-struct WorkoutRow: View {
-    let workout: Workout
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(workout.name).font(.headline)
-            HStack {
-                Text(workout.startedAt, format: .dateTime.weekday().day().month().hour().minute())
-                if let end = workout.endedAt {
-                    Text("· \(UnitFormatter.duration(end.timeIntervalSince(workout.startedAt)))")
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
