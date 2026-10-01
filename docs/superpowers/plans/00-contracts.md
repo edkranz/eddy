@@ -15,6 +15,8 @@ Every milestone plan MUST follow this document. It fixes the names, schema, wire
 4. **Skill goal history (M5):** `user_skill_goals` has an extra `step_history` TEXT JSON column (`[{ "step_id": string, "at": iso }]`, appended on every step change). The `skill_step_jump` plan check needs advance times.
 5. **Criterion JSON (M5)** extends spec §5: `{ type: 'reps', sets, target, max_rir?, per_side?, added_load_bw_pct? } | { type: 'hold', sets, target, per_side? } | { type: 'negatives', sets, target, eccentric_s, per_side? } | { type: 'measurement', metric, unit: 'cm'|'deg'|'s', comparator: 'lte'|'gte', target } | { type: 'self_assessed', description }`. `max_rir` is coaching advice only: a set that reaches the target counts whatever its RIR (reconciliation R5). The zod source of truth is `backend/src/shared/skills.ts`.
 
+6. **GTG engine inputs (M8):** `EngineInput` gains optional `gtgPrograms` and `plannedSessions`, which `TrainingState.gtg` and the `gtg_fatigue` plan rule need. Wall-clock ↔ epoch conversion reuses `backend/src/lib/zoned.ts` and `lib/time.ts` (M4/M6), not a new `engine/zoned.ts`.
+
 ## 1. Repo layout
 
 ```
@@ -304,7 +306,11 @@ export interface EngineInput {
   bodyweightKg: number | null; hrRest: number | null; hrMax: number | null; sex: 'male' | 'female' | null;
   proteinGPerKg: number; foodLogs: { at: number; proteinG: number }[];
   skillGoals: EngineSkillGoal[]; skillMeasurements: EngineSkillMeasurement[];
+  gtgPrograms?: EngineGtgProgram[]; plannedSessions?: EnginePlannedSession[];   // M8, optional
 }
+// M8: EngineGtgSet { id, at, programId, exerciseId, reps, status: 'done'|'skipped' }
+//     EngineGtgProgram { id, exerciseId, repsPerSet, windowStart, windowEnd, intervalMin, weekdays, active }
+//     EnginePlannedSession { id, at /* epoch ms */, mainExerciseIds }
 // Each source maps to events; recovery and volume are computed only from events:
 export function setEvents(input: EngineInput): FatigueEvent[]        // M3
 export function gtgEvents(input: EngineInput): FatigueEvent[]        // M8

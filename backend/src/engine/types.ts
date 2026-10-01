@@ -65,8 +65,34 @@ export interface TemplateTarget { repsMin: number | null; repsMax: number | null
 /** user_settings.bar_kg and user_settings.plates (per-side counts). */
 export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[] }
 
-// ---- Placeholders filled by later milestones (M8, M9). M3 always passes []. ----
-export interface EngineGtgSet { id: string; programId: string; exerciseId: string; reps: number; status: 'done' | 'skipped'; at: number }
+// ---- M8 grease the groove ----
+export interface EngineGtgSet {
+  id: string;
+  at: number;               // epoch ms
+  programId: string;
+  exerciseId: string;
+  reps: number;
+  status: 'done' | 'skipped';
+}
+
+export interface EngineGtgProgram {
+  id: string;
+  exerciseId: string;
+  repsPerSet: number;
+  windowStart: string;      // 'HH:MM' local
+  windowEnd: string;        // 'HH:MM' local
+  intervalMin: number;
+  weekdays: number[];       // ISO 1 = Monday … 7 = Sunday
+  active: boolean;
+}
+
+export interface EnginePlannedSession {
+  id: string;
+  at: number;               // epoch ms of the planned start (date + preferred_training_time)
+  mainExerciseIds: string[];
+}
+
+// ---- Placeholders filled by later milestones (M9). ----
 export type ActivityType = 'run' | 'walk' | 'cycle' | 'swim' | 'yoga' | 'flexibility' | 'other';
 export type ActivityIntensity = 'light' | 'moderate' | 'hard';
 
@@ -153,4 +179,7 @@ export interface EngineInput {
   plateInventory: PlateInventory;
   /** M7: muscles targeted by the user's active flexibility skill goals (filled by engine/load.ts). */
   flexibilityGoalMuscles?: string[];
+  // M8 (optional so earlier milestones' fixtures still compile)
+  gtgPrograms?: EngineGtgProgram[];
+  plannedSessions?: EnginePlannedSession[];
 }
