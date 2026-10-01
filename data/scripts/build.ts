@@ -27,6 +27,8 @@ const ref = buildReference({
   exerciseDbMatches: await readJson('data/curated/exercisedb-matches.json'),
   // M5: skill ladders. An invalid file, unknown exercise or prerequisite cycle fails the build.
   skills: await loadSkillFiles(fileURLToPath(at('data/skills/'))),
+  // M7: built-in guided routine templates (bundle-only). An unknown or non-guidable exercise fails the build.
+  routineTemplates: await readJson('data/curated/routine-templates.json'),
   previous,
 });
 
@@ -38,5 +40,6 @@ await writeFile(at('data/version.json'), JSON.stringify({ version: ref.version }
 console.log(
   `reference v${ref.version}${previous && previous.version === ref.version ? ' (unchanged)' : ''}: ` +
     `${ref.muscles.length} muscles, ${ref.exercises.length} exercises, ` +
-    `${ref.skills.length} skills, ${ref.skill_steps.length} steps, ${ref.skill_step_prereqs.length} prerequisites`,
+    `${ref.skills.length} skills, ${ref.skill_steps.length} steps, ${ref.skill_step_prereqs.length} prerequisites, ` +
+    `${ref.routine_templates.length} routine templates`,
 );

@@ -69,6 +69,7 @@ export function toJson(ref: Reference): string {
     `"skills":${arr(ref.skills)},\n` +
     `"skill_steps":${arr(ref.skill_steps)},\n` +
     `"skill_step_prereqs":${arr(ref.skill_step_prereqs)},\n` +
-    `"foods":${arr(ref.foods)}}\n`
+    `"foods":${arr(ref.foods)},\n` +
+    `"routine_templates":${arr(ref.routine_templates)}}\n`
   );
 }

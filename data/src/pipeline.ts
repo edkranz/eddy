@@ -1,6 +1,7 @@
 import { toExerciseRow } from './emit';
 import { applyExerciseDbMedia, type ExerciseDbMatches } from './exercisedb';
 import { validateMuscleMap } from './muscles';
+import { buildRoutineTemplates, type RoutineTemplateSource } from './mobility';
 import { applyOverrides } from './overrides';
 import { buildSkillRows, validateSkillRows, type SkillFile } from './skills';
 import { transformFedb } from './transform';
@@ -19,6 +20,8 @@ export interface BuildInputs {
   exerciseDbMatches?: ExerciseDbMatches;
   /** M5 skill ladders (data/skills/*.json). Omitted means no skills. */
   skills?: SkillFile[];
+  /** M7 built-in routine templates (data/curated/routine-templates.json). Omitted means none. */
+  routineTemplates?: RoutineTemplateSource[];
 }
 
 /** Pure: sources in, validated Reference out. Throws with every problem listed when validation fails. */
@@ -36,6 +39,8 @@ export function buildReference(input: BuildInputs): Reference {
   const skillRows = buildSkillRows(input.skills ?? [], 0);
   const skillErrors = validateSkillRows(skillRows, new Map(defs.map((d) => [d.id, d])));
   if (skillErrors.length > 0) throw new Error(`skill data invalid:\n  - ${skillErrors.join('\n  - ')}`);
+  // M7: templates are checked against the final exercise list (ids, guidable tracking, set timing).
+  const routineTemplates = buildRoutineTemplates(input.routineTemplates ?? [], new Map(defs.map((d) => [d.id, d])));
   const versioned = assignRefVersions(input.previous, input.muscles, defs, skillRows);
   const ref: Reference = {
     version: versioned.version,
@@ -43,6 +48,7 @@ export function buildReference(input: BuildInputs): Reference {
     exercises: defs.map((d) => toExerciseRow(d, versioned.exerciseVersions.get(d.id)!)),
     ...versioned.skills,
     foods: [],
+    routine_templates: routineTemplates,
   };
   const errors = validateReference(ref);
   if (errors.length > 0) throw new Error(`reference data is invalid:\n${errors.join('\n')}`);

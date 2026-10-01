@@ -97,6 +97,7 @@ export interface ExerciseRow extends ExerciseDef {
   server_seq: 0;
 }
 
+import type { RoutineTemplate } from './mobility';
 import type { PrereqRow, SkillRow, SkillStepRow } from './skills';
 
 /** The shape of ios/Eddy/Resources/reference.json and of GET /v1/reference (contracts §6, §9). */
@@ -108,4 +109,6 @@ export interface Reference {
   skill_steps: SkillStepRow[];
   skill_step_prereqs: PrereqRow[];
   foods: unknown[];
+  /** M7: built-in guided routine templates. Bundle-only: not in D1, not in GET /v1/reference. */
+  routine_templates: RoutineTemplate[];
 }

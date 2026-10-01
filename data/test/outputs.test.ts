@@ -49,6 +49,7 @@ describe('committed reference outputs', () => {
       extras: read(new URL('data/curated/exercises-extra.json', root)),
       exerciseDbMatches: read(new URL('data/curated/exercisedb-matches.json', root)),
       skills: await loadSkillFiles(fileURLToPath(new URL('data/skills/', root))),
+      routineTemplates: read(new URL('data/curated/routine-templates.json', root)),
       previous: ref,
     });
     expect(toJson(rebuilt)).toBe(readFileSync(jsonPath, 'utf8'));

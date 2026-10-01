@@ -365,11 +365,15 @@ data/
   test/*.test.ts
 outputs:
   backend/seed/reference.sql      INSERT OR REPLACE for muscles, exercises (user_id NULL), skills…, reference_meta version
-  ios/Eddy/Resources/reference.json   { version, muscles, exercises, skills, skill_steps, skill_step_prereqs, foods }
+  ios/Eddy/Resources/reference.json   { version, muscles, exercises, skills, skill_steps, skill_step_prereqs, foods, routine_templates }
 ```
 
 - **Exercise IDs:** the slug of the free-exercise-db `id` (lowercase, `_` → `-`), e.g. `barbell-bench-press-medium-grip`. Curated IDs are hand-written slugs.
 - **Media:** `media` is a JSON array of `{ kind: 'image'|'gif'|'video', url, credit?, license? }`. free-exercise-db images use `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<path>`.
+- **Routine templates (M7):**
+  - `data/curated/routine-templates.json` is built into `reference.json.routine_templates: [{ id, name, description, focus_muscles, doc: TemplateDoc }]`.
+  - Bundle-only: not stored in D1 and not returned by `GET /v1/reference`. They are not versioned (`version` does not change when only templates change); the app reads them from the bundle each time.
+  - The app copies a template into `routines` only when the user taps "Add to my routines".
 
 ## 10. iOS layout and conventions
 
