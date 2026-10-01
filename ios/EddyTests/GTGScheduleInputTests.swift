@@ -12,9 +12,10 @@ final class FakeGTGCenter: GTGNotificationCenter {
     var categorySet: Set<UNNotificationCategory> = []
     /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
     var yieldOnAdd = false
+    var authorizationRequests = 0
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
-    func requestAuthorization() async -> Bool { status = .authorized; return true }
+    func requestAuthorization() async -> Bool { authorizationRequests += 1; status = .authorized; return true }
     func pendingRequests() async -> [UNNotificationRequest] { pending }
     func deliveredIdentifiers() async -> [String] { delivered }
     func add(_ request: UNNotificationRequest) async {
@@ -166,5 +167,24 @@ final class FakeGTGCenter: GTGNotificationCenter {
         await first.value
 
         #expect(center.gtgIDs.isEmpty)
+    }
+
+    /// A program Claude created over MCP reaches the app by sync; the user never opened the editor, so opening the
+    /// app must ask for notification permission once instead of silently scheduling nothing.
+    @Test func foregroundRescheduleAsksForPermissionWhenAProgramExists() async throws {
+        let context = try GTGTestSupport.container().mainContext
+        let center = FakeGTGCenter()
+        center.status = .notDetermined
+        let service = GTGNotificationService(container: context.container, center: center)
+        await service.reschedule(now: .now, requestPermissionIfNeeded: true)
+        #expect(center.authorizationRequests == 0) // no program yet: never ask at launch
+
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        try context.save()
+        await service.reschedule(now: .now)
+        #expect(center.authorizationRequests == 0) // background paths never prompt
+        await service.reschedule(now: .now, requestPermissionIfNeeded: true)
+        #expect(center.authorizationRequests == 1)
+        #expect(!center.gtgIDs.isEmpty)
     }
 }

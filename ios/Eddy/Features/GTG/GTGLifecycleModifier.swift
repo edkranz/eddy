@@ -16,15 +16,15 @@ struct GTGLifecycleModifier: ViewModifier {
             .task(id: app.auth.userId) {
                 guard !app.isUITesting else { return }
                 await app.gtg.registerCategory()
-                await app.gtg.reschedule()
+                await app.gtg.reschedule(requestPermissionIfNeeded: true)
             }
             .onChange(of: scenePhase) { _, phase in
                 guard !app.isUITesting, phase == .active else { return }
-                Task { await app.gtg.reschedule() }
+                Task { await app.gtg.reschedule(requestPermissionIfNeeded: true) }
             }
             .onChange(of: programs.map(\.scheduleSignature)) {
                 guard !app.isUITesting else { return }
-                Task { await app.gtg.reschedule() }
+                Task { await app.gtg.reschedule(requestPermissionIfNeeded: scenePhase == .active) }
             }
             .onChange(of: openWorkouts.map(\.id)) { oldIDs, newIDs in
                 // Finish → apply is_max_test sets to GTG programs (the user confirms the reps on Today or the

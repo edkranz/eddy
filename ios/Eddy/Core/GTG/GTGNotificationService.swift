@@ -97,8 +97,10 @@ final class GTGNotificationService {
 
     /// Replaces all pending GTG requests with the next 72h of prompts. Rest-timer and guided-player requests are
     /// counted first, so the total stays under iOS's 64 pending requests.
-    func reschedule(now: Date = .now) async {
-        await serialized { await self.performReschedule(now: now) }
+    /// `requestPermissionIfNeeded` is for foreground triggers only (app open): a program created by Claude over MCP
+    /// arrives by sync without the editor ever asking for notification permission.
+    func reschedule(now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
+        await serialized { await self.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded) }
     }
 
     private func serialized(_ work: @escaping @MainActor () async -> Void) async {
@@ -111,10 +113,14 @@ final class GTGNotificationService {
         await task.value
     }
 
-    private func performReschedule(now: Date) async {
-        let status = await center.authorizationStatus()
-        guard status == .authorized || status == .provisional else { return }
+    private func performReschedule(now: Date, requestPermissionIfNeeded: Bool) async {
         guard let input = try? GTGScheduleInput.load(from: container.mainContext) else { return }
+        var status = await center.authorizationStatus()
+        if status == .notDetermined, requestPermissionIfNeeded, !input.programs.isEmpty {
+            _ = await center.requestAuthorization()
+            status = await center.authorizationStatus()
+        }
+        guard status == .authorized || status == .provisional else { return }
 
         let pending = await center.pendingRequests()
         let gtgIDs = pending.map(\.identifier).filter { $0.hasPrefix(GTGNotificationContent.identifierPrefix) }
