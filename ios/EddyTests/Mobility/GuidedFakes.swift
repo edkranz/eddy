@@ -34,3 +34,25 @@ struct ActiveCall: Equatable {
     func add(_ request: UNNotificationRequest) { added.append(request) }
     func removePending(ids: [String]) { removed.append(ids) }
 }
+
+@MainActor final class FakeSink: GuidedWorkoutSink {
+    private(set) var records: [LoggedHold] = []
+    private(set) var finishedAt: Date?
+    private(set) var discarded = false
+    var workoutToReturn: Workout?
+    var hasLoggedSets: Bool { !records.isEmpty }
+    func record(_ hold: LoggedHold) { records.append(hold) }
+    func finish(endedAt: Date) throws -> Workout? { finishedAt = endedAt; return workoutToReturn }
+    func discard() { discarded = true }
+}
+
+@MainActor final class TestClock {
+    var now: Date
+    init(_ now: Date) { self.now = now }
+}
+
+@MainActor final class FinishedBox {
+    var workout: Workout?
+    var discarded = 0
+    var awake: [Bool] = []
+}
