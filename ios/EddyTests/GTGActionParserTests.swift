@@ -43,4 +43,13 @@ import Testing
     @Test func noProgramsLogsNothing() {
         #expect(GTGActionParser.entries(for: .done, programs: []) == nil)
     }
+
+    /// Watch dictation can produce words ("six") instead of digits.
+    @Test func dictatedNumberWordsAreAccepted() {
+        #expect(GTGActionParser.entries(for: .otherReps("Six"), programs: [pull])?.map(\.reps) == [6])
+        #expect(GTGActionParser.entries(for: .otherReps("five and eight"), programs: [pull, push])?.map(\.reps) == [5, 8])
+        #expect(GTGActionParser.entries(for: .otherReps("twelve."), programs: [pull])?.map(\.reps) == [12])
+        #expect(GTGActionParser.entries(for: .otherReps("zero"), programs: [pull])?.map(\.status) == [.skipped])
+        #expect(GTGActionParser.entries(for: .otherReps("sixish"), programs: [pull]) == nil)
+    }
 }
