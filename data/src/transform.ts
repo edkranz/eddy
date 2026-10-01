@@ -1,4 +1,5 @@
 import type { Category, ExerciseDef, ExerciseMuscle, FedbExercise, FedbMuscleMap, Role, TrackingType } from './types';
+import { stretchTrackingFromName } from './mobility';
 import { CANONICAL_MUSCLES } from './vocab';
 
 export const FEDB_IMAGE_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
@@ -39,7 +40,8 @@ export function mapCategory(fedbCategory: string, equipment: string[]): Category
 const ONE_SIDED = /\b(one|single)[- ](arm|leg|legged)\b|\balternat/i;
 
 export function inferTrackingType(e: FedbExercise, category: Category, equipment: string[]): TrackingType {
-  if (category === 'stretch') return 'hold';
+  // M7: free-exercise-db stretches are holds, foam rolling (SMR) or rep drills, by name. Curated overrides still win.
+  if (category === 'stretch') return stretchTrackingFromName(e.name);
   if (category === 'cardio') return /stair|elliptical|jump rope|rope jumping/i.test(e.name) ? 'duration' : 'distance_duration';
   if (e.force === 'static') return 'hold';
   if (equipment.length === 0) return ONE_SIDED.test(e.name) ? 'reps_per_side' : 'bodyweight_reps';

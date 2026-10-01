@@ -46,3 +46,20 @@ export function validateMobilityExercise(ex: CuratedExercise): string[] {
   if (ex.eccentric_heavy || ex.straight_arm) errs.push('stretches are never eccentric_heavy or straight_arm');
   return errs;
 }
+
+const SMR = /(^|[\s-])smr$/i;
+const REP_DRILL = /\b(circles?|raises?|swings?|hops|groiners|inchworm|lunge|squats?|kick|touchers|toe touches|superman|windmills|rotation|dynamic|elbows back|shoulder raise|iron crosses|curl|pelvic tilt|vacuum)\b/i;
+
+/** Tracking type a stretch gets from its name: foam rolling is timed, rep drills count reps, the rest are holds. */
+export function stretchTrackingFromName(name: string): 'hold' | 'duration' | 'bodyweight_reps' {
+  if (SMR.test(name)) return 'duration';
+  if (REP_DRILL.test(name)) return 'bodyweight_reps';
+  return 'hold';
+}
+
+/** Tracking type for a stretch/mobility row whose current type is not timed or rep-based. */
+export function defaultStretchTracking(ex: { name: string; category: string; tracking_type: string }): string {
+  if (ex.category !== 'stretch' && ex.category !== 'mobility') return ex.tracking_type;
+  if ((MOBILITY_TRACKING as readonly string[]).includes(ex.tracking_type)) return ex.tracking_type;
+  return stretchTrackingFromName(ex.name);
+}
