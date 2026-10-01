@@ -15,7 +15,7 @@ configFiles:
 packages:
   MuscleMap:
     url: https://github.com/melihcolpan/MuscleMap
-    from: 1.6.4
+    exactVersion: 1.6.4
 settings:
   base:
     SWIFT_VERSION: "6.0"
