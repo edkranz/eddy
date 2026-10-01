@@ -1,0 +1,13 @@
+{
+  "id": "deep-squat",
+  "name": "Deep squat",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Resting deep squat with flat heels. Measure the longest unsupported hold with heels down.",
+  "steps": [
+    {"id": "deep-squat-30s", "name": "Flat-heel squat 30 s", "exercise_id": "deep-squat-hold", "criterion": {"type": "measurement", "metric": "flat_heel_hold", "unit": "s", "comparator": "gte", "target": 30}},
+    {"id": "deep-squat-60s", "name": "Flat-heel squat 60 s", "exercise_id": "deep-squat-hold", "criterion": {"type": "measurement", "metric": "flat_heel_hold", "unit": "s", "comparator": "gte", "target": 60}},
+    {"id": "deep-squat-2min", "name": "Flat-heel squat 2 min", "exercise_id": "deep-squat-hold", "criterion": {"type": "measurement", "metric": "flat_heel_hold", "unit": "s", "comparator": "gte", "target": 120}},
+    {"id": "deep-squat-5min", "name": "Flat-heel squat 5 min", "exercise_id": "deep-squat-hold", "criterion": {"type": "measurement", "metric": "flat_heel_hold", "unit": "s", "comparator": "gte", "target": 300}}
+  ]
+}

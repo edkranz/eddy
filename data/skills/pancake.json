@@ -1,0 +1,13 @@
+{
+  "id": "pancake",
+  "name": "Pancake",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Seated straddle fold. First open the straddle angle, then measure chest-to-floor distance while folding forward with straight knees.",
+  "steps": [
+    {"id": "pancake-straddle-100", "name": "Seated straddle 100°", "exercise_id": "pancake-stretch", "criterion": {"type": "measurement", "metric": "straddle_angle", "unit": "deg", "comparator": "gte", "target": 100}},
+    {"id": "pancake-30cm", "name": "Chest within 30 cm", "exercise_id": "pancake-stretch", "criterion": {"type": "measurement", "metric": "chest_to_floor", "unit": "cm", "comparator": "lte", "target": 30}},
+    {"id": "pancake-15cm", "name": "Chest within 15 cm", "exercise_id": "pancake-stretch", "criterion": {"type": "measurement", "metric": "chest_to_floor", "unit": "cm", "comparator": "lte", "target": 15}},
+    {"id": "pancake-full", "name": "Chest to floor", "exercise_id": "pancake-stretch", "criterion": {"type": "measurement", "metric": "chest_to_floor", "unit": "cm", "comparator": "lte", "target": 0}}
+  ]
+}

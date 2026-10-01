@@ -1,0 +1,12 @@
+{
+  "id": "straight-leg-raise",
+  "name": "Straight-leg raise",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Hamstring length test: lying on your back, the angle of the straight raised leg from the floor. Record the worse side; more than 110° is excellent.",
+  "steps": [
+    {"id": "straight-leg-raise-80deg", "name": "Straight-leg raise 80°", "exercise_id": "supine-hamstring-stretch", "criterion": {"type": "measurement", "metric": "straight_leg_raise", "unit": "deg", "comparator": "gte", "target": 80}},
+    {"id": "straight-leg-raise-95deg", "name": "Straight-leg raise 95°", "exercise_id": "supine-hamstring-stretch", "criterion": {"type": "measurement", "metric": "straight_leg_raise", "unit": "deg", "comparator": "gte", "target": 95}},
+    {"id": "straight-leg-raise-110deg", "name": "Straight-leg raise 110°", "exercise_id": "supine-hamstring-stretch", "criterion": {"type": "measurement", "metric": "straight_leg_raise", "unit": "deg", "comparator": "gte", "target": 110}}
+  ]
+}

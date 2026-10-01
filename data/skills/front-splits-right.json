@@ -1,0 +1,13 @@
+{
+  "id": "front-splits-right",
+  "name": "Front splits (right leg forward)",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Front split with the right leg forward. Measure hip-to-floor distance (lowest point of the hips to the floor) with square hips.",
+  "steps": [
+    {"id": "front-splits-right-30cm", "name": "Hips within 30 cm", "exercise_id": "front-split-stretch", "criterion": {"type": "measurement", "metric": "hip_to_floor", "unit": "cm", "comparator": "lte", "target": 30}},
+    {"id": "front-splits-right-15cm", "name": "Hips within 15 cm", "exercise_id": "front-split-stretch", "criterion": {"type": "measurement", "metric": "hip_to_floor", "unit": "cm", "comparator": "lte", "target": 15}},
+    {"id": "front-splits-right-full", "name": "Full front split", "exercise_id": "front-split-stretch", "criterion": {"type": "measurement", "metric": "hip_to_floor", "unit": "cm", "comparator": "lte", "target": 0}},
+    {"id": "front-splits-right-held", "name": "Full split held 60 s, hips square", "exercise_id": "front-split-stretch", "criterion": {"type": "self_assessed", "description": "Hold the full right front split for 60 s with square hips and no hand support."}}
+  ]
+}

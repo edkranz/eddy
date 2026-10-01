@@ -1,0 +1,14 @@
+{
+  "id": "toe-touch",
+  "name": "Toe touch and pike",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Forward-fold ladder. Measure fingertip-to-floor distance standing with straight knees: positive above the floor, negative below it (stand on a step). Finish with palms flat and a seated pike.",
+  "steps": [
+    {"id": "toe-touch-20cm", "name": "Fingertips within 20 cm", "exercise_id": "standing-pike-fold", "criterion": {"type": "measurement", "metric": "fingertip_to_floor", "unit": "cm", "comparator": "lte", "target": 20}},
+    {"id": "toe-touch-10cm", "name": "Fingertips within 10 cm", "exercise_id": "standing-pike-fold", "criterion": {"type": "measurement", "metric": "fingertip_to_floor", "unit": "cm", "comparator": "lte", "target": 10}},
+    {"id": "toe-touch-toe-touch", "name": "Toe touch", "exercise_id": "standing-pike-fold", "criterion": {"type": "measurement", "metric": "fingertip_to_floor", "unit": "cm", "comparator": "lte", "target": 0}},
+    {"id": "toe-touch-palms-flat", "name": "Palms flat on the floor", "exercise_id": "standing-pike-fold", "criterion": {"type": "self_assessed", "description": "Standing with straight knees, both palms rest flat on the floor."}},
+    {"id": "toe-touch-seated-pike", "name": "Seated pike: chest on thighs", "exercise_id": "standing-pike-fold", "criterion": {"type": "self_assessed", "description": "Seated with straight legs together, the chest rests on the thighs without rounding hard."}}
+  ]
+}

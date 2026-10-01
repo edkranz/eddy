@@ -1,0 +1,12 @@
+{
+  "id": "ankle-dorsiflexion",
+  "name": "Ankle dorsiflexion",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Knee-to-wall test: the furthest toe-to-wall distance at which the knee still touches the wall with the heel down. Record the worse side; 10 cm or more is normal.",
+  "steps": [
+    {"id": "ankle-dorsiflexion-6cm", "name": "Knee-to-wall 6 cm", "exercise_id": "knee-to-wall-ankle-mobilization", "criterion": {"type": "measurement", "metric": "knee_to_wall", "unit": "cm", "comparator": "gte", "target": 6}},
+    {"id": "ankle-dorsiflexion-10cm", "name": "Knee-to-wall 10 cm", "exercise_id": "knee-to-wall-ankle-mobilization", "criterion": {"type": "measurement", "metric": "knee_to_wall", "unit": "cm", "comparator": "gte", "target": 10}},
+    {"id": "ankle-dorsiflexion-13cm", "name": "Knee-to-wall 13 cm", "exercise_id": "knee-to-wall-ankle-mobilization", "criterion": {"type": "measurement", "metric": "knee_to_wall", "unit": "cm", "comparator": "gte", "target": 13}}
+  ]
+}

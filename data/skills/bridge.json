@@ -1,0 +1,13 @@
+{
+  "id": "bridge",
+  "name": "Bridge",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Back-bend ladder. Start with a straight-arm floor bridge, then measure the distance from fingertips to heels while holding the bridge.",
+  "steps": [
+    {"id": "bridge-straight-arm", "name": "Straight-arm floor bridge", "exercise_id": "bridge-hold", "criterion": {"type": "self_assessed", "description": "Press into a bridge from the floor and lock both elbows."}},
+    {"id": "bridge-40cm", "name": "Hands within 40 cm of heels", "exercise_id": "bridge-hold", "criterion": {"type": "measurement", "metric": "hand_to_heel", "unit": "cm", "comparator": "lte", "target": 40}},
+    {"id": "bridge-25cm", "name": "Hands within 25 cm of heels", "exercise_id": "bridge-hold", "criterion": {"type": "measurement", "metric": "hand_to_heel", "unit": "cm", "comparator": "lte", "target": 25}},
+    {"id": "bridge-10cm", "name": "Hands within 10 cm of heels", "exercise_id": "bridge-hold", "criterion": {"type": "measurement", "metric": "hand_to_heel", "unit": "cm", "comparator": "lte", "target": 10}}
+  ]
+}

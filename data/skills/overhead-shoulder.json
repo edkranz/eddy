@@ -1,0 +1,13 @@
+{
+  "id": "overhead-shoulder",
+  "name": "Overhead shoulder mobility",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Shoulder flexion and extension ladder. Start with a flat-back overhead reach, then measure the narrowest grip (hand to hand, cm) for a straight-arm dowel or band dislocate. Grip targets suit an average frame; adjust to yours.",
+  "steps": [
+    {"id": "overhead-shoulder-wall-reach", "name": "Overhead reach against a wall", "exercise_id": "wall-overhead-reach", "criterion": {"type": "self_assessed", "description": "Back against a wall, ribs down, both straight arms touch the wall overhead."}},
+    {"id": "overhead-shoulder-120cm", "name": "Dislocate grip 120 cm", "exercise_id": "band-shoulder-dislocate", "criterion": {"type": "measurement", "metric": "dislocate_grip_width", "unit": "cm", "comparator": "lte", "target": 120}},
+    {"id": "overhead-shoulder-100cm", "name": "Dislocate grip 100 cm", "exercise_id": "band-shoulder-dislocate", "criterion": {"type": "measurement", "metric": "dislocate_grip_width", "unit": "cm", "comparator": "lte", "target": 100}},
+    {"id": "overhead-shoulder-80cm", "name": "Dislocate grip 80 cm", "exercise_id": "band-shoulder-dislocate", "criterion": {"type": "measurement", "metric": "dislocate_grip_width", "unit": "cm", "comparator": "lte", "target": 80}}
+  ]
+}

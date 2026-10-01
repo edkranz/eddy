@@ -1,0 +1,13 @@
+{
+  "id": "middle-splits",
+  "name": "Middle splits",
+  "kind": "flexibility",
+  "straight_arm": false,
+  "description": "Side split ladder. Measure the angle between the legs in a wide straddle stand, then pubis-to-floor distance once the angle is near flat.",
+  "steps": [
+    {"id": "middle-splits-120deg", "name": "Straddle 120°", "exercise_id": "middle-split-stretch", "criterion": {"type": "measurement", "metric": "straddle_angle", "unit": "deg", "comparator": "gte", "target": 120}},
+    {"id": "middle-splits-140deg", "name": "Straddle 140°", "exercise_id": "middle-split-stretch", "criterion": {"type": "measurement", "metric": "straddle_angle", "unit": "deg", "comparator": "gte", "target": 140}},
+    {"id": "middle-splits-160deg", "name": "Straddle 160°", "exercise_id": "middle-split-stretch", "criterion": {"type": "measurement", "metric": "straddle_angle", "unit": "deg", "comparator": "gte", "target": 160}},
+    {"id": "middle-splits-full", "name": "Full middle split", "exercise_id": "middle-split-stretch", "criterion": {"type": "measurement", "metric": "pubis_to_floor", "unit": "cm", "comparator": "lte", "target": 0}}
+  ]
+}

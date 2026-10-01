@@ -131,3 +131,40 @@ describe('seed skills: levers, planche, core and legs', () => {
     expect(rows.skill_steps.find((s) => s.id === 'human-flag-side-plank')?.exercise_id).toBe('side-bridge');
   });
 });
+
+describe('seed skills: flexibility', () => {
+  const FLEX = [
+    'ankle-dorsiflexion', 'bridge', 'deep-squat', 'front-splits-left', 'front-splits-right', 'middle-splits',
+    'overhead-shoulder', 'pancake', 'straight-leg-raise', 'toe-touch',
+  ];
+
+  it('seeds the ten flexibility skills with measurement or self-assessed steps only', () => {
+    expect(rows.skills.filter((s) => s.kind === 'flexibility').map((s) => s.id).sort()).toEqual(FLEX);
+    for (const st of rows.skill_steps.filter((s) => FLEX.includes(s.skill_id))) {
+      expect(['measurement', 'self_assessed'], st.id).toContain(st.criterion.type);
+    }
+  });
+
+  it('measures the toe touch as fingertip-to-floor, shrinking to zero, then self-assessed milestones', () => {
+    expect(ladder('toe-touch')).toEqual([
+      'toe-touch-20cm', 'toe-touch-10cm', 'toe-touch-toe-touch', 'toe-touch-palms-flat', 'toe-touch-seated-pike',
+    ]);
+    expect(criterionOf('toe-touch-toe-touch')).toEqual({ type: 'measurement', metric: 'fingertip_to_floor', unit: 'cm', comparator: 'lte', target: 0 });
+    expect(criterionOf('toe-touch-palms-flat')?.type).toBe('self_assessed');
+  });
+
+  it('uses the research metrics and thresholds', () => {
+    expect(criterionOf('front-splits-left-full')).toEqual({ type: 'measurement', metric: 'hip_to_floor', unit: 'cm', comparator: 'lte', target: 0 });
+    expect(criterionOf('front-splits-right-full')).toEqual({ type: 'measurement', metric: 'hip_to_floor', unit: 'cm', comparator: 'lte', target: 0 });
+    expect(criterionOf('middle-splits-120deg')).toEqual({ type: 'measurement', metric: 'straddle_angle', unit: 'deg', comparator: 'gte', target: 120 });
+    expect(criterionOf('ankle-dorsiflexion-10cm')).toEqual({ type: 'measurement', metric: 'knee_to_wall', unit: 'cm', comparator: 'gte', target: 10 });
+    expect(criterionOf('straight-leg-raise-110deg')).toEqual({ type: 'measurement', metric: 'straight_leg_raise', unit: 'deg', comparator: 'gte', target: 110 });
+    expect(criterionOf('deep-squat-60s')).toEqual({ type: 'measurement', metric: 'flat_heel_hold', unit: 's', comparator: 'gte', target: 60 });
+  });
+
+  it('has 25 skills, 166 steps and 152 prerequisite edges in total', () => {
+    expect(rows.skills).toHaveLength(25);
+    expect(rows.skill_steps).toHaveLength(166);
+    expect(rows.skill_step_prereqs).toHaveLength(152);
+  });
+});
