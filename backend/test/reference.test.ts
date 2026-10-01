@@ -29,7 +29,7 @@ describe('GET /v1/reference', () => {
     const body = await res.json<RefBody>();
     expect(body.version).toBeGreaterThanOrEqual(1);
     expect(body.muscles).toHaveLength(22);
-    expect(body.muscles!.find((m) => m.id === 'chest')!.musclemap_ids).toContain('chest');
+    expect(body.muscles!.find((m) => m.id === 'chest')!.musclemap_ids).toEqual(['front:chest']);
     const pull = body.exercises!.find((e) => e.id === 'pullups')!;
     expect(pull.user_id).toBeNull();
     expect(Array.isArray(pull.muscles)).toBe(true);

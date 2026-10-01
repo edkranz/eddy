@@ -1,5 +1,6 @@
 import type { FedbMuscleMap, MuscleDef } from './types';
-import { CANONICAL_MUSCLES, MUSCLEMAP_IDS } from './vocab';
+import { musclemapIdErrors } from './musclemap';
+import { CANONICAL_MUSCLES } from './vocab';
 
 const REGIONS = new Set(['upper', 'arms', 'core', 'lower']);
 
@@ -10,11 +11,10 @@ export function validateMuscles(muscles: MuscleDef[]): string[] {
   if (JSON.stringify(ids) !== JSON.stringify(CANONICAL_MUSCLES)) {
     errors.push(`muscles must be exactly the canonical list in order: ${CANONICAL_MUSCLES.join(', ')}`);
   }
-  const known = new Set<string>(MUSCLEMAP_IDS);
   for (const m of muscles) {
     if (!REGIONS.has(m.region)) errors.push(`${m.id}: bad region ${m.region}`);
-    if (m.musclemap_ids.length === 0) errors.push(`${m.id}: no musclemap_ids`);
-    for (const r of m.musclemap_ids) if (!known.has(r)) errors.push(`${m.id}: unknown MuscleMap id ${r}`);
+    // "<front|back>:<MuscleMap region>" (M3, reconciliation R4).
+    errors.push(...musclemapIdErrors([m]));
     if (![24, 30, 36].includes(m.tau_h)) errors.push(`${m.id}: tau_h must be 24, 30 or 36`);
     if (m.capacity_c <= 0) errors.push(`${m.id}: capacity_c must be > 0`);
     if (m.weekly_target_min > m.weekly_target_max) errors.push(`${m.id}: weekly min > max`);
