@@ -51,6 +51,9 @@ struct HistoryView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    ExportCSVButton()
+                }
             }
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }
         }
