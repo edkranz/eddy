@@ -13,6 +13,7 @@ import { evaluateSkills, toSkillSummary } from './skills';
 import { withStretchMinutes } from './stretch';
 import type { EngineInput } from './types';
 import { weeklyHardSets } from './volume';
+import { proteinSummary } from './protein';
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -78,7 +79,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     exercises_next: exercisesNext,
     skills: evaluateSkills(input).map(toSkillSummary),
     activities_7d: activitiesSummary7d(input),
-    protein: null,
+    protein: proteinSummary(input),
     gtg: gtgState(input, events),
     equipment_profile_today: null,
   };

@@ -52,7 +52,7 @@ describe('GET /v1/training-state', () => {
       e1rm_trend: null,
       next_target: { action: 'increase_load', weight_kg: 102.5, reps: [6, 6, 6] },
     });
-    expect(body).toMatchObject({ skills: [], activities_7d: { run_km: 0, run_min: 0, last_hard_run_at: null }, protein: null, gtg: [], equipment_profile_today: null });
+    expect(body).toMatchObject({ skills: [], activities_7d: { run_km: 0, run_min: 0, last_hard_run_at: null }, protein: { today_g: 0, target_g: null, avg_7d_g: 0 }, gtg: [], equipment_profile_today: null });
   });
 
   it("a new user gets every muscle at 100% and no exercises", async () => {

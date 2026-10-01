@@ -12,3 +12,4 @@ export {
   sessionBestE1rm, sessionPerformance, type SessionPerformance, e1rmTrend, e1rmStalled, rirDrift, recoveryNotRebounding, noDeloadIn8Weeks,
 } from './deload';
 export { computeTrainingState } from './state';
+export { proteinSummary, shiftLocalDate, previousLocalDates } from './protein';
