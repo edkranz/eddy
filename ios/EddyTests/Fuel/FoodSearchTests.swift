@@ -36,6 +36,9 @@ struct FoodSearchTests {
     @Test func rankerMatchesTheBackendRules() {
         #expect(FoodRanker.tokenize("50%_\"bar:(x)") == ["50", "bar"])
         #expect(FoodRanker.tokenize("Crème  Brûlée") == ["creme", "brulee"])
+        #expect(FoodRanker.tokenize("eggs") == ["egg"])
+        #expect(FoodRanker.tokenize("Tomatoes berries apples") == ["tomato", "berr", "appl"])
+        #expect(FoodRanker.tokenize("grass oats") == ["grass", "oat"])
         let items = [
             FoodItem.sample("soup", "Soup, chicken & corn, commercial, prepared"),
             .sample("raw", "Chicken, breast, lean flesh, raw"),

@@ -6,8 +6,18 @@ function fold(s: string): string {
   return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
 }
 
+/** Plural → stem that prefix-matches the singular: eggs→egg, tomatoes→tomato, berries→berr. Mirrored in FoodRanker.swift. */
+function stem(t: string): string {
+  if (t.length <= 3) return t;
+  if (t.endsWith('ies')) return t.slice(0, -3);
+  if (t.endsWith('oes')) return t.slice(0, -2);
+  if (t.endsWith('es') && !t.endsWith('ses')) return t.slice(0, -2);
+  if (t.endsWith('s') && !t.endsWith('ss')) return t.slice(0, -1);
+  return t;
+}
+
 export function tokenize(q: string): string[] {
-  return fold(q).split(/[^a-z0-9]+/).filter((t) => t.length >= 2).slice(0, 6);
+  return fold(q).split(/[^a-z0-9]+/).filter((t) => t.length >= 2).slice(0, 6).map(stem);
 }
 
 interface Rankable {

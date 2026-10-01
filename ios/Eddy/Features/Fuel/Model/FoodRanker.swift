@@ -9,7 +9,17 @@ enum FoodRanker {
     }
 
     static func tokenize(_ query: String) -> [String] {
-        Array(words(query).filter { $0.count >= 2 }.prefix(6))
+        Array(words(query).filter { $0.count >= 2 }.prefix(6)).map(stem)
+    }
+
+    /// Plural → stem that prefix-matches the singular: eggs→egg, tomatoes→tomato, berries→berr. Mirrors rank.ts.
+    static func stem(_ t: String) -> String {
+        guard t.count > 3 else { return t }
+        if t.hasSuffix("ies") { return String(t.dropLast(3)) }
+        if t.hasSuffix("oes") { return String(t.dropLast(2)) }
+        if t.hasSuffix("es") && !t.hasSuffix("ses") { return String(t.dropLast(2)) }
+        if t.hasSuffix("s") && !t.hasSuffix("ss") { return String(t.dropLast(1)) }
+        return t
     }
 
     static func score(tokens: [String], item: FoodItem) -> Double? {

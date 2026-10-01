@@ -38,6 +38,22 @@ describe('tokenize (Review Focus #5)', () => {
     expect(tokenize('a')).toEqual([]);
   });
 
+  it('reduces plurals to a stem that prefix-matches the singular (eggs → egg)', () => {
+    expect(tokenize('eggs')).toEqual(['egg']);
+    expect(tokenize('Tomatoes berries apples')).toEqual(['tomato', 'berr', 'appl']);
+    expect(tokenize('grass oats')).toEqual(['grass', 'oat']);
+    expect(tokenize('es')).toEqual(['es']);
+  });
+
+  it('ranks the singular AFCD entry for a plural query', () => {
+    const foods = [
+      { id: 'a', name: 'Egg, chicken, whole, raw', brand: null, source: 'afcd' as const },
+      { id: 'b', name: 'Blueberry, raw', brand: null, source: 'afcd' as const },
+    ];
+    expect(rankFoods('eggs', foods).map((f) => f.id)).toEqual(['a']);
+    expect(rankFoods('blueberries', foods).map((f) => f.id)).toEqual(['b']);
+  });
+
   it('caps at 6 tokens', () => {
     expect(tokenize('aa bb cc dd ee ff gg hh')).toHaveLength(6);
   });
