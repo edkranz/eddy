@@ -1,0 +1,17 @@
+{
+  "id": "planche",
+  "name": "Planche",
+  "kind": "strength",
+  "straight_arm": true,
+  "description": "Straight-arm balance with the body held horizontal over the hands. Builds from leans and frog stands through tuck and straddle to the full planche. Straight-arm work: keep sessions 48 h apart and advance slowly.",
+  "steps": [
+    {"id": "planche-lean", "name": "Planche lean", "exercise_id": "planche-lean", "criterion": {"type": "hold", "sets": 3, "target": 30}, "requires": ["dips-bar-dip"]},
+    {"id": "planche-frog-stand", "name": "Frog stand", "exercise_id": "frog-stand", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "planche-straight-arm-frog", "name": "Straight-arm frog stand", "exercise_id": "straight-arm-frog-stand", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "planche-tuck", "name": "Tuck planche", "exercise_id": "tuck-planche", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "planche-advanced-tuck", "name": "Advanced tuck planche", "exercise_id": "advanced-tuck-planche", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "planche-straddle", "name": "Straddle planche", "exercise_id": "straddle-planche", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "planche-half-lay", "name": "Half-lay / one-leg planche", "exercise_id": "half-lay-planche", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "planche-full", "name": "Full planche", "exercise_id": "full-planche", "criterion": {"type": "hold", "sets": 3, "target": 15}}
+  ]
+}

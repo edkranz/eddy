@@ -18,6 +18,7 @@ const FEDB_STEP_EXERCISES: ExerciseRef[] = [
   { id: 'weighted-pull-ups', tracking_type: 'weight_reps' },
   { id: 'dips-triceps-version', tracking_type: 'bodyweight_reps' },
   { id: 'band-assisted-pull-up', tracking_type: 'bodyweight_reps' },
+  { id: 'side-bridge', tracking_type: 'hold_per_side' },
 ];
 
 const extra = JSON.parse(readFileSync(new URL('../curated/exercises-extra.json', import.meta.url), 'utf8')) as ExerciseRef[];
@@ -81,5 +82,52 @@ describe('seed skills: pulling, pushing, dips and inversions', () => {
       'dips-rto-support', 'dips-ring-negative', 'dips-ring-dip', 'dips-rto-dip', 'dips-weighted-ring-dip',
     ]);
     expect(requiresOf('dips-ring-support')).toEqual(['dips-support-hold']);
+  });
+});
+
+describe('seed skills: levers, planche, core and legs', () => {
+  it('orders the planche ladder behind bar dips', () => {
+    expect(ladder('planche')).toEqual([
+      'planche-lean', 'planche-frog-stand', 'planche-straight-arm-frog', 'planche-tuck', 'planche-advanced-tuck',
+      'planche-straddle', 'planche-half-lay', 'planche-full',
+    ]);
+    expect(requiresOf('planche-lean')).toEqual(['dips-bar-dip']);
+    expect(criterionOf('planche-frog-stand')).toEqual({ type: 'hold', sets: 3, target: 30 });
+    expect(criterionOf('planche-tuck')).toEqual({ type: 'hold', sets: 3, target: 15 });
+  });
+
+  it('puts the front lever behind pull-ups', () => {
+    expect(requiresOf('front-lever-tuck')).toEqual(['pull-up-pull-up']);
+    expect(ladder('front-lever')).toHaveLength(6);
+  });
+
+  it('flags exactly the straight-arm skills', () => {
+    expect(rows.skills.filter((s) => s.straight_arm).map((s) => s.id).sort()).toEqual([
+      'back-lever', 'front-lever', 'human-flag', 'planche',
+    ]);
+  });
+
+  it('holds a 60 s L-sit before V-sit work', () => {
+    expect(criterionOf('l-sit-l-sit')).toEqual({ type: 'hold', sets: 1, target: 60 });
+    expect(ladder('l-sit')).toHaveLength(13);
+    expect(ladder('l-sit').at(-1)).toBe('l-sit-manna');
+  });
+
+  it('branches pistol and shrimp squats from the Bulgarian split squat', () => {
+    expect(requiresOf('pistol-shrimp-box-pistol')).toEqual(['pistol-shrimp-bulgarian']);
+    expect(requiresOf('pistol-shrimp-beginner-shrimp')).toEqual(['pistol-shrimp-bulgarian']);
+    expect(requiresOf('pistol-shrimp-intermediate-shrimp')).toEqual(['pistol-shrimp-beginner-shrimp']);
+    // free-exercise-db's split-squats is a jumping split tracked as a hold; the step uses a curated split squat.
+    expect(rows.skill_steps.find((s) => s.id === 'pistol-shrimp-split-squat')?.exercise_id).toBe('bodyweight-split-squat');
+  });
+
+  it('uses the research thresholds for dragon flag, nordic and human flag', () => {
+    expect(criterionOf('dragon-flag-tuck')).toEqual({ type: 'hold', sets: 3, target: 10 });
+    expect(criterionOf('dragon-flag-negative')).toEqual({ type: 'negatives', sets: 3, target: 5, eccentric_s: 5 });
+    expect(criterionOf('nordic-curl-isometric')).toEqual({ type: 'hold', sets: 3, target: 20 });
+    expect(criterionOf('human-flag-side-plank')).toEqual({ type: 'hold', sets: 1, target: 60, per_side: true });
+    expect(requiresOf('human-flag-side-plank')).toEqual(['dips-bar-dip', 'pull-up-pull-up']);
+    // Same movement as free-exercise-db's side-bridge (aliased "Side Plank"), so that exercise is reused.
+    expect(rows.skill_steps.find((s) => s.id === 'human-flag-side-plank')?.exercise_id).toBe('side-bridge');
   });
 });

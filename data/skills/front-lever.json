@@ -1,0 +1,15 @@
+{
+  "id": "front-lever",
+  "name": "Front lever",
+  "kind": "strength",
+  "straight_arm": true,
+  "description": "Straight-arm hold hanging face-up with the body horizontal under the bar. Progresses by lengthening the lever from tuck to full. Useful accessories: front lever raises, rows and negatives.",
+  "steps": [
+    {"id": "front-lever-tuck", "name": "Tuck front lever", "exercise_id": "tuck-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}, "requires": ["pull-up-pull-up"]},
+    {"id": "front-lever-advanced-tuck", "name": "Advanced tuck front lever", "exercise_id": "advanced-tuck-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "front-lever-one-leg", "name": "One-leg front lever", "exercise_id": "one-leg-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "front-lever-straddle", "name": "Straddle front lever", "exercise_id": "straddle-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "front-lever-half-lay", "name": "Half-lay front lever", "exercise_id": "half-lay-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "front-lever-full", "name": "Full front lever", "exercise_id": "full-front-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}}
+  ]
+}

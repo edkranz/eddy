@@ -1,0 +1,16 @@
+{
+  "id": "human-flag",
+  "name": "Human flag",
+  "kind": "strength",
+  "straight_arm": true,
+  "description": "Straight-arm side hold on a vertical pole. Needs solid pull-ups and dips and a 60 s side plank, then builds from a vertical flag to the full flag. Hold thresholds are coaching defaults, not canon.",
+  "steps": [
+    {"id": "human-flag-side-plank", "name": "Side plank 60 s", "exercise_id": "side-bridge", "criterion": {"type": "hold", "sets": 1, "target": 60, "per_side": true}, "requires": ["pull-up-pull-up", "dips-bar-dip"]},
+    {"id": "human-flag-vertical", "name": "Vertical flag", "exercise_id": "vertical-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "human-flag-tuck", "name": "Tuck flag", "exercise_id": "tuck-human-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "human-flag-advanced-tuck", "name": "Advanced tuck flag", "exercise_id": "advanced-tuck-human-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "human-flag-one-leg", "name": "One-leg flag", "exercise_id": "one-leg-human-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "human-flag-straddle", "name": "Straddle flag", "exercise_id": "straddle-human-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "human-flag-full", "name": "Full human flag", "exercise_id": "human-flag", "criterion": {"type": "hold", "sets": 3, "target": 15}}
+  ]
+}

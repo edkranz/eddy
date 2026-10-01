@@ -1,0 +1,16 @@
+{
+  "id": "nordic-curl",
+  "name": "Nordic curl",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Eccentric hamstring ladder from Romanian deadlifts to weighted nordic curls. Nordic work is eccentric-heavy and causes more soreness at first.",
+  "steps": [
+    {"id": "nordic-curl-rdl", "name": "Romanian deadlift", "exercise_id": "romanian-deadlift", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "nordic-curl-single-leg-rdl", "name": "Single-leg Romanian deadlift", "exercise_id": "single-leg-romanian-deadlift", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "per_side": true}},
+    {"id": "nordic-curl-isometric", "name": "Isometric nordic hold", "exercise_id": "isometric-nordic-hold", "criterion": {"type": "hold", "sets": 3, "target": 20}},
+    {"id": "nordic-curl-banded", "name": "Banded nordic curl", "exercise_id": "banded-nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "nordic-curl-eccentric", "name": "Eccentric nordic curl", "exercise_id": "nordic-curl-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "nordic-curl-full", "name": "Nordic curl", "exercise_id": "nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "nordic-curl-weighted", "name": "Weighted nordic curl", "exercise_id": "weighted-nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}

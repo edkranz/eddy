@@ -1,0 +1,22 @@
+{
+  "id": "l-sit",
+  "name": "L-sit, V-sit and manna",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Compression and support ladder from a foot-supported L-sit to the manna. Hold a 60 s L-sit before starting V-sit work; each V-sit step raises the legs further.",
+  "steps": [
+    {"id": "l-sit-foot-supported", "name": "Foot-supported L-sit", "exercise_id": "foot-supported-l-sit", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "l-sit-tuck", "name": "Tuck L-sit", "exercise_id": "tuck-l-sit", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "l-sit-one-leg", "name": "One-leg bent L-sit", "exercise_id": "one-leg-l-sit", "criterion": {"type": "hold", "sets": 3, "target": 30}},
+    {"id": "l-sit-l-sit", "name": "L-sit", "exercise_id": "l-sit", "criterion": {"type": "hold", "sets": 1, "target": 60}},
+    {"id": "l-sit-straddle", "name": "Straddle L-sit", "exercise_id": "straddle-l-sit", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-45", "name": "V-sit 45°", "exercise_id": "v-sit-45", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-75", "name": "V-sit 75°", "exercise_id": "v-sit-75", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-100", "name": "V-sit 100°", "exercise_id": "v-sit-100", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-120", "name": "V-sit 120°", "exercise_id": "v-sit-120", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-140", "name": "V-sit 140°", "exercise_id": "v-sit-140", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-155", "name": "V-sit 155°", "exercise_id": "v-sit-155", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-v-sit-170", "name": "V-sit 170°", "exercise_id": "v-sit-170", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "l-sit-manna", "name": "Manna", "exercise_id": "manna", "criterion": {"type": "hold", "sets": 3, "target": 15}}
+  ]
+}

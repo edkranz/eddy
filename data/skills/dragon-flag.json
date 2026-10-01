@@ -1,0 +1,16 @@
+{
+  "id": "dragon-flag",
+  "name": "Dragon flag",
+  "kind": "strength",
+  "straight_arm": false,
+  "description": "Anti-extension core ladder from lying leg raises to full dragon flag reps. Holds unlock at 3 × 10 s, negatives at 3 × 5 with a 5 s lowering.",
+  "steps": [
+    {"id": "dragon-flag-leg-raise", "name": "Lying leg raise", "exercise_id": "lying-leg-raise", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dragon-flag-tuck", "name": "Tuck dragon flag", "exercise_id": "tuck-dragon-flag", "criterion": {"type": "hold", "sets": 3, "target": 10}},
+    {"id": "dragon-flag-advanced-tuck", "name": "Advanced tuck dragon flag", "exercise_id": "advanced-tuck-dragon-flag", "criterion": {"type": "hold", "sets": 3, "target": 10}},
+    {"id": "dragon-flag-negative", "name": "Dragon flag negative", "exercise_id": "dragon-flag-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
+    {"id": "dragon-flag-one-leg", "name": "One-leg dragon flag", "exercise_id": "one-leg-dragon-flag", "criterion": {"type": "hold", "sets": 3, "target": 10}},
+    {"id": "dragon-flag-straddle", "name": "Straddle dragon flag", "exercise_id": "straddle-dragon-flag", "criterion": {"type": "hold", "sets": 3, "target": 10}},
+    {"id": "dragon-flag-full", "name": "Full dragon flag", "exercise_id": "dragon-flag", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
+  ]
+}

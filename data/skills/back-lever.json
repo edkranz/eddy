@@ -1,0 +1,16 @@
+{
+  "id": "back-lever",
+  "name": "Back lever",
+  "kind": "strength",
+  "straight_arm": true,
+  "description": "Straight-arm hold hanging face-down with the body horizontal. Starts with German hangs and skin the cats to prepare the shoulders and biceps tendons; build German hang time conservatively.",
+  "steps": [
+    {"id": "back-lever-german-hang", "name": "German hang", "exercise_id": "german-hang", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "back-lever-skin-the-cat", "name": "Skin the cat", "exercise_id": "skin-the-cat", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "back-lever-tuck", "name": "Tuck back lever", "exercise_id": "tuck-back-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "back-lever-advanced-tuck", "name": "Advanced tuck back lever", "exercise_id": "advanced-tuck-back-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "back-lever-straddle", "name": "Straddle back lever", "exercise_id": "straddle-back-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "back-lever-half-lay", "name": "Half-lay / one-leg back lever", "exercise_id": "half-lay-back-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}},
+    {"id": "back-lever-full", "name": "Full back lever", "exercise_id": "full-back-lever", "criterion": {"type": "hold", "sets": 3, "target": 15}}
+  ]
+}
