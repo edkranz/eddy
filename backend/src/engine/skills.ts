@@ -1,5 +1,12 @@
-import { fmtMeasure, fmtNum, type MeasurementCriterionT, type SetCriterion } from '../shared/skills';
-import type { SkillSet } from './types';
+import {
+  fmtMeasure,
+  fmtNum,
+  type MeasurementCriterionT,
+  type SetCriterion,
+  type SkillSummary,
+} from '../shared/skills';
+import { advancesBetween, nextStepId } from './skill-graph';
+import type { EngineInput, EngineSkillGoal, EngineSkillMeasurement, SkillSet } from './types';
 
 
 export interface SessionScore {
@@ -110,4 +117,182 @@ export function measurementSummary(c: MeasurementCriterionT, value: number): str
 /** Local calendar date (YYYY-MM-DD) of `at` in `timeZone`. */
 export function dayKey(at: number, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+}
+
+export const SKILL_RECENT_SESSIONS = 3;
+export const SKILL_READY_SESSIONS = 2;
+export const SKILL_STALL_DAYS = 21;
+/** Heuristic: set sessions older than this do not count toward readiness or stall. */
+export const SKILL_WINDOW_DAYS = 56;
+export const SKILL_HISTORY_LIMIT = 12;
+export const SKILL_JUMP_WINDOW_DAYS = 14;
+const DAY_MS = 86_400_000;
+const SET_TREND_EPS = 0.02;
+const MEASUREMENT_TREND_EPS = 0.5;
+
+export interface GoalEvaluation {
+  goalId: string;
+  skillId: string;
+  currentStepId: string | null;
+  nextStepId: string | null;
+  progressPct: number;
+  readyToAdvance: boolean;
+  stalled: boolean;
+  trend: 'up' | 'flat' | 'down' | null;
+  bestRecent: SessionScore | null;
+  /** Oldest first, at most SKILL_HISTORY_LIMIT. */
+  history: SessionScore[];
+  advances14d: number;
+}
+
+export interface EvaluateOptions {
+  now: number;
+  timezone: string;
+  bodyweightKg: number | null;
+}
+
+type EvaluationBase = Pick<GoalEvaluation, 'goalId' | 'skillId' | 'currentStepId' | 'nextStepId' | 'advances14d'>;
+
+/** When the current step became current: its latest history entry, else the goal start. */
+export function stepSince(goal: EngineSkillGoal): number {
+  for (let i = goal.stepHistory.length - 1; i >= 0; i--) {
+    const entry = goal.stepHistory[i]!;
+    if (entry.stepId === goal.currentStepId) return entry.at;
+  }
+  return goal.startedAt;
+}
+
+function better(c: MeasurementCriterionT, a: number, b: number): boolean {
+  return c.comparator === 'gte' ? a > b : a < b;
+}
+
+function measurementSessions(
+  c: MeasurementCriterionT,
+  ms: EngineSkillMeasurement[],
+  baseline: number,
+  timeZone: string,
+): SessionScore[] {
+  const byDay = new Map<string, EngineSkillMeasurement>();
+  for (const m of ms) {
+    const key = dayKey(m.at, timeZone);
+    const current = byDay.get(key);
+    if (!current || better(c, m.value, current.value)) byDay.set(key, m);
+  }
+  return [...byDay.values()]
+    .sort((a, b) => a.at - b.at)
+    .map((m) => ({
+      at: m.at,
+      pct: measurementPct(c, m.value, baseline),
+      met: meetsTarget(c, m.value),
+      raw: c.comparator === 'gte' ? m.value : -m.value,
+      summary: measurementSummary(c, m.value),
+    }));
+}
+
+function trendOf(sessions: SessionScore[], eps: number): GoalEvaluation['trend'] {
+  if (sessions.length < 2) return null;
+  const last = sessions[sessions.length - 1]!.raw;
+  const prev = sessions.slice(-3, -1);
+  const mean = prev.reduce((sum, s) => sum + s.raw, 0) / prev.length;
+  if (last > mean + eps) return 'up';
+  if (last < mean - eps) return 'down';
+  return 'flat';
+}
+
+function finish(base: EvaluationBase, goal: EngineSkillGoal, sessions: SessionScore[], eps: number, now: number): GoalEvaluation {
+  const recent = sessions.slice(-SKILL_RECENT_SESSIONS);
+  let best: SessionScore | null = null;
+  for (const s of recent) if (best === null || s.pct >= best.pct) best = s;
+  const readyToAdvance = recent.filter((s) => s.met).length >= SKILL_READY_SESSIONS;
+
+  const cutoff = now - SKILL_STALL_DAYS * DAY_MS;
+  let stalled = false;
+  if (!readyToAdvance && stepSince(goal) <= cutoff) {
+    const before = sessions.filter((s) => s.at <= cutoff);
+    const after = sessions.filter((s) => s.at > cutoff);
+    if (before.length > 0 && after.length > 0) {
+      stalled = Math.max(...after.map((s) => s.raw)) <= Math.max(...before.map((s) => s.raw));
+    }
+  }
+  return {
+    ...base,
+    progressPct: best === null ? 0 : pctOf(best),
+    readyToAdvance,
+    stalled,
+    trend: trendOf(sessions, eps),
+    bestRecent: best,
+    history: sessions.slice(-SKILL_HISTORY_LIMIT),
+  };
+}
+
+export function evaluateGoal(
+  goal: EngineSkillGoal,
+  sets: SkillSet[],
+  measurements: EngineSkillMeasurement[],
+  o: EvaluateOptions,
+): GoalEvaluation {
+  const steps = goal.skill.steps;
+  const step = steps.find((s) => s.id === goal.currentStepId) ?? null;
+  const base: EvaluationBase = {
+    goalId: goal.id,
+    skillId: goal.skill.id,
+    currentStepId: step?.id ?? null,
+    nextStepId: nextStepId(steps, step?.id ?? null),
+    advances14d: advancesBetween(goal.stepHistory, steps, o.now - SKILL_JUMP_WINDOW_DAYS * DAY_MS, o.now),
+  };
+  const empty: GoalEvaluation = { ...base, progressPct: 0, readyToAdvance: false, stalled: false, trend: null, bestRecent: null, history: [] };
+  if (step === null) return empty;
+  const c = step.criterion;
+  if (c.type === 'self_assessed') return empty;
+
+  if (c.type === 'measurement') {
+    const ms = measurements
+      .filter((m) => m.skillId === goal.skill.id && m.metric === c.metric && m.at <= o.now)
+      .sort((a, b) => a.at - b.at);
+    if (ms.length === 0) return empty;
+    const since = stepSince(goal);
+    const before = ms.filter((m) => m.at <= since);
+    const baseline = (before.length > 0 ? before[before.length - 1]! : ms[0]!).value;
+    return finish(base, goal, measurementSessions(c, ms, baseline, o.timezone), MEASUREMENT_TREND_EPS, o.now);
+  }
+
+  const from = o.now - SKILL_WINDOW_DAYS * DAY_MS;
+  const byWorkout = new Map<string, SkillSet[]>();
+  for (const s of sets) {
+    if (s.exerciseId !== step.exerciseId || s.at > o.now || s.at <= from) continue;
+    const list = byWorkout.get(s.workoutId);
+    if (list) list.push(s);
+    else byWorkout.set(s.workoutId, [s]);
+  }
+  const sessions = [...byWorkout.values()]
+    .filter((list) => list.some((s) => s.type !== 'warmup'))
+    .map((list) => ({ at: Math.min(...list.map((s) => s.at)), ...scoreSession(c, list, o.bodyweightKg) }))
+    .sort((a, b) => a.at - b.at);
+  return finish(base, goal, sessions, SET_TREND_EPS, o.now);
+}
+
+/** Active goals, one per skill (latest updatedAt wins), sorted by skill id. */
+export function activeGoalsBySkill(goals: EngineSkillGoal[]): EngineSkillGoal[] {
+  const bySkill = new Map<string, EngineSkillGoal>();
+  for (const g of goals) {
+    if (!g.active) continue;
+    const current = bySkill.get(g.skill.id);
+    if (!current || g.updatedAt > current.updatedAt) bySkill.set(g.skill.id, g);
+  }
+  return [...bySkill.values()].sort((a, b) => a.skill.id.localeCompare(b.skill.id));
+}
+
+export function evaluateSkills(input: EngineInput): GoalEvaluation[] {
+  const o = { now: input.now, timezone: input.timezone, bodyweightKg: input.bodyweightKg };
+  return activeGoalsBySkill(input.skillGoals).map((g) => evaluateGoal(g, input.sets, input.skillMeasurements, o));
+}
+
+export function toSkillSummary(e: GoalEvaluation): SkillSummary {
+  return {
+    skill_id: e.skillId,
+    current_step: e.currentStepId,
+    progress_pct: e.progressPct,
+    ready_to_advance: e.readyToAdvance,
+    stalled: e.stalled,
+  };
 }
