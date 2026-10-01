@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { exerciseRoutes } from './exercises/routes';
+import { exportRoutes } from './export/routes';
 import { hevyImportRoutes } from './import/hevy/routes';
 import { errorHandler, notFound } from './lib/errors';
 import { photoRoutes } from './photos/routes';
@@ -19,5 +20,6 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/exercises', exerciseRoutes);
   app.route('/v1/import/hevy', hevyImportRoutes);
   app.route('/v1/photos', photoRoutes);
+  app.route('/v1/export', exportRoutes);
   return app;
 }
