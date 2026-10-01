@@ -1,0 +1,142 @@
+import { formatLocal } from '../lib/zoned';
+import type { Warning } from '../shared/plans';
+import type { TemplateDoc } from '../shared/template-doc';
+import { readyAt, recoveryAt } from './recovery';
+import { allEvents } from './events';
+import { planToEngineSets } from './plan-sets';
+import type { EngineInput, FatigueEvent, MuscleParams } from './types';
+
+export const UNDER_RECOVERED_PCT = 85;
+const WEEK_MS = 7 * 86_400_000;
+/** Equipment `[]` means body weight (contracts §12.3); these legacy strings are treated the same. */
+const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none']);
+
+export interface PlanExercise {
+  id: string;
+  name: string;
+  equipment: string[];
+  muscles: { muscle_id: string; role: 'primary' | 'secondary' }[];
+  straightArm: boolean;
+}
+export interface ProjectedPlan { id: string; doc: TemplateDoc; at: number }
+export interface PlanProfile { id: string; name: string; equipment: string[] }
+export interface PlanValidationInput {
+  engine: EngineInput;
+  exercises: Map<string, PlanExercise>;
+  profile: PlanProfile | null;
+  plan: ProjectedPlan;
+  earlierPlans: ProjectedPlan[];
+  timezone: string;
+}
+export interface PlanRuleContext extends PlanValidationInput {
+  /** History plus earlier planned sessions, excluding this plan (reconciliation R6). */
+  eventsBefore: FatigueEvent[];
+  /** History plus earlier planned sessions plus this plan. */
+  eventsWithPlan: FatigueEvent[];
+  trainedMuscles: Set<string>;
+  muscleParams: Map<string, MuscleParams>;
+}
+export type PlanRule = (ctx: PlanRuleContext) => Warning[];
+
+export function trainedMuscles(doc: TemplateDoc, exercises: Map<string, PlanExercise>): Set<string> {
+  const out = new Set<string>();
+  for (const block of doc.blocks) {
+    for (const item of block.items) {
+      if (!item.sets.some((s) => s.type !== 'warmup')) continue;
+      const ex = exercises.get(item.exercise_id);
+      if (!ex) continue;
+      for (const m of ex.muscles) if (m.role === 'primary') out.add(m.muscle_id);
+    }
+  }
+  return out;
+}
+
+export function projectEvents(engine: EngineInput, plans: ProjectedPlan[], at: number): FatigueEvent[] {
+  const extra = plans.flatMap((p) => planToEngineSets(p.doc, p.at, p.id));
+  const input: EngineInput = { ...engine, now: at, sets: [...engine.sets, ...extra] };
+  // M3's allEvents is the one list of fatigue sources (M6 adds activities, M8 adds GTG sets there).
+  return allEvents(input);
+}
+
+const fmtSets = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+export const underRecoveredRule: PlanRule = (ctx) => {
+  const at = ctx.plan.at;
+  const out: Warning[] = [];
+  for (const muscleId of ctx.trainedMuscles) {
+    const params = ctx.muscleParams.get(muscleId);
+    if (!params) continue;
+    const events = ctx.eventsBefore.filter((e) => e.muscleId === muscleId);
+    const pct = recoveryAt(events, params, at, ctx.engine.trainingStatus);
+    if (pct >= UNDER_RECOVERED_PCT) continue;
+    const ready = readyAt(events, params, at, ctx.engine.trainingStatus, UNDER_RECOVERED_PCT);
+    out.push({
+      code: 'under_recovered',
+      muscle_id: muscleId,
+      message:
+        `${muscleId} projected ${Math.round(pct)}% recovered at ${formatLocal(at, ctx.timezone)} (below ${UNDER_RECOVERED_PCT}%)` +
+        (ready ? `; reaches ${UNDER_RECOVERED_PCT}% around ${formatLocal(ready, ctx.timezone)}` : ''),
+    });
+  }
+  return out;
+};
+
+export const overWeeklyMaxRule: PlanRule = (ctx) => {
+  const at = ctx.plan.at;
+  const inWeek = (e: FatigueEvent) => e.at > at - WEEK_MS && e.at <= at;
+  const sum = (events: FatigueEvent[], muscleId: string) =>
+    events.filter((e) => e.muscleId === muscleId && inWeek(e)).reduce((t, e) => t + e.hardSets, 0);
+  const touched = new Set(ctx.eventsWithPlan.filter((e) => e.at === at && e.hardSets > 0).map((e) => e.muscleId));
+  const out: Warning[] = [];
+  for (const muscleId of touched) {
+    const params = ctx.muscleParams.get(muscleId);
+    if (!params) continue;
+    const total = sum(ctx.eventsWithPlan, muscleId);
+    if (total <= params.weeklyMax) continue;
+    out.push({
+      code: 'over_weekly_max',
+      muscle_id: muscleId,
+      message: `${muscleId} would reach ${fmtSets(total)} hard sets in the 7 days to this session (weekly max ${fmtSets(params.weeklyMax)}; ${fmtSets(sum(ctx.eventsBefore, muscleId))} before this plan)`,
+    });
+  }
+  return out;
+};
+
+export const equipmentMissingRule: PlanRule = (ctx) => {
+  if (!ctx.profile) return [];
+  const have = new Set(ctx.profile.equipment.map((e) => e.trim().toLowerCase()));
+  const seen = new Set<string>();
+  const out: Warning[] = [];
+  for (const block of ctx.plan.doc.blocks) {
+    for (const item of block.items) {
+      if (seen.has(item.exercise_id)) continue;
+      seen.add(item.exercise_id);
+      const ex = ctx.exercises.get(item.exercise_id);
+      if (!ex) continue;
+      const missing = ex.equipment.map((e) => e.trim().toLowerCase()).filter((e) => !ALWAYS_AVAILABLE.has(e) && !have.has(e));
+      if (missing.length === 0) continue;
+      out.push({
+        code: 'equipment_missing',
+        exercise_id: ex.id,
+        message: `${ex.name} needs ${missing.join(', ')}, which is not in the ${ctx.profile.name} profile`,
+      });
+    }
+  }
+  return out;
+};
+
+/** Plan checks. M5 appends straight-arm spacing and skill-step jumps; M6 appends interference. */
+export const PLAN_RULES: PlanRule[] = [underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule];
+
+/** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */
+export function validatePlan(input: PlanValidationInput): Warning[] {
+  const at = input.plan.at;
+  const ctx: PlanRuleContext = {
+    ...input,
+    eventsBefore: projectEvents(input.engine, input.earlierPlans, at),
+    eventsWithPlan: projectEvents(input.engine, [...input.earlierPlans, input.plan], at),
+    trainedMuscles: trainedMuscles(input.plan.doc, input.exercises),
+    muscleParams: new Map(input.engine.muscles.map((m) => [m.id, m])),
+  };
+  return PLAN_RULES.flatMap((rule) => rule(ctx));
+}
