@@ -70,13 +70,13 @@ final class AppModel {
     // MARK: - Lifecycle
 
     /// Called when signed in and whenever the app becomes active.
-    func refresh() async {
+    func refresh(afterLocalChange: Bool = false) async {
         guard auth.userId != nil, let syncEngine else { return }
         isSyncing = true
         defer { isSyncing = false }
         do {
             try await reference.refresh()
-            try await syncEngine.sync()
+            try await syncEngine.sync(afterLocalChange: afterLocalChange)
             lastSyncError = nil
         } catch {
             lastSyncError = String(describing: error)
@@ -118,7 +118,8 @@ final class AppModel {
         guard let session = activeSession else { return nil }
         restTimer.skip()
         let summary = try? session.finish()
-        Task { await syncNow() }
+        // If a sync is already running, its outbox predates the finish: queue a follow-up run.
+        Task { await refresh(afterLocalChange: true) }
         return summary
     }
 

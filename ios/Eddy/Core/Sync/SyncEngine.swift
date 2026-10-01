@@ -21,6 +21,8 @@ final class SyncEngine {
     private let defaults: UserDefaults
     private let types: [any SyncRecord.Type]
     private var inFlight: Task<SyncReport, Error>?
+    /// Set when a local change lands while a run is in flight; that run then goes round once more.
+    private var followUpRequested = false
 
     private(set) var lastReport: SyncReport?
     private(set) var lastError: Error?
@@ -39,12 +41,18 @@ final class SyncEngine {
     }
 
     /// Runs one sync. Concurrent callers share the in-flight run.
+    ///
+    /// Pass `afterLocalChange: true` right after a local change that should go up now (finishing a
+    /// workout): an in-flight run collected its outbox before the change, so a follow-up run is queued
+    /// and this call returns once it has completed.
     @discardableResult
-    func sync() async throws -> SyncReport {
-        if let inFlight { return try await inFlight.value }
-        let task = Task { try await self.run() }
+    func sync(afterLocalChange: Bool = false) async throws -> SyncReport {
+        if let inFlight {
+            if afterLocalChange { followUpRequested = true }
+            return try await inFlight.value
+        }
+        let task = Task { try await self.runUntilSettled() }
         inFlight = task
-        defer { inFlight = nil }
         do {
             let report = try await task.value
             lastReport = report
@@ -62,6 +70,25 @@ final class SyncEngine {
     }
 
     // MARK: - Loop
+
+    /// Runs until no follow-up is requested. `inFlight` is cleared in the same main-actor step as the
+    /// last check, so a change made after that check starts a fresh run instead of joining a finished one.
+    private func runUntilSettled() async throws -> SyncReport {
+        defer {
+            inFlight = nil
+            followUpRequested = false
+        }
+        var report = try await run()
+        while followUpRequested {
+            followUpRequested = false
+            let next = try await run()
+            report.pushed += next.pushed
+            report.pulled += next.pulled
+            report.rejected += next.rejected
+            report.cursor = next.cursor
+        }
+        return report
+    }
 
     private func run() async throws -> SyncReport {
         var report = SyncReport()

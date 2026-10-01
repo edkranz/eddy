@@ -101,6 +101,46 @@ struct SyncEngineTests {
         #expect(LocalStore.rejectedChanges(context) == 0)
     }
 
+    @Test func changeMadeDuringAnInFlightSyncQueuesAFollowUpRun() async throws {
+        let context = try makeContext()
+        context.insert(RoutineFolder(name: "Early", createdAt: t0, updatedAt: t0))
+        try context.save()
+        let api = GatedSyncAPI(FakeSyncAPI(responses: [response(cursor: 1), response(cursor: 2)]))
+        let engine = SyncEngine(context: context, api: api, defaults: makeDefaults())
+
+        let first = Task { try await engine.sync() }
+        while !api.isWaiting { try await Task.sleep(for: .milliseconds(1)) }
+        // The workout is finished while the first run's outbox is already on the wire.
+        let done = Workout(name: "Done", startedAt: t0, endedAt: t0.addingTimeInterval(60))
+        context.insert(done)
+        try context.save()
+        let second = Task { try await engine.sync(afterLocalChange: true) }
+        await Task.yield()
+        api.open()
+        _ = try await first.value
+        let report = try await second.value
+
+        try #require(api.inner.requests.count == 2)
+        #expect(api.inner.requests[1].changes.compactMap { $0.row.string("id") } == [done.syncId])
+        #expect(done.needsSync == false)
+        #expect(report.cursor == 2)
+        #expect(report.pushed == 2)
+    }
+
+    @Test func plainSyncDuringAnInFlightSyncJoinsIt() async throws {
+        let context = try makeContext()
+        let api = GatedSyncAPI(FakeSyncAPI(responses: [response(cursor: 1)]))
+        let engine = SyncEngine(context: context, api: api, defaults: makeDefaults())
+        let first = Task { try await engine.sync() }
+        while !api.isWaiting { try await Task.sleep(for: .milliseconds(1)) }
+        let second = Task { try await engine.sync() }
+        await Task.yield()
+        api.open()
+        _ = try await first.value
+        _ = try await second.value
+        #expect(api.inner.requests.count == 1)
+    }
+
     @Test func holdsBackInProgressWorkout() async throws {
         let context = try makeContext()
         let live = Workout(name: "Live", startedAt: t0)
@@ -202,6 +242,25 @@ final class FakeSyncAPI: SyncAPI {
             guard !s.responses.isEmpty else { throw APIError.transport("no scripted response") }
             return s.responses.removeFirst()
         }
+    }
+}
+
+/// Holds the first request until `open()`, so a test can act while a sync is in flight.
+final class GatedSyncAPI: SyncAPI {
+    let inner: FakeSyncAPI
+    private let state = Mutex<(gated: Bool, waiter: CheckedContinuation<Void, Never>?)>((true, nil))
+
+    init(_ inner: FakeSyncAPI) { self.inner = inner }
+
+    var isWaiting: Bool { state.withLock { $0.waiter != nil } }
+
+    func open() { state.withLock { $0.waiter?.resume(); $0.waiter = nil } }
+
+    func sync(_ request: SyncRequest) async throws -> SyncResponse {
+        let wait = state.withLock { s in defer { s.gated = false }; return s.gated }
+        let response = try await inner.sync(request)
+        if wait { await withCheckedContinuation { c in state.withLock { $0.waiter = c } } }
+        return response
     }
 }
 
