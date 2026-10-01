@@ -129,13 +129,15 @@ function workoutStatements(
   // nextSeq() yields the row's distance from the end of its batch; SEQ_FROM_COUNTER turns it into server_seq.
   const stmts: D1PreparedStatement[] = [];
   const workoutId = uuidv7(Date.parse(w.start_time));
+  // Hevy has no per-set times, so a missing end_time falls back to start_time. An imported workout must
+  // never have ended_at = NULL: iOS would treat it as the open live workout.
   stmts.push(
     db
       .prepare(
         `INSERT INTO workouts (id, name, started_at, ended_at, source, notes, external_ref, user_id, created_at, updated_at, server_seq)
          VALUES (?, ?, ?, ?, 'hevy_import', ?, ?, ?, ?, ?, ${SEQ_FROM_COUNTER})`,
       )
-      .bind(workoutId, w.title, w.start_time, w.end_time, w.description, externalRef(w), userId, now, now, userId, nextSeq()),
+      .bind(workoutId, w.title, w.start_time, w.end_time ?? w.start_time, w.description, externalRef(w), userId, now, now, userId, nextSeq()),
   );
   w.exercises.forEach((hx, i) => {
     const exercise = resolve(hx);

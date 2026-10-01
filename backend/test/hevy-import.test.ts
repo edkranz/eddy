@@ -147,6 +147,16 @@ describe('Hevy import', () => {
     expect(w).toEqual({ started_at: '2025-04-02T17:29:00.000Z' });
   });
 
+  it('falls back to start_time when Hevy end_time is empty, so the workout is never open', async () => {
+    const u = await createTestUser();
+    await env.DB.prepare(`UPDATE user_settings SET timezone = 'UTC' WHERE id = ?`).bind(u.userId).run();
+    const call = authed(api, u.accessToken);
+    const p = await preview(call, lbsCsv.replaceAll('"2 Apr 2025, 18:40"', '""'));
+    await commit(call, p.import_id, {});
+    const w = await env.DB.prepare(`SELECT started_at, ended_at FROM workouts WHERE user_id = ?`).bind(u.userId).first();
+    expect(w).toEqual({ started_at: '2025-04-02T17:29:00.000Z', ended_at: '2025-04-02T17:29:00.000Z' });
+  });
+
   it('keeps imports private to their owner and expires them', async () => {
     const a = await createTestUser();
     const b = await createTestUser();

@@ -140,7 +140,7 @@ final class SyncEngine {
 enum LiveWorkoutHoldback {
     @MainActor
     static func heldIds(in context: ModelContext) throws -> Set<String> {
-        let active = try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil }))
+        let active = try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil && $0.source == "app" }))
         var ids = Set<String>()
         for w in active {
             ids.insert(w.syncId)

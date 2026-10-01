@@ -51,6 +51,26 @@ struct WorkoutModelTests {
         #expect(try Workout.recentFinished(limit: 5, in: context).map(\.name) == ["Done"])
     }
 
+    @Test func importedWorkoutWithoutEndIsNeverLive() throws {
+        let context = try makeContext()
+        // A Hevy row synced down with ended_at = NULL (older imports with an empty end_time).
+        var row = Workout(name: "Hevy", startedAt: t0, source: "hevy_import", createdAt: t0, updatedAt: t0).toRow()
+        row["ended_at"] = .null
+        try Workout.apply(row: row, in: context)
+        // A store that already holds such a row from before the fix.
+        let stale = Workout(name: "Stale Hevy", startedAt: t0.addingTimeInterval(200), source: "hevy_import", needsSync: false)
+        context.insert(stale)
+        try context.save()
+
+        #expect(try Workout.active(in: context) == nil)
+        #expect(!stale.isInProgress)
+        let applied = try #require(try Workout.recentFinished(limit: 5, in: context).first { $0.name == "Hevy" })
+        #expect(applied.endedAt == t0)
+        #expect(!applied.needsSync)
+        #expect(try LiveWorkoutHoldback.heldIds(in: context).isEmpty)
+        #expect(try WorkoutSession.resume(in: context) == nil)
+    }
+
     @Test func registryCoversEveryM1Table() {
         #expect(SyncRegistry.types.map { $0.tableName } == [
             "user_settings", "equipment_profiles", "exercises", "routine_folders", "routines",

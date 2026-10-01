@@ -1,8 +1,9 @@
 import Foundation
 import SwiftData
 
-/// Table `workouts`. `endedAt == nil` means the workout is in progress; in-progress
+/// Table `workouts`. `endedAt == nil` on an app workout means it is in progress; in-progress
 /// workouts (and their exercises and sets) are held back from sync until finished.
+/// Imported workouts are never in progress, whatever their `endedAt`.
 @Model
 final class Workout {
     @Attribute(.unique) var id: UUID
@@ -30,7 +31,7 @@ final class Workout {
         self.updatedAt = updatedAt; self.deletedAt = nil; self.serverSeq = 0; self.needsSync = needsSync
     }
 
-    var isInProgress: Bool { endedAt == nil && deletedAt == nil }
+    var isInProgress: Bool { endedAt == nil && deletedAt == nil && !isImported }
 
     /// Imported history (e.g. Hevy). Its sets have no `completedAt` because the export has no
     /// per-set tick time, but every one of them was performed, so they count as logged.
@@ -42,10 +43,10 @@ final class Workout {
         return try context.fetch(d).first
     }
 
-    /// The in-progress workout, if any (at most one is expected).
+    /// The in-progress workout, if any (at most one is expected). Only app workouts can be live.
     static func active(in context: ModelContext) throws -> Workout? {
         var d = FetchDescriptor<Workout>(
-            predicate: #Predicate { $0.endedAt == nil && $0.deletedAt == nil },
+            predicate: #Predicate { $0.endedAt == nil && $0.deletedAt == nil && $0.source == "app" },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         d.fetchLimit = 1
         return try context.fetch(d).first
@@ -98,6 +99,9 @@ extension Workout: SyncRecord {
         w.source = row.string("source") ?? "app"
         w.notes = row.string("notes")
         w.externalRef = row.string("external_ref")
+        // An import with no end time (older Hevy imports with an empty end_time) is finished history,
+        // not a live workout: treat it as ending when it started.
+        if w.isImported && w.endedAt == nil { w.endedAt = w.startedAt }
         w.applySyncColumns(row)
     }
 
