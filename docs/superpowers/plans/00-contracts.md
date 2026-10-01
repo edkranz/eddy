@@ -87,7 +87,7 @@ backend/
 | Binding | Type | Milestone | Notes |
 |---|---|---|---|
 | `DB` | D1 `eddy` | M1 | |
-| `MEDIA` | R2 `eddy-media` | M2 | |
+| `MEDIA` | R2 `eddy-media` | M2 | Optional (`MEDIA?`) since M4: R2 is not enabled on the account, so `wrangler.jsonc` leaves the binding commented out and `/v1/photos` answers 503 `storage_unavailable`. Tests bind a local bucket in `vitest.config.ts` |
 | `OAUTH_KV` | KV | M4 | |
 | `PUBLIC_BASE_URL` | var | M4 | `"https://api.eddy.au"`; `http://localhost:8787` in `.dev.vars`; pinned to the prod value in `vitest.config.ts`. The OAuth resource origin |
 | `SESSION_SECRET` | secret | M1 | |
@@ -104,7 +104,7 @@ backend/
 **Errors:**
 - JSON shape: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
 - `ApiError(status: number, code: string, message: string, details?: unknown)`.
-- Codes: `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `upstream_error` (502).
+- Codes: `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `upstream_error` (502), `storage_unavailable` (503, photos without R2; M4).
 - Zod failures map to `bad_request`, with `details = issues`.
 
 ## 3. Wire conventions

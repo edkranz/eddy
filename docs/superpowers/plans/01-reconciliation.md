@@ -62,6 +62,7 @@ M1a seeds bare IDs such as `"deltoids"`. **M3 Task (MuscleMap mapping) rewrites 
 
 - Keep M1a's verified pins: `vitest ~3.2.4` and `@cloudflare/vitest-pool-workers 0.12.21`, with `compatibility_date 2026-03-01`.
 - Upgrade to Vitest 4 and the current pool only if a later milestone's dependency (for example `agents` or the MCP SDK) fails under them. Do it as a separate task: update `compatibility_date` and fix config breakages, and record the change here.
+- **M4 result:** `agents@0.24.0`, `@modelcontextprotocol/server@2.0.0`/`client@2.0.0` and `@cloudflare/workers-oauth-provider@1.2.1` run under these pins, so no upgrade was made.
 
 ## R9. Shared curated data files
 
