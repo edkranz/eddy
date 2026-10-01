@@ -46,10 +46,12 @@ photoRoutes.post(
     const { id, pose, at } = parsed.data;
 
     const existing = await c.env.DB
-      .prepare('SELECT user_id, created_at FROM progress_photos WHERE id = ?1')
+      .prepare('SELECT user_id, created_at, deleted_at FROM progress_photos WHERE id = ?1')
       .bind(id)
-      .first<{ user_id: string; created_at: string }>();
+      .first<{ user_id: string; created_at: string; deleted_at: string | null }>();
     if (existing && existing.user_id !== userId) throw new ApiError(403, 'forbidden', 'photo id belongs to another user');
+    // A retried upload must not bring back a photo the user deleted (on any device) while it was in flight.
+    if (existing?.deleted_at) throw new ApiError(409, 'conflict', 'photo was deleted');
 
     const key = photoKey(userId, id, ext);
     await c.env.MEDIA.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
@@ -95,6 +97,26 @@ photoRoutes.get('/:id', async (c) => {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('etag', object.httpEtag);
-  headers.set('cache-control', 'private, max-age=31536000, immutable');
+  // The app keeps its own encrypted-at-rest cache (PhotoStore); never let URLCache or a proxy store body photos.
+  headers.set('cache-control', 'private, no-store');
   return new Response(object.body, { headers });
 });
+
+/**
+ * Removes the R2 bytes of photos the user has deleted (tombstoned through sync). Rows stay as tombstones
+ * (contracts §5 rule 7); only the image is purged. The keys are rebuilt from the user and photo ids, because a
+ * synced row's r2_key is client-supplied and must never pick which object gets deleted.
+ */
+export async function purgeDeletedPhotos(env: { DB: D1Database; MEDIA: R2Bucket }, userId: string, ids: string[]): Promise<void> {
+  const candidates = ids.filter(isUuid);
+  if (candidates.length === 0) return;
+  const { results } = await env.DB
+    .prepare(
+      `SELECT id FROM progress_photos
+       WHERE user_id = ? AND deleted_at IS NOT NULL AND id IN (${candidates.map(() => '?').join(', ')})`,
+    )
+    .bind(userId, ...candidates)
+    .all<{ id: string }>();
+  const keys = results.flatMap((r) => Object.values(EXTENSIONS).map((ext) => photoKey(userId, r.id, ext)));
+  if (keys.length > 0) await env.MEDIA.delete(keys);
+}

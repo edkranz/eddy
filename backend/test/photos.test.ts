@@ -87,14 +87,14 @@ describe('POST /v1/photos', () => {
 });
 
 describe('GET /v1/photos/:id', () => {
-  it('returns the owner their photo bytes with private caching', async () => {
+  it('returns the owner their photo bytes and keeps them out of shared caches', async () => {
     const { accessToken } = await createTestUser(env);
     const id = uuidv7();
     await (await upload(accessToken, id)).arrayBuffer();
     const res = await api(accessToken, `/v1/photos/${id}`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('image/jpeg');
-    expect(res.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('etag')).toBeTruthy();
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG_BYTES);
   });
@@ -144,5 +144,37 @@ describe('GET /v1/photos/:id', () => {
     const malformed = await api(accessToken, '/v1/photos/..%2Fsecret');
     expect(malformed.status).toBe(404);
     await malformed.arrayBuffer();
+  });
+});
+
+describe('deleting a photo', () => {
+  async function tombstone(token: string, id: string): Promise<void> {
+    const later = new Date(Date.now() + 60_000).toISOString();
+    const res = await api(token, '/v1/sync', {
+      method: 'POST',
+      json: { cursor: 0, changes: [{ table: 'progress_photos', row: { id, r2_key: 'ignored', pose: 'front', at: AT, created_at: AT, updated_at: later, deleted_at: later } }] },
+    });
+    expect((await res.json<{ rejected: unknown[] }>()).rejected).toEqual([]);
+  }
+
+  it('removes the bytes from R2 when the tombstone syncs', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const id = uuidv7();
+    await (await upload(accessToken, id)).arrayBuffer();
+    await tombstone(accessToken, id);
+    expect(await env.MEDIA.head(`photos/${userId}/${id}.jpg`)).toBeNull();
+  });
+
+  it('does not revive a deleted photo when a stale upload retries', async () => {
+    const { accessToken } = await createTestUser(env);
+    const id = uuidv7();
+    await (await upload(accessToken, id)).arrayBuffer();
+    await tombstone(accessToken, id);
+    const retry = await upload(accessToken, id);
+    expect(retry.status).toBe(409);
+    await retry.arrayBuffer();
+    const get = await api(accessToken, `/v1/photos/${id}`);
+    expect(get.status).toBe(404);
+    await get.arrayBuffer();
   });
 });
