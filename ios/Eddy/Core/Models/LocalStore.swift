@@ -37,6 +37,7 @@ enum LocalStore {
         try context.delete(model: BodyMeasurement.self)
         try context.delete(model: ProgressPhoto.self)
         try context.delete(model: MuscleOverride.self)
+        try context.delete(model: PlannedWorkout.self)
         try context.save()
     }
 

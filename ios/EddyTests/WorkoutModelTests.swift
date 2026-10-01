@@ -71,14 +71,15 @@ struct WorkoutModelTests {
         #expect(try WorkoutSession.resume(in: context) == nil)
     }
 
-    @Test func registryCoversEveryM1M2AndM3Table() {
+    @Test func registryCoversEveryM1ToM4Table() {
         #expect(SyncRegistry.types.map { $0.tableName } == [
             "user_settings", "equipment_profiles", "exercises", "routine_folders", "routines",
             "workouts", "workout_exercises", "sets",
             "body_measurements", "progress_photos",
             "user_muscle_overrides",
+            "planned_workouts",
         ])
         #expect(SyncRegistry.type(forTable: "sets") == WorkoutSet.self)
-        #expect(SyncRegistry.type(forTable: "planned_workouts") == nil)
+        #expect(SyncRegistry.type(forTable: "planned_workouts") == PlannedWorkout.self)
     }
 }
