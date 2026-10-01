@@ -1,0 +1,159 @@
+{
+  "exercises": [
+    { "id": "barbell-bench-press", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps",
+      "muscles": [{ "muscleId": "chest", "role": "primary" }, { "muscleId": "front_delts", "role": "secondary" }, { "muscleId": "triceps", "role": "secondary" }] },
+    { "id": "nordic-curl", "category": "calisthenics", "mechanic": "compound", "equipment": ["body only"], "trackingType": "bodyweight_reps", "bwFactor": 1, "eccentricHeavy": true,
+      "muscles": [{ "muscleId": "hamstrings", "role": "primary" }, { "muscleId": "glutes", "role": "secondary" }] },
+    { "id": "plank", "category": "calisthenics", "mechanic": null, "equipment": ["body only"], "trackingType": "hold",
+      "muscles": [{ "muscleId": "abs", "role": "primary" }] },
+    { "id": "side-plank", "category": "calisthenics", "mechanic": null, "equipment": ["body only"], "trackingType": "hold_per_side",
+      "muscles": [{ "muscleId": "obliques", "role": "primary" }] },
+    { "id": "standing-hamstring-stretch", "category": "stretch", "mechanic": null, "equipment": ["body only"], "trackingType": "hold",
+      "muscles": [{ "muscleId": "hamstrings", "role": "primary" }] }
+  ],
+  "cases": [
+    {
+      "name": "new exercise: first bench session ever adds 0.3 x f to pool B",
+      "why": "E(2)=0.8, M=1. chest: A=1x0.8=0.8, B=0.3x0.8=0.24, hard=1. front_delts/triceps: role 0.5 -> A=0.4, B=0.12, hard=0.5.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "at": "2026-09-29T07:10:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": 2 }
+      ],
+      "expected": [
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 }
+      ]
+    },
+    {
+      "name": "familiar exercise (previous session 19 days earlier): pool B stays 0",
+      "why": "p1 has no earlier session -> new -> B=0.3f. s1's workout started 19d after p1's (< 28d) -> not new -> B=0. Both: A chest 0.8, secondaries 0.4.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "p1", "workoutId": "w1", "workoutStartedAt": "2026-09-10T07:00:00.000Z", "at": "2026-09-10T07:10:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": 2 },
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "at": "2026-09-29T07:10:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": 2 }
+      ],
+      "expected": [
+        { "at": "2026-09-10T07:10:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-10T07:10:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-10T07:10:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0, "hardSets": 1 },
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:10:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0, "hardSets": 0.5 }
+      ]
+    },
+    {
+      "name": "session exactly 28 days later is still familiar; 28 days + 1 minute is new",
+      "why": "Novelty window is [start-28d, start). p1 at 2026-09-01T07:00 is exactly 28d before w2 -> familiar (B=0). p0 at 2026-08-04T06:59 is 28d+1min before w1 -> w1 is new.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "p0", "workoutId": "w0", "workoutStartedAt": "2026-08-04T06:59:00.000Z", "exerciseId": "plank", "holdS": 30, "rir": 2 },
+        { "id": "p1", "workoutId": "w1", "workoutStartedAt": "2026-09-01T07:00:00.000Z", "exerciseId": "plank", "holdS": 30, "rir": 2 },
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "holdS": 30, "rir": 2 }
+      ],
+      "expected": [
+        { "at": "2026-08-04T06:59:00.000Z", "muscleId": "abs", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-01T07:00:00.000Z", "muscleId": "abs", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "abs", "poolA": 0.8, "poolB": 0, "hardSets": 1 }
+      ]
+    },
+    {
+      "name": "failure set at RIR 0: M_fail 1.2 applied once",
+      "why": "E(0)=1.0, M=1.2 -> f=1.2. New exercise -> B=0.3x1.2=0.36. Secondaries: 0.6 / 0.18 / 0.5.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "type": "failure", "weightKg": 100, "reps": 9, "rir": 0 }
+      ],
+      "expected": [
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "chest", "poolA": 1.2, "poolB": 0.36, "hardSets": 1 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "front_delts", "poolA": 0.6, "poolB": 0.18, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "triceps", "poolA": 0.6, "poolB": 0.18, "hardSets": 0.5 }
+      ]
+    },
+    {
+      "name": "normal set logged at RIR 0 also gets M_fail 1.2",
+      "why": "Spec: M_fail = 1.2 if type = failure OR RIR 0. E(0)=1.0 x 1.2 = 1.2.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "holdS": 60, "rir": 0 }
+      ],
+      "expected": [
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "abs", "poolA": 1.2, "poolB": 0.36, "hardSets": 1 }
+      ]
+    },
+    {
+      "name": "missing RIR counts as 2; RIR 5 gives E 0.15 and is not a hard set",
+      "why": "rir null -> E(2)=0.8, hard. rir 5 -> E=0.15, B=0.3x0.15=0.045, RIR 5 > 4 -> hardSets 0; secondaries 0.075 / 0.0225 / 0.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": null },
+        { "id": "s2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 60, "reps": 8, "rir": 5 }
+      ],
+      "expected": [
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "chest", "poolA": 0.15, "poolB": 0.045, "hardSets": 0 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "front_delts", "poolA": 0.075, "poolB": 0.0225, "hardSets": 0 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "triceps", "poolA": 0.075, "poolB": 0.0225, "hardSets": 0 }
+      ]
+    },
+    {
+      "name": "warm-up sets, stretch sets, future sets and unknown exercises add nothing",
+      "why": "warmup excluded; category stretch excluded; at > now excluded; exercise id not in the map skipped.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "type": "warmup", "weightKg": 60, "reps": 8, "rir": 4 },
+        { "id": "s2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "standing-hamstring-stretch", "holdS": 60, "rir": 2 },
+        { "id": "s3", "workoutId": "w3", "workoutStartedAt": "2026-09-30T08:30:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": 2 },
+        { "id": "s4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "no-such-exercise", "weightKg": 100, "reps": 8, "rir": 2 }
+      ],
+      "expected": []
+    },
+    {
+      "name": "eccentric-heavy exercise feeds pool B even when familiar",
+      "why": "E(3)=0.65. hamstrings: A=0.65, B=0.3x0.65=0.195, hard 1. glutes (0.5): 0.325 / 0.0975 / 0.5. Same for both sessions.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "p1", "workoutId": "w1", "workoutStartedAt": "2026-09-15T07:00:00.000Z", "exerciseId": "nordic-curl", "reps": 5, "rir": 3 },
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "nordic-curl", "reps": 5, "rir": 3 }
+      ],
+      "expected": [
+        { "at": "2026-09-15T07:00:00.000Z", "muscleId": "hamstrings", "poolA": 0.65, "poolB": 0.195, "hardSets": 1 },
+        { "at": "2026-09-15T07:00:00.000Z", "muscleId": "glutes", "poolA": 0.325, "poolB": 0.0975, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "hamstrings", "poolA": 0.65, "poolB": 0.195, "hardSets": 1 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "glutes", "poolA": 0.325, "poolB": 0.0975, "hardSets": 0.5 }
+      ]
+    },
+    {
+      "name": "negative set type feeds pool B on a familiar exercise",
+      "why": "p1 new -> B. s1 familiar but type negative -> B = 0.3 x 0.8 = 0.24.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "p1", "workoutId": "w1", "workoutStartedAt": "2026-09-22T07:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 8, "rir": 2 },
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "type": "negative", "weightKg": 110, "reps": 3, "rir": 2 }
+      ],
+      "expected": [
+        { "at": "2026-09-22T07:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-22T07:00:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-22T07:00:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0.24, "hardSets": 1 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "front_delts", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0.12, "hardSets": 0.5 }
+      ]
+    },
+    {
+      "name": "left and right rows each count as half a set",
+      "why": "side-plank E(3)=0.65 x side 0.5 = 0.325; B = 0.3 x 0.325 = 0.0975 (new); hard = 0.5 each -> 1 set total.",
+      "now": "2026-09-30T08:00:00.000Z",
+      "sets": [
+        { "id": "s1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "side": "left", "holdS": 45, "rir": 3 },
+        { "id": "s2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "side": "right", "holdS": 45, "rir": 3 }
+      ],
+      "expected": [
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "obliques", "poolA": 0.325, "poolB": 0.0975, "hardSets": 0.5 },
+        { "at": "2026-09-29T07:00:00.000Z", "muscleId": "obliques", "poolA": 0.325, "poolB": 0.0975, "hardSets": 0.5 }
+      ]
+    }
+  ]
+}
