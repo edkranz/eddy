@@ -2,7 +2,7 @@ import Foundation
 
 /// A single REST call. Paths are relative to the base URL and include `/v1`.
 struct Endpoint: Sendable {
-    enum Method: String, Sendable { case get = "GET", post = "POST" }
+    enum Method: String, Sendable { case get = "GET", post = "POST", delete = "DELETE" }
     var method: Method
     var path: String
     var query: [URLQueryItem] = []
@@ -38,6 +38,22 @@ enum Endpoints {
 
     static func reference(since: Int) -> Endpoint {
         Endpoint(method: .get, path: "/v1/reference", query: [URLQueryItem(name: "since", value: String(since))])
+    }
+
+    /// GET /v1/api-keys (M4): the user's MCP API keys, never their secrets.
+    static func apiKeys() -> Endpoint {
+        Endpoint(method: .get, path: "/v1/api-keys")
+    }
+
+    /// POST /v1/api-keys (M4): the response holds the plaintext key, shown once.
+    static func createAPIKey(name: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/api-keys", body: json(["name": name]), contentType: "application/json")
+    }
+
+    /// DELETE /v1/api-keys/:id (M4).
+    static func revokeAPIKey(id: String) -> Endpoint {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        return Endpoint(method: .delete, path: "/v1/api-keys/\(encoded)")
     }
 
     /// GET /v1/training-state (M3): the server-computed recovery, volume and next targets.

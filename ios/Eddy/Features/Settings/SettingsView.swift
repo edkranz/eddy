@@ -61,6 +61,13 @@ struct SettingsView: View {
                     Text("The server refused \(rejectedChanges == 1 ? "1 change" : "\(rejectedChanges) changes"). It stays on this iPhone and is sent again after you edit it.")
                 }
             }
+            Section("Claude") {
+                NavigationLink {
+                    APIKeysView(service: LiveAPIKeysService(client: app.api))
+                } label: {
+                    Label("Claude & API keys", systemImage: "key")
+                }
+            }
             Section("About") {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
