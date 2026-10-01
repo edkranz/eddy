@@ -14,6 +14,7 @@ struct TodayView: View {
     @State private var guidedSession: GuidedSession?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
+    @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
 
     static var recent: FetchDescriptor<Workout> {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
@@ -51,6 +52,9 @@ struct TodayView: View {
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
             List {
                 Section { MiniHeatmapCard() }
+                if !gtgPrograms.isEmpty {
+                    Section { GTGTodayCard() }
+                }
                 if groups.isEmpty {
                     Section("Plan") {
                         Text("No plan for today. Run your morning Claude routine, or ask Claude to plan today's workout, then pull down to check for it.")

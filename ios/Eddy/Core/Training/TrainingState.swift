@@ -103,11 +103,16 @@ struct TrainingState: Codable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey { case todayG = "today_g", targetG = "target_g", avg7dG = "avg_7d_g" }
     }
 
+    /// M8: one active GTG program's local-day totals and the engine's pre-session warning (null when none).
     struct GtgState: Codable, Equatable, Sendable {
         var programId: String
+        var exerciseId: String?
         var setsToday: Int
         var repsToday: Int
-        enum CodingKeys: String, CodingKey { case programId = "program_id", setsToday = "sets_today", repsToday = "reps_today" }
+        var warning: String?
+        enum CodingKeys: String, CodingKey {
+            case programId = "program_id", exerciseId = "exercise_id", setsToday = "sets_today", repsToday = "reps_today", warning
+        }
     }
 
     // MARK: - Coding

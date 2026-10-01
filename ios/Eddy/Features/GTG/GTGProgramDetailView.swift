@@ -1,6 +1,84 @@
+import SwiftData
 import SwiftUI
 
 struct GTGProgramDetailView: View {
     let program: GTGProgram
-    var body: some View { GTGProgramEditorView(program: program) }
+    @Environment(AppModel.self) private var model
+    @Environment(\.modelContext) private var context
+    @Query private var sets: [GTGSet]
+    @Query private var settings: [UserSettings]
+    @State private var editing = false
+    @State private var testingMax = false
+
+    init(program: GTGProgram) {
+        self.program = program
+        let pid = program.id
+        let since = Date.now.addingTimeInterval(-15 * 86_400)
+        _sets = Query(filter: #Predicate<GTGSet> { $0.programId == pid && $0.deletedAt == nil && $0.at >= since },
+                      sort: \GTGSet.at, order: .reverse)
+    }
+
+    private var timeZone: TimeZone { settings.first.flatMap { TimeZone(identifier: $0.timezone) } ?? .current }
+    private var name: String { GTGExerciseNames.name(for: program.exerciseId, in: context) }
+
+    var body: some View {
+        let snapshots = sets.map(\.snapshot)
+        let today = GTGStats.today(snapshots, programId: program.id, now: .now, timeZone: timeZone)
+        List {
+            Section("Today") {
+                LabeledContent("Sets", value: "\(today.sets)")
+                LabeledContent("Reps", value: "\(today.reps)")
+                if program.active, let next = GTGStats.nextPrompt(for: [program.snapshot(exerciseName: name)], now: .now, timeZone: timeZone) {
+                    LabeledContent("Next prompt", value: next.formatted(date: .omitted, time: .shortened))
+                }
+                Button("Log \(program.repsPerSet) reps now") { logNow() }
+            }
+            Section("Program") {
+                Text(GTGProgramListView.summary(program))
+                Button("Edit") { editing = true }
+            }
+            Section("Max") {
+                LabeledContent("Current max", value: program.currentMax.map(String.init) ?? "Not tested")
+                if let tested = program.maxTestedAt {
+                    LabeledContent("Tested", value: tested.formatted(date: .abbreviated, time: .omitted))
+                }
+                GTGMaxSuggestionRow(program: program, exerciseName: name)
+                Button("Test max") { testingMax = true }
+            }
+            Section("Last 14 days") {
+                ForEach(GTGStats.daySummaries(snapshots, programId: program.id, now: .now, days: 14, timeZone: timeZone)) { day in
+                    LabeledContent(day.date, value: "\(day.sets) sets · \(day.reps) reps" + (day.skipped > 0 ? " · \(day.skipped) skipped" : ""))
+                }
+            }
+            Section("Recent sets") {
+                ForEach(sets.prefix(30), id: \.id) { set in
+                    LabeledContent(set.at.formatted(date: .abbreviated, time: .shortened),
+                                   value: set.statusValue == .done ? "\(set.reps) reps" : "Skipped")
+                        .swipeActions {
+                            Button("Delete", role: .destructive) {
+                                set.markDeleted()
+                                try? context.save()
+                                Task { await model.syncAfterGTGLog() }
+                            }
+                        }
+                }
+            }
+            #if DEBUG
+            Section("Debug") {
+                Button("Send test prompt in 5 s") {
+                    Task { await model.gtg.sendTestPrompt(for: program.snapshot(exerciseName: name)) }
+                }
+            }
+            #endif
+        }
+        .navigationTitle(name)
+        .sheet(isPresented: $editing) { NavigationStack { GTGProgramEditorView(program: program) } }
+        .sheet(isPresented: $testingMax) { NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) } }
+    }
+
+    private func logNow() {
+        context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: program.repsPerSet, status: .done, at: .now))
+        try? context.save()
+        Task { await model.syncAfterGTGLog() }
+    }
 }
