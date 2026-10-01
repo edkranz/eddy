@@ -13,3 +13,21 @@ enum FuelTestSupport {
 
     static let t0 = Date(timeIntervalSince1970: 1_790_000_000) // 2026-09-21T13:33:20Z, whole seconds
 }
+
+struct StubError: Error, Equatable {}
+
+struct StubFoodsAPI: FoodsAPI {
+    var searchResult: Result<[FoodItem], StubError> = .success([])
+    var barcodeResult: Result<FoodItem?, StubError> = .success(nil)
+
+    func search(_ query: String) async throws -> [FoodItem] { try searchResult.get() }
+    func barcode(_ code: String) async throws -> FoodItem? { try barcodeResult.get() }
+}
+
+extension FoodItem {
+    static func sample(_ id: String, _ name: String, source: String = "afcd", brand: String? = nil,
+                       barcode: String? = nil, protein: Double = 10, servings: [FoodServing] = []) -> FoodItem {
+        FoodItem(id: id, source: source, name: name, brand: brand, barcode: barcode,
+                 proteinPer100g: protein, kcalPer100g: nil, servings: servings)
+    }
+}

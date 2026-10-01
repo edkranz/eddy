@@ -40,7 +40,8 @@ final class ReferenceLoader {
     func refresh() async throws -> Int {
         guard let api else { return version ?? 0 }
         let payload = try await api.reference(since: version ?? 0)
-        if payload.version > (version ?? 0) || payload.muscles != nil || payload.exercises != nil || payload.skills != nil {
+        if payload.version > (version ?? 0) || payload.muscles != nil || payload.exercises != nil || payload.skills != nil
+            || payload.foods != nil {
             try apply(payload)
         }
         return version ?? 0
@@ -50,6 +51,7 @@ final class ReferenceLoader {
         if let muscles = payload.muscles { try Muscle.upsert(rows: muscles, in: context) }
         if let exercises = payload.exercises { try Exercise.upsertReference(rows: exercises, in: context) }
         try ReferenceSkills.apply(payload.skillPayload, in: context)
+        try FoodReferenceImporter.upsert(payload.foods ?? [], in: context)
         try context.save()
         version = max(version ?? 0, payload.version)
     }

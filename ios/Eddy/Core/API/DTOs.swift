@@ -64,9 +64,11 @@ struct ReferencePayload: Decodable, Sendable {
     var skills: [SkillDTO]?
     var skillSteps: [SkillStepDTO]?
     var skillStepPrereqs: [SkillStepPrereqDTO]?
+    // M9 AFCD reference foods (empty until the AFCD import has been built).
+    var foods: [FoodDTO]?
 
     enum CodingKeys: String, CodingKey {
-        case version, muscles, exercises, skills
+        case version, muscles, exercises, skills, foods
         case skillSteps = "skill_steps"
         case skillStepPrereqs = "skill_step_prereqs"
     }

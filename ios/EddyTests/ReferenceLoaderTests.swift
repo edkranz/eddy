@@ -51,6 +51,20 @@ struct ReferenceLoaderTests {
         #expect(try Exercise.find(id: "pushups", in: context)?.name == "Push-up")
     }
 
+    @Test func appliesReferenceFoodsFromTheServerDelta() async throws {
+        let context = try makeContext()
+        let delta = json(["version": 3, "foods": [["id": "afcd-f003729", "source": "afcd", "name": "Egg, chicken, whole, raw",
+                                                   "brand": NSNull(), "barcode": NSNull(), "protein_per_100g": 12.6,
+                                                   "kcal_per_100g": 127.4, "servings": [], "ref_version": 3]]])
+        let loader = ReferenceLoader(context: context, api: FakeReferenceAPI(payload: delta), defaults: makeDefaults(),
+                                     bundled: { Self.bundled })
+        try loader.loadBundledIfNeeded()
+        #expect(try await loader.refresh() == 3)
+        let foods = try context.fetch(FetchDescriptor<Food>())
+        #expect(foods.map(\.id) == ["afcd-f003729"])
+        #expect(foods.first?.proteinPer100g == 12.6)
+    }
+
     @Test func upToDateResponseChangesNothing() async throws {
         let context = try makeContext()
         let loader = ReferenceLoader(context: context, api: FakeReferenceAPI(payload: json(["version": 2])),
