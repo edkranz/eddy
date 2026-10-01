@@ -26,15 +26,17 @@ final class UserSettings {
     var serverSeq: Int
     var needsSync: Bool
 
+    /// Plates per side of the bar. Matches the server's first-sign-in row (DEFAULT_PLATES in
+    /// backend/src/auth/users.ts), which wins on the first pull anyway.
     static let defaultPlates: [PlateSpec] = [
-        PlateSpec(kg: 25, count: 4), PlateSpec(kg: 20, count: 2), PlateSpec(kg: 15, count: 2),
-        PlateSpec(kg: 10, count: 2), PlateSpec(kg: 5, count: 2), PlateSpec(kg: 2.5, count: 2),
-        PlateSpec(kg: 1.25, count: 2),
+        PlateSpec(kg: 25, count: 2), PlateSpec(kg: 20, count: 1), PlateSpec(kg: 15, count: 1),
+        PlateSpec(kg: 10, count: 1), PlateSpec(kg: 5, count: 1), PlateSpec(kg: 2.5, count: 1),
+        PlateSpec(kg: 1.25, count: 1),
     ]
-    /// Approximate assistance of Rogue Monster bands, editable in Settings.
+    /// Rogue Monster Band ratings, matching DEFAULT_BANDS in backend/src/auth/users.ts. Editable in Settings.
     static let defaultBands: [BandSpec] = [
-        BandSpec(color: "orange", kg: 5), BandSpec(color: "red", kg: 10), BandSpec(color: "black", kg: 16),
-        BandSpec(color: "purple", kg: 23), BandSpec(color: "green", kg: 30), BandSpec(color: "blue", kg: 40),
+        BandSpec(color: "orange", kg: 4), BandSpec(color: "red", kg: 8), BandSpec(color: "blue", kg: 14),
+        BandSpec(color: "green", kg: 18), BandSpec(color: "black", kg: 29), BandSpec(color: "purple", kg: 43),
     ]
 
     init(id: UUID, units: UnitSystem = .metric, timezone: String = "Australia/Sydney",

@@ -14,10 +14,43 @@ struct SettingsModelTests {
         #expect(s.updatedAt == Date(timeIntervalSince1970: 0))
         #expect(s.barKg == 20)
         #expect(s.defaultRestS == 120)
-        #expect(s.plates.first == PlateSpec(kg: 25, count: 4))
         #expect(s.unitSystem == .metric)
         _ = try UserSettings.current(userId: userId, in: context)
         #expect(try context.fetch(FetchDescriptor<UserSettings>()).count == 1)
+    }
+
+    /// The server's first-sign-in row (backend/migrations/0001_core.sql column defaults plus
+    /// DEFAULT_PLATES / DEFAULT_BANDS in backend/src/auth/users.ts) is the source of truth.
+    @Test func defaultsMatchTheServersFirstSignInRow() throws {
+        let context = try makeContext()
+        let row = try UserSettings.current(userId: userId, in: context).toRow()
+        let server: Row = [
+            "units": .string("metric"), "timezone": .string("Australia/Sydney"), "sex": .null, "birth_year": .null,
+            "training_status": .string("trained"), "preferred_training_time": .string("07:00"),
+            "hr_rest": .null, "hr_max": .null, "protein_g_per_kg": .number(1.6), "bar_kg": .number(20),
+            "plates": .array([
+                .object(["kg": .number(25), "count": .number(2)]), .object(["kg": .number(20), "count": .number(1)]),
+                .object(["kg": .number(15), "count": .number(1)]), .object(["kg": .number(10), "count": .number(1)]),
+                .object(["kg": .number(5), "count": .number(1)]), .object(["kg": .number(2.5), "count": .number(1)]),
+                .object(["kg": .number(1.25), "count": .number(1)]),
+            ]),
+            "bands": .array([
+                .object(["color": .string("orange"), "kg": .number(4)]), .object(["color": .string("red"), "kg": .number(8)]),
+                .object(["color": .string("blue"), "kg": .number(14)]), .object(["color": .string("green"), "kg": .number(18)]),
+                .object(["color": .string("black"), "kg": .number(29)]), .object(["color": .string("purple"), "kg": .number(43)]),
+            ]),
+            "default_rest_s": .number(120), "preferences": .object([:]),
+        ]
+        for (key, value) in server { #expect(row[key] == value, "\(key)") }
+
+        // A server row missing the JSON columns falls back to the same defaults.
+        var sparse = row
+        sparse["plates"] = nil; sparse["bands"] = nil
+        sparse["updated_at"] = .string("2026-01-01T00:00:00.000Z")
+        try UserSettings.apply(row: sparse, in: context)
+        let applied = try UserSettings.current(userId: userId, in: context).toRow()
+        #expect(applied["plates"] == server["plates"])
+        #expect(applied["bands"] == server["bands"])
     }
 
     @Test func serverRowReplacesEpochDefaults() throws {
