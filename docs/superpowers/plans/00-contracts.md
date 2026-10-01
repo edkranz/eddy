@@ -185,7 +185,7 @@ CREATE TABLE import_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TE
 
 ### 0002_history.sql (M2)
 
-- `body_measurements (id, kind TEXT, value REAL, unit TEXT, source TEXT, at TEXT, <SC>)`
+- `body_measurements (id, kind TEXT, value REAL, unit TEXT, source TEXT, at TEXT, <SC>)`. `kind`: weight|body_fat|waist|chest|hips|neck|arm|thigh|calf. `unit`: `kg` (weight), `cm` (circumferences), `%` (body_fat); values are always stored in these units (M2 deviation from "kg, m, s": circumferences use cm).
 - `progress_photos (id, r2_key TEXT, pose TEXT, at TEXT, <SC>)`
 
 ### 0003_recovery.sql (M3)

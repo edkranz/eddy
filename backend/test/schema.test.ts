@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 const SC = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'];
-const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises'];
+const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises', 'body_measurements', 'progress_photos'];
 
 async function columns(table: string): Promise<string[]> {
   const { results } = await env.DB.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
@@ -10,7 +10,7 @@ async function columns(table: string): Promise<string[]> {
 }
 
 describe('0001_core migration', () => {
-  it('creates every M1 table', async () => {
+  it('creates every M1 and M2 table', async () => {
     const { results } = await env.DB.prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'`,
     ).all<{ name: string }>();
@@ -19,6 +19,8 @@ describe('0001_core migration', () => {
         'equipment_profiles', 'exercises', 'hevy_exercise_map', 'import_jobs', 'muscles', 'reference_meta',
         'routine_folders', 'routines', 'sessions', 'sets', 'sync_counters', 'user_settings', 'users',
         'workout_exercises', 'workouts',
+        // M2 (0002_history)
+        'body_measurements', 'progress_photos',
       ].sort(),
     );
   });

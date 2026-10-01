@@ -20,9 +20,12 @@ describe('allocateSeq', () => {
 });
 
 describe('SYNC_TABLES', () => {
-  it('registers the M1 tables', () => {
+  it('registers the M1 and M2 tables', () => {
     expect(Object.keys(SYNC_TABLES).sort()).toEqual(
-      ['equipment_profiles', 'exercises', 'routine_folders', 'routines', 'sets', 'user_settings', 'workout_exercises', 'workouts'],
+      [
+        'body_measurements', 'equipment_profiles', 'exercises', 'progress_photos', 'routine_folders', 'routines', 'sets',
+        'user_settings', 'workout_exercises', 'workouts',
+      ],
     );
   });
   it('matches the D1 columns exactly (registry columns + SC)', async () => {

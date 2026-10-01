@@ -18,5 +18,6 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "eddy-media" }],
   "observability": { "enabled": true }
 }
