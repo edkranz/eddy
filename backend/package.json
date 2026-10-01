@@ -10,7 +10,8 @@
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply eddy --local",
     "db:seed:local": "wrangler d1 execute eddy --local --file seed/reference.sql",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "sync-tables:export": "node scripts/export-sync-tables.mjs"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.2.1",
