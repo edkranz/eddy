@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireUser } from '../auth/middleware';
 import { decodeRow, SYNC_TABLES } from '../db/sync-tables';
 import type { AppEnv } from '../env';
+import { referenceFoodsSince } from '../foods/repo';
 import { badRequest } from '../lib/errors';
 import { loadSkillReference } from '../skills/reference';
 
@@ -31,5 +32,7 @@ referenceRoutes.get('/', async (c) => {
     muscles: muscles.results.map((m) => ({ ...m, musclemap_ids: JSON.parse(m.musclemap_ids as string) as string[] })),
     exercises: exercises.results.map((e) => decodeRow(SYNC_TABLES.exercises!, e)),
     ...(await loadSkillReference(db, since)),
+    // M9: AFCD reference foods only (cached OFF/USDA rows and custom foods never ship here).
+    foods: await referenceFoodsSince(db, since),
   });
 });
