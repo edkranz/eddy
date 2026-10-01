@@ -6,7 +6,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "fetch-sources": "tsx scripts/fetch-sources.ts",
-    "build": "tsx scripts/build.ts"
+    "build": "tsx scripts/build.ts",
+    "fetch:exercisedb": "tsx scripts/fetch-exercisedb.ts",
+    "match:exercisedb": "tsx scripts/match-exercisedb.ts"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",

@@ -1,4 +1,5 @@
 import { toExerciseRow } from './emit';
+import { applyExerciseDbMedia, type ExerciseDbMatches } from './exercisedb';
 import { validateMuscleMap } from './muscles';
 import { applyOverrides } from './overrides';
 import { transformFedb } from './transform';
@@ -13,6 +14,8 @@ export interface BuildInputs {
   overrides: ExerciseOverride[];
   extras: ExerciseDef[];
   previous: Reference | null;
+  /** ExerciseDB GIF matches (data/curated/exercisedb-matches.json). Omitted or {} adds no media. */
+  exerciseDbMatches?: ExerciseDbMatches;
 }
 
 /** Pure: sources in, validated Reference out. Throws with every problem listed when validation fails. */
@@ -22,7 +25,10 @@ export function buildReference(input: BuildInputs): Reference {
   if (mapErrors.length > 0) throw new Error(`fedb-muscle-map.json:\n${mapErrors.join('\n')}`);
 
   const generated = input.fedb.map((e) => transformFedb(e, input.muscleMap));
-  const defs = applyOverrides([...generated, ...input.extras], input.overrides).sort((a, b) => a.id.localeCompare(b.id));
+  const defs = applyExerciseDbMedia(
+    applyOverrides([...generated, ...input.extras], input.overrides),
+    input.exerciseDbMatches ?? {},
+  ).sort((a, b) => a.id.localeCompare(b.id));
   const versioned = assignRefVersions(input.previous, input.muscles, defs);
   const ref: Reference = {
     version: versioned.version,

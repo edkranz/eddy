@@ -70,6 +70,20 @@ describe('buildReference', () => {
     expect(v2.muscles.every((m) => m.ref_version === 1)).toBe(true);
   });
 
+  it('appends ExerciseDB GIFs before versioning, so a new GIF bumps only that row', () => {
+    const v1 = buildReference(inputs());
+    const gif = 'https://static.exercisedb.dev/media/p1.gif';
+    const v2 = buildReference(inputs({
+      previous: v1,
+      exerciseDbMatches: { pullups: { exercisedb_id: 'p1', name: 'pull-up', gif_url: gif, score: 1 } },
+    }));
+    expect(v2.version).toBe(2);
+    const pullups = v2.exercises.find((e) => e.id === 'pullups')!;
+    expect(pullups.ref_version).toBe(2);
+    expect(pullups.media).toContainEqual({ kind: 'gif', url: gif, credit: 'ExerciseDB', license: 'non-commercial' });
+    expect(v2.exercises.find((e) => e.id === 'barbell-squat')!.ref_version).toBe(1);
+  });
+
   it('bumps when an exercise disappears', () => {
     const v1 = buildReference(inputs());
     expect(buildReference(inputs({ previous: v1, fedb: FEDB.slice(0, 1) })).version).toBe(2);

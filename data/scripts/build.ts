@@ -22,6 +22,7 @@ const ref = buildReference({
   muscleMap: await readJson('data/curated/fedb-muscle-map.json'),
   overrides: await readJson('data/curated/exercise-overrides.json'),
   extras: await readJson('data/curated/exercises-extra.json'),
+  exerciseDbMatches: await readJson('data/curated/exercisedb-matches.json'),
   previous,
 });
 
