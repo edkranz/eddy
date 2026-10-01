@@ -34,13 +34,13 @@ actor APIClient {
             let fresh: AuthTokens
             do {
                 fresh = try await refreshedTokens()
-            } catch let error as APIError where !Self.sessionIsDead(error) {
-                throw error   // offline or 5xx: keep the session and let the caller retry later
-            } catch {
+            } catch let error as APIError where Self.sessionIsDead(error) {
                 tokens.clear()
                 await onSessionExpired()
                 throw APIError.unauthorized
             }
+            // Anything else (offline, timeout, lost or garbled response, 5xx) keeps the session so a
+            // later refresh can still succeed.
             let (retryData, retryStatus) = try await perform(endpoint, accessToken: fresh.accessToken)
             if retryStatus == 401 {
                 tokens.clear()
@@ -52,11 +52,12 @@ actor APIClient {
         return try check(data, status: status)
     }
 
-    /// A refresh that fails with 400/401/403 (or no refresh token) means the user must sign in again.
+    /// Only an explicit rejection of the refresh token (401, or an OAuth-style `invalid_grant`), or having
+    /// no refresh token at all, means the user must sign in again.
     static func sessionIsDead(_ error: APIError) -> Bool {
         switch error {
         case .unauthorized: true
-        case .server(let status, _, _): [400, 401, 403].contains(status)
+        case .server(let status, let code, _): status == 401 || code == "invalid_grant"
         case .transport, .decoding: false
         }
     }
@@ -69,7 +70,12 @@ actor APIClient {
         let task = Task { () throws -> AuthTokens in
             let (data, status) = try await self.perform(Endpoints.authRefresh(refreshToken: refreshToken), accessToken: nil)
             let body = try self.check(data, status: status)
-            let fresh = try JSONDecoder().decode(AuthTokens.self, from: body)
+            let fresh: AuthTokens
+            do {
+                fresh = try JSONDecoder().decode(AuthTokens.self, from: body)
+            } catch {
+                throw APIError.decoding(String(describing: error))
+            }
             self.tokens.save(fresh)
             return fresh
         }

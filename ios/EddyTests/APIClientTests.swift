@@ -70,6 +70,63 @@ struct APIClientTests {
         #expect(tokens.load()?.refreshToken == "R1")
     }
 
+    /// Only an explicit rejection of the refresh token ends the session. A lost or garbled response, a
+    /// timeout, a 5xx or rate limit must keep the tokens so a later refresh can still succeed.
+    @Test(arguments: [
+        RefreshOutcome.failure(URLError(.timedOut)),
+        .failure(URLError(.networkConnectionLost)),
+        .response(200, Data("<html>captive portal</html>".utf8)),
+        .response(200, Data(#"{"access_token":"#.utf8)),
+        .response(500, json(["error": ["code": "internal", "message": "boom"]])),
+        .response(503, Data()),
+        .response(429, json(["error": ["code": "rate_limited", "message": "slow down"]])),
+        .response(403, json(["error": ["code": "forbidden", "message": "proxy"]])),
+        .response(400, json(["error": ["code": "bad_request", "message": "Invalid JSON body"]])),
+    ])
+    func refreshFailureThatIsNotARejectionKeepsSession(_ outcome: RefreshOutcome) async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let expired = Locked(false)
+        let session = MockURLProtocol.session { request, _ in
+            if request.url!.path == "/v1/auth/refresh" {
+                switch outcome {
+                case .failure(let error): throw error
+                case .response(let status, let body): return (status, body)
+                }
+            }
+            return (401, json(["error": ["code": "unauthorized", "message": "expired"]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens,
+                               onSessionExpired: { expired.mutate { $0 = true } })
+        do {
+            _ = try await client.sync(SyncRequest(cursor: 0, changes: []))
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error != .unauthorized)
+        }
+        #expect(tokens.load()?.refreshToken == "R1")
+        #expect(!expired.value)
+    }
+
+    @Test(arguments: [
+        (401, "unauthorized"),
+        (400, "invalid_grant"),
+    ])
+    func explicitRefreshRejectionSignsOut(status: Int, code: String) async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let expired = Locked(false)
+        let session = MockURLProtocol.session { request, _ in
+            if request.url!.path == "/v1/auth/refresh" {
+                return (status, json(["error": ["code": code, "message": "Invalid refresh token"]]))
+            }
+            return (401, json(["error": ["code": "unauthorized", "message": "expired"]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens,
+                               onSessionExpired: { expired.mutate { $0 = true } })
+        await #expect(throws: APIError.unauthorized) { try await client.sync(SyncRequest(cursor: 0, changes: [])) }
+        #expect(tokens.load() == nil)
+        #expect(expired.value)
+    }
+
     @Test func mapsServerErrorShape() async throws {
         let session = MockURLProtocol.session { _, _ in
             (404, json(["error": ["code": "not_found", "message": "exercise 'x' not found"]]))
@@ -103,5 +160,17 @@ struct APIClientTests {
         let decoded = try JSONDecoder().decode(SyncResponse.self, from: json(["cursor": 9, "has_more": true, "changes": [], "rejected": [["table": "sets", "id": "s1", "reason": "forbidden"]]]))
         #expect(decoded.hasMore)
         #expect(decoded.rejected.first?.reason == "forbidden")
+    }
+}
+
+enum RefreshOutcome: Sendable, CustomTestStringConvertible {
+    case failure(URLError)
+    case response(Int, Data)
+
+    var testDescription: String {
+        switch self {
+        case .failure(let e): "URLError \(e.code.rawValue)"
+        case .response(let status, let body): "HTTP \(status) \(String(decoding: body.prefix(30), as: UTF8.self))"
+        }
     }
 }
