@@ -1,0 +1,29 @@
+import Foundation
+
+enum GTGMath {
+    /// Mirrors the server: max(1, round(0.5 × max)), half rounds up.
+    static func suggestedRepsPerSet(max: Int) -> Int {
+        Swift.max(1, Int((0.5 * Double(max)).rounded()))
+    }
+
+    /// The reps to suggest, or nil when there is nothing to ask the user.
+    static func pendingSuggestion(currentMax: Int?, maxTestedAt: Date?, repsPerSet: Int, handledAt: Date?) -> Int? {
+        guard let currentMax, let maxTestedAt else { return nil }
+        if let handledAt, handledAt >= maxTestedAt { return nil }
+        let suggested = suggestedRepsPerSet(max: currentMax)
+        return suggested == repsPerSet ? nil : suggested
+    }
+}
+
+/// Remembers which max test the user already answered (apply or keep), per program.
+enum GTGSuggestionLedger {
+    static func key(_ programId: UUID) -> String { "eddy.gtg.suggestionHandled.\(programId.uuidString.lowercased())" }
+
+    static func handledAt(_ programId: UUID, defaults: UserDefaults = .standard) -> Date? {
+        defaults.object(forKey: key(programId)) as? Date
+    }
+
+    static func markHandled(_ programId: UUID, at date: Date, defaults: UserDefaults = .standard) {
+        defaults.set(date, forKey: key(programId))
+    }
+}

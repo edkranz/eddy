@@ -6,6 +6,7 @@ import SwiftUI
 /// Claude over MCP), a workout starting or finishing (start: suppress until local midnight; finish: restore).
 struct GTGLifecycleModifier: ViewModifier {
     @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @Query(filter: #Predicate<GTGProgram> { $0.deletedAt == nil }) private var programs: [GTGProgram]
     @Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.deletedAt == nil }) private var openWorkouts: [Workout]
@@ -25,9 +26,21 @@ struct GTGLifecycleModifier: ViewModifier {
                 guard !app.isUITesting else { return }
                 Task { await app.gtg.reschedule() }
             }
-            .onChange(of: openWorkouts.map(\.id)) {
+            .onChange(of: openWorkouts.map(\.id)) { oldIDs, newIDs in
+                // Finish → apply is_max_test sets to GTG programs (the user confirms the reps on Today or the
+                // GTG screen), then restore prompts; start → suppress them for the rest of the local day.
+                var maxChanged = false
+                for finished in Set(oldIDs).subtracting(newIDs) {
+                    if let updates = try? GTGMaxTests.applyWorkoutMaxTests(workoutId: finished, in: context),
+                       !updates.isEmpty {
+                        maxChanged = true
+                    }
+                }
                 guard !app.isUITesting else { return }
-                Task { await app.gtg.reschedule() }
+                Task {
+                    await app.gtg.reschedule()
+                    if maxChanged { app.requestSync() }
+                }
             }
     }
 }
