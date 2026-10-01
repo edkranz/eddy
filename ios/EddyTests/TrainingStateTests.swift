@@ -105,11 +105,66 @@ struct TrainingStateStoreTests {
         #expect(next.state == nil) // another account never sees this user's heatmap
     }
 
+    /// A refresh requested while one is in flight (e.g. the post-sync refresh racing the Today card's .task)
+    /// must not be dropped: the in-flight fetch may predate the push, so one more fetch runs afterwards.
+    @Test func refreshRequestedDuringAnInFlightRefreshRunsAgain() async throws {
+        let gate = FetchGate()
+        let store = TrainingStateStore(fetch: { try await gate.fetch() }, cacheURL: tempURL())
+        let first = Task { await store.refresh() }
+        await gate.waitForCalls(1)
+        let second = Task { await store.refresh() }
+        await Task.yield()
+        await gate.release()
+        await first.value
+        await second.value
+        #expect(await gate.calls == 2)
+        #expect(store.state?.muscles.count == 2)
+    }
+
+    /// Sign-out while a fetch is in flight: the late response must not bring the old user's heatmap back.
+    @Test func fetchThatFinishesAfterClearIsDiscarded() async throws {
+        let url = tempURL()
+        let gate = FetchGate()
+        let store = TrainingStateStore(fetch: { try await gate.fetch() }, cacheURL: url)
+        let running = Task { await store.refresh() }
+        await gate.waitForCalls(1)
+        store.clear()
+        await gate.release()
+        await running.value
+        #expect(store.state == nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
     @Test func lookups() async throws {
         let store = TrainingStateStore(fetch: { Data(TrainingStateTests.json.utf8) }, cacheURL: tempURL())
         await store.refresh()
         #expect(store.recoveryById["chest"] == 82.3)
         #expect(store.next(for: "pull-up")?.e1rmTrend == .flat)
         #expect(store.next(for: "nope") == nil)
+    }
+}
+
+/// Test double: the first fetch waits until released; later fetches return at once.
+actor FetchGate {
+    private(set) var calls = 0
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func fetch() async throws -> Data {
+        calls += 1
+        if calls == 1 && !released {
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        return Data(TrainingStateTests.json.utf8)
+    }
+
+    func waitForCalls(_ n: Int) async {
+        while calls < n { await Task.yield() }
+    }
+
+    func release() {
+        released = true
+        waiters.forEach { $0.resume() }
+        waiters = []
     }
 }

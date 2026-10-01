@@ -30,13 +30,38 @@ final class TrainingStateStore {
         state = try? TrainingState.decode(data)
     }
 
+    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private var followUp = false
+    /// Bumped by `clear()`; a fetch that started under an older generation is discarded.
+    @ObservationIgnored private var generation = 0
+
     /// Fetch, decode, cache. On failure the cached state is kept and `lastError` is set.
+    /// A call made while a fetch is in flight queues one more fetch (the running one may predate a push)
+    /// and returns when that one finishes.
     func refresh() async {
-        guard !isRefreshing else { return }
+        if let inFlight {
+            followUp = true
+            await inFlight.value
+            return
+        }
+        let task = Task { @MainActor in
+            repeat {
+                followUp = false
+                await fetchOnce()
+            } while followUp
+        }
+        inFlight = task
         isRefreshing = true
-        defer { isRefreshing = false }
+        await task.value
+        inFlight = nil
+        isRefreshing = false
+    }
+
+    private func fetchOnce() async {
+        let started = generation
         do {
             let data = try await fetch()
+            guard started == generation else { return } // signed out meanwhile
             let decoded = try TrainingState.decode(data)
             state = decoded
             lastError = nil
@@ -44,12 +69,15 @@ final class TrainingStateStore {
                 at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: cacheURL, options: .atomic)
         } catch {
+            guard started == generation else { return }
             lastError = error.localizedDescription
         }
     }
 
     /// Sign-out or a different account: forget the state and delete the cached file.
     func clear() {
+        generation += 1
+        followUp = false
         state = nil
         lastError = nil
         try? FileManager.default.removeItem(at: cacheURL)
