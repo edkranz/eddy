@@ -10,12 +10,15 @@ final class FakeGTGCenter: GTGNotificationCenter {
     var pending: [UNNotificationRequest] = []
     var delivered: [String] = []
     var categorySet: Set<UNNotificationCategory> = []
+    /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
+    var yieldOnAdd = false
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
     func requestAuthorization() async -> Bool { status = .authorized; return true }
     func pendingRequests() async -> [UNNotificationRequest] { pending }
     func deliveredIdentifiers() async -> [String] { delivered }
     func add(_ request: UNNotificationRequest) async {
+        if yieldOnAdd { await Task.yield() }
         pending.removeAll { $0.identifier == request.identifier }
         pending.append(request)
     }
@@ -140,5 +143,28 @@ final class FakeGTGCenter: GTGNotificationCenter {
             [GTGLogEntry(programId: program.id, exerciseId: "pullups", reps: 5, status: .done)], at: .now)
         let dirty = try GTGSet.fetchDirty(in: container.mainContext)
         #expect(dirty.count == 1)
+    }
+
+    /// A program deleted while an earlier reschedule is still adding requests must not keep stale prompts.
+    @Test func overlappingReschedulesRunInOrder() async throws {
+        let context = try GTGTestSupport.container().mainContext
+        let program = GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "06:00", windowEnd: "22:00",
+                                 intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7])
+        context.insert(program)
+        sydneySettings(context)
+        try context.save()
+        let center = FakeGTGCenter()
+        center.yieldOnAdd = true
+        let service = GTGNotificationService(container: context.container, center: center)
+        let now = GTGTestSupport.utc("2026-10-01T19:00:00Z")
+
+        let first = Task { await service.reschedule(now: now) }
+        while center.pending.isEmpty { await Task.yield() }
+        program.markDeleted()
+        try context.save()
+        await service.reschedule(now: now)
+        await first.value
+
+        #expect(center.gtgIDs.isEmpty)
     }
 }

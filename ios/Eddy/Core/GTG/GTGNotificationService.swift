@@ -66,6 +66,9 @@ final class GTGNotificationService {
     private let center: any GTGNotificationCenter
     /// Set while a guided mobility session plays (M7): GTG prompts pause like they do for a live workout.
     var guidedSessionStartedAt: Date?
+    /// The last queued schedule change. Each change waits for the one before it, so a reschedule that started with
+    /// an older program list can never add its requests after a newer one (or after sign-out) cleared them.
+    private var tail: Task<Void, Never>?
 
     init(container: ModelContainer, center: any GTGNotificationCenter = SystemGTGNotificationCenter()) {
         self.container = container
@@ -95,6 +98,20 @@ final class GTGNotificationService {
     /// Replaces all pending GTG requests with the next 72h of prompts. Rest-timer and guided-player requests are
     /// counted first, so the total stays under iOS's 64 pending requests.
     func reschedule(now: Date = .now) async {
+        await serialized { await self.performReschedule(now: now) }
+    }
+
+    private func serialized(_ work: @escaping @MainActor () async -> Void) async {
+        let previous = tail
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        tail = task
+        await task.value
+    }
+
+    private func performReschedule(now: Date) async {
         let status = await center.authorizationStatus()
         guard status == .authorized || status == .provisional else { return }
         guard let input = try? GTGScheduleInput.load(from: container.mainContext) else { return }
@@ -119,6 +136,10 @@ final class GTGNotificationService {
 
     /// Sign-out: no GTG prompt (pending or still on the lock screen) may log for the next account.
     func removeAll() async {
+        await serialized { await self.performRemoveAll() }
+    }
+
+    private func performRemoveAll() async {
         let pending = await center.pendingRequests().map(\.identifier).filter(Self.isGTG)
         center.removePending(pending)
         let delivered = await center.deliveredIdentifiers().filter(Self.isGTG)
