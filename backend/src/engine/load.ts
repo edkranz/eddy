@@ -1,6 +1,8 @@
 // The ONLY engine file that touches D1. Everything else in engine/ is pure.
+import { loadEngineActivities } from '../activities/repo';
 import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
+import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
 import { type TemplateSource, templateTargets } from './template-targets';
 import type {
@@ -8,8 +10,8 @@ import type {
 } from './types';
 
 interface SettingsRow {
-  timezone: string; training_status: string; sex: string | null; hr_rest: number | null; hr_max: number | null;
-  protein_g_per_kg: number; bar_kg: number; plates: string;
+  timezone: string; training_status: string; sex: string | null; birth_year: number | null;
+  hr_rest: number | null; hr_max: number | null; protein_g_per_kg: number; bar_kg: number; plates: string;
 }
 interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
 interface OverrideRow {
@@ -134,8 +136,8 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const from = new Date(now - LOAD_WINDOW_MS).toISOString();
   const to = new Date(now).toISOString();
 
-  const [settings, muscleRows, overrideRows, setRows, bodyweight] = await Promise.all([
-    db.prepare(`SELECT timezone, training_status, sex, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
+  const [settings, muscleRows, overrideRows, setRows, bodyweight, activities] = await Promise.all([
+    db.prepare(`SELECT timezone, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
     db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
@@ -158,6 +160,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     db.prepare(`SELECT value FROM body_measurements
                 WHERE user_id = ? AND kind = 'weight' AND deleted_at IS NULL ORDER BY at DESC LIMIT 1`)
       .bind(userId).first<{ value: number }>(),
+    loadEngineActivities(db, userId, now),
   ]);
 
   const reference: MuscleParams[] = muscleRows.results.map((m) => ({
@@ -196,7 +199,11 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
   };
   const trainingStatus: TrainingStatus = settings?.training_status === 'untrained' ? 'untrained' : 'trained';
-  const sex = settings?.sex === 'male' || settings?.sex === 'female' ? settings.sex : null;
+  // M6: hr_max defaults to 208 − 0.7 × age from birth_year; sex outside male/female is null (male constants).
+  const hr = resolveHrParams(
+    settings ? { hr_rest: settings.hr_rest, hr_max: settings.hr_max, birth_year: settings.birth_year, sex: settings.sex } : null,
+    now,
+  );
 
   return {
     now,
@@ -206,11 +213,11 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     exercises,
     sets,
     gtgSets: [],
-    activities: [],
+    activities,
     bodyweightKg: bodyweight?.value ?? null,
-    hrRest: settings?.hr_rest ?? null,
-    hrMax: settings?.hr_max ?? null,
-    sex,
+    hrRest: hr.hrRest,
+    hrMax: hr.hrMax,
+    sex: hr.sex,
     proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
     foodLogs: [],
     ...(await loadEngineSkillData(db, userId)),
