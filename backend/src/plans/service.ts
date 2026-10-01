@@ -98,9 +98,13 @@ export async function createPlannedWorkout(
 export async function updatePlannedWorkout(db: D1Database, userId: string, input: UpdatePlanInput, now: number) {
   const current = await getPlannedWorkout(db, userId, input.id);
   const changesContent = input.doc !== undefined || input.date !== undefined || input.equipment_profile !== undefined;
-  if (changesContent && (current.status === 'started' || current.status === 'done')) {
+  const locked = current.status === 'started' || current.status === 'done';
+  // The user's own progress is never undone: only started → done may follow once a plan is started.
+  const changesStatus = input.status !== undefined && input.status !== current.status
+    && !(current.status === 'started' && input.status === 'done');
+  if (locked && (changesContent || changesStatus)) {
     throw new ApiError(409, 'conflict',
-      `planned workout '${current.id}' is already ${current.status}; its date, doc and equipment profile can no longer change. Create a new plan instead.`);
+      `planned workout '${current.id}' is already ${current.status}; its status, date, doc and equipment profile can no longer change. Create a new plan instead.`);
   }
 
   let profile: EquipmentProfileDto | null;
@@ -135,3 +139,8 @@ export async function deletePlannedWorkout(db: D1Database, userId: string, id: s
   await writeSyncedRow(db, userId, 'planned_workouts', { ...toRow(current), deleted_at: nowIso() });
   return { deleted: id };
 }
+
+/** What Claude may send to update_planned_workout: the app alone marks a plan started or done (through sync). */
+export const UpdatePlanToolInput = UpdatePlanInput.extend({
+  status: z.enum(['planned', 'skipped']).optional().describe('planned or skipped; the app sets started and done'),
+});

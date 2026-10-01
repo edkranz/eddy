@@ -1,6 +1,7 @@
 import type { McpRegistrar } from './context';
 import { registerExerciseTools } from './tools/exercises';
 import { registerHistoryTools } from './tools/history';
+import { registerPlanTools } from './tools/plans';
 import { registerPreferenceTools } from './tools/preferences';
 import { registerProfileTools } from './tools/profiles';
 import { registerRoutineTools } from './tools/routines';
@@ -10,4 +11,4 @@ import { registerTrainingTools } from './tools/training';
  * Every tool, resource and prompt group on the Eddy MCP server.
  * Later milestones add a file under mcp/tools/ and append its registrar here.
  */
-export const MCP_REGISTRARS: McpRegistrar[] = [registerTrainingTools, registerExerciseTools, registerHistoryTools, registerProfileTools, registerPreferenceTools, registerRoutineTools];
+export const MCP_REGISTRARS: McpRegistrar[] = [registerTrainingTools, registerExerciseTools, registerHistoryTools, registerProfileTools, registerPreferenceTools, registerRoutineTools, registerPlanTools];
