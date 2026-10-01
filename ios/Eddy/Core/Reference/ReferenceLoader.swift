@@ -5,7 +5,7 @@ import SwiftData
 /// (so the library works offline), then deltas from GET /v1/reference?since=<version>.
 @MainActor
 final class ReferenceLoader {
-    static let versionKey = "eddy.reference.version"
+    nonisolated static let versionKey = "eddy.reference.version"
 
     private let context: ModelContext
     private let api: (any ReferenceAPI)?

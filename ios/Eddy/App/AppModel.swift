@@ -37,7 +37,7 @@ final class AppModel {
         self.defaults = defaults
 
         do {
-            container = try EddySchema.makeContainer(inMemory: uiTesting)
+            container = try EddySchema.makeContainer(inMemory: uiTesting, defaults: defaults)
         } catch {
             fatalError("Could not open the Eddy store: \(error)")
         }

@@ -10,9 +10,12 @@ enum EddySchema {
 
     /// Opens the store. If an on-disk store cannot be opened (for example a development build
     /// changed a property type and SwiftData cannot migrate it), the store files are deleted and
-    /// a fresh store is created; the next sync re-downloads everything the server has.
+    /// a fresh store is created. The sync cursor and reference version in `defaults` describe the
+    /// old store, so they are cleared too: the next launch reloads the bundled reference data and the
+    /// next sync re-downloads everything the server has.
     /// Versioned migrations (VersionedSchema) replace this once the app ships to TestFlight.
-    static func makeContainer(inMemory: Bool = false, url: URL? = nil) throws -> ModelContainer {
+    static func makeContainer(inMemory: Bool = false, url: URL? = nil,
+                              defaults: UserDefaults = .standard) throws -> ModelContainer {
         let schema = Schema(models)
         let config: ModelConfiguration
         if inMemory {
@@ -28,6 +31,8 @@ enum EddySchema {
         } catch where !inMemory {
             removeStoreFiles(at: config.url)
             container = try ModelContainer(for: schema, configurations: [config])
+            defaults.removeObject(forKey: SyncEngine.cursorKey)
+            defaults.removeObject(forKey: ReferenceLoader.versionKey)
         }
         if !inMemory { applyFileProtection(at: config.url) }
         return container

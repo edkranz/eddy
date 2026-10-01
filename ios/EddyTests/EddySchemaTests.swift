@@ -17,6 +17,39 @@ struct EddySchemaTests {
         #expect(try context.fetch(FetchDescriptor<Muscle>()).count == 1)
     }
 
+    /// A replaced store is empty, so the sync cursor and reference version that described the old
+    /// store must go too; otherwise the next sync pulls only newer rows and the bundled exercise
+    /// library is skipped as "already loaded".
+    @Test func replacingUnreadableStoreResetsSyncCursorAndReferenceVersion() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "Eddy.store")
+        try Data("not a sqlite database".utf8).write(to: url)
+        let defaults = makeDefaults()
+        defaults.set(42, forKey: SyncEngine.cursorKey)
+        defaults.set(7, forKey: ReferenceLoader.versionKey)
+
+        _ = try EddySchema.makeContainer(url: url, defaults: defaults)
+
+        #expect(defaults.object(forKey: SyncEngine.cursorKey) == nil)
+        #expect(defaults.object(forKey: ReferenceLoader.versionKey) == nil)
+    }
+
+    @Test func openingHealthyStoreKeepsSyncCursor() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "Eddy.store")
+        let defaults = makeDefaults()
+        _ = try EddySchema.makeContainer(url: url, defaults: defaults)
+        defaults.set(42, forKey: SyncEngine.cursorKey)
+        defaults.set(7, forKey: ReferenceLoader.versionKey)
+
+        _ = try EddySchema.makeContainer(url: url, defaults: defaults)
+
+        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 42)
+        #expect(defaults.integer(forKey: ReferenceLoader.versionKey) == 7)
+    }
+
     /// Reconciliation R7: GTG notification actions (M8) write while the phone is locked, so the
     /// store must be readable after first unlock, never `complete`.
     @Test func storeUsesCompleteUntilFirstUserAuthentication() throws {

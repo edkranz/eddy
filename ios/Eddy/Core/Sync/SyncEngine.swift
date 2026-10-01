@@ -13,7 +13,7 @@ struct SyncReport: Equatable, Sendable {
 /// `has_more`, persist the cursor in UserDefaults `eddy.sync.cursor`.
 @MainActor
 final class SyncEngine {
-    static let cursorKey = "eddy.sync.cursor"
+    nonisolated static let cursorKey = "eddy.sync.cursor"
     static let pushBatchSize = 500
 
     private let context: ModelContext
