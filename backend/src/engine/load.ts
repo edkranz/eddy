@@ -4,9 +4,10 @@ import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
+import { resolveFlexGoalMuscles } from './stretch';
 import { type TemplateSource, templateTargets } from './template-targets';
 import type {
-  EngineExercise, EngineInput, EngineSet, MuscleOverride, MuscleParams, PlateInventory, TrainingStatus,
+  EngineExercise, EngineInput, EngineSet, EngineSkillGoal, MuscleOverride, MuscleParams, PlateInventory, TrainingStatus,
 } from './types';
 
 interface SettingsRow {
@@ -127,6 +128,22 @@ async function loadRoutineDocs(db: D1Database, userId: string, ids: string[]): P
 }
 
 /**
+ * M7: muscles targeted by the active flexibility goals (contracts §7 "Stretch dose"). Step exercises the user has
+ * not logged are not in `exercises` (it holds logged ones only), so their muscles are read here.
+ */
+export async function loadFlexibilityGoalMuscles(
+  db: D1Database, userId: string, goals: EngineSkillGoal[], exercises: Map<string, EngineExercise>,
+): Promise<string[]> {
+  const flex = goals.filter((g) => g.active && g.skill.kind === 'flexibility');
+  if (flex.length === 0) return [];
+  const steps = flex.flatMap((g) =>
+    g.skill.steps.flatMap((s) => (s.exerciseId ? [{ skillId: g.skill.id, exerciseId: s.exerciseId }] : [])));
+  const missing = [...new Set(steps.map((s) => s.exerciseId))].filter((id) => !exercises.has(id));
+  const extra = await loadEngineExercises(db, userId, missing);
+  return resolveFlexGoalMuscles(flex.map((g) => g.skill.id), steps, new Map([...exercises, ...extra]));
+}
+
+/**
  * Reads everything computeTrainingState needs for one user. Sets come from the last 56 days
  * (8 weeks, for the deload fallback rule and the 28-day novelty look-back); recoveryAt itself
  * only sums the last 21 days. Sets with completed_at NULL count only for Hevy-imported workouts
@@ -198,6 +215,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     barKg: settings?.bar_kg ?? 20,
     plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
   };
+  const skillData = await loadEngineSkillData(db, userId);
   const trainingStatus: TrainingStatus = settings?.training_status === 'untrained' ? 'untrained' : 'trained';
   // M6: hr_max defaults to 208 − 0.7 × age from birth_year; sex outside male/female is null (male constants).
   const hr = resolveHrParams(
@@ -220,8 +238,9 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     sex: hr.sex,
     proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
     foodLogs: [],
-    ...(await loadEngineSkillData(db, userId)),
+    ...skillData,
     templateTargets: templateTargets(sources),
     plateInventory,
+    flexibilityGoalMuscles: await loadFlexibilityGoalMuscles(db, userId, skillData.skillGoals, exercises),
   };
 }
