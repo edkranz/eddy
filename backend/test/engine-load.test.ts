@@ -1,0 +1,75 @@
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { loadEngineInput } from '../src/engine/load';
+import { createTestUser } from './helpers';
+import {
+  hoursAgo, insertBodyweight, insertExercise, insertOverride, insertRoutine, insertWorkout,
+} from './recovery-fixtures';
+
+describe('loadEngineInput (D1)', () => {
+  it('reads overrides, custom exercises, windowed sets and the latest bodyweight', async () => {
+    const { userId } = await createTestUser(env);
+    const now = Date.now();
+    await insertExercise(userId, 'm3-load-press', [{ muscle_id: 'chest', role: 'primary' }]);
+    await insertOverride(userId, 'chest', { tau_h: 40 }, hoursAgo(2, now));
+    await insertOverride(userId, 'chest', { tau_h: 24, weekly_target_min: 12 }, hoursAgo(1, now)); // latest wins
+    await insertWorkout(userId, { startedAt: hoursAgo(24, now), exerciseId: 'm3-load-press', sets: [
+      { type: 'warmup', weightKg: 60, reps: 8, rir: 4 },
+      { weightKg: 100, reps: 8, rir: 2 },
+      { weightKg: 101, reps: 8, rir: 2, deleted: true },           // tombstoned → excluded
+    ] });
+    await insertWorkout(userId, { startedAt: hoursAgo(24 * 57, now), exerciseId: 'm3-load-press',
+      sets: [{ weightKg: 70, reps: 8, rir: 2 }] });                  // older than 56 days → excluded
+    await insertWorkout(userId, { startedAt: hoursAgo(2, now), exerciseId: 'm3-load-press',
+      sets: [{ weightKg: 80, reps: 8, rir: 2, completedAt: null }] }); // app set never ticked → excluded
+    await insertWorkout(userId, { startedAt: hoursAgo(3, now), exerciseId: 'm3-load-press', source: 'hevy_import',
+      sets: [{ weightKg: 90, reps: 5, rir: null, completedAt: null }] }); // imported, no completed_at → included
+    await insertBodyweight(userId, 82, hoursAgo(48, now));
+    await insertBodyweight(userId, 80, hoursAgo(12, now));
+
+    const input = await loadEngineInput(env.DB, userId, now);
+
+    expect(input.sets.map((s) => s.weightKg!).sort((a, b) => a - b)).toEqual([60, 90, 100]);
+    const imported = input.sets.find((s) => s.weightKg === 90)!;
+    expect(imported.at).toBe(imported.workoutStartedAt);
+    expect(input.muscles.find((m) => m.id === 'chest')).toMatchObject({ tauH: 24, weeklyMin: 12 });
+    expect(input.muscles.length).toBeGreaterThanOrEqual(22); // reference muscles from the seed
+    expect(input.exercises.get('m3-load-press')?.muscles).toEqual([{ muscleId: 'chest', role: 'primary' }]);
+    expect(input.bodyweightKg).toBe(80);
+    expect(input.trainingStatus).toBe('trained');
+  });
+
+  it("never reads another user's rows", async () => {
+    const me = await createTestUser(env);
+    const other = await createTestUser(env);
+    const now = Date.now();
+    await insertExercise(other.userId, 'm3-other-press', [{ muscle_id: 'chest', role: 'primary' }]);
+    await insertOverride(other.userId, 'chest', { tau_h: 99 });
+    await insertWorkout(other.userId, { startedAt: hoursAgo(5, now), exerciseId: 'm3-other-press',
+      sets: [{ weightKg: 100, reps: 8, rir: 2 }] });
+    await insertBodyweight(other.userId, 120, hoursAgo(1, now));
+
+    const input = await loadEngineInput(env.DB, me.userId, now);
+
+    expect(input.sets).toEqual([]);
+    expect(input.exercises.has('m3-other-press')).toBe(false);
+    expect(input.muscles.find((m) => m.id === 'chest')?.tauH).not.toBe(99);
+    expect(input.bodyweightKg).toBeNull();
+  });
+
+  it("takes rep ranges from the workout's routine doc", async () => {
+    const { userId } = await createTestUser(env);
+    const now = Date.now();
+    await insertExercise(userId, 'm3-routine-press', [{ muscle_id: 'chest', role: 'primary' }]);
+    const routineId = crypto.randomUUID();
+    await insertRoutine(userId, routineId, { v: 1, blocks: [{ kind: 'main', items: [
+      { exercise_id: 'm3-routine-press', sets: [{ type: 'normal', reps_min: 8, reps_max: 12, rir_target: 1 }] },
+    ] }] });
+    await insertWorkout(userId, { startedAt: hoursAgo(24, now), exerciseId: 'm3-routine-press', routineId,
+      sets: [{ weightKg: 100, reps: 12, rir: 1 }] });
+
+    const input = await loadEngineInput(env.DB, userId, now);
+
+    expect(input.templateTargets.get('m3-routine-press')).toEqual({ repsMin: 8, repsMax: 12, holdS: null, rirTarget: 1 });
+  });
+});

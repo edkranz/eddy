@@ -1,0 +1,200 @@
+// The ONLY engine file that touches D1. Everything else in engine/ is pure.
+import { TemplateDoc } from '../shared/template-doc';
+import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
+import { type TemplateSource, templateTargets } from './template-targets';
+import type {
+  EngineExercise, EngineInput, EngineSet, MuscleOverride, MuscleParams, PlateInventory, TrainingStatus,
+} from './types';
+
+interface SettingsRow {
+  timezone: string; training_status: string; sex: string | null; hr_rest: number | null; hr_max: number | null;
+  protein_g_per_kg: number; bar_kg: number; plates: string;
+}
+interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
+interface OverrideRow {
+  muscle_id: string; tau_h: number | null; capacity_c: number | null;
+  weekly_target_min: number | null; weekly_target_max: number | null;
+}
+interface ExerciseRow {
+  id: string; name: string; category: string; mechanic: string | null; equipment: string; tracking_type: string;
+  bw_factor: number | null; eccentric_heavy: number; straight_arm: number; muscles: string;
+}
+export interface SetRow {
+  id: string; sort: number; type: string; side: string | null; weight_kg: number | null; added_kg: number | null;
+  assist_kg: number | null; reps: number | null; hold_s: number | null; duration_s: number | null;
+  distance_m: number | null; rir: number | null; rir_estimated: number; completed_at: string | null;
+  is_max_test: number; exercise_id: string; wex_sort: number; workout_id: string; started_at: string;
+  routine_id: string | null;
+}
+
+const D1_MAX_PARAMS = 90;
+
+function parseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (raw === null || raw === undefined) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/** exercises.equipment is a JSON array (spec §5); tolerate a bare string too. */
+export function parseEquipment(raw: string): string[] {
+  const parsed = parseJson<unknown>(raw, raw);
+  if (Array.isArray(parsed)) return parsed.filter((e): e is string => typeof e === 'string');
+  return typeof parsed === 'string' && parsed.length > 0 ? [parsed] : [];
+}
+
+export function toEngineExercise(row: ExerciseRow): EngineExercise {
+  const muscles = parseJson<{ muscle_id?: string; role?: string }[]>(row.muscles, [])
+    .filter((m) => typeof m.muscle_id === 'string' && (m.role === 'primary' || m.role === 'secondary'))
+    .map((m) => ({ muscleId: m.muscle_id as string, role: m.role as 'primary' | 'secondary' }));
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category as EngineExercise['category'],
+    mechanic: row.mechanic === 'compound' || row.mechanic === 'isolation' ? row.mechanic : null,
+    equipment: parseEquipment(row.equipment),
+    trackingType: row.tracking_type as EngineExercise['trackingType'],
+    bwFactor: row.bw_factor,
+    eccentricHeavy: row.eccentric_heavy === 1,
+    straightArm: row.straight_arm === 1,
+    muscles,
+  };
+}
+
+export function toEngineSet(row: SetRow): EngineSet {
+  const startedAt = Date.parse(row.started_at);
+  return {
+    id: row.id,
+    workoutId: row.workout_id,
+    workoutStartedAt: startedAt,
+    exerciseId: row.exercise_id,
+    at: row.completed_at ? Date.parse(row.completed_at) : startedAt,
+    sort: row.wex_sort * 1000 + row.sort,
+    type: row.type as EngineSet['type'],
+    side: row.side === 'left' || row.side === 'right' ? row.side : null,
+    weightKg: row.weight_kg,
+    addedKg: row.added_kg,
+    assistKg: row.assist_kg,
+    reps: row.reps,
+    holdS: row.hold_s,
+    durationS: row.duration_s,
+    distanceM: row.distance_m,
+    rir: row.rir,
+    rirEstimated: row.rir_estimated === 1,
+    isMaxTest: row.is_max_test === 1,
+  };
+}
+
+async function loadRoutineDocs(db: D1Database, userId: string, ids: string[]): Promise<Map<string, TemplateDoc>> {
+  const docs = new Map<string, TemplateDoc>();
+  for (let i = 0; i < ids.length; i += D1_MAX_PARAMS) {
+    const chunk = ids.slice(i, i + D1_MAX_PARAMS);
+    const { results } = await db
+      .prepare(`SELECT id, doc FROM routines WHERE user_id = ? AND id IN (${chunk.map(() => '?').join(',')})`)
+      .bind(userId, ...chunk)
+      .all<{ id: string; doc: string }>();
+    for (const r of results) {
+      const parsed = TemplateDoc.safeParse(parseJson<unknown>(r.doc, null));
+      if (parsed.success) docs.set(r.id, parsed.data);
+    }
+  }
+  return docs;
+}
+
+/**
+ * Reads everything computeTrainingState needs for one user. Sets come from the last 56 days
+ * (8 weeks, for the deload fallback rule and the 28-day novelty look-back); recoveryAt itself
+ * only sums the last 21 days. Sets with completed_at NULL count only for imported workouts.
+ */
+export async function loadEngineInput(db: D1Database, userId: string, now: number): Promise<EngineInput> {
+  const from = new Date(now - LOAD_WINDOW_MS).toISOString();
+  const to = new Date(now).toISOString();
+
+  const [settings, muscleRows, overrideRows, exerciseRows, setRows, bodyweight] = await Promise.all([
+    db.prepare(`SELECT timezone, training_status, sex, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
+                FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
+      .bind(userId, userId).first<SettingsRow>(),
+    db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
+      .all<MuscleRow>(),
+    db.prepare(`SELECT muscle_id, tau_h, capacity_c, weekly_target_min, weekly_target_max
+                FROM user_muscle_overrides WHERE user_id = ? AND deleted_at IS NULL
+                ORDER BY updated_at ASC, id ASC`)
+      .bind(userId).all<OverrideRow>(),
+    db.prepare(`SELECT id, name, category, mechanic, equipment, tracking_type, bw_factor, eccentric_heavy,
+                       straight_arm, muscles
+                FROM exercises WHERE user_id IS NULL OR user_id = ?`)
+      .bind(userId).all<ExerciseRow>(),
+    db.prepare(`SELECT s.id, s.sort, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s,
+                       s.duration_s, s.distance_m, s.rir, s.rir_estimated, s.completed_at, s.is_max_test,
+                       we.exercise_id, we.sort AS wex_sort, w.id AS workout_id, w.started_at, w.routine_id
+                FROM sets s
+                JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
+                JOIN workouts w ON w.id = we.workout_id AND w.user_id = s.user_id
+                WHERE s.user_id = ? AND s.deleted_at IS NULL AND we.deleted_at IS NULL AND w.deleted_at IS NULL
+                  AND w.started_at >= ? AND w.started_at <= ?
+                  AND (s.completed_at IS NOT NULL OR w.source <> 'app')
+                ORDER BY w.started_at, we.sort, s.sort`)
+      .bind(userId, from, to).all<SetRow>(),
+    db.prepare(`SELECT value FROM body_measurements
+                WHERE user_id = ? AND kind = 'weight' AND deleted_at IS NULL ORDER BY at DESC LIMIT 1`)
+      .bind(userId).first<{ value: number }>(),
+  ]);
+
+  const reference: MuscleParams[] = muscleRows.results.map((m) => ({
+    id: m.id, tauH: m.tau_h, capacityC: m.capacity_c, weeklyMin: m.weekly_target_min, weeklyMax: m.weekly_target_max,
+  }));
+  const overrides: MuscleOverride[] = overrideRows.results.map((o) => ({
+    muscleId: o.muscle_id, tauH: o.tau_h, capacityC: o.capacity_c,
+    weeklyMin: o.weekly_target_min, weeklyMax: o.weekly_target_max,
+  }));
+
+  const sets = setRows.results.map(toEngineSet);
+
+  const workouts = new Map<string, { startedAt: number; routineId: string | null; exerciseIds: Set<string> }>();
+  for (const r of setRows.results) {
+    let w = workouts.get(r.workout_id);
+    if (!w) {
+      w = { startedAt: Date.parse(r.started_at), routineId: r.routine_id, exerciseIds: new Set() };
+      workouts.set(r.workout_id, w);
+    }
+    w.exerciseIds.add(r.exercise_id);
+  }
+  const routineIds = [...new Set([...workouts.values()].map((w) => w.routineId).filter((id): id is string => !!id))];
+  const docs = await loadRoutineDocs(db, userId, routineIds);
+  const sources: TemplateSource[] = [...workouts.values()].map((w) => ({
+    startedAt: w.startedAt,
+    exerciseIds: [...w.exerciseIds],
+    doc: w.routineId ? docs.get(w.routineId) ?? null : null,
+  }));
+
+  const plates = parseJson<{ kg: number; count: number }[]>(settings?.plates, []);
+  const plateInventory: PlateInventory = {
+    barKg: settings?.bar_kg ?? 20,
+    plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
+  };
+  const trainingStatus: TrainingStatus = settings?.training_status === 'untrained' ? 'untrained' : 'trained';
+  const sex = settings?.sex === 'male' || settings?.sex === 'female' ? settings.sex : null;
+
+  return {
+    now,
+    timezone: settings?.timezone ?? 'Australia/Sydney',
+    trainingStatus,
+    muscles: resolveMuscleParams(reference, overrides),
+    exercises: new Map(exerciseRows.results.map((r) => [r.id, toEngineExercise(r)])),
+    sets,
+    gtgSets: [],
+    activities: [],
+    bodyweightKg: bodyweight?.value ?? null,
+    hrRest: settings?.hr_rest ?? null,
+    hrMax: settings?.hr_max ?? null,
+    sex,
+    proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
+    foodLogs: [],
+    skillGoals: [],
+    skillMeasurements: [],
+    templateTargets: templateTargets(sources),
+    plateInventory,
+  };
+}
