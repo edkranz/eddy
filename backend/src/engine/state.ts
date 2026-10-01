@@ -7,6 +7,7 @@ import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
 import { readyAt, recoveryAt } from './recovery';
 import { exerciseSessions } from './sessions';
+import { evaluateSkills, toSkillSummary } from './skills';
 import type { EngineInput } from './types';
 import { weeklyHardSets } from './volume';
 
@@ -72,7 +73,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     params_version: ENGINE_PARAMS_VERSION,
     muscles,
     exercises_next: exercisesNext,
-    skills: [],
+    skills: evaluateSkills(input).map(toSkillSummary),
     activities_7d: null,
     protein: null,
     gtg: [],

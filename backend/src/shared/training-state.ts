@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SkillSummary } from './skills';
 
 // Wire shape of GET /v1/training-state and recovery_snapshots.state (spec §7.6).
 // Later milestones fill skills (M5), activities_7d (M6), gtg (M8), protein (M9),
@@ -45,10 +46,8 @@ export const ExerciseNext = z.object({
 });
 export type ExerciseNext = z.infer<typeof ExerciseNext>;
 
-export const SkillState = z.object({
-  skill_id: z.string(), current_step: z.string().nullable(), progress_pct: z.number(),
-  ready_to_advance: z.boolean(), stalled: z.boolean(),
-});
+/** M5: one active skill goal's summary (shared/skills.ts SkillSummary). */
+export const SkillState = SkillSummary;
 export type SkillState = z.infer<typeof SkillState>;
 export const Activities7d = z.object({ run_km: z.number(), run_min: z.number(), last_hard_run_at: z.string().nullable() });
 export type Activities7d = z.infer<typeof Activities7d>;

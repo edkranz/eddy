@@ -1,4 +1,5 @@
 // The ONLY engine file that touches D1. Everything else in engine/ is pure.
+import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
 import { type TemplateSource, templateTargets } from './template-targets';
@@ -212,8 +213,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     sex,
     proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
     foodLogs: [],
-    skillGoals: [],
-    skillMeasurements: [],
+    ...(await loadEngineSkillData(db, userId)),
     templateTargets: templateTargets(sources),
     plateInventory,
   };
