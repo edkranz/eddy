@@ -74,7 +74,7 @@ final class HealthKitService: HealthService, @unchecked Sendable {
         for workout in result.addedSamples {
             if workout.sourceRevision.source.bundleIdentifier == ownBundle && !Self.includeOwnSource { continue }
             guard let type = ImportedActivityType(hk: workout.workoutActivityType) else { continue }
-            added.append(try await map(workout, type: type))
+            added.append(await map(workout, type: type))
         }
         return HealthWorkoutBatch(
             added: added,
@@ -83,13 +83,14 @@ final class HealthKitService: HealthService, @unchecked Sendable {
         )
     }
 
-    private func map(_ workout: HKWorkout, type: ImportedActivityType) async throws -> HealthWorkout {
-        let heartRate = try await heartRate(for: workout)
+    private func map(_ workout: HKWorkout, type: ImportedActivityType) async -> HealthWorkout {
+        let heartRate = await heartRate(for: workout)
         let metadataAscent = (workout.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter())
         var descent = (workout.metadata?[HKMetadataKeyElevationDescended] as? HKQuantity)?.doubleValue(for: .meter())
         var routeAscent: Double?
         let recent = workout.startDate > Date.now.addingTimeInterval(-Self.routeLookback)
-        if descent == nil, recent, type == .run || type == .walk, let route = try await elevationFromRoute(of: workout) {
+        // Best effort too: a missing or unreadable route leaves descent to the server's "descent = ascent" fallback.
+        if descent == nil, recent, type == .run || type == .walk, let route = (try? await elevationFromRoute(of: workout)) ?? nil {
             descent = route.descentM
             routeAscent = route.ascentM
         }
@@ -117,7 +118,7 @@ final class HealthKitService: HealthService, @unchecked Sendable {
         return workout.statistics(for: HKQuantityType(identifier))?.sumQuantity()?.doubleValue(for: .meter())
     }
 
-    private func heartRate(for workout: HKWorkout) async throws -> (avg: Double?, max: Double?) {
+    private func heartRate(for workout: HKWorkout) async -> (avg: Double?, max: Double?) {
         let type = HKQuantityType(.heartRate)
         if let stats = workout.statistics(for: type), let avg = stats.averageQuantity() {
             return (avg.doubleValue(for: Self.bpm), stats.maximumQuantity()?.doubleValue(for: Self.bpm))
@@ -128,7 +129,9 @@ final class HealthKitService: HealthService, @unchecked Sendable {
             predicate: .quantitySample(type: type, predicate: interval),
             options: [.discreteAverage, .discreteMax]
         )
-        let stats = try await query.result(for: store)
+        // Best effort: a workout logged without a watch has no HR samples, and HealthKit may report "no data" as an
+        // error. One such workout must not fail the whole import (the anchor would never advance).
+        let stats = (try? await query.result(for: store)) ?? nil
         return (stats?.averageQuantity()?.doubleValue(for: Self.bpm), stats?.maximumQuantity()?.doubleValue(for: Self.bpm))
     }
 
