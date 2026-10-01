@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "name": "barbell bench: warm-ups, >10 reps and negatives",
+      "tracking_type": "weight_reps", "bw_factor": null, "timezone": "Australia/Sydney", "bodyweights": [],
+      "sets": [
+        { "set_id": "s1", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "warmup", "weight_kg": 60, "reps": 10 },
+        { "set_id": "s2", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "weight_kg": 100, "reps": 5, "rir": 2 },
+        { "set_id": "s3", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "weight_kg": 100, "reps": 5, "rir": 1 },
+        { "set_id": "s4", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "failure", "weight_kg": 90, "reps": 8 },
+        { "set_id": "s5", "workout_id": "w2", "started_at": "2026-09-08T22:00:00.000Z", "type": "normal", "weight_kg": 105, "reps": 3, "rir": 3 },
+        { "set_id": "s6", "workout_id": "w2", "started_at": "2026-09-08T22:00:00.000Z", "type": "normal", "weight_kg": 80, "reps": 12, "rir": 2 },
+        { "set_id": "s7", "workout_id": "w2", "started_at": "2026-09-08T22:00:00.000Z", "type": "negative", "weight_kg": 120, "reps": 3 }
+      ],
+      "expected": {
+        "e1rm": [
+          { "at": "2026-09-01T22:00:00.000Z", "value": 123.3, "approximate": false },
+          { "at": "2026-09-08T22:00:00.000Z", "value": 126, "approximate": false }
+        ],
+        "best_sets": [
+          { "workout_id": "w1", "set_id": "s2", "e1rm": 123.3 },
+          { "workout_id": "w2", "set_id": "s5", "e1rm": 126 }
+        ],
+        "prs": [
+          { "kind": "heaviest_weight", "value": 105, "set_id": "s5", "weight_kg": 105, "reps": 3 },
+          { "kind": "best_e1rm", "value": 126, "set_id": "s5", "weight_kg": 105, "reps": 3 },
+          { "kind": "best_volume_set", "value": 960, "set_id": "s6", "weight_kg": 80, "reps": 12 },
+          { "kind": "most_reps_at_weight", "value": 3, "set_id": "s5", "weight_kg": 105, "reps": 3 },
+          { "kind": "most_reps_at_weight", "value": 5, "set_id": "s2", "weight_kg": 100, "reps": 5 },
+          { "kind": "most_reps_at_weight", "value": 8, "set_id": "s4", "weight_kg": 90, "reps": 8 },
+          { "kind": "most_reps_at_weight", "value": 12, "set_id": "s6", "weight_kg": 80, "reps": 12 }
+        ],
+        "volume": [
+          { "week": "2026-08-31", "kg": 1720 },
+          { "week": "2026-09-07", "kg": 1635 }
+        ]
+      }
+    },
+    {
+      "name": "pull-up: body weight at the time of the set, added and assisted load",
+      "tracking_type": "bodyweight_reps", "bw_factor": 1.0, "timezone": "Australia/Sydney",
+      "bodyweights": [ { "at": "2026-08-01T00:00:00.000Z", "kg": 80 }, { "at": "2026-09-05T00:00:00.000Z", "kg": 82 } ],
+      "sets": [
+        { "set_id": "s1", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "reps": 8, "rir": 2 },
+        { "set_id": "s2", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "added_kg": 10, "reps": 5, "rir": 1 },
+        { "set_id": "s3", "workout_id": "w2", "started_at": "2026-09-08T22:00:00.000Z", "type": "normal", "assist_kg": 20, "reps": 6, "rir": 0 }
+      ],
+      "expected": {
+        "e1rm": [
+          { "at": "2026-09-01T22:00:00.000Z", "value": 108, "approximate": false },
+          { "at": "2026-09-08T22:00:00.000Z", "value": 74.4, "approximate": true }
+        ],
+        "best_sets": [
+          { "workout_id": "w1", "set_id": "s2", "e1rm": 108 },
+          { "workout_id": "w2", "set_id": "s3", "e1rm": 74.4 }
+        ],
+        "prs": [
+          { "kind": "heaviest_weight", "value": 10, "set_id": "s2", "weight_kg": 10, "reps": 5 },
+          { "kind": "best_e1rm", "value": 108, "set_id": "s2", "weight_kg": 10, "reps": 5 },
+          { "kind": "best_volume_set", "value": 640, "set_id": "s1", "weight_kg": 0, "reps": 8 },
+          { "kind": "most_reps_at_weight", "value": 5, "set_id": "s2", "weight_kg": 10, "reps": 5 },
+          { "kind": "most_reps_at_weight", "value": 8, "set_id": "s1", "weight_kg": 0, "reps": 8 }
+        ],
+        "volume": [
+          { "week": "2026-08-31", "kg": 1090 },
+          { "week": "2026-09-07", "kg": 372 }
+        ]
+      }
+    },
+    {
+      "name": "push-up with no body weight logged: rep PRs only",
+      "tracking_type": "bodyweight_reps", "bw_factor": 0.64, "timezone": "Australia/Sydney", "bodyweights": [],
+      "sets": [
+        { "set_id": "s1", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "reps": 10, "rir": 2 },
+        { "set_id": "s2", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "reps": 12 }
+      ],
+      "expected": {
+        "e1rm": [],
+        "best_sets": [ { "workout_id": "w1", "set_id": "s2", "e1rm": null } ],
+        "prs": [ { "kind": "most_reps_at_weight", "value": 12, "set_id": "s2", "weight_kg": 0, "reps": 12 } ],
+        "volume": []
+      }
+    },
+    {
+      "name": "plank holds",
+      "tracking_type": "hold", "bw_factor": null, "timezone": "Australia/Sydney", "bodyweights": [],
+      "sets": [
+        { "set_id": "s1", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "hold_s": 30 },
+        { "set_id": "s2", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "normal", "hold_s": 45 },
+        { "set_id": "s3", "workout_id": "w1", "started_at": "2026-09-01T22:00:00.000Z", "type": "warmup", "hold_s": 60 },
+        { "set_id": "s4", "workout_id": "w2", "started_at": "2026-09-08T22:00:00.000Z", "type": "normal", "hold_s": 40 }
+      ],
+      "expected": {
+        "e1rm": [],
+        "best_sets": [
+          { "workout_id": "w1", "set_id": "s2", "e1rm": null },
+          { "workout_id": "w2", "set_id": "s4", "e1rm": null }
+        ],
+        "prs": [ { "kind": "longest_hold", "value": 45, "set_id": "s2", "weight_kg": null, "reps": null } ],
+        "volume": []
+      }
+    }
+  ]
+}
