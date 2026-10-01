@@ -29,7 +29,8 @@ struct MiniHeatmapCard: View {
                         Text("Still recovering: \(tired.joined(separator: ", "))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil))
+                    Text(RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil,
+                                                timeZone: app.timeZone))
                         .font(.caption2)
                         .foregroundStyle(store.state != nil && store.isStale() ? .orange : .secondary)
                 }

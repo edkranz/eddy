@@ -32,7 +32,7 @@ struct RecoveryView: View {
 
                 legend
 
-                Text(RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil))
+                Text(RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil, timeZone: app.timeZone))
                     .font(.footnote)
                     .foregroundStyle(store.isStale() ? .orange : .secondary)
 
@@ -58,7 +58,8 @@ struct RecoveryView: View {
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
         .sheet(item: $selection) { sel in
-            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.state?.asOf)
+            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.state?.asOf,
+                              timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
         }
     }

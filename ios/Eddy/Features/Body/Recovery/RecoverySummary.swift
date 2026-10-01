@@ -16,10 +16,11 @@ enum RecoverySummary {
             .map { names[$0.id] ?? $0.id }
     }
 
-    /// "Ready now" when readyAt is nil, otherwise e.g. "Ready Thu 2:50 AM" (user's locale).
-    static func readyText(_ readyAt: Date?) -> String {
+    /// "Ready now" when readyAt is nil, otherwise e.g. "Ready Thu 2:50 AM" in `timeZone` (Settings → time zone).
+    static func readyText(_ readyAt: Date?, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
         guard let readyAt else { return "Ready now" }
-        return "Ready \(readyAt.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        let style = Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).hour().minute()
+        return "Ready \(readyAt.formatted(style))"
     }
 
     /// "3 of 10–20 hard sets"
@@ -27,10 +28,16 @@ enum RecoverySummary {
         "\(NumberText.short(m.weeklyHardSets)) of \(NumberText.short(m.targetMin))–\(NumberText.short(m.targetMax)) hard sets"
     }
 
-    /// "As of 7:02 AM", plus " · offline" when the last refresh failed.
-    static func asOfText(_ asOf: Date?, failed: Bool) -> String {
+    /// "As of 7:02 AM" (today in `timeZone`) or "As of Thu, Oct 1, 7:02 AM" (another day),
+    /// plus " · offline" when the last refresh failed.
+    static func asOfText(_ asOf: Date?, failed: Bool, timeZone: TimeZone, now: Date = .now,
+                         locale: Locale = .autoupdatingCurrent) -> String {
         guard let asOf else { return failed ? "Couldn't load recovery" : "Loading…" }
-        let base = "As of \(asOf.formatted(.dateTime.hour().minute()))"
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var style = Date.FormatStyle(locale: locale, timeZone: timeZone)
+        if !calendar.isDate(asOf, inSameDayAs: now) { style = style.weekday(.abbreviated).day().month(.abbreviated) }
+        let base = "As of \(asOf.formatted(style.hour().minute()))"
         return failed ? base + " · offline" : base
     }
 }

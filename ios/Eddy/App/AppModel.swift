@@ -120,6 +120,11 @@ final class AppModel {
 
     var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
 
+    /// The time zone chosen in Settings (user_settings.timezone); dates and times are shown in it.
+    var timeZone: TimeZone {
+        TimeZone(identifier: settings?.timezone ?? "") ?? .current
+    }
+
     // MARK: - Workouts
 
     func startEmptyWorkout() {
@@ -166,7 +171,7 @@ final class AppModel {
     /// The equipment profile whose default weekdays include today (ISO 1 = Monday).
     func todaysProfileId(now: Date = .now) -> UUID? {
         var cal = Calendar(identifier: .iso8601)
-        cal.timeZone = TimeZone(identifier: settings?.timezone ?? "") ?? .current
+        cal.timeZone = timeZone
         let weekday = cal.component(.weekday, from: now)          // 1 = Sunday
         let iso = weekday == 1 ? 7 : weekday - 1
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
