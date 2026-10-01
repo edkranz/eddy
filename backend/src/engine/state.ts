@@ -1,0 +1,79 @@
+import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
+import { e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm } from './deload';
+import { allEvents } from './events';
+import { ENGINE_PARAMS_VERSION } from './params';
+import { nextTarget } from './progression';
+import { readyAt, recoveryAt } from './recovery';
+import { exerciseSessions } from './sessions';
+import type { EngineInput } from './types';
+import { weeklyHardSets } from './volume';
+
+const round1 = (v: number) => Math.round(v * 10) / 10;
+const round2 = (v: number) => Math.round(v * 100) / 100;
+const iso = (ms: number) => new Date(ms).toISOString();
+const PROGRESSION_CATEGORIES = new Set(['strength', 'calisthenics']);
+
+export function computeTrainingState(input: EngineInput): TrainingState {
+  const { now, trainingStatus: status } = input;
+  const events = allEvents(input);
+  const volume = weeklyHardSets(events, now);
+
+  const muscles: MuscleState[] = input.muscles.map((m) => {
+    const ready = readyAt(events, m, now, status);
+    return {
+      id: m.id,
+      recovery_pct: round1(recoveryAt(events, m, now, status)),
+      ready_at: ready === null ? null : iso(ready),
+      weekly_hard_sets: round2(volume.get(m.id) ?? 0),
+      target_min: m.weeklyMin,
+      target_max: m.weeklyMax,
+    };
+  });
+
+  const notRebounding = new Set(
+    input.muscles
+      .filter((m) => recoveryNotRebounding(events, input.sets, input.exercises, m, status, now))
+      .map((m) => m.id),
+  );
+  const noDeload = noDeloadIn8Weeks(events, now);
+
+  const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
+  const exercisesNext: ExerciseNext[] = [];
+  for (const id of exerciseIds) {
+    const ex = input.exercises.get(id);
+    if (!ex || !PROGRESSION_CATEGORIES.has(ex.category)) continue;
+    const sessions = exerciseSessions(input.sets, id, now);
+    const latest = sessions.at(-1);
+    if (!latest) continue;
+    const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
+    const reasons: DeloadReason[] = [];
+    if (e1rmStalled(bests)) reasons.push('e1rm_stall');
+    if (rirDrift(sessions)) reasons.push('rir_drift');
+    if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
+      reasons.push('recovery_not_rebounding');
+    }
+    if (noDeload) reasons.push('no_deload_8w');
+    const entry: ExerciseNext = {
+      exercise_id: id,
+      last_performed_at: iso(latest.lastAt),
+      e1rm_trend: e1rmTrend(bests),
+      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory),
+    };
+    if (reasons.length > 0) entry.deload_flag = { reasons };
+    exercisesNext.push(entry);
+  }
+  exercisesNext.sort((a, b) =>
+    b.last_performed_at.localeCompare(a.last_performed_at) || a.exercise_id.localeCompare(b.exercise_id));
+
+  return {
+    as_of: iso(now),
+    params_version: ENGINE_PARAMS_VERSION,
+    muscles,
+    exercises_next: exercisesNext,
+    skills: [],
+    activities_7d: null,
+    protein: null,
+    gtg: [],
+    equipment_profile_today: null,
+  };
+}

@@ -1,0 +1,64 @@
+{
+  "why": [
+    "now = 2026-09-30T08:00Z, trained (tau x 0.85). Bench (new to the user -> pool B) 3 x 100 kg x 10 @ RIR 2, all completed 24h before now; warm-up and stretch add nothing.",
+    "chest (tau 30 -> 25.5h): A = 3 x 0.8 x e^(-24/25.5) = 2.4 x 0.390169 = 0.936405; B = 3 x 0.24 x e^(-24/60) = 0.72 x 0.670320 = 0.482630; load 1.419035 -> 100 x (1 - 1.419035/8) = 82.26 -> 82.3.",
+    "chest ready: solve 2.4 x e^(-x/25.5) + 0.72 x e^(-x/60) = 0.8 -> x = 42.83437h after the sets = 18.83437h after now = 2026-10-01T02:50:03.732Z (+/- 60 s).",
+    "triceps (tau 24 -> 20.4h, secondary 0.5): A = 1.2 x e^(-24/20.4) = 0.370038; B = 0.36 x 0.670320 = 0.241315; load 0.611353 -> 92.36 -> 92.4 (>= 90 -> ready_at null).",
+    "lats (tau 30): pull-ups 3 x 8 @2 at 241h (new -> B) and 73h (familiar) before now. A = 2.4 x (0.000079 + 0.057112) = 0.137257; B = 0.72 x e^(-241/60) = 0.72 x 0.018013 = 0.012969; -> 98.12 -> 98.1.",
+    "weekly hard sets (last 7 days): chest 3, triceps 3 x 0.5 = 1.5, lats 3 (the 241h session is outside), quads 0.",
+    "exercises_next, newest first. Bench: 1 session -> trend null; all 10 @2 -> +2.5% -> 102.5 x [6,6,6]. Pull-up: BW 80 x (1 + 10/30) = 106.7 in both sessions -> flat; reps [8,8,8] -> +1 on the first lowest -> [9,8,8]."
+  ],
+  "input": {
+    "now": "2026-09-30T08:00:00.000Z",
+    "status": "trained",
+    "bodyweightKg": 80,
+    "muscles": [
+      { "id": "chest", "tauH": 30, "capacityC": 8, "weeklyMin": 10, "weeklyMax": 20 },
+      { "id": "lats", "tauH": 30, "capacityC": 8, "weeklyMin": 10, "weeklyMax": 20 },
+      { "id": "quads", "tauH": 36, "capacityC": 8, "weeklyMin": 12, "weeklyMax": 18 },
+      { "id": "triceps", "tauH": 24, "capacityC": 8, "weeklyMin": 8, "weeklyMax": 16 }
+    ],
+    "exercises": [
+      { "id": "barbell-bench-press", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps",
+        "muscles": [{ "muscleId": "chest", "role": "primary" }, { "muscleId": "triceps", "role": "secondary" }] },
+      { "id": "pull-up", "category": "calisthenics", "mechanic": "compound", "equipment": [], "trackingType": "bodyweight_reps", "bwFactor": 1,
+        "muscles": [{ "muscleId": "lats", "role": "primary" }] },
+      { "id": "standing-hamstring-stretch", "category": "stretch", "mechanic": null, "equipment": [], "trackingType": "hold",
+        "muscles": [{ "muscleId": "hamstrings", "role": "primary" }] }
+    ],
+    "sets": [
+      { "id": "p1", "workoutId": "wp1", "workoutStartedAt": "2026-09-20T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "p2", "workoutId": "wp1", "workoutStartedAt": "2026-09-20T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "p3", "workoutId": "wp1", "workoutStartedAt": "2026-09-20T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "p4", "workoutId": "wp2", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "p5", "workoutId": "wp2", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "p6", "workoutId": "wp2", "workoutStartedAt": "2026-09-27T07:00:00.000Z", "exerciseId": "pull-up", "reps": 8, "rir": 2 },
+      { "id": "b0", "workoutId": "wb", "workoutStartedAt": "2026-09-29T07:50:00.000Z", "at": "2026-09-29T07:55:00.000Z", "exerciseId": "barbell-bench-press", "type": "warmup", "weightKg": 60, "reps": 8, "rir": 5 },
+      { "id": "b1", "workoutId": "wb", "workoutStartedAt": "2026-09-29T07:50:00.000Z", "at": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 10, "rir": 2 },
+      { "id": "b2", "workoutId": "wb", "workoutStartedAt": "2026-09-29T07:50:00.000Z", "at": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 10, "rir": 2 },
+      { "id": "b3", "workoutId": "wb", "workoutStartedAt": "2026-09-29T07:50:00.000Z", "at": "2026-09-29T08:00:00.000Z", "exerciseId": "barbell-bench-press", "weightKg": 100, "reps": 10, "rir": 2 },
+      { "id": "st", "workoutId": "wb", "workoutStartedAt": "2026-09-29T07:50:00.000Z", "at": "2026-09-29T08:05:00.000Z", "exerciseId": "standing-hamstring-stretch", "holdS": 60, "rir": 2 }
+    ]
+  },
+  "expected": {
+    "as_of": "2026-09-30T08:00:00.000Z",
+    "params_version": 1,
+    "muscles": [
+      { "id": "chest", "recovery_pct": 82.3, "ready_at": "2026-10-01T02:50:03.732Z", "weekly_hard_sets": 3, "target_min": 10, "target_max": 20 },
+      { "id": "lats", "recovery_pct": 98.1, "ready_at": null, "weekly_hard_sets": 3, "target_min": 10, "target_max": 20 },
+      { "id": "quads", "recovery_pct": 100, "ready_at": null, "weekly_hard_sets": 0, "target_min": 12, "target_max": 18 },
+      { "id": "triceps", "recovery_pct": 92.4, "ready_at": null, "weekly_hard_sets": 1.5, "target_min": 8, "target_max": 16 }
+    ],
+    "exercises_next": [
+      { "exercise_id": "barbell-bench-press", "last_performed_at": "2026-09-29T08:00:00.000Z", "e1rm_trend": null,
+        "next_target": { "action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 } },
+      { "exercise_id": "pull-up", "last_performed_at": "2026-09-27T07:00:00.000Z", "e1rm_trend": "flat",
+        "next_target": { "action": "add_rep", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [9, 8, 8], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 } }
+    ],
+    "skills": [],
+    "activities_7d": null,
+    "protein": null,
+    "gtg": [],
+    "equipment_profile_today": null
+  }
+}
