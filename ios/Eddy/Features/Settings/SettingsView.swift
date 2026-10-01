@@ -36,6 +36,7 @@ struct SettingsView: View {
                     Text("Trained").tag("trained")
                     Text("Untrained").tag("untrained")
                 }
+                NavigationLink("Muscle recovery") { MuscleOverridesView() }
             }
             Section("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
