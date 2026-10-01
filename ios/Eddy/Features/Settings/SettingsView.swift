@@ -60,6 +60,9 @@ struct SettingsView: View {
                     Text("The server refused \(rejectedChanges == 1 ? "1 change" : "\(rejectedChanges) changes"). It stays on this iPhone and is sent again after you edit it.")
                 }
             }
+            Section("About") {
+                NavigationLink("Acknowledgements") { AcknowledgementsView() }
+            }
             Section {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
             }

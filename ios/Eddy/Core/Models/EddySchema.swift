@@ -8,6 +8,7 @@ enum EddySchema {
         RoutineFolder.self, Routine.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
         RejectedChange.self,
         BodyMeasurement.self, ProgressPhoto.self,
+        MuscleOverride.self,
     ]
 
     /// Opens the store. If an on-disk store cannot be opened (for example a development build
