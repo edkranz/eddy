@@ -63,14 +63,18 @@ export function toEngineExercise(row: ExerciseRow): EngineExercise {
   };
 }
 
-export function toEngineSet(row: SetRow): EngineSet {
+/** null when the workout start is not a valid timestamp (a malformed row must not break the engine);
+ *  a malformed completed_at falls back to the workout start. */
+export function toEngineSet(row: SetRow): EngineSet | null {
   const startedAt = Date.parse(row.started_at);
+  if (!Number.isFinite(startedAt)) return null;
+  const completedAt = row.completed_at ? Date.parse(row.completed_at) : Number.NaN;
   return {
     id: row.id,
     workoutId: row.workout_id,
     workoutStartedAt: startedAt,
     exerciseId: row.exercise_id,
-    at: row.completed_at ? Date.parse(row.completed_at) : startedAt,
+    at: Number.isFinite(completedAt) ? completedAt : startedAt,
     sort: row.wex_sort * 1000 + row.sort,
     type: row.type as EngineSet['type'],
     side: row.side === 'left' || row.side === 'right' ? row.side : null,
@@ -85,6 +89,22 @@ export function toEngineSet(row: SetRow): EngineSet {
     rirEstimated: row.rir_estimated === 1,
     isMaxTest: row.is_max_test === 1,
   };
+}
+
+/** Reference exercises plus the user's custom ones, limited to the ids that appear in the sets. */
+async function loadExercises(db: D1Database, userId: string, ids: string[]): Promise<Map<string, EngineExercise>> {
+  const out = new Map<string, EngineExercise>();
+  for (let i = 0; i < ids.length; i += D1_MAX_PARAMS) {
+    const chunk = ids.slice(i, i + D1_MAX_PARAMS);
+    const { results } = await db
+      .prepare(`SELECT id, name, category, mechanic, equipment, tracking_type, bw_factor, eccentric_heavy,
+                       straight_arm, muscles
+                FROM exercises WHERE (user_id IS NULL OR user_id = ?) AND id IN (${chunk.map(() => '?').join(',')})`)
+      .bind(userId, ...chunk)
+      .all<ExerciseRow>();
+    for (const r of results) out.set(r.id, toEngineExercise(r));
+  }
+  return out;
 }
 
 async function loadRoutineDocs(db: D1Database, userId: string, ids: string[]): Promise<Map<string, TemplateDoc>> {
@@ -106,13 +126,14 @@ async function loadRoutineDocs(db: D1Database, userId: string, ids: string[]): P
 /**
  * Reads everything computeTrainingState needs for one user. Sets come from the last 56 days
  * (8 weeks, for the deload fallback rule and the 28-day novelty look-back); recoveryAt itself
- * only sums the last 21 days. Sets with completed_at NULL count only for imported workouts.
+ * only sums the last 21 days. Sets with completed_at NULL count only for Hevy-imported workouts
+ * (an app set that was never ticked was not done).
  */
 export async function loadEngineInput(db: D1Database, userId: string, now: number): Promise<EngineInput> {
   const from = new Date(now - LOAD_WINDOW_MS).toISOString();
   const to = new Date(now).toISOString();
 
-  const [settings, muscleRows, overrideRows, exerciseRows, setRows, bodyweight] = await Promise.all([
+  const [settings, muscleRows, overrideRows, setRows, bodyweight] = await Promise.all([
     db.prepare(`SELECT timezone, training_status, sex, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
@@ -122,10 +143,6 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
                 FROM user_muscle_overrides WHERE user_id = ? AND deleted_at IS NULL
                 ORDER BY updated_at ASC, id ASC`)
       .bind(userId).all<OverrideRow>(),
-    db.prepare(`SELECT id, name, category, mechanic, equipment, tracking_type, bw_factor, eccentric_heavy,
-                       straight_arm, muscles
-                FROM exercises WHERE user_id IS NULL OR user_id = ?`)
-      .bind(userId).all<ExerciseRow>(),
     db.prepare(`SELECT s.id, s.sort, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s,
                        s.duration_s, s.distance_m, s.rir, s.rir_estimated, s.completed_at, s.is_max_test,
                        we.exercise_id, we.sort AS wex_sort, w.id AS workout_id, w.started_at, w.routine_id
@@ -134,7 +151,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
                 JOIN workouts w ON w.id = we.workout_id AND w.user_id = s.user_id
                 WHERE s.user_id = ? AND s.deleted_at IS NULL AND we.deleted_at IS NULL AND w.deleted_at IS NULL
                   AND w.started_at >= ? AND w.started_at <= ?
-                  AND (s.completed_at IS NOT NULL OR w.source <> 'app')
+                  AND (s.completed_at IS NOT NULL OR w.source = 'hevy_import')
                 ORDER BY w.started_at, we.sort, s.sort`)
       .bind(userId, from, to).all<SetRow>(),
     db.prepare(`SELECT value FROM body_measurements
@@ -150,13 +167,16 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     weeklyMin: o.weekly_target_min, weeklyMax: o.weekly_target_max,
   }));
 
-  const sets = setRows.results.map(toEngineSet);
+  const sets = setRows.results.map(toEngineSet).filter((s): s is EngineSet => s !== null);
+  const exercises = await loadExercises(db, userId, [...new Set(sets.map((s) => s.exerciseId))]);
 
   const workouts = new Map<string, { startedAt: number; routineId: string | null; exerciseIds: Set<string> }>();
   for (const r of setRows.results) {
+    const startedAt = Date.parse(r.started_at);
+    if (!Number.isFinite(startedAt)) continue;
     let w = workouts.get(r.workout_id);
     if (!w) {
-      w = { startedAt: Date.parse(r.started_at), routineId: r.routine_id, exerciseIds: new Set() };
+      w = { startedAt, routineId: r.routine_id, exerciseIds: new Set() };
       workouts.set(r.workout_id, w);
     }
     w.exerciseIds.add(r.exercise_id);
@@ -182,7 +202,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     timezone: settings?.timezone ?? 'Australia/Sydney',
     trainingStatus,
     muscles: resolveMuscleParams(reference, overrides),
-    exercises: new Map(exerciseRows.results.map((r) => [r.id, toEngineExercise(r)])),
+    exercises,
     sets,
     gtgSets: [],
     activities: [],

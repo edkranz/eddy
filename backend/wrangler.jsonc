@@ -6,7 +6,7 @@
   "compatibility_date": "2026-03-01",
   "compatibility_flags": ["nodejs_compat"],
   "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
-  // 17:00 UTC = 03:00 AEST: the nightly recovery snapshot (src/cron/snapshots.ts).
+  // 17:00 UTC = 03:00 AEST (04:00 AEDT during daylight saving): the nightly recovery snapshot (src/cron/snapshots.ts).
   "triggers": { "crons": ["0 17 * * *"] },
   "vars": { "APPLE_BUNDLE_ID": "au.eddy.app" },
   "d1_databases": [

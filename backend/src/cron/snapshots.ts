@@ -4,7 +4,7 @@ import type { Env } from '../env';
 import { uuidv7 } from '../lib/ids';
 
 /**
- * Nightly cron (03:00 AEST): one recovery_snapshots row per user, `at` = the cron's
+ * Nightly cron (17:00 UTC = 03:00 AEST, 04:00 AEDT): one recovery_snapshots row per user, `at` = the cron's
  * scheduledTime. INSERT OR IGNORE on (user_id, at) makes a retried cron run a no-op.
  * One user's failure is logged and does not stop the others.
  */

@@ -24,6 +24,8 @@ describe('loadEngineInput (D1)', () => {
       sets: [{ weightKg: 80, reps: 8, rir: 2, completedAt: null }] }); // app set never ticked → excluded
     await insertWorkout(userId, { startedAt: hoursAgo(3, now), exerciseId: 'm3-load-press', source: 'hevy_import',
       sets: [{ weightKg: 90, reps: 5, rir: null, completedAt: null }] }); // imported, no completed_at → included
+    await insertWorkout(userId, { startedAt: hoursAgo(4, now), exerciseId: 'm3-load-press', source: 'other',
+      sets: [{ weightKg: 85, reps: 5, rir: 2, completedAt: null }] }); // not an import, never ticked → excluded
     await insertBodyweight(userId, 82, hoursAgo(48, now));
     await insertBodyweight(userId, 80, hoursAgo(12, now));
 
@@ -35,6 +37,7 @@ describe('loadEngineInput (D1)', () => {
     expect(input.muscles.find((m) => m.id === 'chest')).toMatchObject({ tauH: 24, weeklyMin: 12 });
     expect(input.muscles.length).toBeGreaterThanOrEqual(22); // reference muscles from the seed
     expect(input.exercises.get('m3-load-press')?.muscles).toEqual([{ muscleId: 'chest', role: 'primary' }]);
+    expect([...input.exercises.keys()]).toEqual(['m3-load-press']); // only exercises that appear in the sets
     expect(input.bodyweightKg).toBe(80);
     expect(input.trainingStatus).toBe('trained');
   });
