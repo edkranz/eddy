@@ -1,0 +1,14 @@
+{
+  "now": "2026-09-30T08:00:00.000Z",
+  "why": "Window is (now - 7d, now] = (2026-09-23T08:00, 2026-09-30T08:00]. chest: 1 (e1) + 0.5 (e2) = 1.5; e3 sits exactly on the open lower edge -> out; e4 older -> out; e5 in the future -> out. triceps: 0.5 (e6); e7 hardSets 0 contributes nothing and creates no entry for abs.",
+  "events": [
+    { "id": "e1", "at": "2026-09-30T07:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0, "hardSets": 1 },
+    { "id": "e2", "at": "2026-09-23T10:24:00.000Z", "muscleId": "chest", "poolA": 0.4, "poolB": 0, "hardSets": 0.5 },
+    { "id": "e3", "at": "2026-09-23T08:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0, "hardSets": 1 },
+    { "id": "e4", "at": "2026-09-23T05:36:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0, "hardSets": 1 },
+    { "id": "e5", "at": "2026-09-30T09:00:00.000Z", "muscleId": "chest", "poolA": 0.8, "poolB": 0, "hardSets": 1 },
+    { "id": "e6", "at": "2026-09-28T08:00:00.000Z", "muscleId": "triceps", "poolA": 0.4, "poolB": 0, "hardSets": 0.5 },
+    { "id": "e7", "at": "2026-09-28T08:00:00.000Z", "muscleId": "abs", "poolA": 0.15, "poolB": 0, "hardSets": 0 }
+  ],
+  "expected": { "chest": 1.5, "triceps": 0.5 }
+}
