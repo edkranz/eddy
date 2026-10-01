@@ -16,6 +16,7 @@ struct TodayView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { MiniHeatmapCard() }
                 Section {
                     Button {
                         app.startEmptyWorkout()
