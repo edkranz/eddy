@@ -490,3 +490,23 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
 - **Server-side writes to synced tables:** use `writeSyncedRow(db, userId, table, fullRow)` from `backend/src/db/server-write.ts` (it reserves the `server_seq` inside the write, like M1's sync).
 - **Actionable errors:** throw `ApiError` with a message that says how to fix the call. Unknown exercise ids go through `assertKnownExercises` / `requireExercise` in `backend/src/exercises/resolve.ts`.
 - **Request bodies:** parse with M1's `readJson(c, schema)` (`backend/src/lib/http.ts`); there is no `lib/body.ts`.
+
+## 14. M6 additions (Apple Health)
+
+- **Engine:** `engine/cardio.ts` (TRIMP, SE, muscle weights, descent damage into pool B, `activityEvents`,
+  `activitiesSummary7d`) feeds M3's `allEvents`, so both the training state and plan projection see activities.
+  `activities_7d` is always an object: `run_km`/`run_min` over runs started in the last 7 × 24 h (UTC instants, no
+  time-zone bucketing) and `last_hard_run_at` = start of the latest hard (SE ≥ 3) or long (> 90 min) run in the 90 loaded
+  days. `hr_max` defaults to `208 − 0.7 × age` from `birth_year`.
+- **Plan rules:** `PlanValidationInput.otherPlanned?: PlannedSessionRef[]` (planned/started sessions from the day before
+  to the day after, never before today, excluding the candidate's own `variant_group`) is read only by
+  `interferenceRule`; it never enters the projection. Interference compares a heavy leg candidate with imported runs,
+  neighbouring planned runs and runs in the same doc, and a candidate containing a hard run with neighbouring planned
+  and logged heavy leg sessions. Soft warnings start with `Soft warning: `.
+- **MCP:** `get_activities(from, to)` (`mcp/tools/activities.ts`, local dates, at most 366 days).
+- **iOS:** `HealthService` protocol (`Core/Health/`) with `HealthKitService` as the only HealthKit code and
+  `DisabledHealthService` for UI tests. `ImportedActivity` syncs `activities`; a pulled row merges a local row with the
+  same `hk_uuid` (local copy becomes a local-only tombstone). Finished Eddy sessions are written to Health once (tagged
+  with `HKMetadataKeyExternalUUID` = workout id), only for `source == 'app'` workouts that end after Health was
+  connected. `WorkoutSession.finish()` posts `.eddyWorkoutFinished`.
+
