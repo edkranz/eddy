@@ -45,6 +45,26 @@ struct TrainingStateTests {
         let state = try TrainingState.decode(Data(json.utf8))
         #expect(state.asOf == Date(timeIntervalSince1970: 1_790_755_200))
     }
+
+    /// A real GET /v1/training-state response from the final end-to-end run (wrangler dev, a week of workouts, a run,
+    /// GTG, food logs, a skill goal and equipment profiles): every section M3–M9 added decodes.
+    @Test func decodesARealServerResponseWithEverySectionFilled() throws {
+        final class Token {}
+        let url = try #require(Bundle(for: Token.self).url(forResource: "training-state-e2e", withExtension: "json"))
+        let state = try TrainingState.decode(Data(contentsOf: url))
+        #expect(state.muscles.count == 22)
+        #expect(state.muscles.contains { $0.readyAt != nil })
+        #expect(state.exercisesNext.count == 3)
+        #expect(state.exercisesNext.allSatisfy { $0.nextTarget?.action != .unknown })
+        #expect(state.exercisesNext.first { $0.exerciseId == "pullups" }?.nextTarget?.addedKg == 10)
+        #expect(state.skills.first?.skillId == "front-lever")
+        #expect(state.activities7d?.runKm == 10)
+        #expect(state.activities7d?.lastHardRunAt != nil)
+        #expect(state.protein?.targetG == 144)
+        #expect(state.gtg.first?.exerciseId == "pushups")
+        #expect(state.gtg.first?.warning != nil)
+        #expect(state.equipmentProfileToday != nil)
+    }
 }
 
 @MainActor

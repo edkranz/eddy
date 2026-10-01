@@ -1,0 +1,274 @@
+{
+  "as_of": "2026-10-01T11:18:21.262Z",
+  "params_version": 1,
+  "muscles": [
+    {
+      "id": "abductors",
+      "recovery_pct": 100,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "abs",
+      "recovery_pct": 96.5,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "adductors",
+      "recovery_pct": 91.9,
+      "ready_at": null,
+      "weekly_hard_sets": 2,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "biceps",
+      "recovery_pct": 98.6,
+      "ready_at": null,
+      "weekly_hard_sets": 1.5,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "calves",
+      "recovery_pct": 95.8,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "chest",
+      "recovery_pct": 73,
+      "ready_at": "2026-10-02T13:21:39.894Z",
+      "weekly_hard_sets": 6,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "forearms",
+      "recovery_pct": 98.6,
+      "ready_at": null,
+      "weekly_hard_sets": 1.5,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "front_delts",
+      "recovery_pct": 87.8,
+      "ready_at": "2026-10-01T15:26:36.085Z",
+      "weekly_hard_sets": 3,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "glutes",
+      "recovery_pct": 77.4,
+      "ready_at": "2026-10-02T17:26:13.234Z",
+      "weekly_hard_sets": 4,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "hamstrings",
+      "recovery_pct": 87.5,
+      "ready_at": "2026-10-01T19:12:42.004Z",
+      "weekly_hard_sets": 2,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "hip_flexors",
+      "recovery_pct": 98,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "lats",
+      "recovery_pct": 96.6,
+      "ready_at": null,
+      "weekly_hard_sets": 3,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "lower_back",
+      "recovery_pct": 91.9,
+      "ready_at": null,
+      "weekly_hard_sets": 2,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "neck",
+      "recovery_pct": 100,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "obliques",
+      "recovery_pct": 100,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "quads",
+      "recovery_pct": 75.6,
+      "ready_at": "2026-10-02T20:28:56.710Z",
+      "weekly_hard_sets": 4,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "rear_delts",
+      "recovery_pct": 98.6,
+      "ready_at": null,
+      "weekly_hard_sets": 1.5,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "serratus",
+      "recovery_pct": 96.5,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "side_delts",
+      "recovery_pct": 100,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "traps",
+      "recovery_pct": 100,
+      "ready_at": null,
+      "weekly_hard_sets": 0,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "triceps",
+      "recovery_pct": 87.8,
+      "ready_at": "2026-10-01T15:26:36.085Z",
+      "weekly_hard_sets": 3,
+      "target_min": 10,
+      "target_max": 20
+    },
+    {
+      "id": "upper_back",
+      "recovery_pct": 98.3,
+      "ready_at": null,
+      "weekly_hard_sets": 1.5,
+      "target_min": 10,
+      "target_max": 20
+    }
+  ],
+  "exercises_next": [
+    {
+      "exercise_id": "barbell-bench-press-medium-grip",
+      "last_performed_at": "2026-09-30T21:13:00.000Z",
+      "e1rm_trend": "up",
+      "next_target": {
+        "action": "add_rep",
+        "weight_kg": 82.5,
+        "added_kg": null,
+        "assist_kg": null,
+        "reps": [
+          8,
+          8,
+          8
+        ],
+        "hold_s": null,
+        "reps_min": 6,
+        "reps_max": 10,
+        "rir_target": 2
+      }
+    },
+    {
+      "exercise_id": "barbell-squat",
+      "last_performed_at": "2026-09-29T21:17:00.000Z",
+      "e1rm_trend": null,
+      "next_target": {
+        "action": "add_rep",
+        "weight_kg": 100,
+        "added_kg": null,
+        "assist_kg": null,
+        "reps": [
+          6,
+          5,
+          5,
+          5
+        ],
+        "hold_s": null,
+        "reps_min": 6,
+        "reps_max": 10,
+        "rir_target": 2
+      }
+    },
+    {
+      "exercise_id": "pullups",
+      "last_performed_at": "2026-09-27T21:13:00.000Z",
+      "e1rm_trend": null,
+      "next_target": {
+        "action": "add_rep",
+        "weight_kg": null,
+        "added_kg": 10,
+        "assist_kg": null,
+        "reps": [
+          6,
+          6,
+          6
+        ],
+        "hold_s": null,
+        "reps_min": 6,
+        "reps_max": 10,
+        "rir_target": 2
+      }
+    }
+  ],
+  "skills": [
+    {
+      "skill_id": "front-lever",
+      "current_step": "front-lever-tuck",
+      "progress_pct": 0,
+      "ready_to_advance": false,
+      "stalled": false
+    }
+  ],
+  "activities_7d": {
+    "run_km": 10,
+    "run_min": 50,
+    "last_hard_run_at": "2026-09-28T20:00:00.000Z"
+  },
+  "protein": {
+    "today_g": 107.6,
+    "target_g": 144,
+    "avg_7d_g": 140
+  },
+  "gtg": [
+    {
+      "program_id": "3c99e12f-e0ed-439c-9aeb-7e23022d1559",
+      "exercise_id": "pushups",
+      "sets_today": 4,
+      "reps_today": 40,
+      "warning": "chest projected 67% recovered at the session (GTG pushups: 4 sets in the last 48h, 9 more prompts before it). Pause the GTG program or skip prompts until after the session."
+    }
+  ],
+  "equipment_profile_today": "ca1a823d-cb58-44cf-bd66-2528b3056066"
+}
