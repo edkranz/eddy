@@ -30,6 +30,11 @@ struct WorkoutDetailView: View {
                         if let notes = block.notes, !notes.isEmpty {
                             Text(notes).font(.footnote).foregroundStyle(.secondary)
                         }
+                        NavigationLink {
+                            ExerciseProgressView(exerciseId: block.exerciseId)
+                        } label: {
+                            Label("View progress", systemImage: "chart.line.uptrend.xyaxis")
+                        }
                     } header: {
                         Text(block.exerciseName)
                     }

@@ -52,6 +52,13 @@ struct ExerciseDetailView: View {
                     }
                 }
             }
+            Section {
+                NavigationLink {
+                    ExerciseProgressView(exerciseId: exercise.id)
+                } label: {
+                    Label("Progress & PRs", systemImage: "chart.line.uptrend.xyaxis")
+                }
+            }
             if exercise.isCustom {
                 Section {
                     Button("Delete exercise", role: .destructive) {
