@@ -8,6 +8,7 @@ import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
 import { resolveFlexGoalMuscles } from './stretch';
+import { listEquipmentProfiles } from '../profiles/service';
 import { type TemplateSource, templateTargets } from './template-targets';
 import type {
   EngineExercise, EngineInput, EngineSet, EngineSkillGoal, MuscleOverride, MuscleParams, PlateInventory, TrainingStatus,
@@ -190,7 +191,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const from = new Date(now - LOAD_WINDOW_MS).toISOString();
   const to = new Date(now).toISOString();
 
-  const [settings, muscleRows, overrideRows, setRows, bodyweight, activities] = await Promise.all([
+  const [settings, muscleRows, overrideRows, setRows, bodyweight, activities, profiles] = await Promise.all([
     db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
@@ -215,6 +216,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
                 WHERE user_id = ? AND kind = 'weight' AND deleted_at IS NULL ORDER BY at DESC LIMIT 1`)
       .bind(userId).first<{ value: number }>(),
     loadEngineActivities(db, userId, now),
+    listEquipmentProfiles(db, userId),
   ]);
 
   const reference: MuscleParams[] = muscleRows.results.map((m) => ({
@@ -292,5 +294,6 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     templateTargets: templateTargets(sources),
     plateInventory,
     flexibilityGoalMuscles: await loadFlexibilityGoalMuscles(db, userId, skillData.skillGoals, exercises),
+    equipmentProfiles: profiles.map((p) => ({ id: p.id, defaultWeekdays: p.default_weekdays })),
   };
 }

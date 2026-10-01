@@ -352,7 +352,7 @@ export function computeTrainingState(input: EngineInput): TrainingState
 - `EngineInput` also has `templateTargets: Map<string, TemplateTarget>` (`{ repsMin, repsMax, holdS, rirTarget }`, all `number | null`, from the most recent routine; M4 adds plans) and `plateInventory: { barKg: number; plates: { kg: number; count: number }[] }`.
 - `readyAt` returns `null` when recovery is already ≥ threshold at `from`. On the wire `ready_at: null` means "ready now".
 - `exercises_next[]`: `e1rm_trend: 'up'|'flat'|'down'|null`; `next_target: { action: 'increase_load'|'add_rep'|'add_hold'|'reduce_assist'|'repeat'|'next_progression', weight_kg, added_kg, assist_kg: number|null, reps: int[]|null, hold_s: number[]|null, reps_min, reps_max: int|null, rir_target: int } | null`; `deload_flag?: { reasons: ('e1rm_stall'|'rir_drift'|'recovery_not_rebounding'|'no_deload_8w')[] }`.
-- `equipment_profile_today` is `null` until M4.
+- `equipment_profile_today` is the id of the first live equipment profile (order: `sort`, `name`) whose `default_weekdays` include today's ISO weekday in `user_settings.timezone`, else `null` (final review; same rule as iOS `AppModel.todaysProfileId`).
 - New fatigue sources are appended in `engine/events.ts` `allEvents(input)`; `computeTrainingState` only reads events from there.
 - `engine/load.ts` loads 56 days of sets (8-week deload rule, 28-day novelty look-back). `recoveryAt` sums only events with `0 ≤ t − at ≤ 21 d`.
 - `muscles.musclemap_ids` entries are `"<front|back>:<MuscleMap.Muscle rawValue>"`, e.g. `"front:front-deltoid"`.

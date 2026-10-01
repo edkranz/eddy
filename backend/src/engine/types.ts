@@ -182,4 +182,6 @@ export interface EngineInput {
   // M8 (optional so earlier milestones' fixtures still compile)
   gtgPrograms?: EngineGtgProgram[];
   plannedSessions?: EnginePlannedSession[];
+  /** Live equipment profiles in display order (sort, name); `equipment_profile_today` is the first one defaulting to today. */
+  equipmentProfiles?: { id: string; defaultWeekdays: number[] }[];
 }

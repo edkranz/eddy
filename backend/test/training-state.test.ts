@@ -70,3 +70,38 @@ describe('GET /v1/training-state', () => {
     expect(body.exercises_next).toEqual([]);
   });
 });
+
+describe('equipment_profile_today', () => {
+  const ts = '2026-09-01T00:00:00.000Z';
+  async function addProfile(userId: string, name: string, weekdays: number[], sort: number, deleted = false): Promise<string> {
+    const id = crypto.randomUUID();
+    await env.DB.prepare(`INSERT INTO equipment_profiles (id, name, equipment, default_weekdays, sort, user_id, created_at, updated_at, deleted_at)
+                          VALUES (?, ?, '[]', ?, ?, ?, ?, ?, ?)`)
+      .bind(id, name, JSON.stringify(weekdays), sort, userId, ts, ts, deleted ? ts : null).run();
+    return id;
+  }
+  /** ISO weekday (1 = Monday) of today in Australia/Sydney, the default user_settings timezone. */
+  function todaySydney(): number {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: 'Australia/Sydney', weekday: 'short' }).format(new Date());
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(name) + 1;
+  }
+
+  it("is the first live profile whose default_weekdays include today's local weekday", async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const today = todaySydney();
+    const others = [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== today);
+    await addProfile(userId, 'Deleted', [today], 0, true);
+    await addProfile(userId, 'Elsewhere', others, 1);
+    const home = await addProfile(userId, 'Home', [today], 2);
+    await addProfile(userId, 'Also today', [today], 3);
+    const body = TrainingState.parse(await (await get(accessToken)).json());
+    expect(body.equipment_profile_today).toBe(home);
+  });
+
+  it('is null when no profile defaults to today', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    await addProfile(userId, 'Elsewhere', [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== todaySydney()), 0);
+    const body = TrainingState.parse(await (await get(accessToken)).json());
+    expect(body.equipment_profile_today).toBeNull();
+  });
+});

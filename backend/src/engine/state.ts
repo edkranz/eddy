@@ -14,6 +14,7 @@ import { withStretchMinutes } from './stretch';
 import type { EngineInput } from './types';
 import { weeklyHardSets } from './volume';
 import { proteinSummary } from './protein';
+import { isoWeekday, localDateOf } from '../lib/zoned';
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -81,6 +82,12 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     activities_7d: activitiesSummary7d(input),
     protein: proteinSummary(input),
     gtg: gtgState(input, events),
-    equipment_profile_today: null,
+    equipment_profile_today: profileToday(input),
   };
+}
+
+/** The first profile (in display order) whose default_weekdays include today's ISO weekday in the user's zone. */
+function profileToday(input: EngineInput): string | null {
+  const weekday = isoWeekday(localDateOf(input.now, input.timezone));
+  return input.equipmentProfiles?.find((p) => p.defaultWeekdays.includes(weekday))?.id ?? null;
 }
