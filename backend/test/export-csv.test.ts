@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildWorkoutsCsv, csvText, formatHevyTime, type ExportRow } from '../src/export/csv';
+import { parseHevyCsv } from '../src/import/hevy/parse';
 
 const HEADER =
   '"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe","rir","added_kg","assist_kg","side"';
@@ -62,5 +63,26 @@ describe('buildWorkoutsCsv', () => {
 
   it('returns only the header for no rows', () => {
     expect(buildWorkoutsCsv([], 'UTC')).toBe(`${HEADER}\n`);
+  });
+});
+
+describe('export to M1 Hevy importer round trip', () => {
+  it('re-imports with the same times, exercises, set types, loads and RPE', () => {
+    const csv = buildWorkoutsCsv([
+      row({ weight_kg: 100, reps: 5, rir: 2 }),
+      row({ set_type: 'warmup', weight_kg: 60, reps: 10, rir: null }),
+      row({ workout_exercise_id: 'we2', exercise_title: 'Dips', weight_kg: null, added_kg: 10, reps: 8, rir: 1, set_type: 'drop' }),
+      row({ workout_exercise_id: 'we3', exercise_title: 'Run', weight_kg: null, reps: null, distance_m: 1234, duration_s: 360, rir: null }),
+    ], 'Australia/Sydney');
+    const [w, ...rest] = parseHevyCsv(csv, 'Australia/Sydney');
+    expect(rest).toEqual([]);
+    expect(w).toMatchObject({ title: 'Push', start_time: '2026-09-01T22:00:00.000Z', end_time: '2026-09-01T23:05:00.000Z' });
+    expect(w!.exercises.map((e) => e.hevy_name)).toEqual(['Bench Press', 'Dips', 'Run']);
+    expect(w!.exercises[0]!.sets.map((s) => [s.type, s.weight_kg, s.reps, s.rpe])).toEqual([
+      ['normal', 100, 5, 8],
+      ['warmup', 60, 10, null],
+    ]);
+    expect(w!.exercises[1]!.sets[0]).toMatchObject({ type: 'drop', weight_kg: 10, reps: 8, rpe: 9 });
+    expect(w!.exercises[2]!.sets[0]).toMatchObject({ distance_m: 1234, duration_s: 360 });
   });
 });

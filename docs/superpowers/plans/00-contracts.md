@@ -437,7 +437,7 @@ enum SyncRegistry { static let types: [any SyncRecord.Type] }   // each mileston
    - Widget ID `au.eddy.app.widgets`.
    - Services ID `au.eddy.web` (M4) with return URL `https://api.eddy.au/oauth/apple/callback`.
    - A Sign in with Apple key (.p8) for the web client secret (M4).
-2. **Cloudflare:** the `eddy.au` zone added to the account (for the custom domain), then `wrangler secret put SESSION_SECRET`.
+2. **Cloudflare:** the `eddy.au` zone added to the account (for the custom domain), then `wrangler secret put SESSION_SECRET`, and (M2) `wrangler r2 bucket create eddy-media` once before the first M2 deploy.
 3. **Local:** put the Team ID in `ios/Config/Local.xcconfig` for device builds.
 
 Plans deliver code that runs and is tested locally, on the simulator with dev auth and with `wrangler dev`. Deployment steps check these prerequisites and skip with a clear message when they are missing.
