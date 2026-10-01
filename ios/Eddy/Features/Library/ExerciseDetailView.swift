@@ -12,22 +12,7 @@ struct ExerciseDetailView: View {
         List {
             if !exercise.media.isEmpty {
                 Section {
-                    ScrollView(.horizontal) {
-                        HStack {
-                            ForEach(exercise.media.filter { $0.kind != .video }, id: \.url) { item in
-                                AsyncImage(url: URL(string: item.url)) { image in
-                                    image.resizable().scaledToFit()
-                                } placeholder: {
-                                    ProgressView()
-                                }
-                                .frame(width: 240, height: 180)
-                                .clipShape(.rect(cornerRadius: 8))
-                            }
-                        }
-                    }
-                    if let credit = exercise.media.compactMap(\.credit).first {
-                        Text(credit).font(.caption2).foregroundStyle(.secondary)
-                    }
+                    ExerciseMediaView(items: exercise.media)
                 }
             }
             Section {
