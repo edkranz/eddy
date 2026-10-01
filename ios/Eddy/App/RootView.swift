@@ -41,7 +41,7 @@ struct RootView: View {
                     if app.auth.userId != nil { await app.health.importAndSync() }
                 }
             case .background:
-                if app.health.hasRequestedAuthorization { BackgroundRefresh.schedule() }
+                if app.health.hasRequestedAuthorization || app.hasActiveGTGPrograms { BackgroundRefresh.schedule() }
             default:
                 break
             }

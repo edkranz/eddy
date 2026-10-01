@@ -13,12 +13,17 @@ extension AppModel {
             try? context.save()
             requestSync()
         }
+        // M8: GTG prompts pause for the rest of the day while the session plays.
+        gtg.guidedSessionStartedAt = .now
+        Task { await gtg.reschedule() }
         return session
     }
 
     /// Spec §10 finish pipeline: the plan is done, M6's exporter writes the session to Apple Health (its classifier
     /// makes a stretch/mobility session a flexibility workout), then the workout is pushed and recovery refreshed.
     func guidedWorkoutFinished(_ workout: Workout) async {
+        gtg.guidedSessionStartedAt = nil
+        await gtg.reschedule()
         if let planId = workout.plannedWorkoutId, PlanStatusReconciler.markDone(planId: planId, in: context) {
             try? context.save()
         }
@@ -28,6 +33,8 @@ extension AppModel {
 
     /// A discarded guided session leaves no history, so its plan is planned again.
     func guidedWorkoutDiscarded(plannedWorkoutId: UUID?) {
+        gtg.guidedSessionStartedAt = nil
+        Task { await gtg.reschedule() }
         guard let planId = plannedWorkoutId, PlanStatusReconciler.release(planId: planId, in: context) else { return }
         try? context.save()
         requestSync()

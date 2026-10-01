@@ -28,6 +28,9 @@ final class AppModel {
     @ObservationIgnored private(set) var health: HealthSyncCoordinator!
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let presenter: any RestAlertPresenting
+    /// M8: grease-the-groove notification schedule and its notification-center delegate.
+    @ObservationIgnored let gtg: GTGNotificationService
+    @ObservationIgnored var gtgDelegate: GTGNotificationDelegate?
 
     /// The in-progress workout, shown full screen while non-nil.
     var activeSession: WorkoutSession?
@@ -47,6 +50,7 @@ final class AppModel {
         } catch {
             fatalError("Could not open the Eddy store: \(error)")
         }
+        gtg = GTGNotificationService(container: container)
 
         let tokens: any TokenStore = uiTesting
             ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
@@ -100,6 +104,8 @@ final class AppModel {
         )
         // Observer queries must be registered at launch for HealthKit background delivery.
         Task { [weak self] in await self?.health.startBackgroundObservation() }
+        // M8: before launch finishes, so GTG actions tapped while the app was not running reach the delegate.
+        if !uiTesting { installGTGNotificationDelegate() }
     }
 
     // MARK: - Lifecycle
@@ -226,6 +232,7 @@ final class AppModel {
         }
         restTimer.skip()
         activeSession = nil
+        await gtg.removeAll()
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
         trainingState.clear()

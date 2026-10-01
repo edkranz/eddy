@@ -15,6 +15,7 @@ enum GTGNotificationContent {
     static let otherActionID = "GTG_OTHER"
     static let identifierPrefix = "gtg."
     static let retryIdentifierPrefix = "gtgretry."
+    static let testIdentifierPrefix = "gtgtest."
     static let userInfoKey = "gtg_programs"
     static let threadID = "gtg"
 
