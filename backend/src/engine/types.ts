@@ -1,5 +1,6 @@
 // Engine contracts (00-contracts.md §7). Pure types: no I/O, no runtime code.
 // SetType and TrackingType are M2's (engine/e1rm.ts), re-exported so the engine has one vocabulary.
+import type { Criterion } from '../shared/skills';
 import type { SetType, TrackingType } from './e1rm';
 
 export type { SetType, TrackingType };
@@ -71,8 +72,53 @@ export interface EngineActivity {
   startedAt: number; endedAt: number; distanceM: number | null; hrAvg: number | null; hrMax: number | null;
   ascentM: number | null; descentM: number | null; intensityOverride: 'light' | 'moderate' | 'hard' | null;
 }
-export interface EngineSkillGoal { id: string; skillId: string; currentStepId: string | null; active: boolean; startedAt: number }
-export interface EngineSkillMeasurement { id: string; skillId: string; stepId: string | null; metric: string; value: number; unit: string; at: number }
+
+// ---- M5 skill trees ----
+export interface EngineSkillStep {
+  id: string;
+  skillId: string;
+  sort: number;
+  exerciseId: string | null;
+  name: string;
+  criterion: Criterion;
+  /** Step ids this step requires; may include steps of other skills. */
+  requires: string[];
+}
+
+export interface EngineSkill {
+  id: string;
+  name: string;
+  kind: 'strength' | 'flexibility';
+  straightArm: boolean;
+  description: string;
+  steps: EngineSkillStep[];
+}
+
+export interface EngineSkillGoal {
+  id: string;
+  skill: EngineSkill;
+  currentStepId: string | null;
+  active: boolean;
+  startedAt: number;
+  updatedAt: number;
+  stepHistory: { stepId: string; at: number }[];
+}
+
+export interface EngineSkillMeasurement {
+  id: string;
+  skillId: string;
+  stepId: string | null;
+  metric: string;
+  value: number;
+  unit: string;
+  at: number;
+}
+
+/** The fields of a logged set that skill scoring reads. */
+export type SkillSet = Pick<
+  EngineSet,
+  'workoutId' | 'exerciseId' | 'at' | 'type' | 'side' | 'reps' | 'holdS' | 'durationS' | 'weightKg' | 'addedKg' | 'rir'
+>;
 
 export interface EngineInput {
   now: number;
