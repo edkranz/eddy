@@ -91,8 +91,8 @@ export function toEngineSet(row: SetRow): EngineSet | null {
   };
 }
 
-/** Reference exercises plus the user's custom ones, limited to the ids that appear in the sets. */
-async function loadExercises(db: D1Database, userId: string, ids: string[]): Promise<Map<string, EngineExercise>> {
+/** Reference exercises plus the user's custom ones, limited to `ids` (the ones that appear in the sets). */
+export async function loadEngineExercises(db: D1Database, userId: string, ids: string[]): Promise<Map<string, EngineExercise>> {
   const out = new Map<string, EngineExercise>();
   for (let i = 0; i < ids.length; i += D1_MAX_PARAMS) {
     const chunk = ids.slice(i, i + D1_MAX_PARAMS);
@@ -168,7 +168,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   }));
 
   const sets = setRows.results.map(toEngineSet).filter((s): s is EngineSet => s !== null);
-  const exercises = await loadExercises(db, userId, [...new Set(sets.map((s) => s.exerciseId))]);
+  const exercises = await loadEngineExercises(db, userId, [...new Set(sets.map((s) => s.exerciseId))]);
 
   const workouts = new Map<string, { startedAt: number; routineId: string | null; exerciseIds: Set<string> }>();
   for (const r of setRows.results) {

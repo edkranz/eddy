@@ -1,0 +1,76 @@
+import { decodeRow } from '../db/server-write';
+import { SYNC_TABLES } from '../db/sync-tables';
+import { loadEngineExercises, loadEngineInput } from '../engine/load';
+import { validatePlan, type PlanExercise, type PlanProfile, type ProjectedPlan } from '../engine/validate-plan';
+import { loadCatalog, type CatalogExercise } from '../exercises/catalog';
+import { assertKnownExercises, docExerciseIds } from '../exercises/resolve';
+import { localDate } from '../lib/time';
+import { zonedDateTimeToEpoch } from '../lib/zoned';
+import type { Warning } from '../shared/plans';
+import type { TemplateDoc } from '../shared/template-doc';
+import { loadPlanSettings } from './settings';
+
+export interface ValidateArgs { date: string; doc: TemplateDoc; profile: PlanProfile | null; excludePlanId?: string }
+export interface ValidationOutcome { warnings: Warning[]; at: number; timezone: string }
+
+function toPlanExercises(catalog: Map<string, CatalogExercise>): Map<string, PlanExercise> {
+  const out = new Map<string, PlanExercise>();
+  for (const e of catalog.values()) {
+    out.set(e.id, { id: e.id, name: e.name, equipment: e.equipment, muscles: e.muscles, straightArm: e.straight_arm });
+  }
+  return out;
+}
+
+/**
+ * Planned sessions from `fromDate` up to the day before `beforeDate`. Keeps one variant per variant_group per day.
+ * A started or done plan is left out: its logged sets are already in the history.
+ */
+async function earlierSessions(
+  db: D1Database, userId: string, fromDate: string, beforeDate: string, excludeId: string | undefined,
+  time: string, timezone: string, now: number,
+): Promise<ProjectedPlan[]> {
+  if (beforeDate <= fromDate) return [];
+  const { results } = await db
+    .prepare(`SELECT * FROM planned_workouts WHERE user_id = ? AND deleted_at IS NULL AND status = 'planned'
+              AND date >= ? AND date < ? ORDER BY date, created_at`)
+    .bind(userId, fromDate, beforeDate)
+    .all<Record<string, unknown>>();
+  const seen = new Set<string>();
+  const out: ProjectedPlan[] = [];
+  for (const raw of results) {
+    const row = decodeRow(SYNC_TABLES.planned_workouts!, raw);
+    const id = row.id as string;
+    if (id === excludeId) continue;
+    const key = `${row.date as string}|${(row.variant_group as string | null) ?? id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id, doc: row.doc as TemplateDoc, at: Math.max(zonedDateTimeToEpoch(row.date as string, time, timezone), now) });
+  }
+  return out;
+}
+
+export async function validatePlanForUser(db: D1Database, userId: string, args: ValidateArgs, now: number): Promise<ValidationOutcome> {
+  const catalog = await loadCatalog(db, userId);
+  assertKnownExercises(docExerciseIds(args.doc), catalog);
+  const settings = await loadPlanSettings(db, userId);
+  const at = Math.max(zonedDateTimeToEpoch(args.date, settings.preferredTrainingTime, settings.timezone), now);
+  const today = localDate(new Date(now).toISOString(), settings.timezone);
+  const earlierPlans = (
+    await earlierSessions(db, userId, today, args.date, args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
+  ).filter((p) => p.at < at);
+  const engine = await loadEngineInput(db, userId, now);
+  // M3 loads only the exercises in the logged sets; the projected sessions need theirs too.
+  const missing = [...new Set([args.doc, ...earlierPlans.map((p) => p.doc)].flatMap(docExerciseIds))].filter((id) => !engine.exercises.has(id));
+  if (missing.length > 0) {
+    for (const [id, e] of await loadEngineExercises(db, userId, missing)) engine.exercises.set(id, e);
+  }
+  const warnings = validatePlan({
+    engine,
+    exercises: toPlanExercises(catalog),
+    profile: args.profile,
+    plan: { id: args.excludePlanId ?? 'candidate', doc: args.doc, at },
+    earlierPlans,
+    timezone: settings.timezone,
+  });
+  return { warnings, at, timezone: settings.timezone };
+}
