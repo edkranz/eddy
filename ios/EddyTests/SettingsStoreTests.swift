@@ -18,6 +18,18 @@ struct SettingsStoreTests {
         #expect(s.updatedAt == t0)
     }
 
+    @Test func proteinTargetIsClampedToTheSpecRangeAndRounded() throws {
+        let context = try makeContext()
+        let store = SettingsStore(context: context, userId: userId, clock: { t0 })
+        try store.setProteinGPerKg(1.7000000000000002)
+        #expect(try store.settings().proteinGPerKg == 1.7)
+        try store.setProteinGPerKg(3)
+        #expect(try store.settings().proteinGPerKg == 2.2)
+        try store.setProteinGPerKg(0.5)
+        #expect(try store.settings().proteinGPerKg == 1.2)
+        #expect(try store.settings().needsSync)
+    }
+
     @Test func platesAndBandsAreCleaned() throws {
         let context = try makeContext()
         let store = SettingsStore(context: context, userId: userId)

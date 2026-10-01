@@ -19,6 +19,11 @@ struct SettingsStore {
         try context.save()
     }
 
+    /// M9: protein target in g/kg body weight, clamped to 1.2–2.2 in 0.1 steps (spec §7.5).
+    func setProteinGPerKg(_ value: Double) throws {
+        try update { $0.proteinGPerKg = ProteinMath.clampGPerKg(value) }
+    }
+
     // MARK: Plates and bands
 
     /// Replaces the plate inventory, dropping empty rows and sorting heaviest first.

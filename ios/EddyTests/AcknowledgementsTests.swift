@@ -11,4 +11,22 @@ struct AcknowledgementsTests {
         #expect(license.contains("The above copyright notice and this permission notice shall be included"))
         #expect(license.contains("THE SOFTWARE IS PROVIDED \"AS IS\""))
     }
+
+    @Test func listsEveryBundledDataSource() {
+        #expect(AcknowledgementsView.entries.map(\.name) == [
+            "free-exercise-db", "ExerciseDB", "Australian Food Composition Database (AFCD)",
+            "Open Food Facts", "USDA FoodData Central", "MuscleMap",
+        ])
+        let off = AcknowledgementsView.entries.first { $0.name == "Open Food Facts" }
+        #expect(off?.detail.contains("Open Database License") == true)
+    }
+
+    /// FSANZ licence: the licence URL and the Limitation of Data Statement accompany the data, verbatim.
+    @Test func afcdShipsItsNoticeWithTheLimitationStatement() throws {
+        let entry = try #require(AcknowledgementsView.entries.first { $0.name.hasPrefix("Australian Food") })
+        let text = try #require(entry.license)
+        #expect(text.contains("Limitation of Data Statement: There are limitations associated with food composition databases."))
+        #expect(text.contains("https://www.foodstandards.gov.au/science-data/monitoringnutrients/afcd/datauserlicenceagreement"))
+        #expect(text.contains("may not be appropriate for use in other countries"))
+    }
 }

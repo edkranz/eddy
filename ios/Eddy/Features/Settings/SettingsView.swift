@@ -7,6 +7,9 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
     @Query private var rejected: [RejectedChange]
+    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
+           sort: \BodyMeasurement.at, order: .reverse)
+    private var weights: [BodyMeasurement]
     private var rejectedChanges: Int { rejected.count }
 
     var body: some View {
@@ -51,6 +54,10 @@ struct SettingsView: View {
             }
             Section("Training") {
                 NavigationLink("Grease the groove") { GTGProgramListView() }
+            }
+            ProteinSettingsSection(gPerKg: s.proteinGPerKg, bodyweightKg: weights.first?.value) { value in
+                try? store.setProteinGPerKg(value)
+                app.requestSync()
             }
             Section {
                 NavigationLink("Import from Hevy") { HevyImportView() }

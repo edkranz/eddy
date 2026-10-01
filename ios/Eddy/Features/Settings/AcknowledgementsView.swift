@@ -6,7 +6,7 @@ struct AcknowledgementsView: View {
         let name: String
         let detail: String
         let url: String
-        /// Full licence text where the licence requires it to ship with the app (MIT).
+        /// Full licence text where the licence requires it to ship with the app (MIT, FSANZ notice).
         var license: String? = nil
         var id: String { name }
     }
@@ -35,11 +35,29 @@ struct AcknowledgementsView: View {
         SOFTWARE.
         """
 
+    /// A licence notice bundled under Resources/Licenses (e.g. `AFCD-NOTICE`, written by `pnpm seed:build`).
+    static func bundledText(_ resource: String, bundle: Bundle = .main) -> String? {
+        guard let url = bundle.url(forResource: resource, withExtension: "txt") else { return nil }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
     static let entries: [Entry] = [
         Entry(name: "free-exercise-db", detail: "Exercise library by yuhonas — Unlicense",
               url: "https://github.com/yuhonas/free-exercise-db"),
         Entry(name: "ExerciseDB", detail: "Exercise GIFs — free for non-commercial use with attribution",
               url: "https://oss.exercisedb.dev"),
+        // M9 protein. The FSANZ licence requires its URL and the Limitation of Data Statement with every copy.
+        Entry(name: "Australian Food Composition Database (AFCD)",
+              detail: "Built-in food protein values by Food Standards Australia New Zealand (FSANZ), Release 3 — "
+                  + "FSANZ Data User Licence (based on CC BY-SA 3.0 AU). FSANZ does not endorse Eddy.",
+              url: "https://www.foodstandards.gov.au/science-data/monitoringnutrients/afcd/datauserlicenceagreement",
+              license: bundledText("AFCD-NOTICE")),
+        Entry(name: "Open Food Facts",
+              detail: "Barcode and packaged-food data © Open Food Facts contributors — Open Database License (ODbL)",
+              url: "https://world.openfoodfacts.org"),
+        Entry(name: "USDA FoodData Central",
+              detail: "Fallback food data by the U.S. Department of Agriculture — CC0 1.0 (public domain)",
+              url: "https://fdc.nal.usda.gov"),
         Entry(name: "MuscleMap", detail: "Body heatmap by Melih Colpan — MIT License",
               url: "https://github.com/melihcolpan/MuscleMap", license: muscleMapLicense),
     ]
