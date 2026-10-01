@@ -12,6 +12,8 @@ struct TodayView: View {
     @AppStorage("eddy.today.profileId") private var preferredProfileId = ""
     @State private var errorMessage: String?
     @State private var guidedSession: GuidedSession?
+    @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
+    @Query private var muscles: [Muscle]
 
     static var recent: FetchDescriptor<Workout> {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
@@ -23,6 +25,16 @@ struct TodayView: View {
     private var today: String { TodayPlanner.localDateString(.now, timeZone: app.timeZone) }
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
     private var actions: TodayActions { TodayActions(host: app) }
+
+    /// M7: suggest a bundled guided routine when a flexibility-goal muscle is under 10 stretch minutes this week.
+    private var mobilitySuggestion: MobilitySuggestion? {
+        guard mobilityDismissedOn != today else { return nil }
+        var minutes: [String: Double] = [:]
+        for m in app.trainingState.state?.muscles ?? [] {
+            if let value = m.stretchMin7d { minutes[m.id] = value }
+        }
+        return MobilitySuggester.suggest(stretchMinutes: minutes, templates: RoutineTemplateCatalog.bundled)
+    }
 
     /// Names for the exercises the listed plans use (not the whole library).
     private func exerciseNames(for plans: [PlannedWorkout]) -> [String: String] {
@@ -60,6 +72,15 @@ struct TodayView: View {
                             onSkip: perform { try actions.skip($0) },
                             onRestore: perform { actions.restore($0) }
                         )
+                    }
+                }
+                if let suggestion = mobilitySuggestion {
+                    Section {
+                        MobilitySuggestionCard(
+                            suggestion: suggestion,
+                            muscleName: { id in muscles.first { $0.id == id }?.name ?? id },
+                            onStart: { startSuggested(suggestion) },
+                            onDismiss: { mobilityDismissedOn = today })
                     }
                 }
                 Section {
@@ -110,6 +131,15 @@ struct TodayView: View {
             return
         }
         try actions.start(plan)
+    }
+
+    private func startSuggested(_ suggestion: MobilitySuggestion) {
+        guard let template = RoutineTemplateCatalog.bundled.first(where: { $0.id == suggestion.templateId }) else { return }
+        do {
+            guidedSession = try app.beginGuided(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private func perform(_ action: @escaping (PlannedWorkout) throws -> Void) -> (PlannedWorkout) -> Void {
