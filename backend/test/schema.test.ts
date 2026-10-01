@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 const SC = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'];
-const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises', 'body_measurements', 'progress_photos', 'user_muscle_overrides'];
+const SYNCED = ['user_settings', 'equipment_profiles', 'routine_folders', 'routines', 'workouts', 'workout_exercises', 'sets', 'exercises', 'body_measurements', 'progress_photos', 'user_muscle_overrides', 'planned_workouts'];
 
 async function columns(table: string): Promise<string[]> {
   const { results } = await env.DB.prepare(`SELECT name FROM pragma_table_info(?)`).bind(table).all<{ name: string }>();
@@ -10,7 +10,7 @@ async function columns(table: string): Promise<string[]> {
 }
 
 describe('0001_core migration', () => {
-  it('creates every M1, M2 and M3 table', async () => {
+  it('creates every M1, M2, M3 and M4 table', async () => {
     const { results } = await env.DB.prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'`,
     ).all<{ name: string }>();
@@ -23,6 +23,8 @@ describe('0001_core migration', () => {
         'body_measurements', 'progress_photos',
         // M3 (0003_recovery)
         'recovery_snapshots', 'user_muscle_overrides',
+        // M4 (0004_claude)
+        'api_keys', 'planned_workouts',
       ].sort(),
     );
   });

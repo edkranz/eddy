@@ -60,6 +60,12 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     json: [],
     bool: [],
   },
+  // M4
+  planned_workouts: {
+    columns: ['id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings'],
+    json: ['doc', 'engine_warnings'],
+    bool: [],
+  },
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */

@@ -7,8 +7,11 @@ import { TemplateDoc } from '../shared/template-doc';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
+const validDoc = (row: Record<string, unknown>) =>
+  !('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc';
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
-  routines: (row) => (!('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc'),
+  routines: validDoc,
+  planned_workouts: validDoc,
 };
 
 interface Candidate {

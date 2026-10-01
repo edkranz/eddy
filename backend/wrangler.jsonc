@@ -8,7 +8,7 @@
   "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
   // 17:00 UTC = 03:00 AEST (04:00 AEDT during daylight saving): the nightly recovery snapshot (src/cron/snapshots.ts).
   "triggers": { "crons": ["0 17 * * *"] },
-  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app" },
+  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "PUBLIC_BASE_URL": "https://api.eddy.au" },
   "d1_databases": [
     {
       "binding": "DB",
