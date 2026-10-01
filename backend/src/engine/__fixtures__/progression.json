@@ -287,8 +287,8 @@
       "inventory": null
     },
     {
-      "name": "per-side dumbbell lunge: one target per logged row, lower body +5%",
-      "why": "6 rows (L/R x 3) of 20 kg x 10 @2 -> 20 x 1.05 = 21 -> nearest 2.5 step = 20 (= current) -> next step 22.5.",
+      "name": "per-side dumbbell lunge: left/right rows pair into one set each, lower body +5%",
+      "why": "6 rows (L/R x 3) of 20 kg x 10 @2 pair into 3 sets -> 20 x 1.05 = 21 -> nearest 2.5 step = 20 (= current) -> next step 22.5; one reps entry per set.",
       "exercise": {
         "id": "dumbbell-lunges",
         "category": "strength",
@@ -305,7 +305,7 @@
         {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
         {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 22.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6, 6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 22.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
       "template": null,
       "inventory": null
     },
@@ -319,6 +319,36 @@
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 10, "rir": null}
       ],
       "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "left/right rows yield one reps entry per set: the weaker side sets the set's reps",
+      "why": "pairs (L10, R9), (L10, R10), (L10, R10) -> sets [9, 10, 10] -> not all at 10 -> +1 rep on the lowest -> [10, 10, 10].",
+      "exercise": {"id": "dumbbell-lunges", "category": "strength", "mechanic": "compound", "equipment": ["dumbbell"], "trackingType": "reps_per_side", "muscles": [{"muscleId": "quads", "role": "primary"}, {"muscleId": "glutes", "role": "secondary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 0, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 1, "weightKg": 20, "reps": 9, "rir": 2, "side": "right"},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 2, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 3, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"},
+        {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
+      ],
+      "expected": {"action": "add_rep", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "per-side holds pair the same way: one hold entry per set",
+      "why": "pairs (L45, R40), (L42, R44) -> holds [40, 42] -> no template hold_s -> +2 s on the shortest -> [42, 42].",
+      "exercise": {"id": "side-plank", "category": "calisthenics", "mechanic": null, "equipment": [], "trackingType": "hold_per_side", "muscles": [{"muscleId": "obliques", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 0, "holdS": 45, "rir": 2, "side": "left"},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 1, "holdS": 40, "rir": 2, "side": "right"},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 2, "holdS": 42, "rir": 2, "side": "left"},
+        {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 3, "holdS": 44, "rir": 2, "side": "right"}
+      ],
+      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [42, 42], "reps_min": null, "reps_max": null, "rir_target": 2},
       "template": null,
       "inventory": null
     },

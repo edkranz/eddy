@@ -45,6 +45,51 @@ function argmin(values: number[]): number {
   return idx;
 }
 
+const minOrNull = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b));
+const maxOrNull = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.max(a, b));
+
+/** One logical set from a left row and a right row: the weaker side counts (fewer reps, shorter hold,
+ *  lower RIR, lighter load, more assistance). */
+function mergeSides(a: EngineSet, b: EngineSet): EngineSet {
+  return {
+    ...a,
+    side: null,
+    type: a.type === 'failure' || b.type === 'failure' ? 'failure' : a.type,
+    weightKg: minOrNull(a.weightKg, b.weightKg),
+    addedKg: minOrNull(a.addedKg, b.addedKg),
+    assistKg: maxOrNull(a.assistKg, b.assistKg),
+    reps: minOrNull(a.reps, b.reps),
+    holdS: minOrNull(a.holdS, b.holdS),
+    rir: Math.min(effectiveRir(a.rir, a.type), effectiveRir(b.rir, b.type)),
+    rirEstimated: a.rirEstimated || b.rirEstimated,
+  };
+}
+
+/**
+ * Per-side rows (side = left|right) are halves of one set: the k-th left row pairs with the k-th right
+ * row, in workout order, so a 3-set unilateral exercise yields 3 targets, not 6. A row without a
+ * partner stays a set of its own. Rows with side = null pass through unchanged.
+ */
+export function pairSides(sets: EngineSet[]): EngineSet[] {
+  const out: EngineSet[] = [];
+  const open: Record<'left' | 'right', number[]> = { left: [], right: [] }; // indexes into out
+  for (const s of sets) {
+    if (s.side === null) {
+      out.push(s);
+      continue;
+    }
+    const other = s.side === 'left' ? 'right' : 'left';
+    const i = open[other].shift();
+    if (i === undefined) {
+      open[s.side].push(out.length);
+      out.push(s);
+    } else {
+      out[i] = mergeSides(out[i]!, s);
+    }
+  }
+  return out;
+}
+
 function repRange(ex: EngineExercise, t: TemplateTarget | undefined): { min: number; max: number } {
   if (t && t.repsMin !== null && t.repsMax !== null) return { min: t.repsMin, max: t.repsMax };
   return ex.mechanic === 'isolation' ? DEFAULT_REP_RANGE.isolation : DEFAULT_REP_RANGE.compound;
@@ -59,7 +104,7 @@ export function nextTarget(
 ): NextTarget | null {
   const latest = sessions.at(-1);
   if (!latest) return null;
-  const work = latest.sets.filter(isWorkingSet);
+  const work = pairSides(latest.sets.filter(isWorkingSet));
   if (work.length === 0) return null;
   const rirTarget = template?.rirTarget ?? DEFAULT_RIR_TARGET;
   const meetsRir = (s: EngineSet) => effectiveRir(s.rir, s.type) >= rirTarget;
