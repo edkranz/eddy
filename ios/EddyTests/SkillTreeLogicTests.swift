@@ -137,3 +137,23 @@ struct SkillGoalActionsTests {
         #expect(SkillStepBadgeResolver.badge(forExercise: "frog-stand", goals: goals, steps: steps, skills: skills) == nil)
     }
 }
+
+@MainActor
+struct MeasurementOptionsTests {
+    @Test func listsEachMetricOnceInLadderOrder() throws {
+        func m(_ metric: String, _ unit: String) -> SkillCriterion {
+            SkillCriterion(type: .measurement, target: 0, metric: metric, unit: unit, comparator: "lte")
+        }
+        let steps = [
+            try SkillTestSupport.step("ms-160", skill: "ms", sort: 3, exercise: nil, requires: ["ms-140"], criterion: m("straddle_angle", "deg")),
+            try SkillTestSupport.step("ms-120", skill: "ms", sort: 1, exercise: nil, requires: [], criterion: m("straddle_angle", "deg")),
+            try SkillTestSupport.step("ms-full", skill: "ms", sort: 4, exercise: nil, requires: ["ms-160"], criterion: m("pubis_to_floor", "cm")),
+            try SkillTestSupport.step("ms-held", skill: "ms", sort: 5, exercise: nil, requires: ["ms-full"],
+                                      criterion: SkillCriterion(type: .selfAssessed, selfDescription: "Held.")),
+        ]
+        #expect(LogMeasurementSheet.options(for: steps) == [
+            MetricOption(metric: "straddle_angle", unit: "deg"),
+            MetricOption(metric: "pubis_to_floor", unit: "cm"),
+        ])
+    }
+}
