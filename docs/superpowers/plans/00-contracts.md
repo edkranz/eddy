@@ -536,3 +536,21 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
   with `HKMetadataKeyExternalUUID` = workout id), only for `source == 'app'` workouts that end after Health was
   connected. `WorkoutSession.finish()` posts `.eddyWorkoutFinished`.
 
+
+## 15. M8 additions (grease the groove)
+
+- **Engine:** `engine/gtg.ts` — `gtgEvents` (done sets, `role × 0.15` into pool A, `hardSets: 0`) is appended to
+  `allEvents`; `gtgPromptTimes` (wall-clock grid in the user's zone, nonexistent DST times skipped, repeated ones once);
+  `gtgSessionWarnings`/`gtgState` (`TrainingState.gtg`, one entry per active program); `suggestRepsPerSet = max(1,
+  round(0.5 × max))`. `engine/load.ts` loads GTG programs, 22 days of GTG sets and planned sessions in the next 2 local
+  days, plus the exercises of all three (they may never have been logged in a workout). GTG windows never cross
+  midnight (`window_end > window_start`); such programs produce no prompts.
+- **Plan rule:** `gtgFatigueRule` (last in `PLAN_RULES`).
+- **MCP:** `create_gtg_program`, `update_gtg_program` (current_max returns `suggested_reps_per_set`, never changes
+  `reps_per_set`), `get_gtg_summary(days)` in `mcp/tools/gtg.ts`. Limits: reps 1–100, interval 15–480 min.
+- **iOS:** `GTGProgram`/`GTGSet` (synced; wiped on sign-out). `GTGNotificationService` keeps a rolling 72 h of
+  `UNCalendarNotificationTrigger` requests (`gtg.<epoch>`, merged per instant) within
+  `min(56, 60 − other pending)`, serialised so overlapping reschedules cannot interleave; an unfinished app workout or
+  a guided session suppresses prompts until local midnight. `GTGNotificationDelegate` is the app's only
+  `UNUserNotificationCenterDelegate`; its actions (Done / Skip / Other reps…, no `.foreground`) write through the
+  `GTGLogStore` `@ModelActor` and then sync. The BGAppRefresh task is M6's `au.eddy.app.refresh`.
