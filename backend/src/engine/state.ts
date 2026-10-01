@@ -4,6 +4,7 @@ import {
 } from './deload';
 import { activitiesSummary7d } from './cardio';
 import { allEvents } from './events';
+import { gtgState } from './gtg';
 import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
 import { readyAt, recoveryAt } from './recovery';
@@ -78,7 +79,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     skills: evaluateSkills(input).map(toSkillSummary),
     activities_7d: activitiesSummary7d(input),
     protein: null,
-    gtg: [],
+    gtg: gtgState(input, events),
     equipment_profile_today: null,
   };
 }

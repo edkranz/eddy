@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { gtgEvents, gtgSessionWarnings, gtgState } from '../src/engine/gtg';
+import { computeTrainingState } from '../src/engine/state';
+import { GtgStateEntry, TrainingState } from '../src/shared/training-state';
+import type { EngineGtgProgram, EngineGtgSet, EnginePlannedSession, FatigueEvent } from '../src/engine/types';
+import { HOUR, T0, makeInput } from './engine-gtg-fixtures';
+
+const program = (o: Partial<EngineGtgProgram> = {}): EngineGtgProgram => ({
+  id: 'p1', exerciseId: 'pullups', repsPerSet: 5, windowStart: '09:00', windowEnd: '17:00',
+  intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7], active: true, ...o,
+});
+let n = 0;
+const done = (at: number, o: Partial<EngineGtgSet> = {}): EngineGtgSet =>
+  ({ id: `g${n++}`, at, programId: 'p1', exerciseId: 'pullups', reps: 5, status: 'done', ...o });
+// Saturday 07:00 local (AEST) = 2026-10-02T21:00Z, 22h after T0.
+const pullSession: EnginePlannedSession = { id: 'plan-1', at: Date.parse('2026-10-02T21:00:00.000Z'), mainExerciseIds: ['pullups'] };
+const heavyLats: FatigueEvent = { at: T0, muscleId: 'lats', poolA: 2.5, poolB: 0, hardSets: 0 };
+
+describe('gtgSessionWarnings', () => {
+  it('warns when GTG work leaves a main-session muscle under 85%', () => {
+    const input = makeInput({ gtgPrograms: [program()] });
+    const warnings = gtgSessionWarnings(input, [heavyLats], pullSession);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatchObject({ programId: 'p1', exerciseId: 'pullups', muscleId: 'lats', projectedSets: 8, recentSets: 0 });
+    expect(warnings[0]!.recoveryPct).toBeLessThan(85);
+    expect(warnings[0]!.message).toContain('lats');
+  });
+
+  it('does not warn when GTG alone keeps the muscle above 85%', () => {
+    expect(gtgSessionWarnings(makeInput({ gtgPrograms: [program()] }), [], pullSession)).toEqual([]);
+  });
+
+  it('does not warn when the session does not train the GTG muscle', () => {
+    const legs = { ...pullSession, mainExerciseIds: ['barbell-squat'] };
+    expect(gtgSessionWarnings(makeInput({ gtgPrograms: [program()] }), [heavyLats], legs)).toEqual([]);
+  });
+
+  it('does not warn for inactive programs or programs with no recent or upcoming sets', () => {
+    expect(gtgSessionWarnings(makeInput({ gtgPrograms: [program({ active: false })] }), [heavyLats], pullSession)).toEqual([]);
+    expect(gtgSessionWarnings(makeInput({ gtgPrograms: [program({ weekdays: [] })] }), [heavyLats], pullSession)).toEqual([]);
+  });
+});
+
+describe('gtgState', () => {
+  it('counts only done sets on the local day, per active program (23:59 counts toward that day)', () => {
+    const input = makeInput({
+      gtgPrograms: [program(), program({ id: 'p2', exerciseId: 'pushups' }), program({ id: 'p3', active: false })],
+      gtgSets: [
+        done(Date.parse('2026-10-01T13:59:00.000Z')),           // 23:59 Thu local → yesterday
+        done(Date.parse('2026-10-01T14:00:00.000Z')),           // 00:00 Fri local → today
+        done(T0 - HOUR, { reps: 6 }),
+        done(T0 - HOUR, { status: 'skipped', reps: 0 }),
+        done(T0 - HOUR, { programId: 'p2', exerciseId: 'pushups', reps: 8 }),
+      ],
+    });
+    const state = gtgState(input, gtgEvents(input));
+    expect(state).toEqual([
+      { program_id: 'p1', exercise_id: 'pullups', sets_today: 2, reps_today: 11, warning: null },
+      { program_id: 'p2', exercise_id: 'pushups', sets_today: 1, reps_today: 8, warning: null },
+    ]);
+    for (const entry of state) expect(GtgStateEntry.parse(entry)).toEqual(entry);
+  });
+
+  it('attaches the warning for a planned session within 48h', () => {
+    const input = makeInput({ gtgPrograms: [program()], plannedSessions: [pullSession] });
+    const [entry] = gtgState(input, [heavyLats]);
+    expect(entry!.warning).toMatch(/lats projected \d+% recovered/);
+  });
+
+  it('is what computeTrainingState returns, and the state still parses', () => {
+    const input = makeInput({ gtgPrograms: [program()], gtgSets: [done(T0 - HOUR)] });
+    const state = computeTrainingState(input);
+    expect(state.gtg).toEqual([
+      { program_id: 'p1', exercise_id: 'pullups', sets_today: 1, reps_today: 5, warning: null },
+    ]);
+    expect(TrainingState.parse(state).gtg).toEqual(state.gtg);
+  });
+});

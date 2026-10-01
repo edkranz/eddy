@@ -53,8 +53,15 @@ export const Activities7d = z.object({ run_km: z.number(), run_min: z.number(), 
 export type Activities7d = z.infer<typeof Activities7d>;
 export const ProteinState = z.object({ today_g: z.number(), target_g: z.number().nullable(), avg_7d_g: z.number() });
 export type ProteinState = z.infer<typeof ProteinState>;
-export const GtgState = z.object({ program_id: z.string(), sets_today: z.number().int(), reps_today: z.number().int() });
-export type GtgState = z.infer<typeof GtgState>;
+/** M8: one active GTG program's local-day totals and its first pre-session warning within 48 h. */
+export const GtgStateEntry = z.object({
+  program_id: z.string(),
+  exercise_id: z.string(),
+  sets_today: z.number().int(),
+  reps_today: z.number().int(),
+  warning: z.string().nullable(),
+});
+export type GtgStateEntry = z.infer<typeof GtgStateEntry>;
 
 export const TrainingState = z.object({
   as_of: z.string(),
@@ -64,7 +71,7 @@ export const TrainingState = z.object({
   skills: z.array(SkillState),
   activities_7d: Activities7d.nullable(),
   protein: ProteinState.nullable(),
-  gtg: z.array(GtgState),
+  gtg: z.array(GtgStateEntry),
   equipment_profile_today: z.string().nullable(),
 });
 export type TrainingState = z.infer<typeof TrainingState>;
