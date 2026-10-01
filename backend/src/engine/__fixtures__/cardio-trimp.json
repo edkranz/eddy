@@ -1,0 +1,41 @@
+{
+  "description": "Banister TRIMP = minutes × HRr × a·e^(b·HRr); male a=0.64 b=1.92, female a=0.86 b=1.67; SE = TRIMP/30, ×1.25 when minutes > 90. Values rounded to 6 (HRr) or 4 decimals.",
+  "cases": [
+    {
+      "name": "male 45 min easy",
+      "minutes": 45, "hr_avg": 135, "hr_rest": 55, "hr_max": 190, "sex": "male",
+      "arithmetic": "HRr = (135-55)/(190-55) = 80/135 = 0.592593; 1.92*0.592593 = 1.137778; e^1.137778 = 3.119828; TRIMP = 45*0.592593*0.64*3.119828 = 53.2451; SE = 53.2451/30 = 1.7748",
+      "expected": { "hrr": 0.592593, "trimp": 53.2451, "se": 1.7748 }
+    },
+    {
+      "name": "female 45 min easy",
+      "minutes": 45, "hr_avg": 135, "hr_rest": 55, "hr_max": 190, "sex": "female",
+      "arithmetic": "HRr = 0.592593; 1.67*0.592593 = 0.989630; e^0.989630 = 2.690238; TRIMP = 45*0.592593*0.86*2.690238 = 61.6961; SE = 61.6961/30 = 2.0565",
+      "expected": { "hrr": 0.592593, "trimp": 61.6961, "se": 2.0565 }
+    },
+    {
+      "name": "male 100 min long run gets x1.25",
+      "minutes": 100, "hr_avg": 150, "hr_rest": 50, "hr_max": 190, "sex": "male",
+      "arithmetic": "HRr = (150-50)/(190-50) = 100/140 = 0.714286; 1.92*0.714286 = 1.371429; e^1.371429 = 3.940977; TRIMP = 100*0.714286*0.64*3.940977 = 180.1589; SE = 180.1589/30 = 6.0053; 100 > 90 so SE = 6.0053*1.25 = 7.5066",
+      "expected": { "hrr": 0.714286, "trimp": 180.1589, "se": 7.5066 }
+    },
+    {
+      "name": "male 50 min tempo",
+      "minutes": 50, "hr_avg": 165, "hr_rest": 55, "hr_max": 190, "sex": "male",
+      "arithmetic": "HRr = (165-55)/(190-55) = 110/135 = 0.814815; 1.92*0.814815 = 1.564444; e^1.564444 = 4.780019; TRIMP = 50*0.814815*0.64*4.780019 = 124.6346; SE = 124.6346/30 = 4.1545",
+      "expected": { "hrr": 0.814815, "trimp": 124.6346, "se": 4.1545 }
+    },
+    {
+      "name": "HR above max is clamped to HRr = 1",
+      "minutes": 30, "hr_avg": 200, "hr_rest": 60, "hr_max": 190, "sex": "male",
+      "arithmetic": "HRr = (200-60)/(190-60) = 1.0769 -> clamp 1; e^1.92 = 6.820958; TRIMP = 30*1*0.64*6.820958 = 130.9624; SE = 4.3654",
+      "expected": { "hrr": 1, "trimp": 130.9624, "se": 4.3654 }
+    },
+    {
+      "name": "unknown sex uses male constants",
+      "minutes": 45, "hr_avg": 135, "hr_rest": 55, "hr_max": 190, "sex": null,
+      "arithmetic": "same as 'male 45 min easy': TRIMP = 53.2451; SE = 1.7748",
+      "expected": { "hrr": 0.592593, "trimp": 53.2451, "se": 1.7748 }
+    }
+  ]
+}

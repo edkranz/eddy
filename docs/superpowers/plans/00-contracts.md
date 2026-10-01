@@ -293,6 +293,10 @@ SyncResponse = { cursor: number, has_more: boolean,
 // engine/types.ts
 export interface MuscleParams { id: string; tauH: number; capacityC: number; weeklyMin: number; weeklyMax: number }
 export interface FatigueEvent { at: number /* epoch ms */; muscleId: string; poolA: number; poolB: number; hardSets: number /* fractional, for volume */ }
+export type ActivityType = 'run'|'walk'|'cycle'|'swim'|'yoga'|'flexibility'|'other';                     // M6
+export interface EngineActivity { id: string; type: ActivityType; startedAt: number; endedAt: number;    // M6
+  distanceM: number | null; hrAvg: number | null; hrMax: number | null; ascentM: number | null; descentM: number | null;
+  intensityOverride: 'light'|'moderate'|'hard' | null }
 export interface EngineInput {
   now: number; timezone: string; trainingStatus: 'trained' | 'untrained';
   muscles: MuscleParams[]; exercises: Map<string, EngineExercise>;

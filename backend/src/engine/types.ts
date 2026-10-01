@@ -65,12 +65,23 @@ export interface TemplateTarget { repsMin: number | null; repsMax: number | null
 /** user_settings.bar_kg and user_settings.plates (per-side counts). */
 export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[] }
 
-// ---- Placeholders filled by later milestones (M6, M8, M5, M9). M3 always passes []. ----
+// ---- Placeholders filled by later milestones (M8, M9). M3 always passes []. ----
 export interface EngineGtgSet { id: string; programId: string; exerciseId: string; reps: number; status: 'done' | 'skipped'; at: number }
+export type ActivityType = 'run' | 'walk' | 'cycle' | 'swim' | 'yoga' | 'flexibility' | 'other';
+export type ActivityIntensity = 'light' | 'moderate' | 'hard';
+
+/** One HealthKit workout (table `activities`, M6). Times are epoch ms; null means "not recorded". */
 export interface EngineActivity {
-  id: string; type: 'run' | 'walk' | 'cycle' | 'swim' | 'yoga' | 'flexibility' | 'other';
-  startedAt: number; endedAt: number; distanceM: number | null; hrAvg: number | null; hrMax: number | null;
-  ascentM: number | null; descentM: number | null; intensityOverride: 'light' | 'moderate' | 'hard' | null;
+  id: string;
+  type: ActivityType;
+  startedAt: number;
+  endedAt: number;
+  distanceM: number | null;
+  hrAvg: number | null;
+  hrMax: number | null;
+  ascentM: number | null;
+  descentM: number | null;
+  intensityOverride: ActivityIntensity | null;
 }
 
 // ---- M5 skill trees ----
