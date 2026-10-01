@@ -146,6 +146,40 @@ export async function loadFlexibilityGoalMuscles(
   return resolveFlexGoalMuscles(flex.map((g) => g.skill.id), steps, new Map([...exercises, ...extra]));
 }
 
+const FOOD_LOG_WINDOW_MS = 9 * 86_400_000;
+
+/** M9: food logs covering today plus the 7 prior local days (9 days of UTC slack covers any time zone). */
+export async function loadFoodLogs(db: D1Database, userId: string, now: number): Promise<{ at: number; proteinG: number }[]> {
+  const since = new Date(now - FOOD_LOG_WINDOW_MS).toISOString();
+  const { results } = await db
+    .prepare('SELECT at, protein_g FROM food_logs WHERE user_id = ? AND deleted_at IS NULL AND at >= ? ORDER BY at')
+    .bind(userId, since)
+    .all<{ at: string; protein_g: number }>();
+  return results
+    .map((r) => ({ at: Date.parse(r.at), proteinG: r.protein_g }))
+    .filter((l) => Number.isFinite(l.at) && Number.isFinite(l.proteinG));
+}
+
+/** M9: what `proteinSummary` needs besides the logs, with the same fallbacks as `loadEngineInput`. */
+export async function loadProteinContext(
+  db: D1Database,
+  userId: string,
+): Promise<{ timezone: string; proteinGPerKg: number; bodyweightKg: number | null }> {
+  const [settings, weight] = await Promise.all([
+    db.prepare('SELECT timezone, protein_g_per_kg FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+      .bind(userId, userId)
+      .first<{ timezone: string | null; protein_g_per_kg: number | null }>(),
+    db.prepare("SELECT value FROM body_measurements WHERE user_id = ? AND kind = 'weight' AND deleted_at IS NULL ORDER BY at DESC LIMIT 1")
+      .bind(userId)
+      .first<{ value: number }>(),
+  ]);
+  return {
+    timezone: settings?.timezone && isTimeZone(settings.timezone) ? settings.timezone : DEFAULT_TIMEZONE,
+    proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
+    bodyweightKg: weight?.value ?? null,
+  };
+}
+
 /**
  * Reads everything computeTrainingState needs for one user. Sets come from the last 56 days
  * (8 weeks, for the deload fallback rule and the 28-day novelty look-back); recoveryAt itself
@@ -253,7 +287,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     hrMax: hr.hrMax,
     sex: hr.sex,
     proteinGPerKg: settings?.protein_g_per_kg ?? 1.6,
-    foodLogs: [],
+    foodLogs: await loadFoodLogs(db, userId, now),
     ...skillData,
     templateTargets: templateTargets(sources),
     plateInventory,
