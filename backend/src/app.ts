@@ -10,6 +10,7 @@ import { oauthRoutes } from './oauth/routes';
 import { photoRoutes } from './photos/routes';
 import { planRoutes } from './plans/routes';
 import { referenceRoutes } from './reference/routes';
+import { skillRoutes } from './skills/routes';
 import { syncRoutes } from './sync/routes';
 import { trainingStateRoutes } from './training-state/routes';
 
@@ -28,6 +29,7 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/training-state', trainingStateRoutes);
   app.route('/v1/api-keys', apiKeyRoutes);
   app.route('/v1/plans', planRoutes);
+  app.route('/v1/skills', skillRoutes);
   app.route('/oauth', oauthRoutes);
   return app;
 }
