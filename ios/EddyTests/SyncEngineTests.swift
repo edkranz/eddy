@@ -194,7 +194,7 @@ struct SyncEngineTests {
 
     @Test func ignoresTablesFromLaterMilestones() async throws {
         let context = try makeContext()
-        let api = FakeSyncAPI(responses: [response(cursor: 3, changes: [SyncChange(table: "planned_workouts", row: ["id": .string("x")])])])
+        let api = FakeSyncAPI(responses: [response(cursor: 3, changes: [SyncChange(table: "gtg_sets", row: ["id": .string("x")])])])
         let report = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
         #expect(report.pulled == 0)
         #expect(report.cursor == 3)
