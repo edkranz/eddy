@@ -2,6 +2,7 @@ import { toExerciseRow } from './emit';
 import { applyExerciseDbMedia, type ExerciseDbMatches } from './exercisedb';
 import { validateMuscleMap } from './muscles';
 import { applyOverrides } from './overrides';
+import { buildSkillRows, validateSkillRows, type SkillFile } from './skills';
 import { transformFedb } from './transform';
 import type { ExerciseDef, ExerciseOverride, FedbExercise, FedbMuscleMap, MuscleDef, Reference } from './types';
 import { validateReference } from './validate';
@@ -16,6 +17,8 @@ export interface BuildInputs {
   previous: Reference | null;
   /** ExerciseDB GIF matches (data/curated/exercisedb-matches.json). Omitted or {} adds no media. */
   exerciseDbMatches?: ExerciseDbMatches;
+  /** M5 skill ladders (data/skills/*.json). Omitted means no skills. */
+  skills?: SkillFile[];
 }
 
 /** Pure: sources in, validated Reference out. Throws with every problem listed when validation fails. */
@@ -29,14 +32,16 @@ export function buildReference(input: BuildInputs): Reference {
     applyOverrides([...generated, ...input.extras], input.overrides),
     input.exerciseDbMatches ?? {},
   ).sort((a, b) => a.id.localeCompare(b.id));
-  const versioned = assignRefVersions(input.previous, input.muscles, defs);
+  // M5: ladders are checked against the final exercise list (ids, tracking types), DAG and criterion schema.
+  const skillRows = buildSkillRows(input.skills ?? [], 0);
+  const skillErrors = validateSkillRows(skillRows, new Map(defs.map((d) => [d.id, d])));
+  if (skillErrors.length > 0) throw new Error(`skill data invalid:\n  - ${skillErrors.join('\n  - ')}`);
+  const versioned = assignRefVersions(input.previous, input.muscles, defs, skillRows);
   const ref: Reference = {
     version: versioned.version,
     muscles: versioned.muscles,
     exercises: defs.map((d) => toExerciseRow(d, versioned.exerciseVersions.get(d.id)!)),
-    skills: [],
-    skill_steps: [],
-    skill_step_prereqs: [],
+    ...versioned.skills,
     foods: [],
   };
   const errors = validateReference(ref);

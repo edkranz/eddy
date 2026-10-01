@@ -4,6 +4,7 @@ import { REF_TIMESTAMP, sqlLiteral, toJson, toSql } from '../src/emit';
 import { applyOverrides } from '../src/overrides';
 import { buildReference, type BuildInputs } from '../src/pipeline';
 import type { ExerciseDef, FedbExercise, FedbMuscleMap, MuscleDef, Reference } from '../src/types';
+import type { SkillFile } from '../src/skills';
 import { validateReference } from '../src/validate';
 import { assignRefVersions } from '../src/versioning';
 
@@ -139,6 +140,69 @@ describe('emit', () => {
   });
   it('writes JSON that parses back to the reference', () => {
     const ref = buildReference(inputs());
+    expect(JSON.parse(toJson(ref))).toEqual(ref);
+  });
+});
+
+describe('buildReference with skills', () => {
+  const ladder = (criterion: unknown = { type: 'reps', sets: 3, target: 5, max_rir: 2 }): SkillFile => ({
+    id: 'pull',
+    name: 'Pull ladder',
+    kind: 'strength',
+    straight_arm: false,
+    description: 'A two-step test ladder for the pipeline.',
+    steps: [
+      { id: 'pull-one', name: 'One', exercise_id: 'pullups', criterion: { type: 'reps', sets: 3, target: 3, max_rir: 2 } },
+      { id: 'pull-two', name: 'Two', exercise_id: 'pullups', criterion },
+    ],
+  });
+
+  it('adds skill rows at the build version', () => {
+    const ref = buildReference(inputs({ skills: [ladder()] }));
+    expect(ref.skills).toEqual([
+      { id: 'pull', name: 'Pull ladder', kind: 'strength', straight_arm: false, description: 'A two-step test ladder for the pipeline.', ref_version: 1 },
+    ]);
+    expect(ref.skill_steps.map((s) => [s.id, s.sort, s.ref_version])).toEqual([['pull-one', 1, 1], ['pull-two', 2, 1]]);
+    expect(ref.skill_step_prereqs).toEqual([{ step_id: 'pull-two', requires_step_id: 'pull-one' }]);
+  });
+
+  it('keeps skill ref_versions when nothing changed and bumps only the changed step', () => {
+    const v1 = buildReference(inputs({ skills: [ladder()] }));
+    expect(buildReference(inputs({ previous: v1, skills: [ladder()] })).version).toBe(1);
+    const v2 = buildReference(inputs({ previous: v1, skills: [ladder({ type: 'reps', sets: 3, target: 8, max_rir: 2 })] }));
+    expect(v2.version).toBe(2);
+    expect(v2.skill_steps.map((s) => [s.id, s.ref_version])).toEqual([['pull-one', 1], ['pull-two', 2]]);
+    expect(v2.skills[0]!.ref_version).toBe(1);
+    expect(v2.exercises.every((e) => e.ref_version === 1)).toBe(true);
+  });
+
+  it('bumps a step whose prerequisites changed', () => {
+    const v1 = buildReference(inputs({ skills: [ladder()] }));
+    const f = ladder();
+    f.steps[1] = { ...f.steps[1]!, requires: [] };
+    const v2 = buildReference(inputs({ previous: v1, skills: [f] }));
+    expect(v2.version).toBe(2);
+    expect(v2.skill_steps.find((s) => s.id === 'pull-two')!.ref_version).toBe(2);
+    expect(v2.skill_step_prereqs).toEqual([]);
+  });
+
+  it('fails when a step names an unknown exercise', () => {
+    const f = ladder();
+    f.steps[0] = { ...f.steps[0]!, exercise_id: 'nope' };
+    expect(() => buildReference(inputs({ skills: [f] }))).toThrow(/skill data invalid[\s\S]*exercise 'nope' not found/);
+  });
+
+  it('writes skill rows to SQL, one statement per line, before the version', () => {
+    const lines = toSql(buildReference(inputs({ skills: [ladder()] }))).trimEnd().split('\n');
+    expect(lines).toContain('DELETE FROM skill_step_prereqs;');
+    expect(lines).toContain("INSERT INTO skill_step_prereqs (step_id, requires_step_id) VALUES ('pull-two', 'pull-one');");
+    expect(lines.filter((l) => l.startsWith('INSERT OR REPLACE INTO skill_steps '))).toHaveLength(2);
+    expect(lines.every((l) => l.endsWith(';') && !l.startsWith('--'))).toBe(true);
+    expect(lines.at(-1)).toBe("INSERT OR REPLACE INTO reference_meta (key, value) VALUES ('version', '1');");
+  });
+
+  it('writes skill JSON that parses back to the reference', () => {
+    const ref = buildReference(inputs({ skills: [ladder()] }));
     expect(JSON.parse(toJson(ref))).toEqual(ref);
   });
 });

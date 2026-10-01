@@ -97,13 +97,15 @@ export interface ExerciseRow extends ExerciseDef {
   server_seq: 0;
 }
 
+import type { PrereqRow, SkillRow, SkillStepRow } from './skills';
+
 /** The shape of ios/Eddy/Resources/reference.json and of GET /v1/reference (contracts §6, §9). */
 export interface Reference {
   version: number;
   muscles: MuscleRow[];
   exercises: ExerciseRow[];
-  skills: unknown[];
-  skill_steps: unknown[];
-  skill_step_prereqs: unknown[];
+  skills: SkillRow[];
+  skill_steps: SkillStepRow[];
+  skill_step_prereqs: PrereqRow[];
   foods: unknown[];
 }

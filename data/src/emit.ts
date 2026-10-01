@@ -1,3 +1,4 @@
+import { skillRowsToSql } from './skills';
 import type { ExerciseDef, ExerciseRow, Reference } from './types';
 
 /** created_at/updated_at for global reference rows. Fixed so rebuilding does not churn the outputs. */
@@ -52,6 +53,7 @@ export function toSql(ref: Reference): string {
   const lines = [
     ...ref.muscles.map((m) => insert('muscles', pick(m as unknown as Record<string, unknown>, MUSCLE_COLUMNS))),
     ...ref.exercises.map((e) => insert('exercises', pick(e as unknown as Record<string, unknown>, EXERCISE_COLUMNS))),
+    ...(ref.skills.length > 0 ? skillRowsToSql(ref).trimEnd().split('\n') : []),
     insert('reference_meta', { key: 'version', value: String(ref.version) }),
   ];
   return lines.join('\n') + '\n';

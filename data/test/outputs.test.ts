@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { toJson, toSql } from '../src/emit';
 import { buildReference } from '../src/pipeline';
+import { loadSkillFiles } from '../src/skills';
 import type { Reference } from '../src/types';
 import { validateReference } from '../src/validate';
 
@@ -38,13 +40,15 @@ describe('committed reference outputs', () => {
     expect(byId.get('romanian-deadlift')!.eccentric_heavy).toBe(true);
   });
 
-  it.skipIf(!existsSync(sourcesPath))('are up to date with the sources (rebuild with `pnpm seed:build`)', () => {
+  it.skipIf(!existsSync(sourcesPath))('are up to date with the sources (rebuild with `pnpm seed:build`)', async () => {
     const rebuilt = buildReference({
       fedb: read(sourcesPath),
       muscles: read(new URL('data/curated/muscles.json', root)),
       muscleMap: read(new URL('data/curated/fedb-muscle-map.json', root)),
       overrides: read(new URL('data/curated/exercise-overrides.json', root)),
       extras: read(new URL('data/curated/exercises-extra.json', root)),
+      exerciseDbMatches: read(new URL('data/curated/exercisedb-matches.json', root)),
+      skills: await loadSkillFiles(fileURLToPath(new URL('data/skills/', root))),
       previous: ref,
     });
     expect(toJson(rebuilt)).toBe(readFileSync(jsonPath, 'utf8'));

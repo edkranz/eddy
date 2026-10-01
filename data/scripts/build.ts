@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { toJson, toSql } from '../src/emit';
 import { buildReference } from '../src/pipeline';
+import { loadSkillFiles } from '../src/skills';
 import type { Reference } from '../src/types';
 
 const root = new URL('../../', import.meta.url);
@@ -23,6 +25,8 @@ const ref = buildReference({
   overrides: await readJson('data/curated/exercise-overrides.json'),
   extras: await readJson('data/curated/exercises-extra.json'),
   exerciseDbMatches: await readJson('data/curated/exercisedb-matches.json'),
+  // M5: skill ladders. An invalid file, unknown exercise or prerequisite cycle fails the build.
+  skills: await loadSkillFiles(fileURLToPath(at('data/skills/'))),
   previous,
 });
 
@@ -33,5 +37,6 @@ await writeFile(at(jsonOut), toJson(ref));
 await writeFile(at('data/version.json'), JSON.stringify({ version: ref.version }, null, 2) + '\n');
 console.log(
   `reference v${ref.version}${previous && previous.version === ref.version ? ' (unchanged)' : ''}: ` +
-    `${ref.muscles.length} muscles, ${ref.exercises.length} exercises`,
+    `${ref.muscles.length} muscles, ${ref.exercises.length} exercises, ` +
+    `${ref.skills.length} skills, ${ref.skill_steps.length} steps, ${ref.skill_step_prereqs.length} prerequisites`,
 );
