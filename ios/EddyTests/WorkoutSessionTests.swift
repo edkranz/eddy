@@ -19,6 +19,23 @@ struct WorkoutSessionTests {
 
     var clock: () -> Date { { t0 } }
 
+    @Test func startFromAPlanRecordsThePlanAndProfile() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 6, repsMax: 10, weightKg: 60, rirTarget: 2)]),
+        ])])
+        let planId = UUID()
+        let profileId = UUID()
+        let session = try WorkoutSession.start(template: doc, name: "Push A", plannedWorkoutId: planId, defaultRestS: 120,
+                                               profileId: profileId, in: context, clock: clock)
+        #expect(session.workout.name == "Push A")
+        #expect(session.workout.plannedWorkoutId == planId)
+        #expect(session.workout.equipmentProfileId == profileId)
+        #expect(session.workout.routineId == nil)
+        #expect(session.exercises.map(\.exerciseId) == ["bench"])
+        #expect(session.sets(for: session.exercises[0]).first?.targetRepsMax == 10)
+    }
+
     @Test func startFromRoutineMaterialisesTemplate() throws {
         let context = try seededContext()
         let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [

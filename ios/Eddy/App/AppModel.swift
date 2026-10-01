@@ -153,6 +153,10 @@ final class AppModel {
         guard let session = activeSession else { return nil }
         restTimer.skip()
         let summary = try? session.finish()
+        if summary != nil, let planId = session.workout.plannedWorkoutId {
+            PlanStatusReconciler.markDone(planId: planId, in: context)
+            try? context.save()
+        }
         // If a sync is already running, its outbox predates the finish: queue a follow-up run.
         Task { await refresh(afterLocalChange: true) }
         return summary
@@ -164,11 +168,17 @@ final class AppModel {
 
     func discardActiveWorkout() {
         restTimer.skip()
+        let planId = activeSession?.workout.plannedWorkoutId
         try? activeSession?.discard()
         activeSession = nil
+        // The discarded workout leaves no history, so its plan is planned again.
+        if let planId, PlanStatusReconciler.release(planId: planId, in: context) {
+            try? context.save()
+            requestSync()
+        }
     }
 
-    private func prepareRestTimer() {
+    func prepareRestTimer() {
         restTimer.workoutName = activeSession?.workout.name ?? "Workout"
         if let presenter = presenter as? SystemRestAlertPresenter {
             Task { await presenter.requestNotificationPermission() }

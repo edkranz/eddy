@@ -38,9 +38,18 @@ final class WorkoutSession {
     /// Per-side exercises get a left and a right row for each template set.
     static func start(routine: Routine, defaultRestS: Int, profileId: UUID? = nil, in context: ModelContext,
                       clock: @escaping () -> Date = { .now }) throws -> WorkoutSession {
-        let session = try startEmpty(name: routine.name, profileId: profileId, in: context, clock: clock)
-        session.workout.routineId = routine.id
-        for item in routine.doc.allItems {
+        try start(template: routine.doc, name: routine.name, routineId: routine.id, defaultRestS: defaultRestS,
+                  profileId: profileId, in: context, clock: clock)
+    }
+
+    /// Materialises any TemplateDoc (a routine's, or a planned workout's in M4) into workout exercises and sets.
+    static func start(template: TemplateDoc, name: String, routineId: UUID? = nil, plannedWorkoutId: UUID? = nil,
+                      defaultRestS: Int, profileId: UUID? = nil, in context: ModelContext,
+                      clock: @escaping () -> Date = { .now }) throws -> WorkoutSession {
+        let session = try startEmpty(name: name, profileId: profileId, in: context, clock: clock)
+        session.workout.routineId = routineId
+        session.workout.plannedWorkoutId = plannedWorkoutId
+        for item in template.allItems {
             let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
             let wex = try session.insertExercise(item.exerciseId, restS: item.restS ?? defaultRestS,
                                                  superset: item.superset, notes: item.notes)
