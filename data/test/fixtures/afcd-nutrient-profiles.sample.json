@@ -1,0 +1,13 @@
+[
+  ["Release 3 - Nutrient profiles (per 100 g)", null, null, null, null, null, null, null],
+  [null, null, null, null, null, null, null, null],
+  ["Public Food Key", "Classification", "Derivation", "Food Name", "Energy with dietary fibre, equated \r\n(kJ)", "Energy, without dietary fibre, equated \r\n(kJ)", "Moisture (water) \r\n(g)", "Protein \r\n(g)"],
+  ["F003729", 17101, "Analysed", "Egg, chicken, whole, raw", 533, 533, 76.1, 12.6],
+  ["F002594", 18301, "Analysed", "Chicken, breast, lean flesh, raw", 412, 412, 75.6, 22.5],
+  ["F002590", 18301, "Analysed", "Chicken, breast, lean flesh, baked, no added fat", 637, 637, 66.1, 29],
+  ["F005634", 19101, "Analysed", "Milk, cow, fluid, regular fat (~3.5%)", 270, 270, 88.1, 3.3],
+  ["F002963", 31302, "Borrowed", "Cinnamon, dried, ground", 1004, 579, 10.6, 4],
+  ["F999998", 99999, "Synthetic", "Test row, protein not available", 100, 100, 50, "N/A"],
+  [null, null, null, null, null, null, null, null],
+  ["F003729", 17101, "Analysed", "Egg, chicken, whole, raw (duplicate key)", 533, 533, 76.1, 12.6]
+]
