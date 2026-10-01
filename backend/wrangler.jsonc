@@ -4,11 +4,12 @@
   "main": "src/index.ts",
   // Must not be newer than the workerd bundled with @cloudflare/vitest-pool-workers 0.12.21 (2026-03-10).
   "compatibility_date": "2026-03-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // nodejs_compat: the Agents SDK uses node:async_hooks. global_fetch_strictly_public: OAuth Client ID Metadata Documents.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
   // 17:00 UTC = 03:00 AEST (04:00 AEDT during daylight saving): the nightly recovery snapshot (src/cron/snapshots.ts).
   "triggers": { "crons": ["0 17 * * *"] },
-  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "PUBLIC_BASE_URL": "https://api.eddy.au" },
+  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "APPLE_SERVICES_ID": "au.eddy.web", "PUBLIC_BASE_URL": "https://api.eddy.au" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -18,6 +19,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  // OAuth grants, clients and tokens for /mcp (workers-oauth-provider). Namespace title: eddy-api-OAUTH_KV.
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "608a98115b71409d9d553448ebd14dd4" }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "eddy-media" }],
   "observability": { "enabled": true }
 }

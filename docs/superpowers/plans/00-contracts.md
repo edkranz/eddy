@@ -80,7 +80,7 @@ backend/
 - `buildApp()` returns `new Hono<AppEnv>()`, with `app.onError(errorHandler)` and `app.notFound(notFound)`.
 - Routers are mounted with `app.route('/v1/auth', authRoutes)`.
 - In M1–M3, `index.ts` default-exports `{ fetch: app.fetch, scheduled }`.
-- **In M4,** `index.ts` becomes `new OAuthProvider({ apiRoute: ['/mcp'], apiHandler: EddyMcp.serve('/mcp'), defaultHandler: <Hono app>, ... })`. From then on, the Hono app also serves `/v1/*` and `/oauth/*`.
+- **In M4,** `index.ts` default-exports `{ fetch, scheduled }` (`scheduled` lives in `src/cron.ts`). `fetch` delegates to an `OAuthProvider` built once per `env.PUBLIC_BASE_URL` by `oauth/provider.ts` `buildOAuthOptions`: `apiRoute: '/mcp'`, `apiHandler: mcpApiHandler` (the stateless `createMcpHandler` from `agents/mcp/server`, because Cloudflare deprecated `McpAgent`), and `defaultHandler` = the Hono app, which serves `/v1/*` and `/oauth/*`. `/mcp` accepts OAuth access tokens and `eddy_` API keys (through `resolveExternalToken`). OAuth endpoints: `/oauth/authorize` (ours), `/oauth/token` and `/oauth/register` (provider).
 
 **Bindings (`wrangler.jsonc`):**
 
@@ -89,13 +89,15 @@ backend/
 | `DB` | D1 `eddy` | M1 | |
 | `MEDIA` | R2 `eddy-media` | M2 | |
 | `OAUTH_KV` | KV | M4 | |
-| `MCP_OBJECT` | Durable Object class `EddyMcp` | M4 | SQLite-backed, migration tag `v1` |
+| `PUBLIC_BASE_URL` | var | M4 | `"https://api.eddy.au"`; `http://localhost:8787` in `.dev.vars`; pinned to the prod value in `vitest.config.ts`. The OAuth resource origin |
 | `SESSION_SECRET` | secret | M1 | |
 | `APPLE_BUNDLE_ID` | var | M1 | `"au.eddy.app"` |
 | `APPLE_SERVICES_ID` | var | M4 | `"au.eddy.web"` |
 | `DEV_AUTH` | var | M1 | `"1"` in `.dev.vars` and tests only; never set in prod |
 | `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | secrets | M4 | web SIWA client secret |
 | `USDA_API_KEY` | secret | M9 | |
+
+**Compatibility flags (M4):** `nodejs_compat` (the Agents SDK uses `node:async_hooks`) and `global_fetch_strictly_public` (needed for OAuth Client ID Metadata Documents).
 
 **Routes:** `routes: [{ "pattern": "api.eddy.au", "custom_domain": true }]`. **Cron:** `"triggers": { "crons": ["0 17 * * *"] }` (03:00 AEST nightly snapshot, M3).
 
@@ -448,7 +450,7 @@ enum SyncRegistry { static let types: [any SyncRecord.Type] }   // each mileston
    - Widget ID `au.eddy.app.widgets`.
    - Services ID `au.eddy.web` (M4) with return URL `https://api.eddy.au/oauth/apple/callback`.
    - A Sign in with Apple key (.p8) for the web client secret (M4).
-2. **Cloudflare:** the `eddy.au` zone added to the account (for the custom domain), then `wrangler secret put SESSION_SECRET`, and (M2) `wrangler r2 bucket create eddy-media` once before the first M2 deploy.
+2. **Cloudflare:** the `eddy.au` zone added to the account (for the custom domain), then `wrangler secret put SESSION_SECRET`, and (M2) `wrangler r2 bucket create eddy-media` once before the first M2 deploy. (M4) The `OAUTH_KV` namespace (title `eddy-api-OAUTH_KV`) exists and its id is in `backend/wrangler.jsonc`; for web Sign in with Apple, `wrangler secret put APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (the .p8 contents).
 3. **Local:** put the Team ID in `ios/Config/Local.xcconfig` for device builds.
 
 Plans deliver code that runs and is tested locally, on the simulator with dev auth and with `wrangler dev`. Deployment steps check these prerequisites and skip with a clear message when they are missing.
@@ -470,3 +472,13 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
    - Imported cardio sets have `rir = null`.
    - `external_ref = "hevy:<start UTC ISO>|<title>"`.
    - `import_jobs.payload` is gzip+base64 JSON.
+
+## 13. M4 extension points (later milestones extend these; do not fork them)
+
+- **MCP tools:** add one file per tool group under `backend/src/mcp/tools/<group>.ts` that exports `register<Group>Tools(server: McpServer, ctx: ToolContext): void`, then append it to `MCP_REGISTRARS` in `backend/src/mcp/registry.ts`. Tools call services, wrap their bodies in `run(async () => …)` from `mcp/result.ts`, declare `inputSchema: z.object({...})` (zod 4 with `@modelcontextprotocol/server@2.0.0`), and read the user from `ctx.userId`. There is no `McpAgent`, no `this.props` and no MCP Durable Object.
+- **MCP tests:** `backend/test/mcp-harness.ts` provides `connectDirect(userId)`, `connectWithToken(token)`, `callJson(client, name, args)` and `callError(client, name, args)`.
+- **Plan rules:** append a `PlanRule` to `PLAN_RULES` in `backend/src/engine/validate-plan.ts` (M5: `straight_arm_spacing`, `skill_step_jump`; M6: `interference`). Rules receive a `PlanRuleContext` (`engine`, `exercises` with `straightArm`, `profile`, `plan`, `earlierPlans`, `eventsBefore`, `eventsWithPlan`, `trainedMuscles`, `muscleParams`, `timezone`). `eventsBefore` never contains the candidate plan's own sets (R6).
+- **Projection event sources:** there is no separate list. `projectEvents` calls M3's `allEvents(input)` in `backend/src/engine/events.ts`, so M6 (`activityEvents`) and M8 (`gtgEvents`) append there once and both the training state and plan validation see the new source. A plan that says "append to `PROJECTION_EVENT_SOURCES`" means this.
+- **Server-side writes to synced tables:** use `writeSyncedRow(db, userId, table, fullRow)` from `backend/src/db/server-write.ts` (it reserves the `server_seq` inside the write, like M1's sync).
+- **Actionable errors:** throw `ApiError` with a message that says how to fix the call. Unknown exercise ids go through `assertKnownExercises` / `requireExercise` in `backend/src/exercises/resolve.ts`.
+- **Request bodies:** parse with M1's `readJson(c, schema)` (`backend/src/lib/http.ts`); there is no `lib/body.ts`.

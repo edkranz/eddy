@@ -1,11 +1,31 @@
+import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { buildApp } from './app';
-import { writeRecoverySnapshots } from './cron/snapshots';
+import { scheduled } from './cron';
 import type { Env } from './env';
+import { mcpApiHandler } from './mcp/handler';
+import { buildOAuthOptions } from './oauth/provider';
 
 const app = buildApp();
+const defaultHandler: ExportedHandler<Env> = {
+  fetch: (request, env, ctx) => app.fetch(request, env, ctx),
+};
 
-export async function scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-  ctx.waitUntil(writeRecoverySnapshots(env, controller.scheduledTime));
+/** One provider per public origin: the OAuth resource must equal the origin clients call (prod or wrangler dev). */
+const providers = new Map<string, OAuthProvider<Env>>();
+
+function providerFor(env: Env): OAuthProvider<Env> {
+  const base = env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  let provider = providers.get(base);
+  if (!provider) {
+    provider = new OAuthProvider<Env>(buildOAuthOptions(base, { api: mcpApiHandler, default: defaultHandler }));
+    providers.set(base, provider);
+  }
+  return provider;
 }
 
-export default { fetch: app.fetch, scheduled } satisfies ExportedHandler<Env>;
+export default {
+  fetch(request, env, ctx) {
+    return providerFor(env).fetch(request, env, ctx);
+  },
+  scheduled,
+} satisfies ExportedHandler<Env>;

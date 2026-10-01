@@ -3,32 +3,53 @@ import { createExecutionContext, env } from 'cloudflare:test';
 import { serveMcp } from '../src/mcp/handler';
 import { BASE, workerFetch } from './m4-fixtures';
 
-/** A Request built in the Worker has no Host header; the MCP handler's DNS-rebinding check requires one. */
-function withHost(req: Request): Request {
-  const headers = new Headers(req.headers);
-  headers.set('host', new URL(req.url).host);
-  return new Request(req, { headers });
+/**
+ * A Request built in the test Worker (SELF.fetch included) has no Host header, and the MCP handler's DNS-rebinding
+ * check requires one. The abort signal is dropped: `client.close()` aborts it, which workerd reports as an unhandled
+ * rejection even after the response has completed.
+ */
+function toRequest(url: string | URL, init?: RequestInit): Request {
+  const headers = new Headers(init?.headers);
+  headers.set('host', new URL(url).host);
+  return new Request(url, { ...init, headers, signal: undefined });
+}
+
+type Send = (req: Request) => Promise<Response>;
+
+/**
+ * Builds a client whose requests go through `send`. After initialize the client opens a standalone GET stream (the
+ * stateless server answers 405). `close()` waits for every in-flight request first, so none outlives the test's
+ * isolated storage.
+ */
+async function connect(send: Send, token?: string): Promise<Client> {
+  const client = new Client({ name: 'eddy-test', version: '1.0.0' });
+  const pending = new Set<Promise<unknown>>();
+  const transport = new StreamableHTTPClientTransport(new URL(`${BASE()}/mcp`), {
+    fetch: (url, init) => {
+      const p = send(toRequest(url, init));
+      pending.add(p);
+      void p.finally(() => pending.delete(p)).catch(() => undefined);
+      return p;
+    },
+    ...(token === undefined ? {} : { authProvider: { token: async () => token } }),
+  });
+  await client.connect(transport);
+  const close = client.close.bind(client);
+  client.close = async () => {
+    await Promise.allSettled([...pending]);
+    await close();
+  };
+  return client;
 }
 
 /** Connects an MCP client straight to the MCP handler as `userId`, bypassing OAuth. */
-export async function connectDirect(userId: string): Promise<Client> {
-  const client = new Client({ name: 'eddy-test', version: '1.0.0' });
-  const transport = new StreamableHTTPClientTransport(new URL(`${BASE()}/mcp`), {
-    fetch: (url, init) => serveMcp(withHost(new Request(url, init)), env, createExecutionContext(), { userId, via: 'api_key' }),
-  });
-  await client.connect(transport);
-  return client;
+export function connectDirect(userId: string): Promise<Client> {
+  return connect((req) => serveMcp(req, env, createExecutionContext(), { userId, via: 'api_key' }));
 }
 
 /** Connects through the whole Worker (OAuth provider included) with a bearer token. */
-export async function connectWithToken(token: string): Promise<Client> {
-  const client = new Client({ name: 'eddy-test', version: '1.0.0' });
-  const transport = new StreamableHTTPClientTransport(new URL(`${BASE()}/mcp`), {
-    fetch: (url, init) => workerFetch(url, init),
-    authProvider: { token: async () => token },
-  });
-  await client.connect(transport);
-  return client;
+export function connectWithToken(token: string): Promise<Client> {
+  return connect((req) => workerFetch(req), token);
 }
 
 export function textOf(result: CallToolResult): string {

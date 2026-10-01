@@ -21,6 +21,8 @@ export default defineWorkersConfig(async () => {
               TEST_MIGRATIONS: migrations,
               TEST_SEED: seed,
               DEV_AUTH: '1',
+              // Pinned so tests do not depend on a local .dev.vars (CI has none). Also the OAuth resource origin.
+              PUBLIC_BASE_URL: 'https://api.eddy.au',
               SESSION_SECRET: 'test-session-secret-at-least-32-bytes-long',
             },
           },
