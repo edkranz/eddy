@@ -6,6 +6,7 @@ import { registerPlanTools } from './tools/plans';
 import { registerPreferenceTools } from './tools/preferences';
 import { registerProfileTools } from './tools/profiles';
 import { registerRoutineTools } from './tools/routines';
+import { registerSkillsTools } from './tools/skills';
 import { registerTrainingTools } from './tools/training';
 
 /**
@@ -20,5 +21,6 @@ export const MCP_REGISTRARS: McpRegistrar[] = [
   registerPreferenceTools,
   registerRoutineTools,
   registerPlanTools,
+  registerSkillsTools,
   registerDocsAndPrompts,
 ];
