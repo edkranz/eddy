@@ -40,4 +40,25 @@ enum UITestSeeder {
         }
         try context.save()
     }
+
+    /// GET /v1/training-state stand-in for UI-test mode, so the heatmap never calls the network.
+    /// Chest is still recovering after the seeded workout; triceps is ready.
+    nonisolated static func trainingStateJSON(now: Date = .now) -> Data {
+        let asOf = ISO8601.string(from: now)
+        let chestReady = ISO8601.string(from: now.addingTimeInterval(20 * 3_600))
+        let json = """
+        {
+          "as_of": "\(asOf)", "params_version": 1,
+          "muscles": [
+            { "id": "chest", "recovery_pct": 62, "ready_at": "\(chestReady)", "weekly_hard_sets": 2,
+              "target_min": 10, "target_max": 20 },
+            { "id": "triceps", "recovery_pct": 94, "ready_at": null, "weekly_hard_sets": 1,
+              "target_min": 10, "target_max": 20 }
+          ],
+          "exercises_next": [], "skills": [], "activities_7d": null, "protein": null, "gtg": [],
+          "equipment_profile_today": null
+        }
+        """
+        return Data(json.utf8)
+    }
 }

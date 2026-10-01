@@ -15,6 +15,16 @@ struct AppShellTests {
         #expect(app.settings?.defaultRestS == 90)
     }
 
+    /// UI-test mode never calls the network: the heatmap card's refresh is served a seeded state.
+    @Test func uiTestingTrainingStateIsSeededNotFetched() async throws {
+        let app = AppModel(uiTesting: true)
+        await app.trainingState.refresh()
+        #expect(app.trainingState.lastError == nil)
+        let state = try #require(app.trainingState.state)
+        #expect(state.muscles.map(\.id) == ["chest", "triceps"])
+        #expect(state.muscles.first?.readyAt != nil)
+    }
+
     @Test func startFinishAndCloseWorkout() throws {
         let app = AppModel(uiTesting: true)
         let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first)

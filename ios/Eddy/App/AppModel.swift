@@ -53,8 +53,15 @@ final class AppModel {
         auth = AuthManager(api: api, tokens: tokens)
         relay.auth = auth
         let client = api
+        // UI-test mode serves a seeded state: no network call for the heatmap.
+        let fetchTrainingState: @Sendable () async throws -> Data
+        if uiTesting {
+            fetchTrainingState = { UITestSeeder.trainingStateJSON() }
+        } else {
+            fetchTrainingState = { try await client.sendData(Endpoints.trainingState()) }
+        }
         trainingState = TrainingStateStore(
-            fetch: { try await client.sendData(Endpoints.trainingState()) },
+            fetch: fetchTrainingState,
             cacheURL: uiTesting
                 ? FileManager.default.temporaryDirectory.appending(path: "eddy-uitesting/training-state.json")
                 : TrainingStateStore.defaultCacheURL)
