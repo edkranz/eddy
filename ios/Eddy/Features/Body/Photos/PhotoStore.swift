@@ -19,6 +19,10 @@ struct PhotoStore: Sendable {
         try? Data(contentsOf: url(for: id))
     }
 
+    func remove(id: UUID) {
+        try? FileManager.default.removeItem(at: url(for: id))
+    }
+
     /// Deletes every cached photo (sign-out), so the next account never finds this user's images on disk.
     func removeAll() throws {
         guard FileManager.default.fileExists(atPath: directory.path) else { return }

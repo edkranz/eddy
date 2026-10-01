@@ -71,11 +71,14 @@ final class AppModel {
 
     /// Called when signed in and whenever the app becomes active.
     func refresh(afterLocalChange: Bool = false) async {
-        guard auth.userId != nil, let syncEngine else { return }
+        guard let userId = auth.userId, let syncEngine else { return }
+        if (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true { activeSession = nil }
         isSyncing = true
         defer { isSyncing = false }
         do {
             try await reference.refresh()
+            // Photos added offline upload here too, not only while the photos screen is open.
+            await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             try await syncEngine.sync(afterLocalChange: afterLocalChange)
             lastSyncError = nil
         } catch {
@@ -161,7 +164,10 @@ final class AppModel {
 
     /// Pushes what it can, then signs out and clears local user data and the sync cursor.
     func signOut() async {
-        if let syncEngine { _ = try? await syncEngine.sync() }
+        if let syncEngine {
+            await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
+            _ = try? await syncEngine.sync()
+        }
         restTimer.skip()
         activeSession = nil
         try? LocalStore.wipeUserData(context)

@@ -2,6 +2,25 @@ import Foundation
 import SwiftData
 
 enum LocalStore {
+    /// The user id whose rows this store holds.
+    nonisolated static let ownerKey = "eddy.store.owner"
+
+    /// Makes the store belong to `userId`. A forced sign-out (rejected refresh token) keeps local data, so the
+    /// same user loses nothing; when a different account signs in, the previous user's rows, sync cursor and
+    /// cached photos are wiped before anything syncs. Returns true when it wiped.
+    @MainActor
+    @discardableResult
+    static func claim(for userId: String, defaults: UserDefaults, photos: PhotoStore = .shared,
+                      _ context: ModelContext) throws -> Bool {
+        let owner = defaults.string(forKey: ownerKey)
+        defer { defaults.set(userId, forKey: ownerKey) }
+        guard let owner, owner != userId else { return false }
+        try wipeUserData(context)
+        defaults.removeObject(forKey: SyncEngine.cursorKey)
+        try? photos.removeAll()
+        return true
+    }
+
     /// Removes every user-owned row (not reference data). Used on sign-out so a different
     /// account never sees the previous user's data. This is a local reset, not a sync delete.
     @MainActor

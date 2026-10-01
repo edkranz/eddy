@@ -26,16 +26,27 @@ final class PhotoUploader {
         return photo
     }
 
+    /// Tombstones the photo (synced like any delete) and removes its cached JPEG from this device.
+    func delete(_ photo: ProgressPhoto, in context: ModelContext) throws {
+        photo.markDeleted()
+        store.remove(id: photo.id)
+        try context.save()
+    }
+
     /// Uploads every pending, non-deleted photo. Failures stay pending. Returns the number uploaded.
     @discardableResult
     func uploadPending(in context: ModelContext) async -> Int {
         let pending = (try? context.fetch(FetchDescriptor<ProgressPhoto>(
             predicate: #Predicate { $0.isUploaded == false && $0.deletedAt == nil }))) ?? []
         var uploaded = 0
-        for photo in pending {
-            guard let jpeg = store.load(id: photo.id) else { continue }
+        for pendingPhoto in pending {
+            let id = pendingPhoto.id
+            guard let jpeg = store.load(id: id) else { continue }
             do {
-                let row = try await api.upload(id: photo.id, pose: photo.pose, at: photo.at, jpeg: jpeg)
+                let row = try await api.upload(id: id, pose: pendingPhoto.pose, at: pendingPhoto.at, jpeg: jpeg)
+                // The user may have deleted the photo (or signed out) while it uploaded. Leave a tombstone dirty so
+                // it still syncs; the server then purges the bytes.
+                guard let photo = try? ProgressPhoto.find(id: id, in: context), photo.deletedAt == nil else { continue }
                 photo.r2Key = row.r2Key
                 photo.serverSeq = row.serverSeq
                 photo.isUploaded = true

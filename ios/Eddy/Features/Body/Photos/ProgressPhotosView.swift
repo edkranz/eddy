@@ -107,8 +107,7 @@ struct ProgressPhotosView: View {
     }
 
     private func delete(_ photo: ProgressPhoto) {
-        photo.markDeleted()
-        try? context.save()
+        try? uploader.delete(photo, in: context)
         selection.removeAll { $0 == photo.id }
         app.requestSync()
     }

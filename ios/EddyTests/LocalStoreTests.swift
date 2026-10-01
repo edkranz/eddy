@@ -28,4 +28,30 @@ struct LocalStoreTests {
         #expect(try context.fetch(FetchDescriptor<UserSettings>()).isEmpty)
         #expect(LocalStore.pendingChanges(context) == 0)
     }
+
+    /// A forced sign-out (rejected refresh token) keeps local data so the same user loses nothing. If a different
+    /// account signs in next, the previous user's rows, cursor and cached photos must go before anything syncs.
+    @Test func claimingTheStoreForADifferentUserWipesThePreviousUsersData() throws {
+        let context = try makeContext()
+        let defaults = makeDefaults()
+        let photos = PhotoStore(directory: FileManager.default.temporaryDirectory.appending(path: "eddy-claim-\(UUID().uuidString)"))
+        let a = UUIDv7.string(), b = UUIDv7.string()
+
+        try LocalStore.claim(for: a, defaults: defaults, photos: photos, context)   // first sign-in: nothing to wipe
+        context.insert(BodyMeasurement(kind: "weight", value: 80, unit: "kg", at: t0))
+        try context.save()
+        defaults.set(42, forKey: SyncEngine.cursorKey)
+        let cached = UUID()
+        try photos.save(Data([1]), id: cached)
+
+        try LocalStore.claim(for: a, defaults: defaults, photos: photos, context)   // same user again: keep
+        #expect(try context.fetchCount(FetchDescriptor<BodyMeasurement>()) == 1)
+        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 42)
+
+        try LocalStore.claim(for: b, defaults: defaults, photos: photos, context)   // another account: wipe
+        #expect(try context.fetchCount(FetchDescriptor<BodyMeasurement>()) == 0)
+        #expect(defaults.object(forKey: SyncEngine.cursorKey) == nil)
+        #expect(photos.load(id: cached) == nil)
+        #expect(defaults.string(forKey: LocalStore.ownerKey) == b)
+    }
 }

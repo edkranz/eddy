@@ -114,4 +114,56 @@ struct PhotoPlumbingTests {
         #expect(store.load(id: id) == nil)
         try store.removeAll()   // a missing directory is fine
     }
+
+    @Test func aPhotoDeletedDuringItsUploadStaysDeletedAndKeepsItsTombstoneQueued() async throws {
+        let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let store = tempStore()
+        let setup = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }), store: store)
+        let photo = try setup.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: context)
+        let id = photo.id
+
+        // The user deletes the photo while its upload is in flight; the server still answers 201.
+        let transport = DeletingTransport(container: container, store: store, photoId: id, body: uploadedJSON)
+        let uploader = PhotoUploader(api: PhotoAPI(transport: transport), store: store)
+        #expect(await uploader.uploadPending(in: context) == 0)
+
+        let after = try #require(try ProgressPhoto.find(id: id, in: context))
+        #expect(after.deletedAt != nil)
+        #expect(after.needsSync)   // the tombstone still gets pushed
+        #expect(store.load(id: id) == nil)
+    }
+
+    @Test func deleteTombstonesThePhotoAndRemovesTheCachedFile() throws {
+        let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let store = tempStore()
+        let uploader = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }), store: store)
+        let photo = try uploader.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: container.mainContext)
+        try uploader.delete(photo, in: container.mainContext)
+        #expect(photo.deletedAt != nil && photo.needsSync)
+        #expect(store.load(id: photo.id) == nil)
+    }
+}
+
+/// Deletes the photo (as the user would, on the main actor) while the upload request is in flight.
+private struct DeletingTransport: AuthorizedTransport {
+    let container: ModelContainer
+    let store: PhotoStore
+    let photoId: UUID
+    let body: Data
+    let baseURL = URL(string: "https://api.test")!
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let id = photoId
+        let container = container
+        let store = store
+        await MainActor.run {
+            let context = container.mainContext
+            if let photo = try? ProgressPhoto.find(id: id, in: context) {
+                try? PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }),
+                                   store: store).delete(photo, in: context)
+            }
+        }
+        return (body, HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!)
+    }
 }
