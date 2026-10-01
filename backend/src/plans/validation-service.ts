@@ -8,9 +8,14 @@ import { localDate } from '../lib/time';
 import { zonedDateTimeToEpoch } from '../lib/zoned';
 import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
+import { loadOtherPlanned } from './other-planned';
 import { loadPlanSettings } from './settings';
 
-export interface ValidateArgs { date: string; doc: TemplateDoc; profile: PlanProfile | null; excludePlanId?: string }
+export interface ValidateArgs {
+  date: string; doc: TemplateDoc; profile: PlanProfile | null; excludePlanId?: string;
+  /** M6: the candidate's variant_group, so the interference rule skips its alternatives. */
+  variantGroup?: string | null;
+}
 export interface ValidationOutcome { warnings: Warning[]; at: number; timezone: string }
 
 function toPlanExercises(catalog: Map<string, CatalogExercise>): Map<string, PlanExercise> {
@@ -69,9 +74,14 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
   const laterPlans = (
     await earlierSessions(db, userId, addDays(args.date, 1), addDays(args.date, 3), args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
   ).filter((p) => p.at > at);
+  // M6 interference compares the candidate with planned sessions from the day before to the day after.
+  const otherPlanned = await loadOtherPlanned(db, userId, args.date, {
+    excludeId: args.excludePlanId ?? null, variantGroup: args.variantGroup ?? null, now,
+  });
   const engine = await loadEngineInput(db, userId, now);
-  // M3 loads only the exercises in the logged sets; the projected sessions need theirs too.
-  const missing = [...new Set([args.doc, ...earlierPlans.map((p) => p.doc)].flatMap(docExerciseIds))].filter((id) => !engine.exercises.has(id));
+  // M3 loads only the exercises in the logged sets; the projected and neighbouring sessions need theirs too.
+  const docs = [args.doc, ...earlierPlans.map((p) => p.doc), ...otherPlanned.map((p) => p.doc)];
+  const missing = [...new Set(docs.flatMap(docExerciseIds))].filter((id) => !engine.exercises.has(id));
   if (missing.length > 0) {
     for (const [id, e] of await loadEngineExercises(db, userId, missing)) engine.exercises.set(id, e);
   }
@@ -82,6 +92,7 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
     plan: { id: args.excludePlanId ?? 'candidate', doc: args.doc, at },
     earlierPlans,
     laterPlans,
+    otherPlanned,
     timezone: settings.timezone,
   });
   return { warnings, at, timezone: settings.timezone };

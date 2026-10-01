@@ -81,7 +81,7 @@ export async function createPlannedWorkout(
   db: D1Database, userId: string, input: CreatePlanInput, opts: { createdBy: 'claude' | 'user'; now: number },
 ) {
   const profile = input.equipment_profile ? await resolveEquipmentProfile(db, userId, input.equipment_profile) : null;
-  const { warnings } = await validatePlanForUser(db, userId, { date: input.date, doc: input.doc, profile }, opts.now);
+  const { warnings } = await validatePlanForUser(db, userId, { date: input.date, doc: input.doc, profile, variantGroup: input.variant_group ?? null }, opts.now);
   const id = uuidv7();
   const row = await writeSyncedRow(db, userId, 'planned_workouts', {
     id, date: input.date, name: input.name, status: 'planned', created_by: opts.createdBy, rationale: input.rationale,
@@ -125,7 +125,7 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
 
   let warnings = current.engine_warnings;
   if (next.status === 'planned') {
-    ({ warnings } = await validatePlanForUser(db, userId, { date: next.date, doc: next.doc, profile, excludePlanId: current.id }, now));
+    ({ warnings } = await validatePlanForUser(db, userId, { date: next.date, doc: next.doc, profile, excludePlanId: current.id, variantGroup: next.variant_group }, now));
   }
   const row = await writeSyncedRow(db, userId, 'planned_workouts', toRow({ ...next, engine_warnings: warnings }));
   return { planned_workout: toDto(row), warnings };

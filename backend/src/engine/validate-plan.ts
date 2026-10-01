@@ -3,6 +3,7 @@ import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
+import { interferenceRule, type PlannedSessionRef } from './interference';
 import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
 import type { EngineInput, FatigueEvent, MuscleParams } from './types';
@@ -32,6 +33,11 @@ export interface PlanValidationInput {
    * they never enter the fatigue projection.
    */
   laterPlans?: ProjectedPlan[];
+  /**
+   * M6: planned sessions on the day before, the same day and the day after (not alternatives in the candidate's
+   * variant group). Only the interference rule reads them; they never enter the fatigue projection.
+   */
+  otherPlanned?: PlannedSessionRef[];
   timezone: string;
 }
 export interface PlanRuleContext extends PlanValidationInput {
@@ -131,13 +137,14 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
   return out;
 };
 
-/** Plan checks. M5 appends straight-arm spacing and skill-step jumps; M6 appends interference. */
+/** Plan checks. M5 appended straight-arm spacing and skill-step jumps; M6 appended interference. */
 export const PLAN_RULES: PlanRule[] = [
   underRecoveredRule,
   overWeeklyMaxRule,
   equipmentMissingRule,
   straightArmSpacingRule,
   skillStepJumpRule,
+  interferenceRule,
 ];
 
 /** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */

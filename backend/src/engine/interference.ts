@@ -7,6 +7,7 @@ import {
   type HrParams,
 } from './cardio';
 import type { EngineExercise, EngineInput } from './types';
+import type { PlanRule } from './validate-plan';
 
 type TemplateItem = TemplateDoc['blocks'][number]['items'][number];
 type TemplateSet = TemplateItem['sets'][number];
@@ -209,3 +210,7 @@ export function interferenceWarnings({ input, doc, at, otherPlanned }: Interfere
 
   return warnings;
 }
+
+/** Registered in PLAN_RULES. Reads the candidate from ctx.plan, history from ctx.engine and neighbours from ctx.otherPlanned. */
+export const interferenceRule: PlanRule = (ctx) =>
+  interferenceWarnings({ input: ctx.engine, doc: ctx.plan.doc, at: ctx.plan.at, otherPlanned: ctx.otherPlanned ?? [] });
