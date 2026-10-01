@@ -13,6 +13,7 @@ enum EddySchema {
         Skill.self, SkillStep.self, SkillGoal.self, SkillMeasurement.self,
         ImportedActivity.self,
         GTGProgram.self, GTGSet.self,
+        Food.self, CustomFood.self, FoodLog.self, SavedMeal.self,
     ]
 
     /// Opens the store. If an on-disk store cannot be opened (for example a development build

@@ -44,6 +44,13 @@ enum LocalStore {
         try context.delete(model: ImportedActivity.self)
         try context.delete(model: GTGSet.self)
         try context.delete(model: GTGProgram.self)
+        try context.delete(model: FoodLog.self)
+        try context.delete(model: SavedMeal.self)
+        try context.delete(model: CustomFood.self)
+        // Cached and reference foods carry no user data, but "Recent" (lastUsedAt) does.
+        for food in try context.fetch(FetchDescriptor<Food>(predicate: #Predicate { $0.lastUsedAt != nil })) {
+            food.lastUsedAt = nil
+        }
         try context.save()
     }
 

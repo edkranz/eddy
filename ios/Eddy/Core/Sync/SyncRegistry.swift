@@ -21,6 +21,9 @@ enum SyncRegistry {
         ImportedActivity.self,
         GTGProgram.self,
         GTGSet.self,
+        CustomFood.self,
+        FoodLog.self,
+        SavedMeal.self,
     ]
 
     static func type(forTable table: String) -> (any SyncRecord.Type)? {
