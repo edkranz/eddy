@@ -3,6 +3,7 @@ import { requireUser } from '../auth/middleware';
 import { decodeRow, SYNC_TABLES } from '../db/sync-tables';
 import type { AppEnv } from '../env';
 import { badRequest } from '../lib/errors';
+import { loadSkillReference } from '../skills/reference';
 
 export const referenceRoutes = new Hono<AppEnv>();
 referenceRoutes.use('*', requireUser);
@@ -29,5 +30,6 @@ referenceRoutes.get('/', async (c) => {
     version,
     muscles: muscles.results.map((m) => ({ ...m, musclemap_ids: JSON.parse(m.musclemap_ids as string) as string[] })),
     exercises: exercises.results.map((e) => decodeRow(SYNC_TABLES.exercises!, e)),
+    ...(await loadSkillReference(db, since)),
   });
 });

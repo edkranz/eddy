@@ -66,6 +66,17 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     json: ['doc', 'engine_warnings'],
     bool: [],
   },
+  // M5
+  user_skill_goals: {
+    columns: ['id', 'skill_id', 'current_step_id', 'active', 'started_at', 'step_history'],
+    json: ['step_history'],
+    bool: ['active'],
+  },
+  skill_measurements: {
+    columns: ['id', 'skill_id', 'step_id', 'metric', 'value', 'unit', 'at'],
+    json: [],
+    bool: [],
+  },
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
