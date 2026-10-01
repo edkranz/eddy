@@ -1,8 +1,9 @@
-import { AuthorizationError, CimdFetchError, type AuthRequest } from '@cloudflare/workers-oauth-provider';
+import { AuthorizationError, authorizationErrorRedirect, CimdFetchError, type AuthRequest } from '@cloudflare/workers-oauth-provider';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import type { EddyAuthProps } from '../mcp/context';
-import { appleWebConfigured, buildAppleAuthorizeUrl } from './apple-web';
+import { ApiError } from '../lib/errors';
+import { appleWeb, appleWebConfigured, buildAppleAuthorizeUrl } from './apple-web';
 import { APPLE_NOT_CONFIGURED, consentPage, htmlResponse, messagePage } from './pages';
 import { findOrCreateUserByAppleSub } from './users';
 
@@ -74,5 +75,34 @@ oauthRoutes.post('/authorize', async (c) => {
     }));
   } catch (e) {
     return renderOAuthError(e);
+  }
+});
+
+oauthRoutes.get('/apple/callback', async (c) => {
+  let resumed: Awaited<ReturnType<typeof c.env.OAUTH_PROVIDER.finishUpstream>>;
+  try {
+    resumed = await c.env.OAUTH_PROVIDER.finishUpstream(c.req.raw);
+  } catch (e) {
+    return renderOAuthError(e);
+  }
+  const { request, headers } = resumed;
+  const url = new URL(c.req.url);
+  const code = url.searchParams.get('code');
+  if (url.searchParams.get('error') || !code) {
+    return redirectWith(headers, authorizationErrorRedirect(request, 'access_denied', 'Sign in with Apple was cancelled'));
+  }
+  if (!appleWebConfigured(c.env)) {
+    return htmlResponse(messagePage(APPLE_NOT_CONFIGURED, 'Close this window and connect Claude Code with an API key from the Eddy app instead.'), 503, headers);
+  }
+  try {
+    const idToken = await appleWeb.exchangeCode(c.env, code);
+    const { sub, email } = await appleWeb.verifyIdToken(idToken, c.env.APPLE_SERVICES_ID);
+    const userId = await findOrCreateUserByAppleSub(c.env.DB, sub, email ?? null);
+    return await completeFor(c.env, request, userId, 'apple', headers);
+  } catch (e) {
+    if (e instanceof ApiError) {
+      return htmlResponse(messagePage('Sign in with Apple failed', `${e.message}. Close this window and try connecting again.`), e.status >= 500 ? 502 : 401, headers);
+    }
+    throw e;
   }
 });
