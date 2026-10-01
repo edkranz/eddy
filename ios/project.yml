@@ -40,7 +40,6 @@ targets:
         CFBundleDisplayName: Eddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        EddyAPIBaseURL: $(API_BASE_URL)
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

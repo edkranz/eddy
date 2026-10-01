@@ -5,9 +5,8 @@
 EDDY_APP_BUNDLE_ID = au.eddy.app
 EDDY_WIDGETS_BUNDLE_ID = au.eddy.app.widgets
 
-// "//" starts a comment in xcconfig files, so the scheme separator is split with $().
-API_BASE_URL[config=Debug] = http:/$()/localhost:8787
-API_BASE_URL[config=Release] = https:/$()/api.eddy.au
+// The API base URL is resolved in code (AppConfig.apiBaseURL): localhost for Debug Simulator builds,
+// https://api.eddy.au otherwise, overridable with -eddy-api-base-url or EDDY_API_BASE_URL.
 
 // Simulator builds sign locally, so no team is needed to run tests.
 CODE_SIGN_IDENTITY[sdk=iphonesimulator*] = -

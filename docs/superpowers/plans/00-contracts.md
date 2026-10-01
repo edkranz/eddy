@@ -356,7 +356,7 @@ outputs:
 ```
 ios/
   project.yml                              XcodeGen: targets Eddy (app), EddyWidgets (widget ext: Live Activity), EddyTests, EddyUITests
-  Config/Base.xcconfig                     API_BASE_URL, bundle IDs; Debug: http://localhost:8787, Release: https://api.eddy.au
+  Config/Base.xcconfig                     bundle IDs, simulator signing
   Config/Local.xcconfig                    (gitignored) DEVELOPMENT_TEAM = XXXXXXXXXX
   Shared/RestTimerAttributes.swift         ActivityAttributes shared by app + widget
   Eddy/
@@ -424,7 +424,7 @@ enum SyncRegistry { static let types: [any SyncRecord.Type] }   // each mileston
 
 **Other conventions:**
 - **Units:** `UnitFormatter` converts kg ↔ lb for display and input only. Stored values are always kg.
-- **API base URL:** read from Info.plist key `EddyAPIBaseURL` (from the xcconfig).
+- **API base URL:** resolved in `AppConfig.apiBaseURL()`: `http://localhost:8787` for Debug Simulator builds, `https://api.eddy.au` otherwise (including Debug on a physical iPhone). Override with the launch argument `-eddy-api-base-url <url>` or env `EDDY_API_BASE_URL`. The dev sign-in button shows only in Debug Simulator builds.
 - **Tests:**
   - `xcodebuild test -project ios/Eddy.xcodeproj -scheme Eddy -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.2'`
   - run `xcodegen generate --spec ios/project.yml` first.

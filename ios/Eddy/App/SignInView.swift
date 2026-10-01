@@ -28,14 +28,16 @@ struct SignInView: View {
             .signInWithAppleButtonStyle(.black)
             .frame(height: 50)
             #if DEBUG
-            Button("Dev sign-in") {
-                Task {
-                    working = true
-                    await app.auth.devSignIn()
-                    working = false
+            if AppConfig.showsDevSignIn {
+                Button("Dev sign-in") {
+                    Task {
+                        working = true
+                        await app.auth.devSignIn()
+                        working = false
+                    }
                 }
+                .accessibilityIdentifier("devSignIn")
             }
-            .accessibilityIdentifier("devSignIn")
             #endif
             if working { ProgressView() }
             if let error = app.auth.lastError {
