@@ -31,6 +31,13 @@ struct HistoryView: View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink {
+                        ActivitiesListView()
+                    } label: {
+                        Label("Runs & activities", systemImage: "figure.run")
+                    }
+                }
+                Section {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
                                       workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
                                       calendar: calendar)
