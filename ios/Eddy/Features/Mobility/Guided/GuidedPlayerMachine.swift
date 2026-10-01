@@ -40,6 +40,9 @@ struct GuidedPlayerMachine: Sendable {
     /// Wall-clock start of the current step, shifted forward by pauses.
     private(set) var stepStart = Date.distantPast
     private(set) var pausedAt: Date?
+    /// When the routine ended: the last step's deadline on a natural finish (even if the app only noticed later, after
+    /// being suspended), or the moment the user ended it early.
+    private(set) var finishedAt: Date?
     private var firedCues: Set<Int> = []
 
     init(steps: [GuidedStep]) { self.steps = steps }
@@ -93,6 +96,7 @@ struct GuidedPlayerMachine: Sendable {
         let effects = complete(at: now, elapsedS: elapsed(at: now))
         phase = .finished
         pausedAt = nil
+        finishedAt = now
         return effects + [.haptic(.finish), .finished]
     }
 
@@ -127,13 +131,14 @@ struct GuidedPlayerMachine: Sendable {
 
     private mutating func advance(from start: Date, now: Date) -> [GuidedEffect] {
         let next = index + 1
-        guard next < steps.count else { return finishRun() }
+        guard next < steps.count else { return finishRun(at: start) }
         return enter(next, at: start, announce: now.timeIntervalSince(start) < Self.staleCueS)
     }
 
-    private mutating func finishRun() -> [GuidedEffect] {
+    private mutating func finishRun(at end: Date) -> [GuidedEffect] {
         phase = .finished
         pausedAt = nil
+        finishedAt = end
         return [.haptic(.finish), .speak(Self.completeText), .finished]
     }
 

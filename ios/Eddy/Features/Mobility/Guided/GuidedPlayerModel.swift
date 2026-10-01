@@ -71,6 +71,7 @@ final class GuidedPlayerModel {
         guard machine.phase == .idle else { return }
         keepAwake(true) // the screen stays on while the routine runs; released on finish, discard or close
         speaker.prepare()
+        background.prepare()
         apply(machine.start(at: clock()))
         if autoTick, machine.phase == .running { startTicking() }
     }
@@ -140,9 +141,13 @@ final class GuidedPlayerModel {
         stopTicking()
         background.cancel()
         keepAwake(false)
-        let workout = try? recorder.finish(endedAt: clock())
+        // The routine's own end, not when the app noticed it (it may have finished while the phone was locked).
+        let workout = try? recorder.finish(endedAt: machine.finishedAt ?? clock())
         didFinish = true
-        guard let workout else { return }
+        guard let workout else {
+            onDiscarded() // nothing was logged, so there is no workout: a started plan goes back to planned
+            return
+        }
         let onFinished = self.onFinished
         finishTask = Task { await onFinished(workout) }
     }

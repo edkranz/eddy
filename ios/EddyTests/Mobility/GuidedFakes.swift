@@ -31,6 +31,8 @@ struct ActiveCall: Equatable {
 @MainActor final class FakeNotifications: NotificationScheduling {
     private(set) var added: [UNNotificationRequest] = []
     private(set) var removed: [[String]] = []
+    private(set) var authorizationRequests = 0
+    func requestAuthorization() { authorizationRequests += 1 }
     func add(_ request: UNNotificationRequest) { added.append(request) }
     func removePending(ids: [String]) { removed.append(ids) }
 }

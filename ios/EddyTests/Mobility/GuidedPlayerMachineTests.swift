@@ -102,6 +102,19 @@ import Testing
         #expect(finishAgain.isEmpty)
     }
 
+    @Test func finishedAtIsTheRoutinesEndNotWhenTheAppNoticed() {
+        var natural = GuidedPlayerMachine(steps: [StepFactory.prepare("X"), StepFactory.work("X", 20)])
+        _ = natural.start(at: t0)
+        #expect(natural.finishedAt == nil)
+        _ = natural.tick(at: at(100))
+        #expect(natural.finishedAt == at(30))
+
+        var early = GuidedPlayerMachine(steps: [StepFactory.prepare("X"), StepFactory.work("X", 20)])
+        _ = early.start(at: t0)
+        _ = early.finish(at: at(15))
+        #expect(early.finishedAt == at(15))
+    }
+
     @Test func finishEarlyLogsThePartialHoldIfAtLeastFiveSeconds() {
         var a = GuidedPlayerMachine(steps: [StepFactory.prepare("X"), StepFactory.work("X", 60)])
         _ = a.start(at: t0)

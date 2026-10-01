@@ -107,6 +107,38 @@ import Testing
         #expect(r.box.awake == [true, false])
     }
 
+    @Test func startAsksOnceForNotificationPermissionForLockScreenCues() {
+        let r = rig()
+        r.model.startIfNeeded()
+        r.model.startIfNeeded()
+        #expect(r.notifications.authorizationRequests == 1)
+    }
+
+    @Test func aRoutineThatEndedWhileLockedIsSavedWithItsRealEndTime() {
+        // Locked through the end and reopened 70 s later: the workout (and the Health workout) ends at 30 s, not 100 s.
+        let r = rig()
+        r.model.startIfNeeded()
+        r.clock.now = at(3)
+        r.model.enteredBackground()
+        r.clock.now = at(100)
+        r.model.becameActive()
+        #expect(r.model.didFinish)
+        #expect(r.sink.finishedAt == at(30))
+    }
+
+    @Test func finishingWithNothingLoggedCountsAsADiscard() {
+        // A started plan must go back to planned when the session leaves no workout.
+        let r = rig()
+        r.model.startIfNeeded()
+        r.clock.now = at(10)
+        r.model.tick()
+        r.clock.now = at(12)
+        r.model.finishEarly()
+        #expect(r.model.didFinish)
+        #expect(r.box.discarded == 1)
+        #expect(r.box.workout == nil)
+    }
+
     @Test func keepsTheScreenAwakeOnlyWhileTheRoutineRuns() {
         let r = rig()
         r.model.startIfNeeded()

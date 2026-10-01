@@ -3,12 +3,18 @@ import UserNotifications
 
 @MainActor
 protocol NotificationScheduling: AnyObject {
+    /// Asks for alert + sound permission (a no-op prompt-wise once the user has answered).
+    func requestAuthorization()
     func add(_ request: UNNotificationRequest)
     func removePending(ids: [String])
 }
 
 @MainActor
 final class SystemNotificationScheduling: NotificationScheduling {
+    func requestAuthorization() {
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+    }
+
     func add(_ request: UNNotificationRequest) {
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
@@ -26,6 +32,7 @@ final class GuidedBackgroundCues {
     static let maxPending = 20
 
     private let center: NotificationScheduling
+    private var prepared = false
     private(set) var scheduledIds: [String] = []
 
     init(center: NotificationScheduling) { self.center = center }
@@ -44,6 +51,13 @@ final class GuidedBackgroundCues {
                 identifier: idPrefix + String(item.offset), content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false))
         }
+    }
+
+    /// Lock-screen cues need notification permission; the live-workout rest timer may never have asked for it.
+    func prepare() {
+        guard !prepared else { return }
+        prepared = true
+        center.requestAuthorization()
     }
 
     func schedule(_ boundaries: [GuidedPlayerMachine.Boundary], now: Date) {
