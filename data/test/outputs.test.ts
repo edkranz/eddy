@@ -11,6 +11,7 @@ const root = new URL('../../', import.meta.url);
 const jsonPath = new URL('ios/Eddy/Resources/reference.json', root);
 const sqlPath = new URL('backend/seed/reference.sql', root);
 const sourcesPath = new URL('data/sources/free-exercise-db.json', root);
+const foodsPath = new URL('data/derived/afcd-foods.json', root);
 const read = <T>(u: URL): T => JSON.parse(readFileSync(u, 'utf8')) as T;
 
 describe('committed reference outputs', () => {
@@ -50,6 +51,8 @@ describe('committed reference outputs', () => {
       exerciseDbMatches: read(new URL('data/curated/exercisedb-matches.json', root)),
       skills: await loadSkillFiles(fileURLToPath(new URL('data/skills/', root))),
       routineTemplates: read(new URL('data/curated/routine-templates.json', root)),
+      // AFCD foods are committed as data/derived/afcd-foods.json once the licence is accepted.
+      foods: existsSync(foodsPath) ? read(foodsPath) : undefined,
       previous: ref,
     });
     expect(toJson(rebuilt)).toBe(readFileSync(jsonPath, 'utf8'));
