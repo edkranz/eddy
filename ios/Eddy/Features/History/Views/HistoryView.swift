@@ -47,6 +47,11 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("History")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }
+                }
+            }
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }
         }
     }
