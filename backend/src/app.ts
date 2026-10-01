@@ -6,6 +6,7 @@ import { exerciseRoutes } from './exercises/routes';
 import { exportRoutes } from './export/routes';
 import { hevyImportRoutes } from './import/hevy/routes';
 import { errorHandler, notFound } from './lib/errors';
+import { oauthRoutes } from './oauth/routes';
 import { photoRoutes } from './photos/routes';
 import { planRoutes } from './plans/routes';
 import { referenceRoutes } from './reference/routes';
@@ -27,5 +28,6 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/training-state', trainingStateRoutes);
   app.route('/v1/api-keys', apiKeyRoutes);
   app.route('/v1/plans', planRoutes);
+  app.route('/oauth', oauthRoutes);
   return app;
 }
