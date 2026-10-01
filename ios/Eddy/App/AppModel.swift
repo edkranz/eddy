@@ -39,10 +39,19 @@ final class AppModel {
 
     var context: ModelContext { container.mainContext }
 
-    init(uiTesting: Bool = AppConfig.isUITesting) {
+    /// `defaults` and `gtgCenter` are test seams; the app passes neither.
+    init(uiTesting: Bool = AppConfig.isUITesting, defaults injectedDefaults: UserDefaults? = nil,
+         gtgCenter: (any GTGNotificationCenter)? = nil) {
         isUITesting = uiTesting
-        let defaults = uiTesting ? UserDefaults(suiteName: "eddy.uitesting")! : .standard
-        if uiTesting { defaults.removePersistentDomain(forName: "eddy.uitesting") }
+        let defaults: UserDefaults
+        if let injectedDefaults {
+            defaults = injectedDefaults
+        } else if uiTesting {
+            defaults = UserDefaults(suiteName: "eddy.uitesting")!
+            defaults.removePersistentDomain(forName: "eddy.uitesting")
+        } else {
+            defaults = .standard
+        }
         self.defaults = defaults
 
         do {
@@ -50,7 +59,7 @@ final class AppModel {
         } catch {
             fatalError("Could not open the Eddy store: \(error)")
         }
-        gtg = GTGNotificationService(container: container)
+        gtg = GTGNotificationService(container: container, center: gtgCenter ?? SystemGTGNotificationCenter())
 
         let tokens: any TokenStore = uiTesting
             ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
@@ -113,11 +122,7 @@ final class AppModel {
     /// Called when signed in and whenever the app becomes active.
     func refresh(afterLocalChange: Bool = false) async {
         guard let userId = auth.userId, let syncEngine else { return }
-        if (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true {
-            activeSession = nil
-            trainingState.clear()
-            skillProgress.clear()
-        }
+        await claimStore(for: userId)
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -230,15 +235,32 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             _ = try? await syncEngine.sync()
         }
-        restTimer.skip()
-        activeSession = nil
-        await gtg.removeAll()
+        await resetAccountState()
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
-        trainingState.clear()
-        skillProgress.clear()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
         HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
+    }
+
+    /// Makes the local store belong to `userId` (`LocalStore.claim`: wipes rows, cursor, Health anchors and photos
+    /// when another account owned it). On a wipe, the previous account's state outside the store goes too.
+    /// Returns true when it wiped.
+    @discardableResult
+    func claimStore(for userId: UUID) async -> Bool {
+        guard (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true else { return false }
+        await resetAccountState()
+        return true
+    }
+
+    /// Account state that lives outside the SwiftData rows: the live workout and rest timer, pending and delivered
+    /// GTG prompts (their text names the previous account's exercises), and the cached server responses.
+    /// Shared by sign-out and account switch so the two can never drift apart.
+    private func resetAccountState() async {
+        restTimer.skip()
+        activeSession = nil
+        await gtg.removeAll()
+        trainingState.clear()
+        skillProgress.clear()
     }
 }
