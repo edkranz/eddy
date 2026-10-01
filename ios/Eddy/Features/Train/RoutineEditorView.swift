@@ -33,6 +33,13 @@ struct RoutineEditorView: View {
                         ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
                     }
                 }
+                Section {
+                    Toggle("Guided follow-along", isOn: Binding(
+                        get: { draft.guided ?? false },
+                        set: { draft.guided = $0 ? true : nil }))
+                } footer: {
+                    Text("Start opens the hands-free player: timed holds, side switches, voice cues and haptics. Only timed and stretch items are played.")
+                }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry)
                 }

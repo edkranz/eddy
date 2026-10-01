@@ -11,6 +11,7 @@ struct TodayView: View {
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @AppStorage("eddy.today.profileId") private var preferredProfileId = ""
     @State private var errorMessage: String?
+    @State private var guidedSession: GuidedSession?
 
     static var recent: FetchDescriptor<Workout> {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
@@ -55,7 +56,7 @@ struct TodayView: View {
                             formatter: app.formatter,
                             framed: false,
                             onSelectProfile: { preferredProfileId = $0?.uuidString ?? "" },
-                            onStart: perform { try actions.start($0) },
+                            onStart: perform { try start($0) },
                             onSkip: perform { try actions.skip($0) },
                             onRestore: perform { actions.restore($0) }
                         )
@@ -92,12 +93,23 @@ struct TodayView: View {
             .toolbar { SettingsToolbarButton() }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
+            .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
             .alert("Couldn't update the plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    /// M7: a plan whose doc is `guided: true` (and has timed items) opens the follow-along player; others start live.
+    private func start(_ plan: PlannedWorkout) throws {
+        if plan.statusValue == .planned, let doc = plan.templateDoc,
+           GuidedEntryPolicy.startsGuided(doc, lookup: GuidedExerciseLookup(context: context).info(for:)) {
+            guidedSession = try app.beginGuided(GuidedSession(name: plan.name, doc: doc, routineId: nil, plannedWorkoutId: plan.id))
+            return
+        }
+        try actions.start(plan)
     }
 
     private func perform(_ action: @escaping (PlannedWorkout) throws -> Void) -> (PlannedWorkout) -> Void {

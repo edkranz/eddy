@@ -41,6 +41,11 @@ struct TrainView: View {
                     } label: {
                         Label("Exercise library", systemImage: "books.vertical")
                     }
+                    NavigationLink {
+                        MobilityLibraryView()
+                    } label: {
+                        Label("Mobility routines", systemImage: "figure.flexibility")
+                    }
                 }
                 routineSection(title: "My routines", folderId: nil)
                 ForEach(folders) { folder in
@@ -126,18 +131,35 @@ struct RoutineDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @State private var editing = false
+    @State private var guidedSession: GuidedSession?
+    @State private var guidedError: String?
 
     var body: some View {
         let routine = try? Routine.find(id: routineId, in: context)
+        let lookup = GuidedExerciseLookup(context: context)
         List {
             if let routine {
                 Section {
-                    Button {
-                        app.startWorkout(routine: routine)
-                    } label: {
-                        Label("Start routine", systemImage: "play.fill").font(.headline)
+                    // M7: a guided routine starts in the follow-along player; any routine with a timed item can be
+                    // followed along (only its timed parts play).
+                    if GuidedEntryPolicy.startsGuided(routine.doc, lookup: lookup.info(for:)) {
+                        Button {
+                            startGuided(routine)
+                        } label: {
+                            Label("Start guided", systemImage: "play.fill").font(.headline)
+                        }
+                        Button("Log manually", systemImage: "square.and.pencil") { app.startWorkout(routine: routine) }
+                    } else {
+                        Button {
+                            app.startWorkout(routine: routine)
+                        } label: {
+                            Label("Start routine", systemImage: "play.fill").font(.headline)
+                        }
+                        .accessibilityIdentifier("startRoutine")
+                        if GuidedEntryPolicy.showsFollowAlong(routine.doc, lookup: lookup.info(for:)) {
+                            Button("Follow along", systemImage: "figure.flexibility") { startGuided(routine) }
+                        }
                     }
-                    .accessibilityIdentifier("startRoutine")
                     if let notes = routine.notes { Text(notes).foregroundStyle(.secondary) }
                 }
                 ForEach(routine.doc.blocks, id: \.kind) { block in
@@ -159,6 +181,13 @@ struct RoutineDetailView: View {
         .navigationTitle(routine?.name ?? "Routine")
         .toolbar { Button("Edit") { editing = true } }
         .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }
+        .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
+        .guidedStartAlert($guidedError)
+    }
+
+    private func startGuided(_ routine: Routine) {
+        let session = GuidedSession(name: routine.name, doc: routine.doc, routineId: routine.id, plannedWorkoutId: nil)
+        do { guidedSession = try app.beginGuided(session) } catch { guidedError = error.localizedDescription }
     }
 
     /// "3 × 8–12 @2 · rest 2:00"
