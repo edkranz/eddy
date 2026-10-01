@@ -1,0 +1,342 @@
+{
+  "now": "2026-09-30T08:00:00.000Z",
+  "cases": [
+    {
+      "name": "all sets at reps_max and RIR>=2: +2.5% upper, rounded to the 2.5 kg barbell grid",
+      "why": "default compound range 6-10, RIR target 2. 100 x 1.025 = 102.5; grid = bar 20 + k x 2 x 1.25 -> 102.5 is on grid (k=33). Restart at reps_min 6.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 3}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "one set short of reps_max: +1 rep on the lowest set",
+      "why": "reps [10,10,9] -> lowest is index 2 -> 9+1 = 10; load unchanged.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 9, "rir": 2}
+      ],
+      "expected": {"action": "add_rep", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "lower body: +5%",
+      "why": "primary quads -> lower. 100 x 1.05 = 105 = 20 + 34 x 2.5 on grid.",
+      "exercise": {
+        "id": "barbell-squat",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "quads", "role": "primary"}, {"muscleId": "glutes", "role": "primary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-squat", "sort": 0, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-squat", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-squat", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "off-grid percentage rounds to the nearest plate step",
+      "why": "60 x 1.025 = 61.5; (61.5-20)/2.5 = 16.6 -> 17 -> 20 + 42.5 = 62.5; first grid point above 60 is also 62.5.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 60, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 60, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 60, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 62.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "dumbbell isolation: range 10-15, 2.5 kg steps, never rounds back to the current weight",
+      "why": "12.5 x 1.025 = 12.8125 -> nearest 2.5 step = 12.5 (= current) -> use next step above current = 15. Restart at 10.",
+      "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 12.5, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 12.5, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 12.5, "reps": 15, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 15, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "routine range 8-12 and RIR below target: repeat the load",
+      "why": "template 8-12, rir_target 2; all sets hit 12 but at RIR 1 < 2 -> repeat, same reps.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "template": {"repsMin": 8, "repsMax": 12, "holdS": null, "rirTarget": 2},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 12, "rir": 1},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 12, "rir": 1},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 12, "rir": 1}
+      ],
+      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [12, 12, 12], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 2},
+      "inventory": null
+    },
+    {
+      "name": "routine rir_target 1 is met by RIR 1",
+      "why": "template 8-12, rir_target 1; all 12 @ RIR 1 -> +2.5% -> 102.5; restart at 8.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "template": {"repsMin": 8, "repsMax": 12, "holdS": null, "rirTarget": 1},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 12, "rir": 1},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 12, "rir": 1},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 12, "rir": 1}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [8, 8, 8], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 1},
+      "inventory": null
+    },
+    {
+      "name": "only the top-weight sets of the latest session count; older sessions are ignored",
+      "why": "latest session 80x10, 100x10, 100x10 -> top sets are the two at 100 -> both at 10 @2 -> 102.5 x [6,6]. The previous session (100 x 6) is ignored.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w1-0", "workoutId": "w1", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 6, "rir": 2},
+        {"id": "w1-1", "workoutId": "w1", "workoutStartedAt": "2026-09-26T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 6, "rir": 2},
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 80, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "coarser plates (smallest 2.5 kg) give a 5 kg barbell step",
+      "why": "grid step = 2 x 2.5 = 5. 102.5 -> (102.5-20)/5 = 16.5 -> Math.round = 17 -> 105.",
+      "exercise": {
+        "id": "barbell-bench-press",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["barbell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "chest", "role": "primary"}, {"muscleId": "triceps", "role": "secondary"}]
+      },
+      "inventory": {"barKg": 20, "plates": [{"kg": 20, "count": 4}, {"kg": 2.5, "count": 2}, {"kg": 1.25, "count": 0}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null
+    },
+    {
+      "name": "bodyweight pull-up at the top of the range: add 2.5 kg",
+      "why": "bodyweight_reps, upper body, added 0 -> added 2.5; weight_kg null.",
+      "exercise": {
+        "id": "pull-up",
+        "category": "calisthenics",
+        "mechanic": "compound",
+        "equipment": [],
+        "trackingType": "bodyweight_reps",
+        "bwFactor": 1,
+        "muscles": [{"muscleId": "lats", "role": "primary"}, {"muscleId": "biceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 2.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "weighted pull-up: 10 kg -> 12.5 kg",
+      "why": "added 10 + 2.5 = 12.5.",
+      "exercise": {
+        "id": "pull-up",
+        "category": "calisthenics",
+        "mechanic": "compound",
+        "equipment": [],
+        "trackingType": "bodyweight_reps",
+        "bwFactor": 1,
+        "muscles": [{"muscleId": "lats", "role": "primary"}, {"muscleId": "biceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2, "addedKg": 10},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "addedKg": 10},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "addedKg": 10}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 12.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "assisted pull-up: reduce assistance by 2.5 kg",
+      "why": "assist 14 -> 14 - 2.5 = 11.5; added stays 0.",
+      "exercise": {
+        "id": "pull-up",
+        "category": "calisthenics",
+        "mechanic": "compound",
+        "equipment": [],
+        "trackingType": "bodyweight_reps",
+        "bwFactor": 1,
+        "muscles": [{"muscleId": "lats", "role": "primary"}, {"muscleId": "biceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2, "assistKg": 14},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "assistKg": 14},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "assistKg": 14}
+      ],
+      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": 11.5, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "assisted pull-up with 2 kg assist: assistance removed (null)",
+      "why": "max(0, 2 - 2.5) = 0 -> assist_kg null.",
+      "exercise": {
+        "id": "pull-up",
+        "category": "calisthenics",
+        "mechanic": "compound",
+        "equipment": [],
+        "trackingType": "bodyweight_reps",
+        "bwFactor": 1,
+        "muscles": [{"muscleId": "lats", "role": "primary"}, {"muscleId": "biceps", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 0, "reps": 10, "rir": 2, "assistKg": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "assistKg": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "assistKg": 2}
+      ],
+      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "hold without a template target: +2 s on the shortest hold",
+      "why": "holds [40,35,30] -> shortest index 2 -> 30 + 2 = 32.",
+      "exercise": {"id": "plank", "category": "calisthenics", "mechanic": null, "equipment": [], "trackingType": "hold", "muscles": [{"muscleId": "abs", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 0, "holdS": 40, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 1, "holdS": 35, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 2, "holdS": 30, "rir": 2}
+      ],
+      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [40, 35, 32], "reps_min": null, "reps_max": null, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "hold that meets the routine's hold_s at target RIR: next progression",
+      "why": "template hold_s 30; holds [30,30,32] all >= 30 at RIR 2 -> next_progression.",
+      "exercise": {"id": "plank", "category": "calisthenics", "mechanic": null, "equipment": [], "trackingType": "hold", "muscles": [{"muscleId": "abs", "role": "primary"}]},
+      "template": {"repsMin": null, "repsMax": null, "holdS": 30, "rirTarget": null},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 0, "holdS": 30, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 1, "holdS": 30, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 2, "holdS": 32, "rir": 2}
+      ],
+      "expected": {"action": "next_progression", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [30, 30, 32], "reps_min": null, "reps_max": null, "rir_target": 2},
+      "inventory": null
+    },
+    {
+      "name": "per-side dumbbell lunge: one target per logged row, lower body +5%",
+      "why": "6 rows (L/R x 3) of 20 kg x 10 @2 -> 20 x 1.05 = 21 -> nearest 2.5 step = 20 (= current) -> next step 22.5.",
+      "exercise": {
+        "id": "dumbbell-lunges",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["dumbbell"],
+        "trackingType": "reps_per_side",
+        "muscles": [{"muscleId": "quads", "role": "primary"}, {"muscleId": "glutes", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 0, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 1, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 2, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 3, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"},
+        {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
+        {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 22.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6, 6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "kettlebell: 4 kg steps",
+      "why": "lower body 16 x 1.05 = 16.8 -> nearest 4 kg step = 16 (= current) -> next step 20.",
+      "exercise": {
+        "id": "one-arm-kettlebell-swings",
+        "category": "strength",
+        "mechanic": "compound",
+        "equipment": ["kettlebell"],
+        "trackingType": "weight_reps",
+        "muscles": [{"muscleId": "glutes", "role": "primary"}, {"muscleId": "hamstrings", "role": "secondary"}]
+      },
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "one-arm-kettlebell-swings", "sort": 0, "weightKg": 16, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "one-arm-kettlebell-swings", "sort": 1, "weightKg": 16, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "one-arm-kettlebell-swings", "sort": 2, "weightKg": 16, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "duration exercises get no next target",
+      "why": "tracking_type duration -> null.",
+      "exercise": {"id": "rowing-stationary", "category": "cardio", "mechanic": null, "equipment": ["machine"], "trackingType": "duration", "muscles": [{"muscleId": "quads", "role": "secondary"}]},
+      "sets": [{"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "rowing-stationary", "sort": 0, "rir": 2}],
+      "expected": null,
+      "template": null,
+      "inventory": null
+    }
+  ]
+}
