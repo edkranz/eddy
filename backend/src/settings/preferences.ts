@@ -29,3 +29,10 @@ export async function setTrainingPreferences(db: D1Database, userId: string, inp
   });
   return { preferences: saved.preferences as Record<string, unknown>, preferred_training_time: saved.preferred_training_time as string };
 }
+
+/** The user's saved training preferences (user_settings.preferences), or {} when none are stored. */
+export async function loadPreferences(db: D1Database, userId: string): Promise<Record<string, unknown>> {
+  const row = await readSyncedRow(db, userId, 'user_settings', userId);
+  const prefs = row && !row.deleted_at ? row.preferences : null;
+  return prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? (prefs as Record<string, unknown>) : {};
+}

@@ -9,7 +9,7 @@ export function registerPreferenceTools(server: McpServer, ctx: ToolContext): vo
     {
       title: 'Set training preferences',
       description:
-        "Saves what the user tells you about how they want to train, so future plans respect it: goals, days_per_week, session_minutes, free-text notes and preferred_training_time (HH:MM local time, used to project recovery). Only the fields you pass change; the other fields are kept. get_training_state and the morning plan read these preferences.",
+        "Saves what the user tells you about how they want to train, so future plans respect it: goals, days_per_week, session_minutes, free-text notes and preferred_training_time (HH:MM local time, used to project recovery). Only the fields you pass change; the other fields are kept. The morning_plan prompt and get_planning_instructions include them.",
       inputSchema: SetPreferencesInput,
       annotations: { idempotentHint: true },
     },

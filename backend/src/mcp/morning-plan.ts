@@ -1,0 +1,39 @@
+import { TEMPLATE_DOC_HELP } from './doc-help';
+
+/** The planning logic, kept in one place on the server. Used by the morning_plan prompt and get_planning_instructions. */
+export function buildMorningPlanPrompt(
+  date: string, weekEnd: string, isToday: boolean, preferences: Record<string, unknown> = {},
+): string {
+  const day = isToday ? `today, ${date}` : date;
+  const prefs = Object.keys(preferences).length > 0
+    ? `My saved preferences: ${JSON.stringify(preferences)}`
+    : 'I have not saved any preferences yet. If I tell you some, store them with set_training_preferences.';
+  return `Plan Eddy training for ${day}. Eddy is my training app. Its MCP tools are the source of truth for my training data. Work through these steps in order.
+
+1. Call get_training_state. Note each muscle's recovery_pct, ready_at and weekly_hard_sets against target_min and target_max, each exercise's next_target and deload_flag, my skills, activities_7d, and equipment_profile_today.
+2. Call get_planned_workouts with from = ${date} and to = ${weekEnd}.
+   - If a plan for ${date} has status "planned", improve it with update_planned_workout instead of creating another one.
+   - If a plan for ${date} is "started", "done" or "skipped", do not change it. Tell me, then stop.
+   - Keep the rest of the week in mind so today's session fits the week.
+3. Call list_equipment_profiles. Use equipment_profile_today when it is set. If you cannot tell where I will train on ${date}, create one plan per likely profile with variant_group "${date}".
+4. Read the resource eddy://docs/training-science and follow it. The key rules:
+   - Train a muscle only if it will be at least 85-90% recovered at my training time and is still under its weekly target_max. Prefer muscles furthest below target_min.
+   - Count sets fractionally (primary 1, secondary 0.5). A hard set ends at RIR 4 or less.
+   - Use double progression. Keep each exercise's rep range and use its next_target. Add load only when next_target says so.
+   - If an exercise has a deload_flag, cut its sets by 30-50% or choose a variation.
+   - Hard runs within 24 hours affect leg training: prefer upper body or cycling on those days.
+5. Call get_workout_history for the 14 days before ${date} to see which exercises, loads and rep ranges I used. Call get_exercise_progress for the main lifts you plan to include.
+6. Design the session:
+   - Respect my preferences (goals, days per week, session length, notes). ${prefs}
+   - Vary exercises across the week. Do not repeat yesterday's session.
+   - Use only exercise ids from search_exercises, list_routines or get_workout_history. Use search_exercises(muscle=…, equipment=…) to find options that fit the equipment profile.
+   - Start with a short warm-up block (ramp sets for the first compound lift). Set rir_target on working sets, usually 1-3.
+   - If nothing is recovered enough, plan an easy session, mobility or a rest day, and say why.
+7. Call create_planned_workout (or update_planned_workout) for ${date} with a short name, the doc, the equipment_profile, and a rationale of 2-5 sentences that cites the numbers you used (recovery %, weekly sets against target, progression targets).
+8. Read the warnings it returns. For under_recovered, over_weekly_max or equipment_missing, change the plan and update it until the warnings are gone, or explain in the rationale why you accept one.
+9. Finish with a summary of 3-6 lines: the plan name, the main lifts with their targets, and any warning you accepted.
+
+${TEMPLATE_DOC_HELP}
+
+Example doc: {"v":1,"blocks":[{"kind":"warmup","items":[{"exercise_id":"<squat id>","sets":[{"type":"warmup","reps_max":8,"weight_kg":40},{"type":"warmup","reps_max":5,"weight_kg":60}]}]},{"kind":"main","items":[{"exercise_id":"<squat id>","rest_s":180,"sets":[{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":1}]}]}]}`;
+}
