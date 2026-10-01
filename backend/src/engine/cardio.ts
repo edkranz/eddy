@@ -1,5 +1,5 @@
 // Cardio → set-equivalents (SE). Constants are heuristic (docs/research/training-science.md, "Cardio").
-import type { ActivityIntensity, EngineActivity } from './types';
+import type { ActivityIntensity, ActivityType, EngineActivity, EngineInput, FatigueEvent } from './types';
 
 export const MS_PER_MIN = 60_000;
 export const MS_PER_HOUR = 3_600_000;
@@ -145,4 +145,86 @@ export function activityLoad(a: EngineActivity, hr: HrParams, history: readonly 
 
 export function isHardOrLong(load: ActivityLoad): boolean {
   return load.se >= HARD_SE || load.long;
+}
+
+type Weights = Readonly<Record<string, number>>;
+
+function scaled(w: Weights, k: number): Weights {
+  return Object.fromEntries(Object.entries(w).map(([m, v]) => [m, v * k]));
+}
+
+export const RUN_WEIGHTS: Weights = { calves: 1.0, quads: 0.8, glutes: 0.6, hamstrings: 0.5, hip_flexors: 0.5 };
+export const CYCLE_BASE_WEIGHTS: Weights = { quads: 1.0, glutes: 0.6, hamstrings: 0.3, calves: 0.3, hip_flexors: 0.3 };
+export const CYCLE_SCALE = 0.7;
+export const WALK_SCALE = 0.3;
+export const CYCLE_WEIGHTS: Weights = scaled(CYCLE_BASE_WEIGHTS, CYCLE_SCALE);
+export const WALK_WEIGHTS: Weights = scaled(RUN_WEIGHTS, WALK_SCALE);
+const NO_WEIGHTS: Weights = {};
+
+export function muscleWeights(type: ActivityType): Weights {
+  switch (type) {
+    case 'run': return RUN_WEIGHTS;
+    case 'cycle': return CYCLE_WEIGHTS;
+    case 'walk': return WALK_WEIGHTS;
+    default: return NO_WEIGHTS;
+  }
+}
+
+/** Eccentric descent damage applies to running and walking/hiking only. */
+export const DESCENT_TYPES: ReadonlySet<ActivityType> = new Set<ActivityType>(['run', 'walk']);
+export const DESCENT_SE_PER_100M = 0.5;
+export const DESCENT_SPLIT: Weights = { quads: 0.7, calves: 0.3 };
+export const HILLY_DESCENT_M = 100;
+export const REPEATED_BOUT_WINDOW_MS = 14 * MS_PER_DAY;
+export const REPEATED_BOUT_FULL_COUNT = 3;
+export const REPEATED_BOUT_MAX_REDUCTION = 0.5;
+/** Events older than this have decayed to negligible (spec §7.1). */
+export const EVENT_WINDOW_MS = 21 * MS_PER_DAY;
+
+/** Descent in metres; when Health gives only ascent, assume descent = ascent. */
+export function effectiveDescentM(a: Pick<EngineActivity, 'ascentM' | 'descentM'>): number {
+  const d = a.descentM ?? a.ascentM ?? 0;
+  return Number.isFinite(d) && d > 0 ? d : 0;
+}
+
+/** 1 − 0.5 × min(n, 3)/3, where n = hilly run/walk sessions in the 14 days before `a`. */
+export function repeatedBoutFactor(a: EngineActivity, all: readonly EngineActivity[]): number {
+  const n = all.filter(
+    (o) =>
+      o.id !== a.id &&
+      DESCENT_TYPES.has(o.type) &&
+      o.startedAt < a.startedAt &&
+      o.startedAt >= a.startedAt - REPEATED_BOUT_WINDOW_MS &&
+      effectiveDescentM(o) >= HILLY_DESCENT_M,
+  ).length;
+  return 1 - (REPEATED_BOUT_MAX_REDUCTION * Math.min(n, REPEATED_BOUT_FULL_COUNT)) / REPEATED_BOUT_FULL_COUNT;
+}
+
+export function descentDamageSE(a: EngineActivity, all: readonly EngineActivity[]): number {
+  if (!DESCENT_TYPES.has(a.type)) return 0;
+  const d = effectiveDescentM(a);
+  if (d === 0) return 0;
+  return DESCENT_SE_PER_100M * (d / 100) * repeatedBoutFactor(a, all);
+}
+
+export function activityEvents(input: EngineInput): FatigueEvent[] {
+  const hr: HrParams = { hrRest: input.hrRest, hrMax: input.hrMax, sex: input.sex };
+  const events: FatigueEvent[] = [];
+  for (const a of input.activities) {
+    if (a.startedAt > input.now || a.endedAt < input.now - EVENT_WINDOW_MS) continue;
+    const weights = muscleWeights(a.type);
+    const hasWeights = Object.keys(weights).length > 0;
+    const damage = descentDamageSE(a, input.activities);
+    if (!hasWeights && damage === 0) continue;
+    const se = hasWeights ? activityLoad(a, hr, input.activities).se : 0;
+    const at = Math.min(a.endedAt, input.now);
+    const muscles = new Set([...Object.keys(weights), ...(damage > 0 ? Object.keys(DESCENT_SPLIT) : [])]);
+    for (const muscleId of muscles) {
+      const poolA = se * (weights[muscleId] ?? 0);
+      const poolB = damage * (DESCENT_SPLIT[muscleId] ?? 0);
+      if (poolA === 0 && poolB === 0) continue;
+      events.push({ at, muscleId, poolA, poolB, hardSets: 0 });
+    }
+  }
+  return events.sort((x, y) => x.at - y.at);
 }

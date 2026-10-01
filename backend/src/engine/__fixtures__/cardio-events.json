@@ -1,0 +1,77 @@
+{
+  "description": "activityEvents fixtures. now = 2026-09-30T08:00Z; user HR rest 55, max 190, male. Pool A = SE × muscle weight; pool B = descent damage (0.5 SE per 100 m, quads 0.7 / calves 0.3) × repeated-bout factor. Each case checks only the events at the target activity's ended_at.",
+  "now": "2026-09-30T08:00:00.000Z",
+  "hr": { "hr_rest": 55, "hr_max": 190, "sex": "male" },
+  "cases": [
+    {
+      "name": "hilly tempo run with HR, descent missing -> ascent used",
+      "arithmetic": "SE = 4.154485 (TRIMP fixture 'male 50 min tempo'). Pool A: calves 4.154485*1.0 = 4.154485; quads *0.8 = 3.323588; glutes *0.6 = 2.492691; hamstrings *0.5 = 2.077243; hip_flexors *0.5 = 2.077243. Descent = ascent = 120 m -> 0.5*120/100 = 0.6 SE, factor 1 (no earlier hilly runs) -> pool B quads 0.6*0.7 = 0.42, calves 0.6*0.3 = 0.18.",
+      "activities": [
+        { "id": "r1", "type": "run", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T06:50:00.000Z", "distance_m": 10000, "hr_avg": 165, "hr_max": 182, "ascent_m": 120, "descent_m": null, "intensity_override": null }
+      ],
+      "target": "r1",
+      "expected": { "calves": [4.154485, 0.18], "quads": [3.323588, 0.42], "glutes": [2.492691, 0], "hamstrings": [2.077243, 0], "hip_flexors": [2.077243, 0] }
+    },
+    {
+      "name": "three hilly runs in the previous 14 days halve descent damage",
+      "arithmetic": "Earlier hilly runs (descent >= 100 m) on 09-20, 09-24, 09-27 -> n = 3 -> factor 1 - 0.5*3/3 = 0.5. Target descent 200 m -> 0.5*200/100*0.5 = 0.5 SE -> pool B quads 0.35, calves 0.15. Target override light, 30 min -> SE = 30/10*0.3 = 0.9 -> calves 0.9, quads 0.72, glutes 0.54, hamstrings 0.45, hip_flexors 0.45.",
+      "activities": [
+        { "id": "p1", "type": "run", "started_at": "2026-09-20T06:00:00.000Z", "ended_at": "2026-09-20T06:40:00.000Z", "distance_m": 7000, "hr_avg": null, "hr_max": null, "ascent_m": 150, "descent_m": 150, "intensity_override": "light" },
+        { "id": "p2", "type": "run", "started_at": "2026-09-24T06:00:00.000Z", "ended_at": "2026-09-24T06:40:00.000Z", "distance_m": 7000, "hr_avg": null, "hr_max": null, "ascent_m": 150, "descent_m": 150, "intensity_override": "light" },
+        { "id": "p3", "type": "run", "started_at": "2026-09-27T06:00:00.000Z", "ended_at": "2026-09-27T06:40:00.000Z", "distance_m": 7000, "hr_avg": null, "hr_max": null, "ascent_m": 150, "descent_m": 150, "intensity_override": "light" },
+        { "id": "r2", "type": "run", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T06:30:00.000Z", "distance_m": 5000, "hr_avg": null, "hr_max": null, "ascent_m": 50, "descent_m": 200, "intensity_override": "light" }
+      ],
+      "target": "r2",
+      "expected": { "calves": [0.9, 0.15], "quads": [0.72, 0.35], "glutes": [0.54, 0], "hamstrings": [0.45, 0], "hip_flexors": [0.45, 0] }
+    },
+    {
+      "name": "two hilly runs in 14 days -> factor 2/3; a run 15 days ago does not count",
+      "arithmetic": "Hilly runs on 09-22 and 09-26 count (n = 2); 09-15 is more than 14 days before 09-30T06:00. Factor = 1 - 0.5*2/3 = 0.666667. Descent 300 m -> 0.5*3*0.666667 = 1.0 SE -> quads 0.7, calves 0.3. Override moderate, 20 min -> SE = 2*0.5 = 1.0 -> calves 1.0, quads 0.8, glutes 0.6, hamstrings 0.5, hip_flexors 0.5.",
+      "activities": [
+        { "id": "q0", "type": "run", "started_at": "2026-09-15T06:00:00.000Z", "ended_at": "2026-09-15T06:40:00.000Z", "distance_m": 7000, "hr_avg": null, "hr_max": null, "ascent_m": 500, "descent_m": 500, "intensity_override": "light" },
+        { "id": "q1", "type": "run", "started_at": "2026-09-22T06:00:00.000Z", "ended_at": "2026-09-22T06:40:00.000Z", "distance_m": 7000, "hr_avg": null, "hr_max": null, "ascent_m": 150, "descent_m": 150, "intensity_override": "light" },
+        { "id": "q2", "type": "walk", "started_at": "2026-09-26T06:00:00.000Z", "ended_at": "2026-09-26T08:00:00.000Z", "distance_m": 9000, "hr_avg": null, "hr_max": null, "ascent_m": 400, "descent_m": 400, "intensity_override": "light" },
+        { "id": "r3", "type": "run", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T06:20:00.000Z", "distance_m": 4000, "hr_avg": null, "hr_max": null, "ascent_m": 300, "descent_m": 300, "intensity_override": "moderate" }
+      ],
+      "target": "r3",
+      "expected": { "calves": [1.0, 0.3], "quads": [0.8, 0.7], "glutes": [0.6, 0], "hamstrings": [0.5, 0], "hip_flexors": [0.5, 0] }
+    },
+    {
+      "name": "indoor ride without HR or distance: steady default x cycling weights, no descent damage",
+      "arithmetic": "No HR, no distance -> default steady IF 0.5: SE = 60/10*0.5 = 3.0. Cycling weights (base x 0.7): quads 1.0*0.7 = 0.7 -> 2.1; glutes 0.6*0.7 = 0.42 -> 1.26; hamstrings/calves/hip_flexors 0.3*0.7 = 0.21 -> 0.63. Cycling is not a descent type, so ascent 300 m adds nothing.",
+      "activities": [
+        { "id": "c1", "type": "cycle", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T07:00:00.000Z", "distance_m": null, "hr_avg": null, "hr_max": null, "ascent_m": 300, "descent_m": null, "intensity_override": null }
+      ],
+      "target": "c1",
+      "expected": { "quads": [2.1, 0], "glutes": [1.26, 0], "hamstrings": [0.63, 0], "calves": [0.63, 0], "hip_flexors": [0.63, 0] }
+    },
+    {
+      "name": "walk with HR: TRIMP x run weights x 0.3",
+      "arithmetic": "HRr = (100-55)/(190-55) = 45/135 = 0.333333; 1.92*0.333333 = 0.64; e^0.64 = 1.896481; TRIMP = 60*0.333333*0.64*1.896481 = 24.2750; SE = 0.809165. Walk weights = run x 0.3: calves 0.3 -> 0.242750; quads 0.24 -> 0.194200; glutes 0.18 -> 0.145650; hamstrings, hip_flexors 0.15 -> 0.121375. Ascent 0 and no descent -> no pool B.",
+      "activities": [
+        { "id": "w1", "type": "walk", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T07:00:00.000Z", "distance_m": 5000, "hr_avg": 100, "hr_max": 120, "ascent_m": 0, "descent_m": null, "intensity_override": null }
+      ],
+      "target": "w1",
+      "expected": { "calves": [0.24275, 0], "quads": [0.1942, 0], "glutes": [0.14565, 0], "hamstrings": [0.121375, 0], "hip_flexors": [0.121375, 0] }
+    },
+    {
+      "name": "swim and yoga produce no muscle events",
+      "arithmetic": "swim/yoga/flexibility/other have no weights and are not descent types.",
+      "activities": [
+        { "id": "s1", "type": "swim", "started_at": "2026-09-30T05:00:00.000Z", "ended_at": "2026-09-30T05:45:00.000Z", "distance_m": 2000, "hr_avg": 150, "hr_max": 170, "ascent_m": null, "descent_m": null, "intensity_override": null },
+        { "id": "y1", "type": "yoga", "started_at": "2026-09-30T06:00:00.000Z", "ended_at": "2026-09-30T07:00:00.000Z", "distance_m": null, "hr_avg": 95, "hr_max": 110, "ascent_m": 80, "descent_m": 80, "intensity_override": "hard" }
+      ],
+      "target": null,
+      "expected": {}
+    },
+    {
+      "name": "an activity that ended more than 21 days ago is ignored",
+      "arithmetic": "now - 21 d = 2026-09-09T08:00Z; the run ended 2026-09-08T06:50Z.",
+      "activities": [
+        { "id": "o1", "type": "run", "started_at": "2026-09-08T06:00:00.000Z", "ended_at": "2026-09-08T06:50:00.000Z", "distance_m": 10000, "hr_avg": 165, "hr_max": 182, "ascent_m": 120, "descent_m": null, "intensity_override": null }
+      ],
+      "target": null,
+      "expected": {}
+    }
+  ]
+}
