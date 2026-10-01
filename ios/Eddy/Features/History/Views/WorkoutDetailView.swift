@@ -6,6 +6,10 @@ struct WorkoutDetailView: View {
     @Environment(\.modelContext) private var context
     @State private var detail: WorkoutDetail?
     @State private var loaded = false
+    @State private var editing = false
+    @State private var confirmingDelete = false
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         List {
@@ -36,7 +40,35 @@ struct WorkoutDetailView: View {
         }
         .navigationTitle(detail?.name ?? "Workout")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if detail != nil {
+                Menu {
+                    Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
+                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+            }
+        }
+        .sheet(isPresented: $editing, onDismiss: reload) {
+            WorkoutEditView(workoutId: workoutId) { app.requestSync() }
+        }
+        .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button("Delete workout", role: .destructive) { deleteWorkout() }
+        } message: {
+            Text("It will be removed from history, PRs and exports on all your devices.")
+        }
         .task { reload() }
+    }
+
+    private func deleteWorkout() {
+        do {
+            try WorkoutEditor.delete(workoutId: workoutId, in: context)
+            app.requestSync()
+            dismiss()
+        } catch {
+            confirmingDelete = false
+        }
     }
 
     private func reload() {

@@ -87,6 +87,12 @@ final class AppModel {
         await refresh()
     }
 
+    /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in
+    /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground.
+    func requestSync() {
+        Task { await refresh(afterLocalChange: true) }
+    }
+
     // MARK: - Settings
 
     /// The signed-in user's settings (created with defaults if missing).
