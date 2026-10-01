@@ -77,6 +77,15 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     json: [],
     bool: [],
   },
+  // M6 Apple Health
+  activities: {
+    columns: [
+      'id', 'hk_uuid', 'type', 'started_at', 'ended_at', 'distance_m', 'hr_avg', 'hr_max',
+      'ascent_m', 'descent_m', 'intensity_override',
+    ],
+    json: [],
+    bool: [],
+  },
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
