@@ -9,6 +9,8 @@ enum PhotoImportError: Error, Equatable {
 final class PhotoUploader {
     let api: PhotoAPI
     let store: PhotoStore
+    /// Set by `uploadPending` when the server has no photo storage yet (503 `storage_unavailable`).
+    private(set) var storageUnavailable = false
 
     init(api: PhotoAPI, store: PhotoStore = .shared) {
         self.api = api
@@ -53,6 +55,9 @@ final class PhotoUploader {
                 photo.needsSync = false
                 if let updatedAt = ISO8601.date(from: row.updatedAt) { photo.updatedAt = updatedAt }
                 uploaded += 1
+            } catch PhotoAPIError.storageUnavailable {
+                storageUnavailable = true
+                break // every other upload would get the same answer
             } catch {
                 continue
             }

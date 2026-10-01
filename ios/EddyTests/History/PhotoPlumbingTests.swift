@@ -76,6 +76,28 @@ struct PhotoPlumbingTests {
         #expect(await PhotoImageLoader.data(for: UUID(), isUploaded: false, api: api, store: store) == nil)
     }
 
+    @Test func storageUnavailableIsItsOwnError() async {
+        let body = Data(#"{"error":{"code":"storage_unavailable","message":"Photo storage is not set up yet"}}"#.utf8)
+        let transport = MockTransport { _ in (503, body, [:]) }
+        let api = PhotoAPI(transport: transport)
+        await #expect(throws: PhotoAPIError.storageUnavailable) {
+            _ = try await api.upload(id: UUID(), pose: "front", at: .now, jpeg: Data())
+        }
+        await #expect(throws: PhotoAPIError.storageUnavailable) { _ = try await api.download(id: UUID()) }
+        #expect(PhotoAPIError.storageUnavailable.localizedDescription == "Photo storage not set up yet")
+    }
+
+    @Test func uploaderReportsStorageUnavailableAndKeepsThePhotoPending() async throws {
+        let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let context = container.mainContext
+        let body = Data(#"{"error":{"code":"storage_unavailable","message":"Photo storage is not set up yet"}}"#.utf8)
+        let uploader = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (503, body, [:]) }), store: tempStore())
+        let photo = try uploader.importPhoto(TestImages.jpeg(width: 300, height: 400), pose: "front", at: .now, in: context)
+        #expect(await uploader.uploadPending(in: context) == 0)
+        #expect(uploader.storageUnavailable)
+        #expect(photo.isUploaded == false)
+    }
+
     @Test func uploaderKeepsFailedUploadsPending() async throws {
         let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let context = container.mainContext

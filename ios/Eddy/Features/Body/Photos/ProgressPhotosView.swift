@@ -80,7 +80,16 @@ struct ProgressPhotosView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-        .task { await uploader.uploadPending(in: context) }
+        .task { await upload() }
+    }
+
+    /// Uploads pending photos; says so when the server has no photo storage yet (the photos stay on this iPhone).
+    private func upload() async {
+        let uploader = self.uploader
+        await uploader.uploadPending(in: context)
+        if uploader.storageUnavailable {
+            errorMessage = "Photo storage not set up yet. Your photos are kept on this iPhone and upload once it is."
+        }
     }
 
     private func loadPicked(_ item: PhotosPickerItem) async {
@@ -100,7 +109,7 @@ struct ProgressPhotosView: View {
         do {
             let uploader = self.uploader
             try uploader.importPhoto(data, pose: pose, at: at, in: context)
-            Task { await uploader.uploadPending(in: context) }
+            Task { await upload() }
         } catch {
             errorMessage = "That photo couldn't be read."
         }

@@ -10,8 +10,24 @@ struct UploadedPhoto: Decodable, Sendable, Equatable {
     let serverSeq: Int
 }
 
-enum PhotoAPIError: Error, Equatable {
+enum PhotoAPIError: LocalizedError, Equatable {
     case http(Int)
+    /// 503 `storage_unavailable`: the server has no photo storage (R2) yet. Photos stay on this iPhone.
+    case storageUnavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .storageUnavailable: "Photo storage not set up yet"
+        case .http(let status): "The server answered \(status)."
+        }
+    }
+
+    static func from(status: Int, body: Data) -> PhotoAPIError {
+        if status == 503, (try? JSONDecoder().decode(APIErrorBody.self, from: body))?.error.code == "storage_unavailable" {
+            return .storageUnavailable
+        }
+        return .http(status)
+    }
 }
 
 struct PhotoAPI: Sendable {
@@ -31,7 +47,7 @@ struct PhotoAPI: Sendable {
         request.httpBody = form.finalized()
 
         let (data, response) = try await transport.data(for: request)
-        guard (200..<300).contains(response.statusCode) else { throw PhotoAPIError.http(response.statusCode) }
+        guard (200..<300).contains(response.statusCode) else { throw PhotoAPIError.from(status: response.statusCode, body: data) }
         struct Envelope: Decodable { let photo: UploadedPhoto }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -42,7 +58,7 @@ struct PhotoAPI: Sendable {
         var request = URLRequest(url: transport.baseURL.appending(path: "v1/photos/\(id.uuidString.lowercased())"))
         request.httpMethod = "GET"
         let (data, response) = try await transport.data(for: request)
-        guard (200..<300).contains(response.statusCode) else { throw PhotoAPIError.http(response.statusCode) }
+        guard (200..<300).contains(response.statusCode) else { throw PhotoAPIError.from(status: response.statusCode, body: data) }
         return data
     }
 }
