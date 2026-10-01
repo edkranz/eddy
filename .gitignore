@@ -6,3 +6,4 @@ ios/Eddy.xcodeproj/
 ios/Config/Local.xcconfig
 .DS_Store
 coverage/
+.claude/

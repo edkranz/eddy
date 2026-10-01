@@ -1,0 +1,107 @@
+import Foundation
+import Testing
+@testable import Eddy
+
+struct APIClientTests {
+    let base = URL(string: "http://localhost:8787")!
+
+    @Test func sendsBearerTokenAndDecodes() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "A1", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let session = MockURLProtocol.session { request, _ in
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer A1")
+            #expect(request.url?.absoluteString == "http://localhost:8787/v1/reference?since=3")
+            return (200, json(["version": 4]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens)
+        let payload = try await client.reference(since: 3)
+        #expect(payload.version == 4)
+        #expect(payload.exercises == nil)
+    }
+
+    @Test func refreshesOnceOn401AndRetries() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let calls = Locked<[String]>([])
+        let session = MockURLProtocol.session { request, body in
+            let path = request.url!.path
+            calls.mutate { $0.append("\(path) \(request.value(forHTTPHeaderField: "Authorization") ?? "-")") }
+            if path == "/v1/auth/refresh" {
+                let sent = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: String]
+                #expect(sent?["refresh_token"] == "R1")
+                return (200, tokensJSON(access: "new", refresh: "R2"))
+            }
+            if request.value(forHTTPHeaderField: "Authorization") == "Bearer old" {
+                return (401, json(["error": ["code": "unauthorized", "message": "expired"]]))
+            }
+            return (200, json(["cursor": 5, "has_more": false, "changes": [], "rejected": []]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens)
+        let response = try await client.sync(SyncRequest(cursor: 0, changes: []))
+        #expect(response.cursor == 5)
+        #expect(calls.value == ["/v1/sync Bearer old", "/v1/auth/refresh -", "/v1/sync Bearer new"])
+        #expect(tokens.load()?.refreshToken == "R2")
+    }
+
+    @Test func deadRefreshSignsOut() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let expired = Locked(false)
+        let session = MockURLProtocol.session { _, _ in
+            (401, json(["error": ["code": "unauthorized", "message": "nope"]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens,
+                               onSessionExpired: { expired.mutate { $0 = true } })
+        await #expect(throws: APIError.unauthorized) { try await client.sync(SyncRequest(cursor: 0, changes: [])) }
+        #expect(tokens.load() == nil)
+        #expect(expired.value)
+    }
+
+    @Test func offlineRefreshKeepsSession() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "old", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let session = MockURLProtocol.session { request, _ in
+            if request.url!.path == "/v1/auth/refresh" { throw URLError(.notConnectedToInternet) }
+            return (401, json(["error": ["code": "unauthorized", "message": "expired"]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: tokens)
+        do {
+            _ = try await client.sync(SyncRequest(cursor: 0, changes: []))
+            Issue.record("expected an error")
+        } catch let error as APIError {
+            #expect(error.isOffline)
+        }
+        #expect(tokens.load()?.refreshToken == "R1")
+    }
+
+    @Test func mapsServerErrorShape() async throws {
+        let session = MockURLProtocol.session { _, _ in
+            (404, json(["error": ["code": "not_found", "message": "exercise 'x' not found"]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: InMemoryTokenStore())
+        await #expect(throws: APIError.server(status: 404, code: "not_found", message: "exercise 'x' not found")) {
+            try await client.substitutes(exerciseId: "x", profileId: nil)
+        }
+    }
+
+    @Test func postsCSVForHevyPreview() async throws {
+        let session = MockURLProtocol.session { request, body in
+            #expect(request.httpMethod == "POST")
+            #expect(request.value(forHTTPHeaderField: "Content-Type") == "text/csv")
+            #expect(String(data: body ?? Data(), encoding: .utf8) == "title,start_time\n")
+            return (200, json(["import_id": "imp1", "workouts": 2, "sets": 30,
+                               "unmatched": [["hevy_name": "Chest Fly (Band)",
+                                              "suggestions": [["exercise_id": "band-fly", "name": "Band Fly", "score": 0.8]]]]]))
+        }
+        let client = APIClient(baseURL: base, session: session, tokens: InMemoryTokenStore())
+        let preview = try await client.hevyPreview(csv: Data("title,start_time\n".utf8))
+        #expect(preview.importId == "imp1")
+        #expect(preview.unmatched.first?.suggestions.first?.exerciseId == "band-fly")
+    }
+
+    @Test func syncBodyIsSnakeCase() throws {
+        let request = SyncRequest(cursor: 7, changes: [SyncChange(table: "routine_folders", row: ["id": .string("f"), "sort": .number(1)])])
+        let text = String(data: Endpoints.sync(request).body!, encoding: .utf8)!
+        #expect(text.contains(#""cursor":7"#))
+        #expect(text.contains(#""table":"routine_folders""#))
+        let decoded = try JSONDecoder().decode(SyncResponse.self, from: json(["cursor": 9, "has_more": true, "changes": [], "rejected": [["table": "sets", "id": "s1", "reason": "forbidden"]]]))
+        #expect(decoded.hasMore)
+        #expect(decoded.rejected.first?.reason == "forbidden")
+    }
+}

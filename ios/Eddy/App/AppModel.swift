@@ -1,0 +1,164 @@
+import Foundation
+import Observation
+import SwiftData
+
+/// Forwards APIClient's "session expired" callback to the AuthManager created after it.
+@MainActor
+final class SessionExpiryRelay {
+    weak var auth: AuthManager?
+    func fire() { auth?.sessionExpired() }
+}
+
+/// Owns the services and the live workout. Injected into the view tree with `.environment`.
+@MainActor
+@Observable
+final class AppModel {
+    let container: ModelContainer
+    let auth: AuthManager
+    let api: APIClient
+    let restTimer: RestTimerController
+    let isUITesting: Bool
+    @ObservationIgnored let syncEngine: SyncEngine?
+    @ObservationIgnored let reference: ReferenceLoader
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let presenter: any RestAlertPresenting
+
+    /// The in-progress workout, shown full screen while non-nil.
+    var activeSession: WorkoutSession?
+    private(set) var isSyncing = false
+    private(set) var lastSyncError: String?
+
+    var context: ModelContext { container.mainContext }
+
+    init(uiTesting: Bool = AppConfig.isUITesting) {
+        isUITesting = uiTesting
+        let defaults = uiTesting ? UserDefaults(suiteName: "eddy.uitesting")! : .standard
+        if uiTesting { defaults.removePersistentDomain(forName: "eddy.uitesting") }
+        self.defaults = defaults
+
+        do {
+            container = try EddySchema.makeContainer(inMemory: uiTesting)
+        } catch {
+            fatalError("Could not open the Eddy store: \(error)")
+        }
+
+        let tokens: any TokenStore = uiTesting
+            ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
+                                            userId: UITestSeeder.userId.wireString))
+            : KeychainTokenStore()
+        let relay = SessionExpiryRelay()
+        api = APIClient(baseURL: AppConfig.apiBaseURL(), tokens: tokens, onSessionExpired: { await relay.fire() })
+        auth = AuthManager(api: api, tokens: tokens)
+        relay.auth = auth
+
+        let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
+        self.presenter = presenter
+        restTimer = RestTimerController(presenter: presenter)
+
+        let context = container.mainContext
+        syncEngine = uiTesting ? nil : SyncEngine(context: context, api: api, defaults: defaults)
+        reference = ReferenceLoader(context: context, api: uiTesting ? nil : api, defaults: defaults)
+
+        if uiTesting {
+            try? UITestSeeder.seed(context)
+        } else {
+            _ = try? reference.loadBundledIfNeeded()
+        }
+        activeSession = try? WorkoutSession.resume(in: context)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Called when signed in and whenever the app becomes active.
+    func refresh() async {
+        guard auth.userId != nil, let syncEngine else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        do {
+            try await reference.refresh()
+            try await syncEngine.sync()
+            lastSyncError = nil
+        } catch {
+            lastSyncError = String(describing: error)
+        }
+    }
+
+    func syncNow() async {
+        await refresh()
+    }
+
+    // MARK: - Settings
+
+    /// The signed-in user's settings (created with defaults if missing).
+    var settings: UserSettings? {
+        guard let id = auth.userId else { return nil }
+        return try? UserSettings.current(userId: id, in: context)
+    }
+
+    var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
+
+    // MARK: - Workouts
+
+    func startEmptyWorkout() {
+        guard activeSession == nil else { return }
+        activeSession = try? WorkoutSession.startEmpty(profileId: todaysProfileId(), in: context)
+        prepareRestTimer()
+    }
+
+    func startWorkout(routine: Routine) {
+        guard activeSession == nil else { return }
+        activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: settings?.defaultRestS ?? 120,
+                                                  profileId: todaysProfileId(), in: context)
+        prepareRestTimer()
+    }
+
+    /// Finishes the live workout and starts a sync. The live screen stays up to show the
+    /// returned summary until `closeFinishedWorkout()`.
+    func finishActiveWorkout() -> WorkoutSummary? {
+        guard let session = activeSession else { return nil }
+        restTimer.skip()
+        let summary = try? session.finish()
+        Task { await syncNow() }
+        return summary
+    }
+
+    func closeFinishedWorkout() {
+        activeSession = nil
+    }
+
+    func discardActiveWorkout() {
+        restTimer.skip()
+        try? activeSession?.discard()
+        activeSession = nil
+    }
+
+    private func prepareRestTimer() {
+        restTimer.workoutName = activeSession?.workout.name ?? "Workout"
+        if let presenter = presenter as? SystemRestAlertPresenter {
+            Task { await presenter.requestNotificationPermission() }
+        }
+    }
+
+    /// The equipment profile whose default weekdays include today (ISO 1 = Monday).
+    func todaysProfileId(now: Date = .now) -> UUID? {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = TimeZone(identifier: settings?.timezone ?? "") ?? .current
+        let weekday = cal.component(.weekday, from: now)          // 1 = Sunday
+        let iso = weekday == 1 ? 7 : weekday - 1
+        let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
+            predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
+        return profiles.first { $0.defaultWeekdays.contains(iso) }?.id
+    }
+
+    // MARK: - Account
+
+    /// Pushes what it can, then signs out and clears local user data and the sync cursor.
+    func signOut() async {
+        if let syncEngine { _ = try? await syncEngine.sync() }
+        restTimer.skip()
+        activeSession = nil
+        try? LocalStore.wipeUserData(context)
+        defaults.removeObject(forKey: SyncEngine.cursorKey)
+        auth.signOut()
+    }
+}

@@ -1,0 +1,165 @@
+import SwiftData
+import SwiftUI
+
+/// Create or edit a routine: exercises, sets (type, rep range, load, RIR target), rest, supersets.
+struct RoutineEditorView: View {
+    let routine: Routine?
+    @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<RoutineFolder> { $0.deletedAt == nil }, sort: \RoutineFolder.sort)
+    private var folders: [RoutineFolder]
+
+    @State private var draft: RoutineDraft
+    @State private var picking = false
+    @State private var error: String?
+
+    init(routine: Routine?, initialFolderId: UUID?) {
+        self.routine = routine
+        var d = routine.map(RoutineDraft.init(routine:)) ?? RoutineDraft()
+        if routine == nil { d.folderId = initialFolderId }
+        _draft = State(initialValue: d)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Routine name", text: $draft.name)
+                        .accessibilityIdentifier("routineName")
+                    TextField("Notes", text: $draft.notes, axis: .vertical)
+                    Picker("Folder", selection: $draft.folderId) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
+                    }
+                }
+                ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
+                    entrySection(index: index, entry: entry)
+                }
+                Section {
+                    Button("Add exercise", systemImage: "plus") { picking = true }
+                        .accessibilityIdentifier("routineAddExercise")
+                }
+                if let error { Section { Text(error).foregroundStyle(.red) } }
+            }
+            .navigationTitle(routine == nil ? "New routine" : "Edit routine")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("routineSave")
+                }
+            }
+            .sheet(isPresented: $picking) {
+                ExercisePickerView { exercise in
+                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.settings?.defaultRestS)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func entrySection(index: Int, entry: RoutineDraft.Entry) -> some View {
+        let exercise = try? Exercise.find(id: entry.item.exerciseId, in: context)
+        let tracking = exercise?.tracking ?? .weightReps
+        Section {
+            ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
+                TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
+                                  formatter: app.formatter, index: setIndex)
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
+                    }
+            }
+            Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.subheadline)
+            Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120 },
+                                   set: { draft.entries[index].item.restS = $0 }),
+                    in: 0...600, step: 15) {
+                Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120)))")
+            }
+            TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
+                                             set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
+        } header: {
+            HStack {
+                Text(exercise?.name ?? entry.item.exerciseId)
+                if let s = entry.item.superset { Text("· Superset \(s)").foregroundStyle(.tint) }
+                Spacer()
+                Menu {
+                    Picker("Block", selection: $draft.entries[index].block) {
+                        ForEach(TemplateBlock.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    if index + 1 < draft.entries.count {
+                        Button(entry.item.superset != nil && draft.entries[index + 1].item.superset == entry.item.superset
+                               ? "Unlink superset" : "Superset with next") {
+                            draft.toggleSupersetWithNext(index)
+                        }
+                    }
+                    if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
+                    if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
+                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+    }
+
+    private func save() {
+        do {
+            try RoutineStore(context: context).save(draft, into: routine)
+            dismiss()
+        } catch {
+            self.error = "Could not save: \(error)"
+        }
+    }
+}
+
+/// One template set row: type, rep range or hold, load, RIR target.
+struct TemplateSetEditor: View {
+    @Binding var set: TemplateSet
+    let tracking: TrackingType
+    let formatter: UnitFormatter
+    let index: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Menu {
+                    ForEach(SetType.allCases, id: \.self) { t in Button(t.title) { set.type = t } }
+                } label: {
+                    Text(set.type == .normal ? "Set \(index + 1)" : set.type.title).font(.subheadline.bold())
+                }
+                Spacer()
+                Menu {
+                    Button("No target") { set.rirTarget = nil }
+                    ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
+                } label: {
+                    Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                }
+            }
+            HStack {
+                if tracking.usesReps {
+                    IntField(label: "min", value: $set.repsMin)
+                    Text("–")
+                    IntField(label: "max", value: $set.repsMax)
+                    Text("reps").foregroundStyle(.secondary)
+                }
+                if tracking.usesHold {
+                    DoubleField(label: "sec", value: $set.holdS)
+                    Text("s hold").foregroundStyle(.secondary)
+                }
+                if tracking == .duration || tracking == .distanceDuration {
+                    DoubleField(label: "sec", value: $set.durationS)
+                    Text("s").foregroundStyle(.secondary)
+                }
+                if tracking == .weightReps {
+                    WeightField(label: formatter.weightUnit, kg: $set.weightKg, formatter: formatter)
+                    Text(formatter.weightUnit).foregroundStyle(.secondary)
+                }
+                if tracking == .bodyweightReps {
+                    WeightField(label: "+\(formatter.weightUnit)", kg: $set.addedKg, formatter: formatter)
+                    Text("added").foregroundStyle(.secondary)
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+}

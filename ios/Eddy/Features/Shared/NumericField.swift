@@ -1,0 +1,68 @@
+import SwiftUI
+
+/// Text field bound to an optional number. Keeps its own text while typing so partial input
+/// like "62." is not reformatted, and writes the parsed value on every change.
+struct NumericField: View {
+    let placeholder: String
+    let initial: String
+    let keyboard: UIKeyboardType
+    let onChange: (String) -> Void
+    @State private var text: String
+
+    init(placeholder: String, initial: String, keyboard: UIKeyboardType = .decimalPad, onChange: @escaping (String) -> Void) {
+        self.placeholder = placeholder
+        self.initial = initial
+        self.keyboard = keyboard
+        self.onChange = onChange
+        _text = State(initialValue: initial)
+    }
+
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .keyboardType(keyboard)
+            .multilineTextAlignment(.center)
+            .textFieldStyle(.roundedBorder)
+            .frame(minWidth: 52, maxWidth: 80)
+            .onChange(of: text) { _, new in onChange(new) }
+            .onChange(of: initial) { _, new in
+                if Self.parse(new) != Self.parse(text) { text = new }
+            }
+    }
+
+    /// Accepts "62.5" and "62,5".
+    static func parse(_ s: String) -> Double? {
+        Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// Weight input in the user's unit; stores kg.
+struct WeightField: View {
+    let label: String
+    @Binding var kg: Double?
+    let formatter: UnitFormatter
+    var body: some View {
+        NumericField(placeholder: label, initial: formatter.inputString(kg: kg)) { text in
+            kg = NumericField.parse(text).map(formatter.kg(fromInput:))
+        }
+    }
+}
+
+struct IntField: View {
+    let label: String
+    @Binding var value: Int?
+    var body: some View {
+        NumericField(placeholder: label, initial: value.map(String.init) ?? "", keyboard: .numberPad) { text in
+            value = NumericField.parse(text).map { Int($0) }
+        }
+    }
+}
+
+struct DoubleField: View {
+    let label: String
+    @Binding var value: Double?
+    var body: some View {
+        NumericField(placeholder: label, initial: value.map { UnitFormatter.trim($0) } ?? "") { text in
+            value = NumericField.parse(text)
+        }
+    }
+}

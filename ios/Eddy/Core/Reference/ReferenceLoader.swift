@@ -1,0 +1,62 @@
+import Foundation
+import SwiftData
+
+/// Loads reference data (muscles, exercises): the bundled reference.json on first launch
+/// (so the library works offline), then deltas from GET /v1/reference?since=<version>.
+@MainActor
+final class ReferenceLoader {
+    static let versionKey = "eddy.reference.version"
+
+    private let context: ModelContext
+    private let api: (any ReferenceAPI)?
+    private let defaults: UserDefaults
+    private let bundled: () throws -> Data
+
+    init(context: ModelContext, api: (any ReferenceAPI)?, defaults: UserDefaults = .standard,
+         bundled: @escaping () throws -> Data = ReferenceLoader.bundledReferenceData) {
+        self.context = context
+        self.api = api
+        self.defaults = defaults
+        self.bundled = bundled
+    }
+
+    /// The reference version currently loaded, or nil if nothing has been loaded yet.
+    var version: Int? {
+        get { defaults.object(forKey: Self.versionKey) as? Int }
+        set { defaults.set(newValue, forKey: Self.versionKey) }
+    }
+
+    /// Imports the bundled file if it is newer than what is loaded. Returns true if it imported.
+    @discardableResult
+    func loadBundledIfNeeded() throws -> Bool {
+        let payload = try JSONDecoder().decode(ReferencePayload.self, from: bundled())
+        if let version, version >= payload.version { return false }
+        try apply(payload)
+        return true
+    }
+
+    /// Fetches and applies the server delta. Returns the new version.
+    @discardableResult
+    func refresh() async throws -> Int {
+        guard let api else { return version ?? 0 }
+        let payload = try await api.reference(since: version ?? 0)
+        if payload.version > (version ?? 0) || payload.muscles != nil || payload.exercises != nil {
+            try apply(payload)
+        }
+        return version ?? 0
+    }
+
+    private func apply(_ payload: ReferencePayload) throws {
+        if let muscles = payload.muscles { try Muscle.upsert(rows: muscles, in: context) }
+        if let exercises = payload.exercises { try Exercise.upsertReference(rows: exercises, in: context) }
+        try context.save()
+        version = max(version ?? 0, payload.version)
+    }
+
+    nonisolated static func bundledReferenceData() throws -> Data {
+        guard let url = Bundle.main.url(forResource: "reference", withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return try Data(contentsOf: url)
+    }
+}

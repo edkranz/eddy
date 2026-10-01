@@ -1,0 +1,57 @@
+import Foundation
+
+/// A single REST call. Paths are relative to the base URL and include `/v1`.
+struct Endpoint: Sendable {
+    enum Method: String, Sendable { case get = "GET", post = "POST" }
+    var method: Method
+    var path: String
+    var query: [URLQueryItem] = []
+    var body: Data?
+    var contentType: String?
+    var requiresAuth: Bool = true
+}
+
+enum Endpoints {
+    private static func json<T: Encodable>(_ value: T) -> Data {
+        (try? JSONEncoder().encode(value)) ?? Data()
+    }
+
+    static func authApple(identityToken: String, email: String?) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/auth/apple",
+                 body: json(AppleSignInBody(identityToken: identityToken, email: email)),
+                 contentType: "application/json", requiresAuth: false)
+    }
+
+    static func authDev(appleSub: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/auth/dev", body: json(DevSignInBody(appleSub: appleSub)),
+                 contentType: "application/json", requiresAuth: false)
+    }
+
+    static func authRefresh(refreshToken: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/auth/refresh", body: json(RefreshBody(refreshToken: refreshToken)),
+                 contentType: "application/json", requiresAuth: false)
+    }
+
+    static func sync(_ request: SyncRequest) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/sync", body: json(request), contentType: "application/json")
+    }
+
+    static func reference(since: Int) -> Endpoint {
+        Endpoint(method: .get, path: "/v1/reference", query: [URLQueryItem(name: "since", value: String(since))])
+    }
+
+    static func substitutes(exerciseId: String, profileId: UUID?) -> Endpoint {
+        let encoded = exerciseId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? exerciseId
+        var q: [URLQueryItem] = []
+        if let profileId { q.append(URLQueryItem(name: "profile", value: profileId.wireString)) }
+        return Endpoint(method: .get, path: "/v1/exercises/\(encoded)/substitutes", query: q)
+    }
+
+    static func hevyPreview(csv: Data) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/import/hevy/preview", body: csv, contentType: "text/csv")
+    }
+
+    static func hevyCommit(_ body: HevyCommitBody) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/import/hevy/commit", body: json(body), contentType: "application/json")
+    }
+}

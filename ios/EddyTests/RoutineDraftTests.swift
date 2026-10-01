@@ -1,0 +1,76 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Eddy
+
+@MainActor
+struct RoutineDraftTests {
+    @Test func addExerciseUsesTrackingDefaults() throws {
+        var d = RoutineDraft()
+        d.name = "Upper"
+        d.addExercise("bench", tracking: .weightReps, restS: 120)
+        d.addExercise("plank", tracking: .hold, restS: nil)
+        #expect(d.entries[0].item.sets.count == 3)
+        #expect(d.entries[0].item.sets[0] == TemplateSet(type: .normal, repsMin: 8, repsMax: 12, rirTarget: 2))
+        #expect(d.entries[0].item.restS == 120)
+        #expect(d.entries[1].item.sets[0].holdS == 30)
+        let doc = try d.buildDoc()
+        #expect(doc.blocks.map(\.kind) == [.main])
+        #expect(doc.blocks[0].items.map(\.exerciseId) == ["bench", "plank"])
+    }
+
+    @Test func supersetToggleAndDissolve() {
+        var d = RoutineDraft()
+        d.addExercise("a", tracking: .weightReps, restS: nil)
+        d.addExercise("b", tracking: .weightReps, restS: nil)
+        d.addExercise("c", tracking: .weightReps, restS: nil)
+        d.toggleSupersetWithNext(0)
+        #expect(d.entries.map(\.item.superset) == ["A", "A", nil])
+        d.toggleSupersetWithNext(1)
+        #expect(d.entries.map(\.item.superset) == ["A", "A", "A"])
+        d.toggleSupersetWithNext(1)          // unlink b–c: c leaves, a–b stay
+        #expect(d.entries.map(\.item.superset) == ["A", "A", nil])
+        d.removeEntry(at: 1)                  // a alone in its superset → dissolved
+        #expect(d.entries.map(\.item.superset) == [nil, nil])
+    }
+
+    @Test func setEditingKeepsAtLeastOne() {
+        var d = RoutineDraft()
+        d.addExercise("a", tracking: .duration, restS: nil)
+        #expect(d.entries[0].item.sets.count == 1)
+        d.removeSet(0, from: 0)
+        #expect(d.entries[0].item.sets.count == 1)
+        d.entries[0].item.sets[0].rirTarget = 1
+        d.addSet(to: 0)
+        #expect(d.entries[0].item.sets[1].rirTarget == 1)
+    }
+
+    @Test func blocksAreGroupedInOrder() throws {
+        var d = RoutineDraft()
+        d.name = "Full"
+        d.addExercise("main1", tracking: .weightReps, restS: nil)
+        d.addExercise("warm", tracking: .duration, restS: nil, block: .warmup)
+        d.addExercise("cool", tracking: .hold, restS: nil, block: .cooldown)
+        #expect(d.entries.map(\.item.exerciseId) == ["warm", "main1", "cool"])
+        let doc = try d.buildDoc()
+        #expect(doc.blocks.map(\.kind) == [.warmup, .main, .cooldown])
+    }
+
+    @Test func emptyNameIsRejectedAndEmptyRoutineIsValid() throws {
+        var d = RoutineDraft()
+        #expect(throws: RoutineDraft.DraftError.emptyName) { try d.buildDoc() }
+        d.name = "Later"
+        #expect(try d.buildDoc() == TemplateDoc.empty)
+    }
+
+    @Test func savesThroughStoreAndReloads() throws {
+        let context = try makeContext()
+        var d = RoutineDraft()
+        d.name = "Legs"
+        d.addExercise("squat", tracking: .weightReps, restS: 180)
+        let r = try RoutineStore(context: context).save(d, into: nil)
+        let reloaded = RoutineDraft(routine: r)
+        #expect(reloaded.name == "Legs")
+        #expect(reloaded.entries.map(\.item) == d.entries.map(\.item))
+    }
+}

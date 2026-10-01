@@ -1,0 +1,103 @@
+import Foundation
+
+/// Swift mirror of the TemplateDoc zod schema (contracts §8). Stored in routines.doc and planned_workouts.doc.
+struct TemplateDoc: Codable, Equatable, Hashable, Sendable {
+    var v: Int = 1
+    var guided: Bool?
+    var blocks: [TemplateBlock]
+
+    init(guided: Bool? = nil, blocks: [TemplateBlock]) {
+        self.v = 1
+        self.guided = guided
+        self.blocks = blocks
+    }
+
+    /// A doc with a single empty main block. Not valid for the server until an item is added.
+    static var empty: TemplateDoc { TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [])]) }
+
+    /// Every item across blocks, in display order.
+    var allItems: [TemplateItem] { blocks.flatMap(\.items) }
+
+    enum ValidationError: Error, Equatable {
+        case unsupportedVersion(Int)
+        case noBlocks
+        case itemWithoutSets(exerciseId: String)
+        case rirOutOfRange(Int)
+    }
+
+    /// Mirrors the zod constraints so the app never writes a doc the server would reject.
+    func validate() throws {
+        guard v == 1 else { throw ValidationError.unsupportedVersion(v) }
+        guard !blocks.isEmpty else { throw ValidationError.noBlocks }
+        for item in allItems {
+            guard !item.sets.isEmpty else { throw ValidationError.itemWithoutSets(exerciseId: item.exerciseId) }
+            for s in item.sets {
+                if let r = s.rirTarget, !(0...5).contains(r) { throw ValidationError.rirOutOfRange(r) }
+            }
+        }
+    }
+}
+
+struct TemplateBlock: Codable, Equatable, Hashable, Sendable {
+    enum Kind: String, Codable, Sendable, CaseIterable { case warmup, main, cooldown }
+    var kind: Kind
+    var items: [TemplateItem]
+}
+
+struct TemplateItem: Codable, Equatable, Hashable, Sendable, Identifiable {
+    /// Local-only identity for SwiftUI lists; not encoded.
+    var id = UUID()
+    var exerciseId: String
+    var superset: String?
+    var restS: Int?
+    var notes: String?
+    var sets: [TemplateSet]
+
+    init(exerciseId: String, superset: String? = nil, restS: Int? = nil, notes: String? = nil, sets: [TemplateSet]) {
+        self.exerciseId = exerciseId
+        self.superset = superset
+        self.restS = restS
+        self.notes = notes
+        self.sets = sets
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case exerciseId = "exercise_id", superset, restS = "rest_s", notes, sets
+    }
+
+    static func == (a: TemplateItem, b: TemplateItem) -> Bool {
+        a.exerciseId == b.exerciseId && a.superset == b.superset && a.restS == b.restS
+            && a.notes == b.notes && a.sets == b.sets
+    }
+    func hash(into h: inout Hasher) {
+        h.combine(exerciseId); h.combine(superset); h.combine(restS); h.combine(notes); h.combine(sets)
+    }
+}
+
+struct TemplateSet: Codable, Equatable, Hashable, Sendable {
+    var type: SetType
+    var repsMin: Int?
+    var repsMax: Int?
+    var weightKg: Double?
+    var addedKg: Double?
+    var assistKg: Double?
+    var holdS: Double?
+    var durationS: Double?
+    var distanceM: Double?
+    var rirTarget: Int?
+
+    init(type: SetType = .normal, repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil,
+         addedKg: Double? = nil, assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil,
+         distanceM: Double? = nil, rirTarget: Int? = nil) {
+        self.type = type; self.repsMin = repsMin; self.repsMax = repsMax; self.weightKg = weightKg
+        self.addedKg = addedKg; self.assistKg = assistKg; self.holdS = holdS; self.durationS = durationS
+        self.distanceM = distanceM; self.rirTarget = rirTarget
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case repsMin = "reps_min", repsMax = "reps_max", weightKg = "weight_kg", addedKg = "added_kg"
+        case assistKg = "assist_kg", holdS = "hold_s", durationS = "duration_s", distanceM = "distance_m"
+        case rirTarget = "rir_target"
+    }
+}

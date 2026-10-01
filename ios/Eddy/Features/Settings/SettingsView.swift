@@ -1,0 +1,271 @@
+import SwiftData
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmSignOut = false
+
+    var body: some View {
+        NavigationStack {
+            if let userId = app.auth.userId, let settings = try? UserSettings.current(userId: userId, in: context) {
+                form(SettingsStore(context: context, userId: userId), settings)
+            } else {
+                ProgressView()
+            }
+        }
+    }
+
+    private func form(_ store: SettingsStore, _ s: UserSettings) -> some View {
+        Form {
+            Section("Units and profile") {
+                Picker("Units", selection: bind(store, s, \.units)) {
+                    Text("Metric (kg)").tag(UnitSystem.metric.rawValue)
+                    Text("Imperial (lb)").tag(UnitSystem.imperial.rawValue)
+                }
+                .accessibilityIdentifier("unitsPicker")
+                NavigationLink {
+                    TimeZonePicker(selection: bind(store, s, \.timezone))
+                } label: {
+                    LabeledContent("Time zone", value: s.timezone)
+                }
+                Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
+                    Text("Trained").tag("trained")
+                    Text("Untrained").tag("untrained")
+                }
+            }
+            Section("Workout") {
+                Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
+                    LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
+                }
+                NavigationLink("Bar and plates") { PlatesView(store: store, settings: s, formatter: s.formatter) }
+                NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
+                NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
+            }
+            Section("Data") {
+                NavigationLink("Import from Hevy") { HevyImportView() }
+                Button("Sync now") { Task { await app.syncNow() } }
+                LabeledContent("Pending changes", value: "\(LocalStore.pendingChanges(context))")
+            }
+            Section {
+                Button("Sign out", role: .destructive) { confirmSignOut = true }
+            }
+        }
+        .navigationTitle("Settings")
+        .toolbar { Button("Done") { dismiss() } }
+        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) {
+                Task {
+                    await app.signOut()
+                    dismiss()
+                }
+            }
+        } message: {
+            Text("Eddy syncs first. Anything that can't be synced is removed from this iPhone.")
+        }
+    }
+
+    /// Binding that writes through SettingsStore (touch + save) on every change.
+    private func bind<T>(_ store: SettingsStore, _ s: UserSettings, _ kp: ReferenceWritableKeyPath<UserSettings, T>) -> Binding<T> {
+        Binding(get: { s[keyPath: kp] }, set: { v in try? store.update { $0[keyPath: kp] = v } })
+    }
+}
+
+struct TimeZonePicker: View {
+    @Binding var selection: String
+    @State private var search = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let ids = TimeZone.knownTimeZoneIdentifiers.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
+        List(ids, id: \.self) { id in
+            Button {
+                selection = id
+                dismiss()
+            } label: {
+                HStack { Text(id); Spacer(); if id == selection { Image(systemName: "checkmark") } }
+            }
+        }
+        .searchable(text: $search)
+        .navigationTitle("Time zone")
+    }
+}
+
+struct PlatesView: View {
+    let store: SettingsStore
+    let settings: UserSettings
+    let formatter: UnitFormatter
+    @State private var plates: [PlateSpec]
+    @State private var barKg: Double?
+
+    init(store: SettingsStore, settings: UserSettings, formatter: UnitFormatter) {
+        self.store = store
+        self.settings = settings
+        self.formatter = formatter
+        _plates = State(initialValue: settings.plates)
+        _barKg = State(initialValue: settings.barKg)
+    }
+
+    var body: some View {
+        Form {
+            Section("Bar") {
+                LabeledContent("Bar (\(formatter.weightUnit))") {
+                    WeightField(label: formatter.weightUnit, kg: $barKg, formatter: formatter)
+                }
+            }
+            Section {
+                ForEach(plates.indices, id: \.self) { i in
+                    HStack {
+                        WeightField(label: formatter.weightUnit, kg: Binding(get: { plates[i].kg }, set: { plates[i].kg = $0 ?? 0 }),
+                                    formatter: formatter)
+                        Text(formatter.weightUnit).foregroundStyle(.secondary)
+                        Stepper("× \(plates[i].count)", value: $plates[i].count, in: 0...20)
+                    }
+                }
+                .onDelete { plates.remove(atOffsets: $0) }
+                Button("Add plate", systemImage: "plus") { plates.append(PlateSpec(kg: 0, count: 2)) }
+            } header: {
+                Text("Plates per side")
+            }
+        }
+        .navigationTitle("Bar and plates")
+        .onDisappear {
+            try? store.setPlates(plates)
+            if let barKg, barKg > 0 { try? store.update { $0.barKg = barKg } }
+        }
+    }
+}
+
+struct BandsView: View {
+    let store: SettingsStore
+    let settings: UserSettings
+    let formatter: UnitFormatter
+    @State private var bands: [BandSpec]
+
+    init(store: SettingsStore, settings: UserSettings, formatter: UnitFormatter) {
+        self.store = store
+        self.settings = settings
+        self.formatter = formatter
+        _bands = State(initialValue: settings.bands)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(bands.indices, id: \.self) { i in
+                    HStack {
+                        TextField("Colour", text: $bands[i].color)
+                        WeightField(label: formatter.weightUnit, kg: Binding(get: { bands[i].kg }, set: { bands[i].kg = $0 ?? 0 }),
+                                    formatter: formatter)
+                        Text(formatter.weightUnit).foregroundStyle(.secondary)
+                    }
+                }
+                .onDelete { bands.remove(atOffsets: $0) }
+                Button("Add band", systemImage: "plus") { bands.append(BandSpec(color: "", kg: 0)) }
+            } header: {
+                Text("Assistance per band")
+            } footer: {
+                Text("Used by the assist picker on bodyweight sets.")
+            }
+        }
+        .navigationTitle("Bands")
+        .onDisappear { try? store.setBands(bands) }
+    }
+}
+
+struct EquipmentProfilesView: View {
+    let store: SettingsStore
+    @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort)
+    private var profiles: [EquipmentProfile]
+    @State private var editing: EquipmentProfile?
+    @State private var creating = false
+
+    var body: some View {
+        List {
+            ForEach(profiles) { p in
+                Button {
+                    editing = p
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(p.name).font(.headline)
+                        Text(EquipmentCatalog.describe(p.equipment)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
+            .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
+            if profiles.isEmpty {
+                Button("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() }
+            }
+        }
+        .navigationTitle("Equipment profiles")
+        .toolbar { Button { creating = true } label: { Image(systemName: "plus") } }
+        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
+        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
+    }
+}
+
+struct EquipmentProfileEditor: View {
+    let store: SettingsStore
+    let profile: EquipmentProfile?
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var equipment: Set<String>
+    @State private var weekdays: Set<Int>
+    private static let dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+    init(store: SettingsStore, profile: EquipmentProfile?) {
+        self.store = store
+        self.profile = profile
+        _name = State(initialValue: profile?.name ?? "")
+        _equipment = State(initialValue: Set(profile?.equipment ?? []))
+        _weekdays = State(initialValue: Set(profile?.defaultWeekdays ?? []))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Name", text: $name)
+                Section("Default on") {
+                    ForEach(1...7, id: \.self) { d in
+                        Toggle(Self.dayNames[d - 1], isOn: Binding(get: { weekdays.contains(d) },
+                                                                  set: { if $0 { weekdays.insert(d) } else { weekdays.remove(d) } }))
+                    }
+                }
+                Section("Equipment (bodyweight is always available)") {
+                    ForEach(EquipmentCatalog.all, id: \.self) { e in
+                        Toggle(EquipmentCatalog.title(e), isOn: Binding(get: { equipment.contains(e) },
+                                                            set: { if $0 { equipment.insert(e) } else { equipment.remove(e) } }))
+                    }
+                }
+            }
+            .navigationTitle(profile == nil ? "New profile" : "Edit profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let profile {
+                            try? store.updateProfile(profile, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
+                        } else if let p = try? store.addProfile(name: name, equipment: Array(equipment)) {
+                            try? store.updateProfile(p, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
+                        }
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+/// Toolbar button that opens Settings; shown on Today and Train.
+struct SettingsToolbarButton: View {
+    @State private var showing = false
+    var body: some View {
+        Button { showing = true } label: { Image(systemName: "gearshape") }
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("openSettings")
+            .sheet(isPresented: $showing) { SettingsView() }
+    }
+}

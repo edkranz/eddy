@@ -404,16 +404,20 @@ ios/
 ```swift
 protocol SyncRecord: PersistentModel {
   static var tableName: String { get }
-  var id: UUID { get }
+  var syncId: String { get }            // lowercase wire id; UUID models return id.wireString, Exercise returns its String id
+  var createdAt: Date { get set }
   var updatedAt: Date { get set }
   var deletedAt: Date? { get set }
   var serverSeq: Int { get set }
   var needsSync: Bool { get set }
   func toRow() -> [String: JSONValue]
   static func apply(row: [String: JSONValue], in context: ModelContext) throws   // upsert by id, last-writer-wins
+  static func fetchDirty(in context: ModelContext) throws -> [Self]              // concrete #Predicate per model
 }
 enum SyncRegistry { static let types: [any SyncRecord.Type] }   // each milestone appends
 ```
+
+- **Deviation (M1b):** the identity requirement is `syncId: String`, not `id: UUID`, because `Exercise` is synced (custom rows) yet keeps `id: String` so reference slugs and custom UUIDv7 ids share one model. `fetchDirty(in:)` exists because SwiftData cannot evaluate a `#Predicate` through a protocol requirement.
 
 - Every local mutation sets `updatedAt = .now` and `needsSync = true` through `func touch()` in a `SyncRecord` extension.
 - Deleting sets `deletedAt` and calls `touch()`. SwiftData rows are never deleted.

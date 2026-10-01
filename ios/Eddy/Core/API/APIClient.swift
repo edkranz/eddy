@@ -1,0 +1,154 @@
+import Foundation
+
+/// REST client for /v1. Adds the bearer token, refreshes once on 401 (coalescing
+/// concurrent refreshes), retries the original request, and maps errors to APIError.
+actor APIClient {
+    let baseURL: URL
+    private let session: URLSession
+    private let tokens: any TokenStore
+    private let onSessionExpired: @Sendable () async -> Void
+    private var refreshTask: Task<AuthTokens, Error>?
+
+    init(baseURL: URL, session: URLSession = .shared, tokens: any TokenStore,
+         onSessionExpired: @escaping @Sendable () async -> Void = {}) {
+        self.baseURL = baseURL
+        self.session = session
+        self.tokens = tokens
+        self.onSessionExpired = onSessionExpired
+    }
+
+    /// Sends a request and decodes a JSON response.
+    func send<T: Decodable & Sendable>(_ endpoint: Endpoint, as type: T.Type = T.self) async throws -> T {
+        let data = try await sendData(endpoint)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError.decoding(String(describing: error))
+        }
+    }
+
+    /// Sends a request and returns the raw body of a 2xx response.
+    func sendData(_ endpoint: Endpoint) async throws -> Data {
+        let (data, status) = try await perform(endpoint, accessToken: endpoint.requiresAuth ? tokens.load()?.accessToken : nil)
+        if status == 401 && endpoint.requiresAuth {
+            let fresh: AuthTokens
+            do {
+                fresh = try await refreshedTokens()
+            } catch let error as APIError where !Self.sessionIsDead(error) {
+                throw error   // offline or 5xx: keep the session and let the caller retry later
+            } catch {
+                tokens.clear()
+                await onSessionExpired()
+                throw APIError.unauthorized
+            }
+            let (retryData, retryStatus) = try await perform(endpoint, accessToken: fresh.accessToken)
+            if retryStatus == 401 {
+                tokens.clear()
+                await onSessionExpired()
+                throw APIError.unauthorized
+            }
+            return try check(retryData, status: retryStatus)
+        }
+        return try check(data, status: status)
+    }
+
+    /// A refresh that fails with 400/401/403 (or no refresh token) means the user must sign in again.
+    static func sessionIsDead(_ error: APIError) -> Bool {
+        switch error {
+        case .unauthorized: true
+        case .server(let status, _, _): [400, 401, 403].contains(status)
+        case .transport, .decoding: false
+        }
+    }
+
+    // MARK: - Private
+
+    private func refreshedTokens() async throws -> AuthTokens {
+        if let refreshTask { return try await refreshTask.value }
+        guard let refreshToken = tokens.load()?.refreshToken else { throw APIError.unauthorized }
+        let task = Task { () throws -> AuthTokens in
+            let (data, status) = try await self.perform(Endpoints.authRefresh(refreshToken: refreshToken), accessToken: nil)
+            let body = try self.check(data, status: status)
+            let fresh = try JSONDecoder().decode(AuthTokens.self, from: body)
+            self.tokens.save(fresh)
+            return fresh
+        }
+        refreshTask = task
+        defer { refreshTask = nil }
+        return try await task.value
+    }
+
+    private func perform(_ endpoint: Endpoint, accessToken: String?) async throws -> (Data, Int) {
+        var components = URLComponents(url: baseURL.appending(path: endpoint.path), resolvingAgainstBaseURL: false)!
+        if !endpoint.query.isEmpty { components.queryItems = endpoint.query }
+        var request = URLRequest(url: components.url!)
+        request.httpMethod = endpoint.method.rawValue
+        request.httpBody = endpoint.body
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let contentType = endpoint.contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        do {
+            let (data, response) = try await session.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        } catch {
+            throw APIError.transport(error.localizedDescription)
+        }
+    }
+
+    private nonisolated func check(_ data: Data, status: Int) throws -> Data {
+        if (200..<300).contains(status) { return data }
+        if let body = try? JSONDecoder().decode(APIErrorBody.self, from: data) {
+            throw APIError.server(status: status, code: body.error.code, message: body.error.message)
+        }
+        throw APIError.server(status: status, code: "http_\(status)", message: HTTPURLResponse.localizedString(forStatusCode: status))
+    }
+}
+
+// MARK: - Typed calls used by features
+
+/// The sync transport, abstracted so SyncEngine tests can fake the server.
+protocol SyncAPI: Sendable {
+    func sync(_ request: SyncRequest) async throws -> SyncResponse
+}
+
+protocol ReferenceAPI: Sendable {
+    func reference(since: Int) async throws -> ReferencePayload
+}
+
+protocol SubstitutesAPI: Sendable {
+    func substitutes(exerciseId: String, profileId: UUID?) async throws -> [SubstituteDTO]
+}
+
+protocol HevyImportAPI: Sendable {
+    func hevyPreview(csv: Data) async throws -> HevyPreview
+    func hevyCommit(_ body: HevyCommitBody) async throws -> HevyCommitResult
+}
+
+protocol AuthAPI: Sendable {
+    func signInWithApple(identityToken: String, email: String?) async throws -> AuthTokens
+    func devSignIn(appleSub: String) async throws -> AuthTokens
+}
+
+extension APIClient: SyncAPI, ReferenceAPI, SubstitutesAPI, HevyImportAPI, AuthAPI {
+    func sync(_ request: SyncRequest) async throws -> SyncResponse {
+        try await send(Endpoints.sync(request))
+    }
+    func reference(since: Int) async throws -> ReferencePayload {
+        try await send(Endpoints.reference(since: since))
+    }
+    func substitutes(exerciseId: String, profileId: UUID?) async throws -> [SubstituteDTO] {
+        try await send(Endpoints.substitutes(exerciseId: exerciseId, profileId: profileId), as: SubstitutesResponse.self).substitutes
+    }
+    func hevyPreview(csv: Data) async throws -> HevyPreview {
+        try await send(Endpoints.hevyPreview(csv: csv))
+    }
+    func hevyCommit(_ body: HevyCommitBody) async throws -> HevyCommitResult {
+        try await send(Endpoints.hevyCommit(body))
+    }
+    func signInWithApple(identityToken: String, email: String?) async throws -> AuthTokens {
+        try await send(Endpoints.authApple(identityToken: identityToken, email: email))
+    }
+    func devSignIn(appleSub: String) async throws -> AuthTokens {
+        try await send(Endpoints.authDev(appleSub: appleSub))
+    }
+}
