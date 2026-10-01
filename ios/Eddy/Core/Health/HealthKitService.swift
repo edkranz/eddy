@@ -186,6 +186,15 @@ final class HealthKitService: HealthService, @unchecked Sendable {
     // MARK: Writing
 
     func save(_ workout: HealthWorkoutToSave) async throws {
+        // Idempotent: Health is shared between a user's iPhones (and survives a reinstall), so a workout another
+        // install already wrote, tagged with the Eddy workout id, is not written twice.
+        let externalId = workout.eddyWorkoutId.uuidString.lowercased()
+        let existing = try await HKSampleQueryDescriptor(
+            predicates: [.workout(HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [externalId]))],
+            sortDescriptors: [],
+            limit: 1
+        ).result(for: store)
+        if !existing.isEmpty { return }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = workout.kind.hkActivityType
         configuration.locationType = .indoor

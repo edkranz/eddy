@@ -267,6 +267,8 @@ final class WorkoutSession {
         workout.endedAt = now
         workout.touch(at: now)
         try commit()
+        // M6: the Health coordinator writes the session to Apple Health. Posted after the save, so the sets are stored.
+        NotificationCenter.default.post(name: .eddyWorkoutFinished, object: nil, userInfo: ["workout_id": workout.id])
         let best = try WorkoutSummary.previousBest(exerciseIds: Set(logs.map(\.exerciseId)), excluding: workout.id, in: context)
         return WorkoutSummary.make(durationS: now.timeIntervalSince(workout.startedAt), logs: logs, previousBestE1rm: best)
     }
