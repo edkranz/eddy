@@ -142,6 +142,8 @@ struct LiveWorkoutView: View {
                     Text(exercise?.name ?? wex.exerciseId).font(.headline).textCase(nil)
                         .accessibilityIdentifier("exerciseName-\(exIndex)")
                     NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
+                    // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
+                    SkillStepBadgeView(exerciseId: wex.exerciseId).textCase(nil)
                     if let s = wex.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint).textCase(nil) }
                 }
                 Spacer()
