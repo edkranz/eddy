@@ -14,6 +14,7 @@ enum LocalStore {
         try context.delete(model: EquipmentProfile.self)
         try context.delete(model: UserSettings.self)
         try context.delete(model: Exercise.self, where: #Predicate { $0.userId != nil })
+        try context.delete(model: RejectedChange.self)
         try context.save()
     }
 
@@ -21,5 +22,11 @@ enum LocalStore {
     @MainActor
     static func pendingChanges(_ context: ModelContext) -> Int {
         SyncRegistry.types.reduce(0) { $0 + ((try? $1.fetchDirty(in: context).count) ?? 0) }
+    }
+
+    /// Number of rows the server rejected. They stay on this iPhone and are retried once edited.
+    @MainActor
+    static func rejectedChanges(_ context: ModelContext) -> Int {
+        (try? context.fetchCount(FetchDescriptor<RejectedChange>())) ?? 0
     }
 }

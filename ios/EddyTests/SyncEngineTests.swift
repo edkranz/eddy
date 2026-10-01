@@ -52,18 +52,53 @@ struct SyncEngineTests {
         #expect(try RoutineFolder.fetchDirty(in: context).isEmpty)
     }
 
-    @Test func rejectedRowsStayInOutbox() async throws {
+    @Test func rejectedRowsAreKeptLocallyButNotResentUntilEdited() async throws {
         let context = try makeContext()
         let ok = RoutineFolder(name: "OK", createdAt: t0, updatedAt: t0)
         let bad = RoutineFolder(name: "Bad", createdAt: t0, updatedAt: t0)
         context.insert(ok); context.insert(bad)
         try context.save()
-        let api = FakeSyncAPI(responses: [response(cursor: 1, rejected: [SyncRejection(table: "routine_folders", id: bad.syncId, reason: "forbidden")])])
-        let report = try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        let api = FakeSyncAPI(responses: [
+            response(cursor: 1, rejected: [SyncRejection(table: "routine_folders", id: bad.syncId, reason: "forbidden")]),
+            response(cursor: 2),
+            response(cursor: 3),
+        ])
+        let engine = SyncEngine(context: context, api: api, defaults: makeDefaults())
+        let report = try await engine.sync()
         #expect(ok.needsSync == false)
-        #expect(bad.needsSync == true)
         #expect(report.rejected.map(\.id) == [bad.syncId])
         #expect(report.pushed == 1)
+        // Kept on the device, marked rejected, no longer pending.
+        #expect(try RoutineFolder.find(id: bad.id, in: context)?.name == "Bad")
+        #expect(bad.needsSync == false)
+        #expect(LocalStore.pendingChanges(context) == 0)
+        #expect(LocalStore.rejectedChanges(context) == 1)
+        #expect(try RejectedChange.find(table: "routine_folders", id: bad.syncId, in: context)?.reason == "forbidden")
+
+        // The next sync does not re-send it.
+        try await engine.sync()
+        #expect(api.requests[1].changes.isEmpty)
+
+        // Editing the row queues it again; once the server accepts it the rejection is cleared.
+        bad.name = "Fixed"
+        bad.touch(at: t0.addingTimeInterval(60))
+        try context.save()
+        try await engine.sync()
+        #expect(api.requests[2].changes.compactMap { $0.row.string("id") } == [bad.syncId])
+        #expect(bad.needsSync == false)
+        #expect(LocalStore.rejectedChanges(context) == 0)
+    }
+
+    @Test func signOutWipeClearsRejections() async throws {
+        let context = try makeContext()
+        let bad = RoutineFolder(name: "Bad", createdAt: t0, updatedAt: t0)
+        context.insert(bad)
+        try context.save()
+        let api = FakeSyncAPI(responses: [response(cursor: 1, rejected: [SyncRejection(table: "routine_folders", id: bad.syncId, reason: "x")])])
+        try await SyncEngine(context: context, api: api, defaults: makeDefaults()).sync()
+        #expect(LocalStore.rejectedChanges(context) == 1)
+        try LocalStore.wipeUserData(context)
+        #expect(LocalStore.rejectedChanges(context) == 0)
     }
 
     @Test func holdsBackInProgressWorkout() async throws {

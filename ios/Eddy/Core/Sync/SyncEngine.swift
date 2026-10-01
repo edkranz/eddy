@@ -109,11 +109,33 @@ final class SyncEngine {
         return out
     }
 
-    /// Accepted rows become clean unless they were edited while the request was in flight.
+    /// Accepted rows become clean unless they were edited while the request was in flight, and any
+    /// earlier rejection of them is cleared. Rejected rows are kept locally but also marked clean (with a
+    /// `RejectedChange` holding the reason) so they are not re-sent on every sync; editing one retries it.
     private func markPushed(_ batch: [Pending], rejected: [SyncRejection]) throws {
-        let rejectedKeys = Set(rejected.map { "\($0.table)/\($0.id)" })
-        for p in batch where !rejectedKeys.contains("\(p.change.table)/\(p.record.syncId)") {
-            if p.record.updatedAt == p.updatedAt { p.record.needsSync = false }
+        guard !batch.isEmpty else { return }
+        let rejections = Dictionary(rejected.map { (RejectedChange.key(table: $0.table, id: $0.id), $0) },
+                                    uniquingKeysWith: { _, last in last })
+        var earlier = Dictionary(try context.fetch(FetchDescriptor<RejectedChange>()).map { ($0.key, $0) },
+                                 uniquingKeysWith: { first, _ in first })
+        for p in batch {
+            let key = RejectedChange.key(table: p.change.table, id: p.record.syncId)
+            let unchanged = p.record.updatedAt == p.updatedAt
+            if let rejection = rejections[key] {
+                guard unchanged else { continue }   // edited in flight: the new version is sent next time
+                p.record.needsSync = false
+                if let entry = earlier[key] {
+                    entry.reason = rejection.reason
+                    entry.rejectedAt = .now
+                } else {
+                    let entry = RejectedChange(table: rejection.table, rowId: rejection.id, reason: rejection.reason)
+                    context.insert(entry)
+                    earlier[key] = entry
+                }
+            } else {
+                if unchanged { p.record.needsSync = false }
+                if let entry = earlier.removeValue(forKey: key) { context.delete(entry) }
+            }
         }
         try context.save()
     }

@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
+    @Query private var rejected: [RejectedChange]
+    private var rejectedChanges: Int { rejected.count }
 
     var body: some View {
         NavigationStack {
@@ -43,10 +45,20 @@ struct SettingsView: View {
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }
-            Section("Data") {
+            Section {
                 NavigationLink("Import from Hevy") { HevyImportView() }
                 Button("Sync now") { Task { await app.syncNow() } }
                 LabeledContent("Pending changes", value: "\(LocalStore.pendingChanges(context))")
+                if rejectedChanges > 0 {
+                    LabeledContent("Rejected by server", value: "\(rejectedChanges)")
+                        .accessibilityIdentifier("rejectedChanges")
+                }
+            } header: {
+                Text("Data")
+            } footer: {
+                if rejectedChanges > 0 {
+                    Text("The server refused \(rejectedChanges == 1 ? "1 change" : "\(rejectedChanges) changes"). It stays on this iPhone and is sent again after you edit it.")
+                }
             }
             Section {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
