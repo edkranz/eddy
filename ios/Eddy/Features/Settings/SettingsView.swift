@@ -49,6 +49,9 @@ struct SettingsView: View {
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }
+            Section("Training") {
+                NavigationLink("Grease the groove") { GTGProgramListView() }
+            }
             Section {
                 NavigationLink("Import from Hevy") { HevyImportView() }
                 Button("Sync now") { Task { await app.syncNow() } }
