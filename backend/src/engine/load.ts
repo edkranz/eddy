@@ -1,5 +1,8 @@
 // The ONLY engine file that touches D1. Everything else in engine/ is pure.
 import { loadEngineActivities } from '../activities/repo';
+import { loadGtgEngineData } from '../gtg/repo';
+import { DEFAULT_TIMEZONE, DEFAULT_TRAINING_TIME, isTimeZone } from '../plans/settings';
+import { isHhMm } from '../lib/zoned';
 import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
@@ -11,7 +14,7 @@ import type {
 } from './types';
 
 interface SettingsRow {
-  timezone: string; training_status: string; sex: string | null; birth_year: number | null;
+  timezone: string; preferred_training_time: string | null; training_status: string; sex: string | null; birth_year: number | null;
   hr_rest: number | null; hr_max: number | null; protein_g_per_kg: number; bar_kg: number; plates: string;
 }
 interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
@@ -154,7 +157,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const to = new Date(now).toISOString();
 
   const [settings, muscleRows, overrideRows, setRows, bodyweight, activities] = await Promise.all([
-    db.prepare(`SELECT timezone, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
+    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
     db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
@@ -189,7 +192,18 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   }));
 
   const sets = setRows.results.map(toEngineSet).filter((s): s is EngineSet => s !== null);
-  const exercises = await loadEngineExercises(db, userId, [...new Set(sets.map((s) => s.exerciseId))]);
+  // M8: a bad stored timezone must not fail the request (same fallback as plan validation).
+  const timezone = settings?.timezone && isTimeZone(settings.timezone) ? settings.timezone : DEFAULT_TIMEZONE;
+  const preferredTime = settings?.preferred_training_time && isHhMm(settings.preferred_training_time)
+    ? settings.preferred_training_time : DEFAULT_TRAINING_TIME;
+  const gtg = await loadGtgEngineData(db, userId, now, timezone, preferredTime);
+  // GTG and upcoming-session exercises may never have been logged in a workout; the engine needs their muscles.
+  const exercises = await loadEngineExercises(db, userId, [...new Set([
+    ...sets.map((s) => s.exerciseId),
+    ...gtg.programs.map((p) => p.exerciseId),
+    ...gtg.sets.map((s) => s.exerciseId),
+    ...gtg.plannedSessions.flatMap((p) => p.mainExerciseIds),
+  ])]);
 
   const workouts = new Map<string, { startedAt: number; routineId: string | null; exerciseIds: Set<string> }>();
   for (const r of setRows.results) {
@@ -225,12 +239,14 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
 
   return {
     now,
-    timezone: settings?.timezone ?? 'Australia/Sydney',
+    timezone,
     trainingStatus,
     muscles: resolveMuscleParams(reference, overrides),
     exercises,
     sets,
-    gtgSets: [],
+    gtgSets: gtg.sets,
+    gtgPrograms: gtg.programs,
+    plannedSessions: gtg.plannedSessions,
     activities,
     bodyweightKg: bodyweight?.value ?? null,
     hrRest: hr.hrRest,
