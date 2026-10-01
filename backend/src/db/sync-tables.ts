@@ -5,6 +5,8 @@ export interface SyncTableDef {
   json: readonly string[];
   /** Columns stored as INTEGER 0/1 in D1 and sent as true/false on the wire. */
   bool: readonly string[];
+  /** Columns that identify a row besides `id` (unique per user). A pushed row whose key matches another id is rejected. */
+  naturalKey?: readonly string[];
 }
 
 export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
@@ -85,6 +87,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     ],
     json: [],
     bool: [],
+    naturalKey: ['hk_uuid'],
   },
 };
 

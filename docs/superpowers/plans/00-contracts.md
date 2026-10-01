@@ -233,7 +233,7 @@ M7 (mobility) has no migration. Its data lives in `exercises`, `routines.doc.gui
 **Registry:** `backend/src/db/sync-tables.ts`:
 
 ```ts
-export interface SyncTableDef { columns: readonly string[]; json: readonly string[]; bool: readonly string[] }
+export interface SyncTableDef { columns: readonly string[]; json: readonly string[]; bool: readonly string[]; naturalKey?: readonly string[] }
 export const SYNC_TABLES: Record<string, SyncTableDef> = { /* one entry per synced table; each milestone adds its own */ };
 ```
 
@@ -253,6 +253,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 1. Unknown tables are rejected, and unknown columns are ignored.
 2. `row.user_id` is always overwritten with the authenticated user's ID.
 3. If the `id` exists and belongs to another user, the row is rejected (`forbidden`).
+3a. **Natural keys (M6):** if the table's `naturalKey` columns match another row of the same user with a different `id` (on the server, or earlier in the same push), the row is rejected with reason `duplicate: <cols> already used by <id>`. `activities` uses `naturalKey: ['hk_uuid']`.
 4. **Upsert** when no row exists, or when `incoming.updated_at >= existing.updated_at`. Otherwise the change is skipped, which is not a rejection: the newer server row is returned by the pull.
 5. Every applied row gets a fresh `server_seq` from `allocateSeq`.
 6. The pull runs after the push. It returns rows with `server_seq > cursor` across all tables, ordered by `server_seq`, with a limit of 1000, and `cursor = max server_seq returned`. It includes the client's own just-pushed rows, which is harmless and confirms the push.

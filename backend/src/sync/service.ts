@@ -4,6 +4,7 @@ import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { toIso } from '../lib/time';
 import { TemplateDoc } from '../shared/template-doc';
+import { findNaturalKeyConflict, naturalKeyOf } from './dedupe';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
@@ -137,11 +138,25 @@ export async function applyChanges(
   for (const c of byKey.values()) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
   for (const [table, list] of byTable) {
     const existing = await loadExisting(db, table, list.map((c) => c.id));
+    // Natural keys (contracts §5 rule 3a) already claimed by an accepted row of this push.
+    const claimed = new Map<string, string>();
     for (const c of list) {
       const cur = existing.get(c.id);
       if (cur && cur.user_id !== userId) {
         rejected.push({ table, id: c.id, reason: 'forbidden' });
         continue;
+      }
+      if (c.def.naturalKey) {
+        const row = Object.fromEntries(c.values);
+        row.id = c.id;
+        const key = naturalKeyOf(c.def, row);
+        const duplicateOf =
+          (key !== null ? claimed.get(key) : undefined) ?? (await findNaturalKeyConflict(db, table, c.def, userId, row));
+        if (duplicateOf) {
+          rejected.push({ table, id: c.id, reason: `duplicate: ${c.def.naturalKey.join(',')} already used by ${duplicateOf}` });
+          continue;
+        }
+        if (key !== null) claimed.set(key, c.id);
       }
       if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
       accepted.push({ c, exists: cur !== undefined });
