@@ -3,14 +3,6 @@ node_modules/
 .dev.vars
 data/sources/
 ios/Eddy.xcodeproj/*
-# …except the SwiftPM pin file, so every checkout builds the same MuscleMap revision.
-!ios/Eddy.xcodeproj/project.xcworkspace/
-ios/Eddy.xcodeproj/project.xcworkspace/*
-!ios/Eddy.xcodeproj/project.xcworkspace/xcshareddata/
-ios/Eddy.xcodeproj/project.xcworkspace/xcshareddata/*
-!ios/Eddy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
-ios/Eddy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
-!ios/Eddy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 ios/Config/Local.xcconfig
 .DS_Store
 coverage/

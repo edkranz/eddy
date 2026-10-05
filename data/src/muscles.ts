@@ -1,5 +1,5 @@
 import type { FedbMuscleMap, MuscleDef } from './types';
-import { musclemapIdErrors } from './musclemap';
+import { bodyMapIdErrors } from './bodymap';
 import { CANONICAL_MUSCLES } from './vocab';
 
 const REGIONS = new Set(['upper', 'arms', 'core', 'lower']);
@@ -13,8 +13,8 @@ export function validateMuscles(muscles: MuscleDef[]): string[] {
   }
   for (const m of muscles) {
     if (!REGIONS.has(m.region)) errors.push(`${m.id}: bad region ${m.region}`);
-    // "<front|back>:<MuscleMap region>" (M3, reconciliation R4).
-    errors.push(...musclemapIdErrors([m]));
+    // "<front|back>:<body map region>" (M3, reconciliation R4; regions drawn by Eddy's own body map).
+    errors.push(...bodyMapIdErrors([m]));
     if (![24, 30, 36].includes(m.tau_h)) errors.push(`${m.id}: tau_h must be 24, 30 or 36`);
     if (m.capacity_c <= 0) errors.push(`${m.id}: capacity_c must be > 0`);
     if (m.weekly_target_min > m.weekly_target_max) errors.push(`${m.id}: weekly min > max`);

@@ -78,7 +78,8 @@ final class AppModel {
         // UI-test mode serves a seeded state: no network call for the heatmap.
         let fetchTrainingState: @Sendable () async throws -> Data
         if uiTesting {
-            fetchTrainingState = { UITestSeeder.trainingStateJSON() }
+            let demo = ProcessInfo.processInfo.arguments.contains(UITestSeeder.demoArgument)
+            fetchTrainingState = { UITestSeeder.trainingStateJSON(demo: demo) }
         } else {
             fetchTrainingState = { try await client.sendData(Endpoints.trainingState()) }
         }

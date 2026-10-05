@@ -7,6 +7,7 @@ final class Muscle {
     @Attribute(.unique) var id: String
     var name: String
     var region: String
+    /// Body map region ids, "<front|back>:<region>" (column `musclemap_ids`, named before Eddy drew its own map).
     var musclemapIds: [String]
     var tauH: Double
     var capacityC: Double
@@ -42,5 +43,11 @@ final class Muscle {
             m.weeklyTargetMax = row.double("weekly_target_max") ?? 20
             m.refVersion = row.int("ref_version") ?? 0
         }
+    }
+}
+
+extension MuscleMapping {
+    init(_ muscle: Muscle) {
+        self.init(id: muscle.id, name: muscle.name, regionIds: muscle.musclemapIds)
     }
 }
