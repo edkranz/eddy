@@ -7,7 +7,7 @@ import { nowIso } from '../lib/time';
 
 export const ACCESS_TTL_S = 3600;
 export const REFRESH_TTL_MS = 60 * 24 * 3600 * 1000;
-const ISSUER = 'https://api.eddy.au';
+export const ISSUER = 'https://api.eddy.au';
 const AUDIENCE = 'eddy-api';
 
 export interface SessionTokens {
@@ -17,7 +17,8 @@ export interface SessionTokens {
   user_id: string;
 }
 
-function secretKey(secret: string | undefined): Uint8Array {
+/** HS256 key from SESSION_SECRET; 500 when it is missing or shorter than 32 characters. */
+export function secretKey(secret: string | undefined): Uint8Array {
   if (!secret || secret.length < 32) {
     throw new ApiError(500, 'internal', 'SESSION_SECRET is not configured (need at least 32 characters)');
   }
