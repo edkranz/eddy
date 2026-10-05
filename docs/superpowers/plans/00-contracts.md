@@ -572,8 +572,12 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
 - **Readers:** `loadActivityRows` skips duplicates unless `includeDuplicates`, so the engine, training state and
   interference never count them. MCP `get_activities(from, to, include_duplicates?)` adds `duplicate_of` and
   `source_name`.
-- **iOS (to do):** send `meta` on `ImportedActivity`, decode `duplicate_of` on pull, hide duplicates in History with
-  a "Show duplicates" toggle. Strava-app Health workouts are imported (no Strava API: they are the only copy).
+- **iOS:** `HealthKitService` fills `HealthWorkout.meta` (`ActivityMeta`: `HKSource` bundle id and name,
+  `HKSourceRevision.productType`, `HKDevice` name and model); `ImportedActivity.metaData` keeps the JSON verbatim and
+  pushes it as `meta`. `duplicateOf` is read on pull and never pushed. History › Runs & activities hides duplicates
+  (`ImportedActivity.listed`) and shows a "Show duplicates" toggle only when some exist. No on-device math reads
+  activities (recovery, load and volume come from the server's training state). Strava-app Health workouts are
+  imported (no Strava API: they are the only copy).
 
 
 ## 15. M8 additions (grease the groove)

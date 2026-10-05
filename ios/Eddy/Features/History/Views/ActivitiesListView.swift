@@ -6,9 +6,11 @@ struct ActivitiesListView: View {
     @Environment(AppModel.self) private var app
     @Query(filter: #Predicate<ImportedActivity> { $0.deletedAt == nil }, sort: \ImportedActivity.startedAt, order: .reverse)
     private var activities: [ImportedActivity]
+    @State private var showDuplicates = false
 
     var body: some View {
         let imperial = app.settings?.units == UnitSystem.imperial.rawValue
+        let listed = ImportedActivity.listed(activities, showDuplicates: showDuplicates)
         List {
             if activities.isEmpty {
                 ContentUnavailableView(
@@ -17,11 +19,18 @@ struct ActivitiesListView: View {
                     description: Text("Connect Apple Health in Settings.")
                 )
             }
-            ForEach(activities) { activity in
+            ForEach(listed) { activity in
                 NavigationLink {
                     ActivityDetailView(activity: activity)
                 } label: {
                     ActivityRow(activity: activity, imperial: imperial, timeZone: app.timeZone)
+                }
+            }
+            // v1.1 §2: the server hides the same session recorded by two sources (or an Eddy workout's Health copy).
+            if activities.contains(where: \.isDuplicate) {
+                Section {
+                    Toggle("Show duplicates", isOn: $showDuplicates)
+                        .accessibilityIdentifier("showDuplicates")
                 }
             }
         }
@@ -45,6 +54,9 @@ struct ActivityRow: View {
                 Text(activity.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute()))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if activity.isDuplicate {
+                    Text("Duplicate").font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {

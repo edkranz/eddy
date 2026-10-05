@@ -16,6 +16,29 @@ struct HealthWorkout: Sendable, Equatable {
     var hrMax: Double?
     var ascentM: Double?
     var descentM: Double?
+    /// Where the workout came from, for the server's cross-source de-duplication (v1.1 §2).
+    var meta: ActivityMeta? = nil
+}
+
+/// `activities.meta` (v1.1 §2): the HealthKit source and device of a workout. The server ranks sources with it
+/// (Apple Watch, then the Strava app's write-back, then others) when two sources record the same session.
+struct ActivityMeta: Sendable, Equatable {
+    var sourceBundleId: String?
+    var sourceName: String?
+    var deviceName: String?
+    var deviceModel: String?
+    var productType: String?
+
+    /// The wire object; nil fields are left out.
+    var jsonValue: JSONValue {
+        var o: [String: JSONValue] = [:]
+        let fields: [(String, String?)] = [
+            ("source_bundle_id", sourceBundleId), ("source_name", sourceName), ("device_name", deviceName),
+            ("device_model", deviceModel), ("product_type", productType),
+        ]
+        for (key, value) in fields { if let value { o[key] = .string(value) } }
+        return .object(o)
+    }
 }
 
 /// One anchored-query delivery. `newAnchor` is an archived HKQueryAnchor, opaque to callers.

@@ -103,7 +103,14 @@ final class HealthKitService: HealthService, @unchecked Sendable {
             hrAvg: heartRate.avg,
             hrMax: heartRate.max,
             ascentM: metadataAscent ?? routeAscent,
-            descentM: descent
+            descentM: descent,
+            meta: ActivityMeta(
+                sourceBundleId: workout.sourceRevision.source.bundleIdentifier,
+                sourceName: workout.sourceRevision.source.name,
+                deviceName: workout.device?.name,
+                deviceModel: workout.device?.model,
+                productType: workout.sourceRevision.productType
+            )
         )
     }
 

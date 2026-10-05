@@ -49,7 +49,7 @@ final class HealthImporter {
                     id: UUIDv7.make(), hkUuid: hk, type: workout.type.rawValue,
                     startedAt: workout.start, endedAt: workout.end,
                     distanceM: workout.distanceM, hrAvg: workout.hrAvg, hrMax: workout.hrMax,
-                    ascentM: workout.ascentM, descentM: workout.descentM
+                    ascentM: workout.ascentM, descentM: workout.descentM, meta: workout.meta?.jsonValue
                 ))
                 added += 1
             }
@@ -146,6 +146,7 @@ extension ImportedActivity {
         assign(\.hrMax, workout.hrMax)
         assign(\.ascentM, workout.ascentM)
         if let descent = workout.descentM { assign(\.descentM, descent) }
+        if let meta = workout.meta?.jsonValue, meta != self.meta { setMeta(meta); changed = true }
         return changed
     }
 }

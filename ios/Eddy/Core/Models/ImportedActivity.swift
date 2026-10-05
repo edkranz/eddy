@@ -16,7 +16,7 @@ enum ActivityIntensity: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// One workout imported from Apple Health (table `activities`, M6). HealthKit owns every field except
-/// `intensityOverride`, which the user sets in History.
+/// `intensityOverride`, which the user sets in History. `duplicateOf` is server-owned (v1.1 §2): pulled, never pushed.
 @Model
 final class ImportedActivity {
     @Attribute(.unique) var id: UUID
@@ -30,6 +30,10 @@ final class ImportedActivity {
     var ascentM: Double?
     var descentM: Double?
     var intensityOverride: String?
+    /// `meta` JSON object bytes (HealthKit source and device), kept verbatim so unknown keys round-trip.
+    var metaData: Data?
+    /// Set by the server when another activity (or a logged Eddy workout) records the same session.
+    var duplicateOf: String?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -40,7 +44,7 @@ final class ImportedActivity {
         id: UUID = UUIDv7.make(), hkUuid: String, type: String, startedAt: Date, endedAt: Date,
         distanceM: Double? = nil, hrAvg: Double? = nil, hrMax: Double? = nil,
         ascentM: Double? = nil, descentM: Double? = nil, intensityOverride: String? = nil,
-        now: Date = .now
+        meta: JSONValue? = nil, now: Date = .now
     ) {
         self.id = id
         self.hkUuid = hkUuid
@@ -53,6 +57,8 @@ final class ImportedActivity {
         self.ascentM = ascentM
         self.descentM = descentM
         self.intensityOverride = intensityOverride
+        self.metaData = meta.flatMap { try? JSONEncoder().encode($0) }
+        self.duplicateOf = nil
         self.createdAt = now
         self.updatedAt = now
         self.deletedAt = nil
@@ -71,6 +77,19 @@ extension ImportedActivity {
     var intensity: ActivityIntensity? { intensityOverride.flatMap(ActivityIntensity.init(rawValue:)) }
 
     var duration: TimeInterval { max(0, endedAt.timeIntervalSince(startedAt)) }
+
+    var meta: JSONValue? { metaData.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) } }
+
+    func setMeta(_ value: JSONValue?) {
+        metaData = value.flatMap { try? JSONEncoder().encode($0) }
+    }
+
+    var isDuplicate: Bool { duplicateOf != nil }
+
+    /// History rows: duplicates are hidden unless the user turns on "Show duplicates".
+    static func listed(_ activities: [ImportedActivity], showDuplicates: Bool) -> [ImportedActivity] {
+        showDuplicates ? activities : activities.filter { !$0.isDuplicate }
+    }
 
     /// nil = "Auto" (the engine scores the session from HR or pace).
     func setIntensityOverride(_ value: ActivityIntensity?) {
@@ -96,6 +115,7 @@ extension ImportedActivity: SyncRecord {
         row["ascent_m"] = .from(ascentM)
         row["descent_m"] = .from(descentM)
         row["intensity_override"] = .from(intensityOverride)
+        row["meta"] = meta ?? .null
         return row
     }
 
@@ -137,6 +157,8 @@ extension ImportedActivity: SyncRecord {
         target.ascentM = RowField.double(row, "ascent_m")
         target.descentM = RowField.double(row, "descent_m")
         target.intensityOverride = row.string("intensity_override")
+        if case .object? = row["meta"] { target.setMeta(row["meta"]) } else { target.setMeta(nil) }
+        target.duplicateOf = row.string("duplicate_of")
         target.applySyncColumns(row)
 
         if target.intensityOverride == nil, target.deletedAt == nil, let carriedOverride {
