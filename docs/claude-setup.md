@@ -11,7 +11,7 @@ There are two ways to sign in:
 
 ## Quick start: Claude Code with an API key
 
-1. In the Eddy app, open **Settings → Claude → Claude & API keys** and tap **+**. Name the key (for example "Claude Code") and copy it. Eddy shows the key only once. The sheet also has a **Copy command** button that gives you the command in step 2.
+1. In the Eddy app, open **Settings → Claude → API keys** and tap **+**. Name the key (for example "Claude Code") and copy it. Eddy shows the key only once. The sheet also has a **Copy command** button that gives you the command in step 2.
 2. Add the server:
 
    ```bash

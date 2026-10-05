@@ -38,7 +38,7 @@ struct RoutineEditorView: View {
                         get: { draft.guided ?? false },
                         set: { draft.guided = $0 ? true : nil }))
                 } footer: {
-                    Text("Start opens the hands-free player: timed holds, side switches, voice cues and haptics. Only timed and stretch items are played.")
+                    Text("Plays timed and stretch items hands-free.")
                 }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry)

@@ -106,7 +106,7 @@ struct FoodSearchView: View {
             onlineState = .done
         } catch {
             guard q == trimmed else { return }
-            onlineState = .failed("Offline or search unavailable – showing saved foods.")
+            onlineState = .failed("Offline. Showing saved foods.")
         }
     }
 }

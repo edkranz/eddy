@@ -42,12 +42,12 @@ struct ExerciseProgressView: View {
                     }
                 }
             if state.result.e1rm.contains(where: \.approximate) {
-                Label("Orange points include band or machine assistance, so their e1RM is approximate.", systemImage: "info.circle")
+                Label("Orange: assisted, e1RM approximate.", systemImage: "info.circle")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             if state.needsBodyweight {
-                Label("Log your body weight in Body → Measurements to see e1RM and volume.", systemImage: "scalemass")
+                Label("Log your weight to see e1RM and volume.", systemImage: "scalemass")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

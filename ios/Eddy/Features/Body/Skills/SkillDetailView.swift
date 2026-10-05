@@ -74,7 +74,7 @@ struct SkillDetailView: View {
             Button("Advance anyway") { advance() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("You advanced this skill in the last 14 days. Holding each step for about two weeks lets tendons catch up, especially on straight-arm skills.")
+            Text("Advanced in the last 14 days. Hold each step about two weeks so tendons catch up.")
         }
         .alert("Couldn’t save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
             Button("OK", role: .cancel) {}

@@ -15,12 +15,12 @@ struct ProteinSettingsSection: View {
             if let target = ProteinMath.target(gPerKg: gPerKg, bodyweightKg: bodyweightKg) {
                 LabeledContent("Daily target", value: "\(Int(target.rounded())) g")
             } else {
-                Text("Log your body weight to see your daily target.").foregroundStyle(.secondary)
+                Text("Log your weight for a daily target.").foregroundStyle(.secondary)
             }
         } header: {
             Text("Protein")
         } footer: {
-            Text("1.6 g/kg a day is the evidence-based default; about 2.2 g/kg is the upper end of any added benefit.")
+            Text("1.6 g/kg is the evidence-based default.")
         }
     }
 }

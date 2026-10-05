@@ -19,7 +19,7 @@ enum TodayActionError: LocalizedError, Equatable {
         case .workoutInProgress:
             return "Finish or discard the workout in progress first."
         case .unreadablePlan:
-            return "This plan's exercises couldn't be read. Pull down to refresh, or ask Claude to recreate the plan."
+            return "Couldn't read this plan. Pull to refresh."
         }
     }
 }

@@ -21,7 +21,7 @@ struct BarcodeLookup {
             catalog.cache(item)
             return .found(item)
         } catch {
-            return .failed(code: code, message: "Couldn’t look up \(code). Check your connection, or add it as a custom food.")
+            return .failed(code: code, message: "Couldn’t look up \(code). Check your connection.")
         }
     }
 }

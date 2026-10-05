@@ -113,14 +113,14 @@ struct SettingsView: View {
                 Text("Data")
             } footer: {
                 if rejectedChanges > 0 {
-                    Text("The server refused \(rejectedChanges == 1 ? "1 change" : "\(rejectedChanges) changes"). It stays on this iPhone and is sent again after you edit it.")
+                    Text("Refused changes stay on this iPhone. Edit one to retry.")
                 }
             }
             Section("Claude") {
                 NavigationLink {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 } label: {
-                    Label("Claude & API keys", systemImage: "key")
+                    Label("API keys", systemImage: "key")
                 }
                 .accessibilityIdentifier("apiKeys")
             }
@@ -148,7 +148,7 @@ struct SettingsView: View {
                 }
             }
         } message: {
-            Text("Eddy syncs first. Anything that can't be synced is removed from this iPhone.")
+            Text("Unsynced changes are removed from this iPhone.")
         }
     }
 
@@ -193,7 +193,7 @@ struct AppleLinkSection: View {
                 Text("Link Sign in with Apple")
             } footer: {
                 if model.showsLinkRow {
-                    Text("This account was created with an access key. Link your Apple ID to sign in without one.")
+                    Text("Sign in without your access key.")
                 }
             }
         }
@@ -293,8 +293,6 @@ struct BandsView: View {
                 Button("Add band", systemImage: "plus") { bands.append(BandSpec(color: "", kg: 0)) }
             } header: {
                 Text("Assistance per band")
-            } footer: {
-                Text("Used by the assist picker on bodyweight sets.")
             }
         }
         .navigationTitle("Bands")
@@ -360,7 +358,7 @@ struct EquipmentProfileEditor: View {
                                                                   set: { if $0 { weekdays.insert(d) } else { weekdays.remove(d) } }))
                     }
                 }
-                Section("Equipment (bodyweight is always available)") {
+                Section("Equipment") {
                     ForEach(EquipmentCatalog.all, id: \.self) { e in
                         Toggle(EquipmentCatalog.title(e), isOn: Binding(get: { equipment.contains(e) },
                                                             set: { if $0 { equipment.insert(e) } else { equipment.remove(e) } }))

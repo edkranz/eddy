@@ -49,7 +49,7 @@ struct ProteinRingView: View {
             .accessibilityIdentifier("protein-ring")
 
             if summary.targetG == nil {
-                Text("Log your body weight to set a protein target.")
+                Text("Log your weight to set a target.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

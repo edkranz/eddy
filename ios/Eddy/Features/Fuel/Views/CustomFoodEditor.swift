@@ -39,7 +39,7 @@ struct CustomFoodEditor: View {
                 } header: {
                     Text("Protein")
                 } footer: {
-                    Text("Copy the protein figure from the nutrition information panel.")
+                    Text("From the nutrition panel.")
                 }
                 if let errorText {
                     Section { Text(errorText).foregroundStyle(.red) }

@@ -25,7 +25,7 @@ struct GTGProgramDraft: Equatable {
         if exerciseId == nil { return "Choose an exercise." }
         if !(1...100).contains(repsPerSet) { return "Reps per set must be 1–100." }
         if windowEndMinutes <= windowStartMinutes {
-            return "The window must end after it starts on the same day. Windows can't cross midnight."
+            return "End must be after start. Windows can't cross midnight."
         }
         if !(15...480).contains(intervalMin) { return "Interval must be 15–480 minutes." }
         if weekdays.isEmpty { return "Pick at least one day." }
@@ -41,8 +41,7 @@ struct GTGProgramDraft: Equatable {
     var capacityWarning: String? {
         let perDayBudget = NotificationScheduler.maxGTGRequests / 3
         guard promptsPerDay > perDayBudget else { return nil }
-        return "\(promptsPerDay) prompts a day is more than Eddy can schedule ahead (\(perDayBudget)/day). "
-            + "Later prompts are added each time you open Eddy."
+        return "Only \(perDayBudget) of \(promptsPerDay) daily prompts can be scheduled ahead. The rest are added when you open Eddy."
     }
 
     func apply(to program: GTGProgram) {

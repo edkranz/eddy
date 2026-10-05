@@ -33,7 +33,7 @@ final class APIKeysViewModel {
     func create(name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 60 else {
-            errorMessage = "Give the key a name of up to 60 characters, for example \"Claude Code\"."
+            errorMessage = "Give the key a name (up to 60 characters)."
             return
         }
         do {

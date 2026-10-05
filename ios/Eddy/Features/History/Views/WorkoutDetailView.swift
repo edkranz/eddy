@@ -61,7 +61,7 @@ struct WorkoutDetailView: View {
         .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete workout", role: .destructive) { deleteWorkout() }
         } message: {
-            Text("It will be removed from history, PRs and exports on all your devices.")
+            Text("Removed from history, PRs and exports on all devices.")
         }
         .task { reload() }
     }

@@ -14,7 +14,7 @@ struct ActivitiesListView: View {
                 ContentUnavailableView(
                     "No activities yet",
                     systemImage: "figure.run",
-                    description: Text("Runs, rides and walks from Apple Health show up here. Connect Health in Settings.")
+                    description: Text("Connect Apple Health in Settings.")
                 )
             }
             ForEach(activities) { activity in

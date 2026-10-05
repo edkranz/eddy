@@ -28,7 +28,7 @@ struct GTGMaxTestSheet: View {
                 Section {
                     Stepper("Max reps: \(reps)", value: $reps, in: 1...200)
                 } footer: {
-                    Text("Do one all-out set after a warm-up. It is logged as a max-test set in your history.")
+                    Text("One all-out set after a warm-up.")
                 }
                 Section {
                     Button("Save max test") {

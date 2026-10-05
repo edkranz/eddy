@@ -6,8 +6,8 @@ enum FuelError: Error, Equatable {
 
     var message: String {
         switch self {
-        case .invalidProtein: "Enter protein between 0 and 100 g per 100 g (or up to 500 g for a quick add)."
-        case .invalidGrams: "Enter a weight in grams greater than 0."
+        case .invalidProtein: "Protein must be 0–100 g per 100 g (up to 500 g for a quick add)."
+        case .invalidGrams: "Enter grams above 0."
         case .invalidName: "Enter a name."
         case .emptyMeal: "Pick at least one item."
         case .invalidBarcode: "A barcode is 8–14 digits."

@@ -8,7 +8,7 @@ enum MeasurementError: Error, Equatable {
     func message(for kind: MeasurementKind) -> String {
         switch self {
         case .invalidNumber: return "Enter a number."
-        case .implausible: return "That doesn't look like a real \(kind.title.lowercased()) value. Check the number and units."
+        case .implausible: return "That \(kind.title.lowercased()) looks wrong. Check the number and units."
         }
     }
 }

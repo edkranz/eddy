@@ -49,7 +49,7 @@ struct HevyImportView: View {
             ContentUnavailableView {
                 Label("Import your Hevy history", systemImage: "square.and.arrow.down")
             } description: {
-                Text("In Hevy: Profile → Settings → Export & Import Data → Export workouts. Then choose the CSV here.")
+                Text("In Hevy: Settings › Export & Import Data › Export workouts.")
             } actions: {
                 Button("Choose CSV file") { choosingFile = true }.buttonStyle(.borderedProminent)
             }
@@ -69,7 +69,7 @@ struct HevyImportView: View {
                     } header: {
                         Text("Match these exercises")
                     } footer: {
-                        Text("Your choices are remembered for future imports.")
+                        Text("Remembered for next time.")
                     }
                 }
                 Section {

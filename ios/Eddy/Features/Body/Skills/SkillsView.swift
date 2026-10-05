@@ -21,7 +21,7 @@ struct SkillsView: View {
                 ContentUnavailableView {
                     Label("No skill goals", systemImage: "figure.gymnastics")
                 } description: {
-                    Text("Pick a ladder to follow, such as the planche or front splits.")
+                    Text("Pick a ladder, like planche or front splits.")
                 } actions: {
                     Button("Add a skill goal") { showingAddGoal = true }
                 }

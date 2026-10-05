@@ -70,7 +70,7 @@ final class AppleLinkModel {
         errorMessage = nil
         do {
             appleLinked = try await api.linkApple(identityToken: identityToken).appleLinked
-            successMessage = "Sign in with Apple is linked. You can use it to sign in from now on."
+            successMessage = "Sign in with Apple linked."
         } catch let APIError.server(status, _, _) where status == 409 {
             errorMessage = Self.alreadyLinkedMessage
         } catch {

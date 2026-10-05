@@ -58,7 +58,7 @@ cd ios && xcodegen generate --spec project.yml && open Eddy.xcodeproj
 ```
 
 **Signing in without Apple.** The sign-in screen also offers **Sign in with access key**: paste any `eddy_` key
-(Settings › Claude & API keys on a signed-in device). To create the very first account without Sign in with Apple:
+(Settings › API keys on a signed-in device). To create the very first account without Sign in with Apple:
 
 ```bash
 pnpm --filter backend bootstrap-owner --remote --out ~/eddy-access-key.txt   # --local (default) for wrangler dev

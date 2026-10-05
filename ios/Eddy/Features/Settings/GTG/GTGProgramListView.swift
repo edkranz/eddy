@@ -11,7 +11,7 @@ struct GTGProgramListView: View {
         List {
             if programs.isEmpty {
                 ContentUnavailableView("No GTG programs", systemImage: "bell.badge",
-                                       description: Text("Add one to get prompts for easy sets through the day."))
+                                       description: Text("Get prompts for easy sets through the day."))
             }
             ForEach(programs, id: \.id) { program in
                 NavigationLink {

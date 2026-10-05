@@ -77,7 +77,7 @@ struct LiveWorkoutView: View {
                     .accessibilityIdentifier("confirmFinish")
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Sets you haven't ticked will be discarded.")
+                Text("Unticked sets are discarded.")
             }
             .alert("Discard workout?", isPresented: $confirmDiscard) {
                 Button("Discard", role: .destructive) { app.discardActiveWorkout() }

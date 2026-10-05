@@ -88,7 +88,7 @@ struct ProgressPhotosView: View {
         let uploader = self.uploader
         await uploader.uploadPending(in: context)
         if uploader.storageUnavailable {
-            errorMessage = "Photo storage not set up yet. Your photos are kept on this iPhone and upload once it is."
+            errorMessage = "Photo storage isn't set up. Photos stay on this iPhone until it is."
         }
     }
 

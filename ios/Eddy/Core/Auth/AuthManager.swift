@@ -51,7 +51,7 @@ final class AuthManager {
         await complete { try await self.api.signInWithApple(identityToken: identityToken, email: email) }
     }
 
-    static let invalidAccessKeyMessage = "That access key wasn't accepted. Check you pasted the whole key and that it hasn't been revoked."
+    static let invalidAccessKeyMessage = "Key not accepted. Check it's complete and not revoked."
 
     /// Signs in with an `eddy_` access key (POST /v1/auth/key), for builds without Sign in with Apple.
     /// Returns true when signed in.
@@ -82,7 +82,7 @@ final class AuthManager {
     func sessionExpired() {
         tokens.clear()
         state = .signedOut
-        lastError = "Your session expired. Please sign in again."
+        lastError = "Session expired. Sign in again."
     }
 
     /// `rejected` replaces the error text when the server answers 401.

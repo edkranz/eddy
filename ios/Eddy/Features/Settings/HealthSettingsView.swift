@@ -91,7 +91,7 @@ struct HealthSettingsView: View {
         } header: {
             Text("Heart rate")
         } footer: {
-            Text("Eddy scores runs and rides from your average heart rate, using resting HR, max HR and sex. Leave Max HR empty to use 208 − 0.7 × age.")
+            Text("Empty Max HR uses 208 − 0.7 × age.")
         }
     }
 

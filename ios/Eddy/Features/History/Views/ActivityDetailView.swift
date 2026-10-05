@@ -31,7 +31,7 @@ struct ActivityDetailView: View {
             } header: {
                 Text("Intensity")
             } footer: {
-                Text("Auto scores this session from heart rate, or from pace when there's no heart rate. Choosing Light, Moderate or Hard replaces that score in your recovery map.")
+                Text("Auto uses heart rate or pace. Pick a level to override it.")
             }
         }
         .navigationTitle(p.title)

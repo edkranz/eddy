@@ -14,11 +14,6 @@ struct APIKeysView: View {
     var body: some View {
         List {
             Section {
-                Text("Claude Code and scheduled routines use API keys to reach Eddy's MCP server at https://api.eddy.au/mcp. A key can read and change your training data. Revoke any key you no longer use. For claude.ai, add Eddy as a connector instead; it signs in with Apple.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Active") {
                 if model.activeKeys.isEmpty {
                     Text("No active keys").foregroundStyle(.secondary)
                 }
@@ -28,6 +23,10 @@ struct APIKeysView: View {
                             Button("Revoke", role: .destructive) { pendingRevoke = key }
                         }
                 }
+            } header: {
+                Text("Active")
+            } footer: {
+                Text("A key can read and change your training data.")
             }
             if !model.revokedKeys.isEmpty {
                 Section("Revoked") {
@@ -35,7 +34,7 @@ struct APIKeysView: View {
                 }
             }
         }
-        .navigationTitle("Claude & API keys")
+        .navigationTitle("API keys")
         .toolbar {
             Button { isNaming = true } label: { Label("New key", systemImage: "plus") }
         }
@@ -46,8 +45,6 @@ struct APIKeysView: View {
             TextField("Name", text: $newName)
             Button("Create") { Task { await model.create(name: newName) } }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Name the key after where you'll use it.")
         }
         .confirmationDialog(
             "Revoke this key?",
@@ -56,7 +53,7 @@ struct APIKeysView: View {
         ) { key in
             Button("Revoke \(key.name)", role: .destructive) { Task { await model.revoke(key) } }
         } message: { key in
-            Text("Anything using \(key.prefix)… stops working immediately.")
+            Text("Anything using \(key.prefix)… stops working.")
         }
         .sheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
             NewAPIKeySheet(key: key) { model.dismissNewKey() }
@@ -116,7 +113,7 @@ private struct NewAPIKeySheet: View {
                         .textSelection(.enabled)
                     Button("Copy key", systemImage: "doc.on.doc") { UIPasteboard.general.string = key.key }
                 } footer: {
-                    Text("This is the only time Eddy shows this key. Store it in your password manager or Claude Code config now.")
+                    Text("Shown once. Copy it now.")
                 }
                 Section("Add to Claude Code") {
                     Text(command)

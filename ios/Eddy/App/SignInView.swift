@@ -60,7 +60,7 @@ struct SignInView: View {
     }
 }
 
-/// Paste an `eddy_` access key (created in Settings › Claude & API keys, or by `pnpm bootstrap-owner`).
+/// Paste an `eddy_` access key (created in Settings › API keys, or by `pnpm bootstrap-owner`).
 struct AccessKeySignInSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -80,7 +80,7 @@ struct AccessKeySignInSheet: View {
                         if let first = strings.first { key = first }
                     }
                 } footer: {
-                    Text("Use a key from Settings › Claude & API keys on another device, or the one written by the bootstrap-owner script.")
+                    Text("From Settings › API keys on another device, or the bootstrap-owner script.")
                 }
                 if let error = app.auth.lastError {
                     Text(error).font(.footnote).foregroundStyle(.red)

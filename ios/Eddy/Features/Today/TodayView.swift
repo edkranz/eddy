@@ -60,7 +60,7 @@ struct TodayView: View {
                 }
                 if groups.isEmpty {
                     Section("Plan") {
-                        Text("No plan for today. Run your morning Claude routine, or ask Claude to plan today's workout, then pull down to check for it.")
+                        Text("No plan yet. Ask Claude, then pull to refresh.")
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("noPlanToday")
                     }

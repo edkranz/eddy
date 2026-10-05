@@ -47,7 +47,7 @@ struct ScanFoodView: View {
                     BarcodeScannerView { code in Task { await lookup(code) } }
                 } else {
                     ContentUnavailableView("Camera scanning unavailable", systemImage: "barcode.viewfinder",
-                                           description: Text("This device can’t scan barcodes, or camera access is off. Type the barcode instead."))
+                                           description: Text("Can’t scan here. Type the barcode instead."))
                 }
                 manualEntry
             }
@@ -62,7 +62,7 @@ struct ScanFoodView: View {
             ContentUnavailableView {
                 Label("Not found", systemImage: "questionmark.circle")
             } description: {
-                Text("No product with barcode \(code) in Open Food Facts or USDA.")
+                Text("No match for \(code).")
             } actions: {
                 Button("Add as custom food") { customPrefill = BarcodePrefill(id: code) }
                 Button("Scan again") { phase = .scanning }
