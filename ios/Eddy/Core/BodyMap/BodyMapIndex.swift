@@ -1,6 +1,6 @@
 /// Parses region ids ("<front|back>:<region>") and answers "which regions get which colour",
 /// "which canonical muscles did the user tap" and "which regions show the selected muscles".
-struct BodyMapIndex: Sendable {
+struct BodyMapIndex: Equatable, Sendable {
     /// side → region → canonical muscle ids (in input order)
     private var musclesByRegion: [BodyMapSide: [String: [String]]] = [:]
     /// side → muscle → regions
