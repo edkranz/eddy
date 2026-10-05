@@ -85,6 +85,24 @@ describe('buildReference', () => {
     expect(v2.exercises.find((e) => e.id === 'barbell-squat')!.ref_version).toBe(1);
   });
 
+  it('appends YouTube clips before versioning and validates them', () => {
+    const v1 = buildReference(inputs());
+    const v2 = buildReference(inputs({
+      previous: v1,
+      youtubeClips: [{ exercise_id: 'barbell-squat', video_id: 'dQw4w9WgXcQ', end_s: 30, title: 'Squat', channel: 'Coach' }],
+    }));
+    expect(v2.version).toBe(2);
+    const squat = v2.exercises.find((e) => e.id === 'barbell-squat')!;
+    expect(squat.ref_version).toBe(2);
+    expect(squat.media).toEqual([{
+      kind: 'video', source: 'youtube', video_id: 'dQw4w9WgXcQ', end_s: 30,
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Squat', credit: 'Coach',
+    }]);
+    expect(() => buildReference(inputs({
+      youtubeClips: [{ exercise_id: 'barbell-squat', video_id: 'nope', title: 'Squat', channel: 'Coach' }],
+    }))).toThrow(/barbell-squat: media\[0\] video_id "nope" is not an 11-character YouTube id/);
+  });
+
   it('bumps when an exercise disappears', () => {
     const v1 = buildReference(inputs());
     expect(buildReference(inputs({ previous: v1, fedb: FEDB.slice(0, 1) })).version).toBe(2);

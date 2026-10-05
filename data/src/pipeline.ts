@@ -9,6 +9,7 @@ import type { FoodSeed } from './foods/types';
 import type { ExerciseDef, ExerciseOverride, FedbExercise, FedbMuscleMap, MuscleDef, Reference } from './types';
 import { validateReference } from './validate';
 import { assignRefVersions } from './versioning';
+import { applyYoutubeMedia, type YoutubeClip } from './youtube';
 
 export interface BuildInputs {
   fedb: FedbExercise[];
@@ -19,6 +20,8 @@ export interface BuildInputs {
   previous: Reference | null;
   /** ExerciseDB GIF matches (data/curated/exercisedb-matches.json). Omitted or {} adds no media. */
   exerciseDbMatches?: ExerciseDbMatches;
+  /** v1.1 hand-picked YouTube demo clips (data/curated/youtube-media.json). Omitted means none. */
+  youtubeClips?: YoutubeClip[];
   /** M5 skill ladders (data/skills/*.json). Omitted means no skills. */
   skills?: SkillFile[];
   /** M7 built-in routine templates (data/curated/routine-templates.json). Omitted means none. */
@@ -34,9 +37,10 @@ export function buildReference(input: BuildInputs): Reference {
   if (mapErrors.length > 0) throw new Error(`fedb-muscle-map.json:\n${mapErrors.join('\n')}`);
 
   const generated = input.fedb.map((e) => transformFedb(e, input.muscleMap));
-  const defs = applyExerciseDbMedia(
-    applyOverrides([...generated, ...input.extras], input.overrides),
-    input.exerciseDbMatches ?? {},
+  // Media is appended before versioning, so a new GIF or clip bumps only that row's ref_version.
+  const defs = applyYoutubeMedia(
+    applyExerciseDbMedia(applyOverrides([...generated, ...input.extras], input.overrides), input.exerciseDbMatches ?? {}),
+    input.youtubeClips ?? [],
   ).sort((a, b) => a.id.localeCompare(b.id));
   // M5: ladders are checked against the final exercise list (ids, tracking types), DAG and criterion schema.
   const skillRows = buildSkillRows(input.skills ?? [], 0);

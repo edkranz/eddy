@@ -49,6 +49,7 @@ describe('committed reference outputs', () => {
       overrides: read(new URL('data/curated/exercise-overrides.json', root)),
       extras: read(new URL('data/curated/exercises-extra.json', root)),
       exerciseDbMatches: read(new URL('data/curated/exercisedb-matches.json', root)),
+      youtubeClips: read(new URL('data/curated/youtube-media.json', root)),
       skills: await loadSkillFiles(fileURLToPath(new URL('data/skills/', root))),
       routineTemplates: read(new URL('data/curated/routine-templates.json', root)),
       // AFCD foods are committed as data/derived/afcd-foods.json once the licence is accepted.
