@@ -12,14 +12,14 @@ struct ExerciseMediaTests {
     static let youtube = MediaItem(kind: .video, url: "https://www.youtube.com/watch?v=7p-Ma0eksaY", credit: "Stick Mobility",
                                    license: nil, source: "youtube", videoId: "7p-Ma0eksaY", title: "Shoulder dislocates")
 
-    /// Spec §5: GIF, then a YouTube clip, then stills.
-    @Test func prefersGifThenYouTubeThenImage() {
+    /// A YouTube clip, then free-exercise-db stills, then the (low-quality) ExerciseDB GIF last.
+    @Test func prefersYouTubeThenStillThenGif() {
         let image = MediaItem(kind: .image, url: "https://raw.githubusercontent.com/x/0.jpg", credit: nil, license: nil)
         let gif = MediaItem(kind: .gif, url: "https://static.exercisedb.dev/media/b1.gif", credit: "ExerciseDB", license: "non-commercial")
         let youtube = Self.youtube
-        #expect(provider.preferred(from: [image, youtube, gif]) == gif)
-        #expect(provider.preferred(from: [image, youtube]) == youtube)
-        #expect(provider.preferred(from: [image]) == image)
+        #expect(provider.preferred(from: [gif, image, youtube]) == youtube)
+        #expect(provider.preferred(from: [gif, image]) == image)
+        #expect(provider.preferred(from: [gif]) == gif)
         #expect(provider.preferred(from: []) == nil)
     }
 
@@ -68,6 +68,18 @@ struct ExerciseMediaTests {
             "title": .string("Shoulder dislocates"),
         ]))
         #expect(MediaItem.decodeList(.array([encoded])) == [Self.youtube])
+    }
+
+    /// Hevy-style: muted autoplay inline, looping the start–end segment, with YouTube's controls to unmute or go full screen.
+    @Test func youTubeEmbedAutoplaysMutedAndLoopsTheSegment() throws {
+        let html = try #require(YouTubeEmbed.html(videoId: "7p-Ma0eksaY", startS: 5, endS: 20))
+        #expect(html.contains("autoplay: 1"))
+        #expect(html.contains("mute: 1"))
+        #expect(html.contains("loop: 1"))
+        #expect(html.contains("playlist: '7p-Ma0eksaY'"))
+        #expect(html.contains("seekTo(5"))           // a loop restarts at start_s, not at 0
+        let plain = try #require(YouTubeEmbed.html(videoId: "7p-Ma0eksaY", startS: nil, endS: nil))
+        #expect(plain.contains("seekTo(0"))
     }
 
     @Test func youTubeEmbedSendsOriginAndKeepsControls() throws {

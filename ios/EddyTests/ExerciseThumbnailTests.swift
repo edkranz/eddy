@@ -8,11 +8,11 @@ struct ExerciseThumbnailTests {
     let youtube = MediaItem(kind: .video, url: "https://www.youtube.com/watch?v=7p-Ma0eksaY", credit: nil, license: nil,
                             source: "youtube", videoId: "7p-Ma0eksaY")
 
-    /// A still is the cheapest thumbnail; a GIF's first frame next; a YouTube clip shows its poster image.
-    @Test func prefersStillThenGifThenYouTubePoster() {
-        #expect(ExerciseThumbnail.url(for: [youtube, gif, still]) == URL(string: "https://example.com/0.jpg"))
-        #expect(ExerciseThumbnail.url(for: [youtube, gif]) == URL(string: "https://example.com/b1.gif"))
-        #expect(ExerciseThumbnail.url(for: [youtube]) == URL(string: "https://img.youtube.com/vi/7p-Ma0eksaY/hqdefault.jpg"))
+    /// The YouTube poster, else the first still. The low-quality ExerciseDB GIF is never a thumbnail.
+    @Test func prefersYouTubePosterThenFirstStillNeverGif() {
+        #expect(ExerciseThumbnail.url(for: [gif, still, youtube]) == URL(string: "https://img.youtube.com/vi/7p-Ma0eksaY/hqdefault.jpg"))
+        #expect(ExerciseThumbnail.url(for: [gif, still]) == URL(string: "https://example.com/0.jpg"))
+        #expect(ExerciseThumbnail.url(for: [gif]) == nil)
     }
 
     @Test func noPlayableMediaMeansNoThumbnail() {
