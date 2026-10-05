@@ -411,12 +411,12 @@ outputs:
   - `{ kind: 'image', source: 'fedb_img', url, credit: 'free-exercise-db', license: 'Unlicense' }`: free-exercise-db stills at `https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/<path>`.
   - `{ kind: 'gif', source: 'edb_gif', url, credit: 'ExerciseDB', license: 'non-commercial' }`: hotlinked `https://static.exercisedb.dev/media/<id>.gif`, from the reviewed `data/curated/exercisedb-matches.json` (hand decisions in `exercisedb-review.json`, misses listed in `exercisedb-unmatched.json`).
   - `{ kind: 'video', source: 'youtube', video_id, start_s?, end_s?, url, title, credit }`: hand-picked clips from `data/curated/youtube-media.json`; `credit` is the channel, `url` is `https://www.youtube.com/watch?v=<video_id>` (plus `&t=<start_s>s`) as a fallback link; `start_s`/`end_s` are whole seconds and present only when the demo is a segment.
-  - Order in the array is stills, GIF, clip; clients choose GIF, then clip, then stills.
+  - Order in the array is stills, GIF, clip; clients choose the clip, then stills, then the GIF (too low quality to lead; never a thumbnail).
   - **iOS (v1.1 §5):** `MediaItem.decodeList` decodes element by element (unknown `kind`/`source` kept, junk dropped;
-    `MediaItem.Kind` is an open string set). `DefaultExerciseMediaProvider` picks GIF > YouTube (`source` youtube with
-    a valid 11-character `video_id`) > image and skips anything else. `ExerciseMediaView` (exercise detail and the
+    `MediaItem.Kind` is an open string set). `DefaultExerciseMediaProvider` picks YouTube (`source` youtube with
+    a valid 11-character `video_id`) > image > GIF and skips anything else. `ExerciseMediaView` (exercise detail and the
     guided player, keyed by the step's exercise) animates GIFs in a `UIImageView` and plays clips through
-    `YouTubePlayerView`: a `WKWebView` (non-persistent store, inline playback, tap to play) that loads the IFrame
+    `YouTubePlayerView`: a `WKWebView` (non-persistent store, muted inline autoplay looping the start_s–end_s segment, tap to unmute) that loads the IFrame
     Player wrapper from `YouTubeEmbed.html` with base URL `https://api.eddy.au` (origin/Referer, avoiding errors
     152/153), at least 200×200 with YouTube's controls; navigations outside YouTube's frames open outside the app.
 - **Routine templates (M7):**

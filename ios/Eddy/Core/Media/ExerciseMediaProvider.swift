@@ -15,8 +15,8 @@ protocol ExerciseMediaProvider: Sendable {
 }
 
 struct DefaultExerciseMediaProvider: ExerciseMediaProvider {
-    /// Spec §5: a GIF, then a YouTube clip, then stills.
-    static let rank: [MediaItem.Kind: Int] = [.gif: 0, .video: 1, .image: 2]
+    /// A YouTube clip, then free-exercise-db stills, then the ExerciseDB GIF last (tiny, about two frames).
+    static let rank: [MediaItem.Kind: Int] = [.video: 0, .image: 1, .gif: 2]
 
     /// Ties keep the seed order. Skipped: unknown kinds, GIFs and stills without an absolute URL, and videos the app
     /// cannot play (only YouTube clips with a valid id play).

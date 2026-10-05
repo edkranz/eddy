@@ -1,6 +1,8 @@
 import ActivityKit
+import AudioToolbox
 import Foundation
 import Observation
+import UIKit
 import UserNotifications
 
 /// Side effects of the rest timer (Live Activity + local notification), behind a protocol
@@ -11,6 +13,12 @@ protocol RestAlertPresenting: AnyObject {
     func cancel()
 }
 
+/// The in-app end-of-rest alert (sound and haptic) while the app is open.
+@MainActor
+protocol RestEndAlerting: AnyObject {
+    func restEnded()
+}
+
 /// Owns the running rest timer for the live workout.
 @MainActor
 @Observable
@@ -18,11 +26,17 @@ final class RestTimerController {
     private(set) var state = RestTimerState.idle
     private(set) var detail = ""
     private let presenter: any RestAlertPresenting
+    private let endAlert: (any RestEndAlerting)?
     private let clock: () -> Date
+    @ObservationIgnored private var endTask: Task<Void, Never>?
     var workoutName = "Workout"
 
-    init(presenter: any RestAlertPresenting, clock: @escaping () -> Date = { .now }) {
+    /// An end noticed later than this (the app was in the background) gets no in-app alert: the notification played.
+    static let alertGrace: TimeInterval = 3
+
+    init(presenter: any RestAlertPresenting, endAlert: (any RestEndAlerting)? = nil, clock: @escaping () -> Date = { .now }) {
         self.presenter = presenter
+        self.endAlert = endAlert
         self.clock = clock
     }
 
@@ -34,6 +48,7 @@ final class RestTimerController {
         } else {
             presenter.cancel()
         }
+        scheduleEndCheck()
     }
 
     func adjust(by seconds: Int) {
@@ -43,11 +58,34 @@ final class RestTimerController {
         } else {
             presenter.cancel()
         }
+        scheduleEndCheck()
     }
 
     func skip() {
         state.skip()
         presenter.cancel()
+        endTask?.cancel()
+        endTask = nil
+    }
+
+    /// Called when the rest should be over: alerts once (if the end is fresh) and clears the timer.
+    func checkEnded() {
+        guard let endsAt = state.endsAt else { return }
+        let now = clock()
+        guard now >= endsAt else { return }
+        if now.timeIntervalSince(endsAt) <= Self.alertGrace { endAlert?.restEnded() }
+        skip()
+    }
+
+    private func scheduleEndCheck() {
+        endTask?.cancel()
+        guard let endsAt = state.endsAt else { endTask = nil; return }
+        let delay = max(0, endsAt.timeIntervalSince(clock()))
+        endTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.checkEnded()
+        }
     }
 
     var isRunning: Bool { state.isRunning(at: clock()) }
@@ -57,7 +95,7 @@ final class RestTimerController {
 /// local notification when the rest ends.
 @MainActor
 final class SystemRestAlertPresenter: RestAlertPresenting {
-    static let notificationId = "eddy.rest-timer"
+    nonisolated static let notificationId = "eddy.rest-timer"
     /// Only the ID is kept: an `Activity` isn't Sendable, so it can't be captured into a Task (Xcode 27 rejects that).
     /// Each Task looks the activity up again.
     private var activityId: String?
@@ -108,6 +146,20 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
         center.add(UNNotificationRequest(identifier: Self.notificationId, content: content, trigger: trigger))
+    }
+}
+
+/// A short system sound and a success haptic, only while the app is in the foreground
+/// (in the background the rest notification plays its own sound).
+@MainActor
+final class SystemRestEndAlert: RestEndAlerting {
+    /// "Tri-tone", short and audible over gym music.
+    static let soundId: SystemSoundID = 1007
+
+    func restEnded() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        AudioServicesPlaySystemSound(Self.soundId)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }
 

@@ -17,6 +17,12 @@ struct LiveWorkoutView: View {
     @State private var notesText = ""
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
+    @State private var pageTarget: ExercisePageTarget?
+    @State private var supersetTarget: WorkoutExercise?
+
+    struct ExercisePageTarget: Identifiable {
+        let id: String
+    }
 
     struct PlateTarget: Identifiable {
         let id = UUID()
@@ -35,15 +41,9 @@ struct LiveWorkoutView: View {
         let exercises = session.exercises
         return NavigationStack {
             List {
-                Section {
-                    HStack {
-                        Label { Text(session.workout.startedAt, style: .timer).monospacedDigit() } icon: { Image(systemName: "stopwatch") }
-                        Spacer()
-                        Text("\(completedCount(exercises)) sets").foregroundStyle(.secondary)
-                    }
-                }
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                    exerciseSection(wex, exIndex: exIndex)
+                    exerciseSection(wex, exIndex: exIndex,
+                                    continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                 }
                 Section {
                     Button("Add exercise", systemImage: "plus") { addingExercise = true }
@@ -55,14 +55,14 @@ struct LiveWorkoutView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .contentMargins(.top, 12, for: .scrollContent)
             .navigationTitle(session.workout.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                        .accessibilityIdentifier("workoutMenu")
+                    Button("Discard", role: .destructive) { confirmDiscard = true }
+                        .tint(.red)
+                        .accessibilityIdentifier("discardWorkout")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { confirmFinish = true }
@@ -70,7 +70,11 @@ struct LiveWorkoutView: View {
                         .accessibilityIdentifier("finishWorkout")
                 }
             }
-            .safeAreaInset(edge: .bottom) { RestTimerBar(timer: app.restTimer) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                WorkoutStatsBar(startedAt: session.workout.startedAt, volumeKg: volumeKg(exercises),
+                                sets: completedCount(exercises), formatter: app.formatter)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { RestTimerBar(timer: app.restTimer) }
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") { summary = app.finishActiveWorkout() }
@@ -81,7 +85,10 @@ struct LiveWorkoutView: View {
             }
             .alert("Discard workout?", isPresented: $confirmDiscard) {
                 Button("Discard", role: .destructive) { app.discardActiveWorkout() }
+                    .accessibilityIdentifier("confirmDiscard")
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Nothing from this workout is saved.")
             }
             .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
                 TextField("Notes", text: $notesText)
@@ -108,24 +115,54 @@ struct LiveWorkoutView: View {
                     .presentationDetents([.medium])
             }
             .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
+            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .sheet(item: $supersetTarget) { wex in
+                SupersetPickerSheet(
+                    candidates: session.exercises.filter { $0.id != wex.id }.map {
+                        .init(id: $0.id, name: session.exercise(for: $0)?.name ?? $0.exerciseId, label: $0.superset)
+                    },
+                    selected: session.supersetMembers(of: wex)
+                ) { members in try? session.setSuperset(wex, members: members) }
+            }
         }
     }
 
     @ViewBuilder
-    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int) -> some View {
+    /// `continuesSuperset`: the exercise before is in the same superset, so this card sits tight under it, unlabelled.
+    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, continuesSuperset: Bool) -> some View {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
         let sets = session.sets(for: wex)
         let prev = previous[wex.exerciseId] ?? []
         Section {
-            if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Button { pageTarget = ExercisePageTarget(id: wex.exerciseId) } label: {
+                        ExerciseCardHeader(name: exercise?.name ?? wex.exerciseId,
+                                           thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("exerciseName-\(exIndex)")
+                    Spacer(minLength: 8)
+                    exerciseMenu(wex, exIndex: exIndex, tracking: tracking, sets: sets, prev: prev)
+                }
+                Group {
+                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
+                    // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
+                    SkillStepBadgeView(exerciseId: wex.exerciseId)
+                    if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+                }
+                .padding(.leading, 56)
+            }
+            .listRowBackground(SupersetRowBackground(label: wex.superset))
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
                            formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
-                           dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment)) {
+                           dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
+                           supersetLabel: wex.superset, showRIR: app.tracksRIR) {
                     if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
                         app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
                     }
@@ -137,43 +174,40 @@ struct LiveWorkoutView: View {
             Button("Add set", systemImage: "plus") { _ = try? session.addSet(to: wex) }
                 .font(.subheadline)
                 .accessibilityIdentifier("addSet-\(exIndex)")
+                .listRowBackground(SupersetRowBackground(label: wex.superset))
         } header: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.name ?? wex.exerciseId).font(.headline).textCase(nil)
-                        .accessibilityIdentifier("exerciseName-\(exIndex)")
-                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
-                    // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
-                    SkillStepBadgeView(exerciseId: wex.exerciseId).textCase(nil)
-                    if let s = wex.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint).textCase(nil) }
-                }
-                Spacer()
-                Menu {
-                    Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
-                    Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
-                    if tracking == .weightReps {
-                        Button("Plate calculator", systemImage: "circle.grid.2x1") {
-                            plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
-                        }
-                        Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
-                    }
-                    Menu("Rest timer") {
-                        ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
-                            Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
-                        }
-                    }
-                    if wex.superset != nil {
-                        Button("Remove from superset") { try? session.removeFromSuperset(wex) }
-                    } else {
-                        Button("Superset with next") { try? session.supersetWithNext(wex) }
-                    }
-                    Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.title3)
-                }
-                .accessibilityIdentifier("exerciseMenu-\(exIndex)")
-            }
+            if let s = wex.superset, !continuesSuperset { SupersetLabel(label: s) }
         }
+        .listSectionSpacing(wex.superset == nil ? .default : .compact)
+    }
+
+    private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
+                              prev: [SetSnapshot]) -> some View {
+        Menu {
+            Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
+            Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
+            if tracking == .weightReps {
+                Button("Plate calculator", systemImage: "circle.grid.2x1") {
+                    plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
+                }
+                Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
+            }
+            Menu("Rest timer") {
+                ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
+                    Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
+                }
+            }
+            if session.exercises.count > 1 {
+                Button("Add to superset…", systemImage: "link") { supersetTarget = wex }
+            }
+            if wex.superset != nil {
+                Button("Remove from superset") { try? session.removeFromSuperset(wex) }
+            }
+            Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3)
+        }
+        .accessibilityIdentifier("exerciseMenu-\(exIndex)")
     }
 
     private func loadPrevious(_ exercises: [WorkoutExercise]) {
@@ -185,6 +219,10 @@ struct LiveWorkoutView: View {
 
     private func completedCount(_ exercises: [WorkoutExercise]) -> Int {
         exercises.reduce(0) { $0 + session.sets(for: $1).filter(\.isCompleted).count }
+    }
+
+    private func volumeKg(_ exercises: [WorkoutExercise]) -> Double {
+        WorkoutStatsBar.volumeKg(exercises.flatMap { session.sets(for: $0) })
     }
 
     /// Position of the set among sets of the same kind (warm-ups vs everything else).
@@ -201,6 +239,41 @@ struct LiveWorkoutView: View {
     }
 }
 
+/// Sticky bar under the navigation bar: duration, volume and completed sets (as in Hevy).
+struct WorkoutStatsBar: View {
+    let startedAt: Date
+    let volumeKg: Double
+    let sets: Int
+    let formatter: UnitFormatter
+
+    /// Completed weight × reps, in kg.
+    static func volumeKg(_ sets: [WorkoutSet]) -> Double {
+        sets.filter(\.isCompleted).reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            stat("Duration") { Text(startedAt, style: .timer) }
+            stat("Volume") { Text(formatter.format(kg: volumeKg)) }
+            stat("Sets") { Text("\(sets)") }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("workoutStats")
+    }
+
+    private func stat(_ title: String, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            value().font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// Bottom bar with the running rest countdown.
 struct RestTimerBar: View {
     let timer: RestTimerController
@@ -208,9 +281,7 @@ struct RestTimerBar: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             if timer.state.isRunning(at: context.date) {
-                HStack(spacing: 16) {
-                    ProgressView(value: timer.state.progress(at: context.date))
-                        .progressViewStyle(.circular)
+                HStack(spacing: 12) {
                     Text(UnitFormatter.duration(timer.state.remaining(at: context.date)))
                         .font(.title2.bold()).monospacedDigit()
                         .accessibilityIdentifier("restRemaining")
@@ -220,8 +291,10 @@ struct RestTimerBar: View {
                     Button("Skip") { timer.skip() }.buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("skipRest")
                 }
-                .padding()
-                .background(.regularMaterial)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("restTimer")
             }

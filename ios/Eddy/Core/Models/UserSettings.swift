@@ -63,6 +63,14 @@ final class UserSettings {
 
     var unitSystem: UnitSystem { UnitSystem(rawValue: units) ?? .metric }
 
+    /// "Log effort (RIR)" in Settings: `preferences.track_rir`, off unless set. Off hides RIR targets and the RIR
+    /// picker; sets are logged without RIR and the engine assumes 2.
+    var tracksRIR: Bool {
+        guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: preferences),
+              case .bool(let on)? = prefs["track_rir"] else { return false }
+        return on
+    }
+
     /// The profile picked for `localDate` (YYYY-MM-DD), if the pick is for that date.
     func pickedProfileId(on localDate: String) -> UUID? {
         guard todayProfileDate == localDate else { return nil }

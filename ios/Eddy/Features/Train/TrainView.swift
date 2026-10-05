@@ -1,7 +1,20 @@
 import SwiftData
 import SwiftUI
 
-/// Routines grouped by folder, the exercise library and "start empty workout".
+enum TrainSegment: String, CaseIterable, Identifiable {
+    case routines, skills, mobility, exercises
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .routines: "Routines"
+        case .skills: "Skills"
+        case .mobility: "Mobility"
+        case .exercises: "Exercises"
+        }
+    }
+}
+
+/// Train tab: Routines (by folder, plus "start empty workout"), Skills (M5), Mobility (M7) and the exercise library.
 struct TrainView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -13,6 +26,7 @@ struct TrainView: View {
     @State private var editingRoutine: EditTarget?
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
+    @State private var segment: TrainSegment = .routines
 
     struct EditTarget: Identifiable {
         let id = UUID()
@@ -29,43 +43,39 @@ struct TrainView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Button {
-                        app.startEmptyWorkout()
-                    } label: {
-                        Label("Start empty workout", systemImage: "plus.circle.fill")
-                    }
-                    NavigationLink {
-                        ExerciseLibraryView()
-                    } label: {
-                        Label("Exercise library", systemImage: "books.vertical")
-                    }
-                    NavigationLink {
-                        MobilityLibraryView()
-                    } label: {
-                        Label("Mobility routines", systemImage: "figure.flexibility")
+            VStack(spacing: 0) {
+                Picker("Section", selection: $segment) {
+                    ForEach(TrainSegment.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier("trainSegment")
+                Group {
+                    switch segment {
+                    case .routines: routinesList
+                    case .skills: SkillsView()
+                    case .mobility: MobilityLibraryView()
+                    case .exercises: ExerciseListContent(onSelect: nil)
                     }
                 }
-                routineSection(title: "My routines", folderId: nil)
-                ForEach(folders) { folder in
-                    routineSection(title: folder.name, folderId: folder.id)
-                        .contextMenu {
-                            Button("Rename folder") { folderName = folder.name; folderPrompt = FolderPrompt(folder: folder) }
-                            Button("Delete folder", role: .destructive) { try? store.deleteFolder(folder) }
-                        }
-                }
+                // Segment content sits close under the picker, the same on every segment.
+                .contentMargins(.top, 8, for: .scrollContent)
             }
+            // Every segment is a grouped list; the picker area matches it.
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
-                        Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
-                    } label: { Image(systemName: "plus") }
-                    .accessibilityIdentifier("trainAddMenu")
+                if segment == .routines {
+                    ToolbarItem(placement: .topBarLeading) { EditButton() }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
+                            Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
+                        } label: { Image(systemName: "plus") }
+                        .accessibilityIdentifier("trainAddMenu")
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) { SettingsToolbarButton() }
             }
@@ -82,6 +92,26 @@ struct TrainView: View {
                     else { _ = try? store.createFolder(name: name) }
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+
+    private var routinesList: some View {
+        List {
+            Section {
+                Button {
+                    app.startEmptyWorkout()
+                } label: {
+                    Label("Start empty workout", systemImage: "plus.circle.fill")
+                }
+            }
+            routineSection(title: "My routines", folderId: nil)
+            ForEach(folders) { folder in
+                routineSection(title: folder.name, folderId: folder.id)
+                    .contextMenu {
+                        Button("Rename folder") { folderName = folder.name; folderPrompt = FolderPrompt(folder: folder) }
+                        Button("Delete folder", role: .destructive) { try? store.deleteFolder(folder) }
+                    }
             }
         }
     }
@@ -165,14 +195,8 @@ struct RoutineDetailView: View {
                 ForEach(routine.doc.blocks, id: \.kind) { block in
                     Section(block.kind.title) {
                         ForEach(block.items) { item in
-                            let ex = try? Exercise.find(id: item.exerciseId, in: context)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(ex?.name ?? item.exerciseId).font(.headline)
-                                    if let s = item.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint) }
-                                }
-                                Text(Self.describe(item)).font(.subheadline).foregroundStyle(.secondary)
-                            }
+                            PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
+                                            lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []))
                         }
                     }
                 }
@@ -190,8 +214,8 @@ struct RoutineDetailView: View {
         do { guidedSession = try app.beginGuided(session) } catch { guidedError = error.localizedDescription }
     }
 
-    /// "3 × 8–12 @2 · rest 2:00"
-    static func describe(_ item: TemplateItem) -> String {
+    /// "3 × 8–12 @2 · rest 2:00" ("@2" only when effort is logged)
+    static func describe(_ item: TemplateItem, showRIR: Bool = true) -> String {
         let working = item.sets.filter { $0.type != .warmup }
         var parts: [String] = []
         if let first = working.first {
@@ -199,7 +223,7 @@ struct RoutineDetailView: View {
             if let lo = first.repsMin, let hi = first.repsMax { reps = lo == hi ? "\(lo)" : "\(lo)–\(hi)" }
             else if let r = first.repsMin ?? first.repsMax { reps = "\(r)" }
             else if let h = first.holdS { reps = UnitFormatter.duration(h) }
-            parts.append("\(working.count) × \(reps)" + (first.rirTarget.map { " @\($0)" } ?? ""))
+            parts.append("\(working.count) × \(reps)" + ((showRIR ? first.rirTarget : nil).map { " @\($0)" } ?? ""))
         }
         if let rest = item.restS { parts.append("rest \(UnitFormatter.duration(Double(rest)))") }
         return parts.joined(separator: " · ")

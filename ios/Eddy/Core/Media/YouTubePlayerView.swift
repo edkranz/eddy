@@ -13,10 +13,15 @@ enum YouTubeEmbed {
         id.count == 11 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 
+    /// Hevy-style demo: autoplays muted and inline, loops the start–end segment, and keeps YouTube's controls so a tap
+    /// unmutes or goes full screen. `loop` + `playlist` is YouTube's loop switch; it restarts at 0, so the page seeks
+    /// back to the segment start itself when the clip ends.
     static func html(videoId: String, startS: Int?, endS: Int?) -> String? {
         guard isValidId(videoId) else { return nil }
-        var vars = ["controls: 1", "playsinline: 1", "rel: 0", "fs: 1", "origin: '\(origin)'"]
-        if let startS, startS > 0 { vars.append("start: \(startS)") }
+        let start = max(0, startS ?? 0)
+        var vars = ["autoplay: 1", "mute: 1", "controls: 1", "playsinline: 1", "loop: 1", "playlist: '\(videoId)'",
+                    "rel: 0", "fs: 1", "origin: '\(origin)'"]
+        if start > 0 { vars.append("start: \(start)") }
         if let endS, endS > 0 { vars.append("end: \(endS)") }
         return """
         <!doctype html><html><head><meta charset="utf-8">
@@ -27,7 +32,13 @@ enum YouTubeEmbed {
         <script>
         function onYouTubeIframeAPIReady() {
           new YT.Player('player', { width: '100%', height: '100%', videoId: '\(videoId)',
-            playerVars: { \(vars.joined(separator: ", ")) } });
+            playerVars: { \(vars.joined(separator: ", ")) },
+            events: {
+              onReady: function (e) { e.target.mute(); e.target.playVideo(); },
+              onStateChange: function (e) {
+                if (e.data === YT.PlayerState.ENDED) { e.target.seekTo(\(start), true); e.target.playVideo(); }
+              }
+            } });
         }
         </script></body></html>
         """
@@ -46,7 +57,7 @@ enum YouTubeEmbed {
     }
 }
 
-/// Plays a YouTube clip inline with YouTube's own controls. Nothing is downloaded or cached by Eddy.
+/// Plays a YouTube clip inline (muted autoplay) with YouTube's own controls. Nothing is downloaded or cached by Eddy.
 struct YouTubePlayerView: UIViewRepresentable {
     let videoId: String
     var startS: Int?
@@ -57,7 +68,7 @@ struct YouTubePlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = .all
+        config.mediaTypesRequiringUserActionForPlayback = []   // muted autoplay; the user taps to unmute
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator

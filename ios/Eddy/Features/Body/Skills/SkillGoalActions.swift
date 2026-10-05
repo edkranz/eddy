@@ -46,6 +46,12 @@ enum SkillGoalActions {
         goal.touch()
     }
 
+    /// Soft delete (synced tombstone, like MCP's delete_skill_goal). Measurements stay; re-adding starts a new goal.
+    static func delete(_ goal: SkillGoal, context: ModelContext, now: Date = .now) throws {
+        goal.markDeleted(at: now)
+        try context.save()
+    }
+
     @discardableResult
     static func logMeasurement(skillId: String, stepId: String?, metric: String, value: Double, unit: String,
                                at: Date, context: ModelContext) -> SkillMeasurement {

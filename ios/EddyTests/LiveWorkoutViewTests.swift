@@ -14,6 +14,14 @@ struct LiveWorkoutViewTests {
         #expect(s.map { LiveWorkoutView.label(for: $0, in: s) } == ["W", "1", "D", "2", "F"])
     }
 
+    @Test func statsBarVolumeCountsOnlyCompletedWeightedSets() {
+        let wex = UUID()
+        let done = WorkoutSet(workoutExerciseId: wex, sort: 0, weightKg: 60, reps: 8, completedAt: t0)
+        let open = WorkoutSet(workoutExerciseId: wex, sort: 1, weightKg: 60, reps: 8)
+        let bodyweight = WorkoutSet(workoutExerciseId: wex, sort: 2, reps: 12, completedAt: t0)
+        #expect(WorkoutStatsBar.volumeKg([done, open, bodyweight]) == 480)
+    }
+
     @Test func typeIndexSeparatesWarmupsFromWorkingSets() {
         let s = sets([.warmup, .warmup, .normal, .drop])
         #expect(s.map { LiveWorkoutView.typeIndex(of: $0, in: s) } == [0, 1, 0, 1])

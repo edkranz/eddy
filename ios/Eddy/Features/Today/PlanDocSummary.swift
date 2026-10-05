@@ -12,7 +12,7 @@ extension TemplateDoc {
 
 extension TemplateSet {
     /// For example "6–10 reps · 60 kg · RIR 2" or "warm-up · 8 reps · 40 kg". Loads use the user's units.
-    func label(formatter: UnitFormatter) -> String {
+    func label(formatter: UnitFormatter, showRIR: Bool = true) -> String {
         var parts: [String] = []
         switch type {
         case .warmup: parts.append("warm-up")
@@ -32,23 +32,24 @@ extension TemplateSet {
         if let weightKg { parts.append(formatter.format(kg: weightKg)) }
         if let addedKg { parts.append("+\(formatter.format(kg: addedKg))") }
         if let assistKg { parts.append("−\(formatter.format(kg: assistKg)) assist") }
-        if let rirTarget { parts.append("RIR \(rirTarget)") }
+        if showRIR, let rirTarget { parts.append("RIR \(rirTarget)") }
         return parts.isEmpty ? "1 set" : parts.joined(separator: " · ")
     }
 }
 
 extension TemplateItem {
     /// Consecutive identical sets collapse into one line: "3 × 6–10 reps · 60 kg · RIR 2".
-    func setLines(formatter: UnitFormatter) -> [String] {
+    func setLines(formatter: UnitFormatter, showRIR: Bool = true) -> [String] {
         var lines: [(spec: TemplateSet, count: Int)] = []
-        for spec in sets {
+        for var spec in sets {
+            if !showRIR { spec.rirTarget = nil }
             if let last = lines.last, last.spec == spec {
                 lines[lines.count - 1].count += 1
             } else {
                 lines.append((spec, 1))
             }
         }
-        return lines.map { "\($0.count) × \($0.spec.label(formatter: formatter))" }
+        return lines.map { "\($0.count) × \($0.spec.label(formatter: formatter, showRIR: showRIR))" }
     }
 
     var setLines: [String] { setLines(formatter: UnitFormatter(system: .metric)) }

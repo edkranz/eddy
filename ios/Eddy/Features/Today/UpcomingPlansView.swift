@@ -17,11 +17,8 @@ struct UpcomingPlansView: View {
                     ForEach(day.groups) { group in
                         ForEach(group.variants) { plan in
                             NavigationLink {
-                                ScrollView {
-                                    PlanCardView(plan: plan, exerciseNames: exerciseNames, profileName: plan.equipmentProfileId.flatMap { profileNames[$0] }, formatter: formatter)
-                                        .padding()
-                                }
-                                .navigationTitle(plan.name)
+                                PlanDetailView(plan: plan, exerciseNames: exerciseNames,
+                                               profileName: plan.equipmentProfileId.flatMap { profileNames[$0] }, formatter: formatter)
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading) {

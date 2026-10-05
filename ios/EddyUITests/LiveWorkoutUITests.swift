@@ -21,8 +21,8 @@ final class LiveWorkoutUITests: XCTestCase {
         app.buttons["startRoutine"].tap()
 
         // Live workout shows the exercise and the previous performance inline
-        XCTAssertTrue(app.staticTexts["exerciseName-0"].waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["exerciseName-0"].label, "Bench Press (UI Test)")
+        XCTAssertTrue(app.buttons["exerciseName-0"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["exerciseName-0"].label, "Bench Press (UI Test)")
         XCTAssertTrue(app.buttons["previous-0-0"].label.contains("60 kg × 8"))
 
         // Log 62.5 × 8 on set 1

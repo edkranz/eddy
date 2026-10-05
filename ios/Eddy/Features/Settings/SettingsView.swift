@@ -72,6 +72,11 @@ struct SettingsView: View {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
                     LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
                 }
+                Toggle("Log effort (RIR)", isOn: Binding(get: { s.tracksRIR }, set: { on in
+                    try? store.setTracksRIR(on)
+                    app.requestSync()
+                }))
+                .accessibilityIdentifier("trackRIR")
                 NavigationLink("Bar and plates") { PlatesView(store: store, settings: s, formatter: s.formatter) }
                 Stepper(value: bind(store, s, \.dumbbellIncrementKg), in: 0.5...10, step: 0.5) {
                     LabeledContent("Dumbbell step", value: s.formatter.format(kg: s.dumbbellIncrementKg))

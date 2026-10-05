@@ -13,6 +13,11 @@ struct RoutineEditorView: View {
     @State private var draft: RoutineDraft
     @State private var picking = false
     @State private var error: String?
+    @State private var supersetTarget: SupersetTarget?
+
+    struct SupersetTarget: Identifiable {
+        let id: UUID
+    }
 
     init(routine: Routine?, initialFolderId: UUID?) {
         self.routine = routine
@@ -63,50 +68,77 @@ struct RoutineEditorView: View {
                     draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.settings?.defaultRestS)
                 }
             }
+            .sheet(item: $supersetTarget) { target in
+                if let index = draft.entries.firstIndex(where: { $0.id == target.id }) {
+                    let block = draft.entries[index].block
+                    SupersetPickerSheet(
+                        candidates: draft.entries.filter { $0.id != target.id && $0.block == block }.map {
+                            .init(id: $0.id, name: name(of: $0.item.exerciseId), label: $0.item.superset)
+                        },
+                        selected: draft.supersetMembers(of: index)
+                    ) { members in
+                        if let i = draft.entries.firstIndex(where: { $0.id == target.id }) { draft.setSuperset(i, members: members) }
+                    }
+                }
+            }
         }
+    }
+
+    private func name(of exerciseId: String) -> String {
+        (try? Exercise.find(id: exerciseId, in: context))?.name ?? exerciseId
     }
 
     @ViewBuilder
     private func entrySection(index: Int, entry: RoutineDraft.Entry) -> some View {
         let exercise = try? Exercise.find(id: entry.item.exerciseId, in: context)
         let tracking = exercise?.tracking ?? .weightReps
+        let label = entry.item.superset
+        let continuesSuperset = label != nil && index > 0 && draft.entries[index - 1].item.superset == label
         Section {
-            ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
-                TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
-                                  formatter: app.formatter, index: setIndex)
-                    .swipeActions {
-                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
-                    }
-            }
-            Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.subheadline)
-            Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120 },
-                                   set: { draft.entries[index].item.restS = $0 }),
-                    in: 0...600, step: 15) {
-                Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120)))")
-            }
-            TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
-                                             set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
-        } header: {
             HStack {
-                Text(exercise?.name ?? entry.item.exerciseId)
-                if let s = entry.item.superset { Text("· Superset \(s)").foregroundStyle(.tint) }
-                Spacer()
+                ExerciseCardHeader(name: exercise?.name ?? entry.item.exerciseId,
+                                   thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+                Spacer(minLength: 8)
                 Menu {
                     Picker("Block", selection: $draft.entries[index].block) {
                         ForEach(TemplateBlock.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    if index + 1 < draft.entries.count {
-                        Button(entry.item.superset != nil && draft.entries[index + 1].item.superset == entry.item.superset
-                               ? "Unlink superset" : "Superset with next") {
-                            draft.toggleSupersetWithNext(index)
-                        }
+                    if draft.entries.count > 1 {
+                        Button("Add to superset…", systemImage: "link") { supersetTarget = SupersetTarget(id: entry.id) }
+                    }
+                    if label != nil {
+                        Button("Remove from superset") { draft.removeFromSuperset(index) }
                     }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
                     Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }
+            .listRowBackground(SupersetRowBackground(label: label))
+            ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
+                TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
+                                  formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
+                    }
+                    .listRowBackground(SupersetRowBackground(label: label))
+            }
+            Group {
+                Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.subheadline)
+                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120 },
+                                       set: { draft.entries[index].item.restS = $0 }),
+                        in: 0...600, step: 15) {
+                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120)))")
+                }
+                TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
+                                                 set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
+            }
+            .listRowBackground(SupersetRowBackground(label: label))
+        } header: {
+            if let label, !continuesSuperset { SupersetLabel(label: label) }
         }
+        .listSectionSpacing(label == nil ? .default : .compact)
     }
 
     private func save() {
@@ -125,6 +157,7 @@ struct TemplateSetEditor: View {
     let tracking: TrackingType
     let formatter: UnitFormatter
     let index: Int
+    var showRIR = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -135,11 +168,13 @@ struct TemplateSetEditor: View {
                     Text(set.type == .normal ? "Set \(index + 1)" : set.type.title).font(.subheadline.bold())
                 }
                 Spacer()
-                Menu {
-                    Button("No target") { set.rirTarget = nil }
-                    ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
-                } label: {
-                    Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                if showRIR {
+                    Menu {
+                        Button("No target") { set.rirTarget = nil }
+                        ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
+                    } label: {
+                        Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                    }
                 }
             }
             HStack {

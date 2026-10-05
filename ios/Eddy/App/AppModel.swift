@@ -97,7 +97,7 @@ final class AppModel {
 
         let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
         self.presenter = presenter
-        restTimer = RestTimerController(presenter: presenter)
+        restTimer = RestTimerController(presenter: presenter, endAlert: uiTesting ? nil : SystemRestEndAlert())
 
         let context = container.mainContext
         if let syncAPI {
@@ -173,6 +173,9 @@ final class AppModel {
     }
 
     var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
+
+    /// Settings → "Log effort (RIR)" (off by default).
+    var tracksRIR: Bool { settings?.tracksRIR ?? false }
 
     /// The time zone chosen in Settings (user_settings.timezone); dates and times are shown in it.
     var timeZone: TimeZone {
