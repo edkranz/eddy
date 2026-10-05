@@ -1,9 +1,101 @@
 [
   {
+    "exercise_id": "advanced-shrimp-squat",
+    "video_id": "5EJtZsA43vI",
+    "title": "The Shrimp Advanced",
+    "channel": "Ido Portal"
+  },
+  {
+    "exercise_id": "advanced-tuck-back-lever",
+    "video_id": "vjbB9ymEMGI",
+    "start_s": 183,
+    "end_s": 195,
+    "title": "Back Lever Tutorial | Master the Back Lever (Beginner to Advanced)",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "advanced-tuck-dragon-flag",
+    "video_id": "AdzcfuK1YFs",
+    "title": "DRAGON FLAG ADVANCED TUCK // Calisthenics Exercise Library",
+    "channel": "Moving Athlete"
+  },
+  {
+    "exercise_id": "advanced-tuck-front-lever",
+    "video_id": "e_YwP0O34zM",
+    "start_s": 221,
+    "end_s": 249,
+    "title": "FRONT LEVER TUTORIAL | How to Master the Front Lever",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "advanced-tuck-human-flag",
+    "video_id": "l_mbis3KhAk",
+    "start_s": 463,
+    "end_s": 550,
+    "title": "How to learn Human Flag - Where people go wrong, how difficult + exercises for all levels",
+    "channel": "Sondre Berg"
+  },
+  {
+    "exercise_id": "advanced-tuck-planche",
+    "video_id": "wH1eR2BGa_E",
+    "start_s": 104,
+    "end_s": 114,
+    "title": "Simonster Planche Tutorial",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "arch-hang",
+    "video_id": "C995b3KLXS4",
+    "title": "Arching Active Hang",
+    "channel": "Ido Portal"
+  },
+  {
+    "exercise_id": "assisted-one-arm-pull-up",
+    "video_id": "zoOC1BIriAU",
+    "start_s": 522,
+    "end_s": 580,
+    "title": "How To One Arm Pull Up | Step by Step",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "assisted-squat",
+    "video_id": "oNlj7m_4sVA",
+    "title": "Assisted Pole Squat for Beginners | Quick Demo",
+    "channel": "Greg Brookes"
+  },
+  {
+    "exercise_id": "back-to-wall-handstand",
+    "video_id": "jwUQEfmIkCc",
+    "start_s": 245,
+    "end_s": 300,
+    "title": "Handstand Tutorial | Master the Handstand",
+    "channel": "Simonster Strength"
+  },
+  {
     "exercise_id": "band-shoulder-dislocate",
     "video_id": "7p-Ma0eksaY",
     "title": "How To Perform Shoulder Dislocates | Resistance Band",
     "channel": "Stick Mobility"
+  },
+  {
+    "exercise_id": "banded-nordic-curl",
+    "video_id": "dJ8LBl3U85g",
+    "start_s": 217,
+    "end_s": 252,
+    "title": "THE BEST NORDIC CURL TUTORIAL | Master the Nordic Curl",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "bar-muscle-up-negative",
+    "video_id": "WKf1PfMqfmU",
+    "title": "Muscle Up Progression 5: The negative muscle up (HD)",
+    "channel": "Tom Morrison"
+  },
+  {
+    "exercise_id": "beginner-shrimp-squat",
+    "video_id": "Dpgn6eRtsdw",
+    "title": "The Shrimp Beginner & Intermediate",
+    "channel": "Ido Portal"
   },
   {
     "exercise_id": "bench-lat-triceps-stretch",
@@ -12,10 +104,24 @@
     "channel": "U.S. Forces Fitness"
   },
   {
+    "exercise_id": "box-pistol-squat",
+    "video_id": "mcVyqzzjUyk",
+    "start_s": 136,
+    "end_s": 161,
+    "title": "PISTOL SQUAT TUTORIAL | Master the Pistol Squat (Project Calisthenics)",
+    "channel": "Simonster Strength"
+  },
+  {
     "exercise_id": "bridge-hold",
     "video_id": "usyrUMFhLUc",
     "title": "How to do a BACKBEND BRIDGE from the ground",
     "channel": "Erica Lin"
+  },
+  {
+    "exercise_id": "bulgarian-split-squat",
+    "video_id": "kBQ1krvKFBU",
+    "title": "Bodyweight Bulgarian Split Squat",
+    "channel": "Glute Lab"
   },
   {
     "exercise_id": "butterfly-stretch",
@@ -28,6 +134,22 @@
     "video_id": "1Y0YjXS9sKI",
     "title": "How to Do a Cat Cow Stretch: A Guide from Physical Therapists",
     "channel": "Hinge Health"
+  },
+  {
+    "exercise_id": "chest-to-bar-pull-up",
+    "video_id": "SmduaQzt8Jk",
+    "start_s": 94,
+    "end_s": 165,
+    "title": "How To Unlock Chest To Bar Pull-Ups",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "chest-to-wall-handstand",
+    "video_id": "jwUQEfmIkCc",
+    "start_s": 200,
+    "end_s": 245,
+    "title": "Handstand Tutorial | Master the Handstand",
+    "channel": "Simonster Strength"
   },
   {
     "exercise_id": "cobra-stretch",
@@ -48,10 +170,32 @@
     "channel": "The Ready State"
   },
   {
+    "exercise_id": "counterbalanced-pistol-squat",
+    "video_id": "5pl6zRmDYlc",
+    "title": "Counterweight Pistol Squat",
+    "channel": "E3 Rehab Exercise Library"
+  },
+  {
     "exercise_id": "deep-squat-hold",
     "video_id": "hOur_s-Rdnk",
     "title": "How To Do a Deep Squat Mobility Hold",
     "channel": "Swift Movement Academy"
+  },
+  {
+    "exercise_id": "deficit-wall-hspu",
+    "video_id": "PDKmh0OJ6Ic",
+    "start_s": 204,
+    "end_s": 270,
+    "title": "Handstand Push-Up For Beginners (Increase Your Strength)",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "dip-negative",
+    "video_id": "l41SoWZiowI",
+    "start_s": 159,
+    "end_s": 255,
+    "title": "Master The Dip - (BEGINNER TUTORIAL)",
+    "channel": "FitnessFAQs"
   },
   {
     "exercise_id": "doorway-pec-stretch",
@@ -66,6 +210,78 @@
     "channel": "Dr. Carl Baird"
   },
   {
+    "exercise_id": "dragon-flag",
+    "video_id": "pvz7k5gO-DE",
+    "start_s": 211,
+    "end_s": 236,
+    "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "dragon-flag-negative",
+    "video_id": "pvz7k5gO-DE",
+    "start_s": 149,
+    "end_s": 176,
+    "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "elevated-one-arm-push-up",
+    "video_id": "xp1tgjT_3k0",
+    "start_s": 90,
+    "end_s": 192,
+    "title": "How to One Arm Push Up",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "elevated-pike-push-up",
+    "video_id": "PDKmh0OJ6Ic",
+    "start_s": 136,
+    "end_s": 158,
+    "title": "Handstand Push-Up For Beginners (Increase Your Strength)",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "explosive-pull-up",
+    "video_id": "72t8p_xq7lo",
+    "title": "3 BEST Exercises for EXPLOSIVE PULL-UPS",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "false-grip-hang",
+    "video_id": "Xz-6EI1abKo",
+    "title": "Still Rings Basics: Master the False Grip With Antranik",
+    "channel": "Antranik Kizirian"
+  },
+  {
+    "exercise_id": "false-grip-ring-pull-up",
+    "video_id": "vpPjY4BtJuI",
+    "start_s": 85,
+    "end_s": 150,
+    "title": "Master the Ring Muscle Up | 4 Best Exercises",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "foot-supported-l-sit",
+    "video_id": "iCKhB7bTK7w",
+    "title": "Foot Supported L-Sit Explained",
+    "channel": "THENICS LAB"
+  },
+  {
+    "exercise_id": "freestanding-hspu",
+    "video_id": "aAErmRDDJKY",
+    "title": "The Freestanding Handstand Push-Up",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "frog-stand",
+    "video_id": "UZ-1jwG7aQ4",
+    "start_s": 112,
+    "end_s": 128,
+    "title": "How To Planche - Beginner Tutorial",
+    "channel": "Calisthenicmovement"
+  },
+  {
     "exercise_id": "frog-stretch",
     "video_id": "9nXaZ4c3Jfw",
     "title": "Frog's Pose for adductors",
@@ -78,16 +294,70 @@
     "channel": "Live Lean TV Daily Exercises"
   },
   {
+    "exercise_id": "german-hang",
+    "video_id": "5KaDOUeMY98",
+    "title": "German Hang Tutorial - Shoulder Strength and Mobility on the Gymnastic Rings",
+    "channel": "GMB Fitness (Praxis)"
+  },
+  {
+    "exercise_id": "half-lay-back-lever",
+    "video_id": "vjbB9ymEMGI",
+    "start_s": 212,
+    "end_s": 244,
+    "title": "Back Lever Tutorial | Master the Back Lever (Beginner to Advanced)",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "half-lay-front-lever",
+    "video_id": "SeIfKANM8rQ",
+    "start_s": 608,
+    "end_s": 660,
+    "title": "HOW TO FRONT LEVER | ANYONE CAN DO IT!",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "half-lay-planche",
+    "video_id": "wH1eR2BGa_E",
+    "start_s": 127,
+    "end_s": 150,
+    "title": "Simonster Planche Tutorial",
+    "channel": "Simonster Strength"
+  },
+  {
     "exercise_id": "half-split-stretch",
     "video_id": "3LRh4z8m5F4",
     "title": "How To Do Half Split Stretch",
     "channel": "PureGym"
   },
   {
+    "exercise_id": "headstand-push-up",
+    "video_id": "j_PxZZ0lb8M",
+    "title": "HSPU Progression I: The Tripod",
+    "channel": "CrossFit Central"
+  },
+  {
     "exercise_id": "hip-cars",
     "video_id": "hRMrq6G81p8",
     "title": "Controlled Articular Rotations (CARs) for Your Hips",
     "channel": "Cleveland Clinic"
+  },
+  {
+    "exercise_id": "intermediate-shrimp-squat",
+    "video_id": "Dpgn6eRtsdw",
+    "title": "The Shrimp Beginner & Intermediate",
+    "channel": "Ido Portal"
+  },
+  {
+    "exercise_id": "isometric-nordic-hold",
+    "video_id": "wBybuUNDIPw",
+    "title": "Nordic Hamstring Hold - Rehab 2 Perform",
+    "channel": "Rehab 2 Perform"
+  },
+  {
+    "exercise_id": "kipping-bar-muscle-up",
+    "video_id": "OCg3UXgzftc",
+    "title": "Kipping Bar Muscle-Up",
+    "channel": "CrossFit"
   },
   {
     "exercise_id": "knee-to-wall-ankle-mobilization",
@@ -100,6 +370,12 @@
     "video_id": "LO-Qj9m2zKQ",
     "title": "How To Half Kneeling Adductor Stretch",
     "channel": "Third Space London"
+  },
+  {
+    "exercise_id": "l-sit-dip",
+    "video_id": "q4hdSdt8fHk",
+    "title": "L-Sit Dips",
+    "channel": "BARSCIENCE101"
   },
   {
     "exercise_id": "leg-swings-front-to-back",
@@ -120,6 +396,28 @@
     "channel": "Yoga & You"
   },
   {
+    "exercise_id": "low-ring-transition",
+    "video_id": "vpPjY4BtJuI",
+    "start_s": 171,
+    "end_s": 245,
+    "title": "Master the Ring Muscle Up | 4 Best Exercises",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "lying-leg-raise",
+    "video_id": "pvz7k5gO-DE",
+    "start_s": 20,
+    "end_s": 54,
+    "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "manna",
+    "video_id": "zj1U28V7emg",
+    "title": "GymnasticBodies - Manna Progressions",
+    "channel": "GymnasticBodies"
+  },
+  {
     "exercise_id": "middle-split-stretch",
     "video_id": "bsUcOoxkaGE",
     "title": "How To Do A STANDING STRADDLE STRETCH | Exercise Demonstration Video and Guide",
@@ -138,6 +436,76 @@
     "channel": "One Life Personal Training"
   },
   {
+    "exercise_id": "nordic-curl",
+    "video_id": "_e9vFU9-tkc",
+    "start_s": 123,
+    "end_s": 228,
+    "title": "How to Set Up, Perform, & Program Nordic Hamstring Curls (Progressions | Regressions | Alternatives)",
+    "channel": "E3 Rehab"
+  },
+  {
+    "exercise_id": "nordic-curl-negative",
+    "video_id": "dJ8LBl3U85g",
+    "start_s": 299,
+    "end_s": 330,
+    "title": "THE BEST NORDIC CURL TUTORIAL | Master the Nordic Curl",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "one-arm-handstand",
+    "video_id": "QKRG9g_Yo5g",
+    "start_s": 944,
+    "end_s": 968,
+    "title": "The Only One Arm Handstand Tutorial You'll Ever Need.",
+    "channel": "Anton"
+  },
+  {
+    "exercise_id": "one-arm-pull-up",
+    "video_id": "zoOC1BIriAU",
+    "start_s": 575,
+    "end_s": 600,
+    "title": "How To One Arm Pull Up | Step by Step",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "one-arm-pull-up-negative",
+    "video_id": "zoOC1BIriAU",
+    "start_s": 329,
+    "end_s": 413,
+    "title": "How To One Arm Pull Up | Step by Step",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "one-leg-dragon-flag",
+    "video_id": "7fRemwjcXOQ",
+    "start_s": 344,
+    "end_s": 460,
+    "title": "How To Dragon Flag Like Bruce Lee",
+    "channel": "THENX"
+  },
+  {
+    "exercise_id": "one-leg-front-lever",
+    "video_id": "DcZLlnOKZLg",
+    "title": "How to Progress From Advanced to One Leg Tucked Front Lever | CALISTHENICS | Front Lever Progression",
+    "channel": "Ashton Fitness"
+  },
+  {
+    "exercise_id": "one-leg-human-flag",
+    "video_id": "a9MtPOhHtJI",
+    "start_s": 471,
+    "end_s": 498,
+    "title": "Learn the HUMAN FLAG | Steps & Exercises",
+    "channel": "Vitality"
+  },
+  {
+    "exercise_id": "one-leg-l-sit",
+    "video_id": "HxDP7SqggpI",
+    "start_s": 325,
+    "end_s": 344,
+    "title": "From ZERO to L-SIT in 8 Steps | L-Sit Exercises and Progression At Home",
+    "channel": "Vitality"
+  },
+  {
     "exercise_id": "open-book-rotation",
     "video_id": "peeW19ofFUg",
     "title": "Thoracic Rotation Open Book",
@@ -148,6 +516,14 @@
     "video_id": "rAW9R44UJf0",
     "title": "Pancake Stretch Tutorial: How to Improve Your Pancake Flexibility",
     "channel": "The Flexibility Guy - Coach Elia"
+  },
+  {
+    "exercise_id": "parallel-bar-support-hold",
+    "video_id": "AGCwEXqW__M",
+    "start_s": 152,
+    "end_s": 221,
+    "title": "DIP TUTORIAL | Starting Calisthenics",
+    "channel": "Tom Merrick"
   },
   {
     "exercise_id": "passive-dead-hang",
@@ -162,6 +538,28 @@
     "channel": "Hinge Health"
   },
   {
+    "exercise_id": "pike-push-up",
+    "video_id": "QLLi1dym-9E",
+    "start_s": 129,
+    "end_s": 181,
+    "title": "Handstand Push-up Tutorial | Master the handstand push-up",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "pseudo-planche-push-up",
+    "video_id": "TZ63httkob4",
+    "start_s": 22,
+    "end_s": 83,
+    "title": "How To Planche Push-Up (BEST PROGRESSIONS)",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "pull-up-negative",
+    "video_id": "gbPURTSxQLY",
+    "title": "How To Do a Negative Pull-Up | Exercise Guide",
+    "channel": "Bodybuilding.com"
+  },
+  {
     "exercise_id": "puppy-pose",
     "video_id": "tR2UYHTTv5U",
     "title": "Extended Puppy Pose - Yoga Pose Tutorial by Muscle and Motion",
@@ -174,6 +572,44 @@
     "channel": "The Active Life"
   },
   {
+    "exercise_id": "ring-dip-negative",
+    "video_id": "kkmGyLSzIas",
+    "title": "Ring Dip Negatives | CrossFit Invictus Gymnastics",
+    "channel": "CrossFit Invictus"
+  },
+  {
+    "exercise_id": "ring-muscle-up-negative",
+    "video_id": "mCsGyO3zasY",
+    "start_s": 245,
+    "end_s": 280,
+    "title": "RINGS MUSCLE-UP TUTORIAL | How to Master the Muscle-Up on Rings",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "ring-support-hold",
+    "video_id": "31HMRQisaFU",
+    "title": "Gymnastic Ring Support Progressions",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "rings-hspu",
+    "video_id": "BMeac2RxtM0",
+    "title": "How To: Ring Handstand push-up",
+    "channel": "Brandon Wynn"
+  },
+  {
+    "exercise_id": "rto-dip",
+    "video_id": "xx0njfsTPhs",
+    "title": "Rings Turned Out Dips",
+    "channel": "Jack Turner / State of Motion"
+  },
+  {
+    "exercise_id": "rto-support-hold",
+    "video_id": "9PKChU9Ozs8",
+    "title": "Still Rings Basics: Master the RTO Support Hold with Antranik",
+    "channel": "Antranik Kizirian"
+  },
+  {
     "exercise_id": "seated-pike-stretch",
     "video_id": "oJX8EKF3TqM",
     "title": "Seated Forward Fold - Beginner Hamstring Stretch (Video Tutorial)",
@@ -184,6 +620,12 @@
     "video_id": "Ag1yVYbPXeg",
     "title": "Shoulder CAR (Controlled Articular Rotations)",
     "channel": "Dr. Beau Beard"
+  },
+  {
+    "exercise_id": "single-leg-romanian-deadlift",
+    "video_id": "DPFnfAUCvTA",
+    "title": "Bodyweight Single Leg RDL (Exercise Library)",
+    "channel": "Horton Barbell"
   },
   {
     "exercise_id": "sleeper-stretch",
@@ -202,6 +644,74 @@
     "video_id": "uq4Y-IPp5-M",
     "title": "CALF STRETCH ON STEP - from Fit-Smarter.com: physical therapy exercises",
     "channel": "Fit-Smarter Exercise Videos"
+  },
+  {
+    "exercise_id": "straddle-back-lever",
+    "video_id": "vjbB9ymEMGI",
+    "start_s": 194,
+    "end_s": 230,
+    "title": "Back Lever Tutorial | Master the Back Lever (Beginner to Advanced)",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "straddle-dragon-flag",
+    "video_id": "pvz7k5gO-DE",
+    "start_s": 194,
+    "end_s": 212,
+    "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "straddle-front-lever",
+    "video_id": "e_YwP0O34zM",
+    "start_s": 249,
+    "end_s": 294,
+    "title": "FRONT LEVER TUTORIAL | How to Master the Front Lever",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "straddle-human-flag",
+    "video_id": "a9MtPOhHtJI",
+    "start_s": 409,
+    "end_s": 459,
+    "title": "Learn the HUMAN FLAG | Steps & Exercises",
+    "channel": "Vitality"
+  },
+  {
+    "exercise_id": "straddle-l-sit",
+    "video_id": "HxDP7SqggpI",
+    "start_s": 344,
+    "end_s": 358,
+    "title": "From ZERO to L-SIT in 8 Steps | L-Sit Exercises and Progression At Home",
+    "channel": "Vitality"
+  },
+  {
+    "exercise_id": "straddle-one-arm-push-up",
+    "video_id": "YGKYL0gP9EU",
+    "start_s": 247,
+    "end_s": 275,
+    "title": "One Arm Pushup Progression | Proper Form & Full Tutorial",
+    "channel": "Minus The Gym"
+  },
+  {
+    "exercise_id": "straight-arm-frog-stand",
+    "video_id": "UZ-1jwG7aQ4",
+    "start_s": 126,
+    "end_s": 136,
+    "title": "How To Planche - Beginner Tutorial",
+    "channel": "Calisthenicmovement"
+  },
+  {
+    "exercise_id": "strict-bar-muscle-up",
+    "video_id": "o69WaY_7k2c",
+    "title": "The Strict Bar Muscle-Up",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "strict-ring-muscle-up",
+    "video_id": "vJTJFc2wmk4",
+    "title": "The Strict Muscle-Up",
+    "channel": "CrossFit"
   },
   {
     "exercise_id": "supine-figure-four-stretch",
@@ -228,10 +738,122 @@
     "channel": "Elevation Physical Therapy"
   },
   {
+    "exercise_id": "tuck-back-lever",
+    "video_id": "vjbB9ymEMGI",
+    "start_s": 165,
+    "end_s": 184,
+    "title": "Back Lever Tutorial | Master the Back Lever (Beginner to Advanced)",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "tuck-dragon-flag",
+    "video_id": "pvz7k5gO-DE",
+    "start_s": 175,
+    "end_s": 194,
+    "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "tuck-front-lever",
+    "video_id": "e_YwP0O34zM",
+    "start_s": 177,
+    "end_s": 221,
+    "title": "FRONT LEVER TUTORIAL | How to Master the Front Lever",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "tuck-human-flag",
+    "video_id": "a9MtPOhHtJI",
+    "start_s": 374,
+    "end_s": 409,
+    "title": "Learn the HUMAN FLAG | Steps & Exercises",
+    "channel": "Vitality"
+  },
+  {
+    "exercise_id": "tuck-l-sit",
+    "video_id": "HxDP7SqggpI",
+    "start_s": 287,
+    "end_s": 325,
+    "title": "From ZERO to L-SIT in 8 Steps | L-Sit Exercises and Progression At Home",
+    "channel": "Vitality"
+  },
+  {
+    "exercise_id": "tuck-planche",
+    "video_id": "wH1eR2BGa_E",
+    "start_s": 63,
+    "end_s": 104,
+    "title": "Simonster Planche Tutorial",
+    "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "uneven-push-up",
+    "video_id": "GjT5keK0nIo",
+    "title": "Uneven Push Ups",
+    "channel": "12 Minute Athlete"
+  },
+  {
+    "exercise_id": "v-sit-100",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-120",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-140",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-155",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-170",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-45",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "v-sit-75",
+    "video_id": "XblDyJlfe3k",
+    "title": "L-Sit to V-Sit Tutorial - l sit Workout & Tutorial (ft. Fitnessfaqs)",
+    "channel": "SaturnoMovement"
+  },
+  {
+    "exercise_id": "vertical-flag",
+    "video_id": "v73VULYZWCI",
+    "start_s": 259,
+    "end_s": 304,
+    "title": "HUMAN FLAG TUTORIAL | How to Master the Human Flag (Side Lever)",
+    "channel": "Simonster Strength"
+  },
+  {
     "exercise_id": "wall-biceps-stretch",
     "video_id": "QY4gCIYbGQk",
     "title": "Bicep Stretch",
     "channel": "Baptist Health"
+  },
+  {
+    "exercise_id": "wall-hspu-negative",
+    "video_id": "QLLi1dym-9E",
+    "start_s": 258,
+    "end_s": 284,
+    "title": "Handstand Push-up Tutorial | Master the handstand push-up",
+    "channel": "Simonster Strength"
   },
   {
     "exercise_id": "wall-overhead-reach",
@@ -240,10 +862,54 @@
     "channel": "Code 11 Sports"
   },
   {
+    "exercise_id": "wall-plank",
+    "video_id": "jwUQEfmIkCc",
+    "start_s": 140,
+    "end_s": 178,
+    "title": "Handstand Tutorial | Master the Handstand",
+    "channel": "Simonster Strength"
+  },
+  {
     "exercise_id": "wall-slides",
     "video_id": "xGasrqJ8aWQ",
     "title": "Wall Slides - Sports Physical Therapy Charlotte, NC",
     "channel": "The Barbell Physio"
+  },
+  {
+    "exercise_id": "wall-toe-heel-pulls",
+    "video_id": "J9-7QXCsPL0",
+    "title": "How to Balance a Handstand: Toe pulls",
+    "channel": "Emmet Louis"
+  },
+  {
+    "exercise_id": "wall-toe-heel-pulls",
+    "video_id": "OYehg2ruMN0",
+    "title": "How to Balance a Handstand: Heel pulls",
+    "channel": "Emmet Louis"
+  },
+  {
+    "exercise_id": "weighted-nordic-curl",
+    "video_id": "fihvhUR89Lg",
+    "title": "HOW TO: Weight Nordic Hamstring Curl",
+    "channel": "Fight Fitness"
+  },
+  {
+    "exercise_id": "weighted-pistol-squat",
+    "video_id": "7rRXwdPs8Sk",
+    "title": "How to Do Weighted Pistol Squats - 3 AMAZING Tips! (Calisthenics)",
+    "channel": "Ashton Fitness"
+  },
+  {
+    "exercise_id": "weighted-ring-dip",
+    "video_id": "MfbR9k0-Mck",
+    "title": "Weighted Strict Ring Dip",
+    "channel": "Functional Bodybuilding"
+  },
+  {
+    "exercise_id": "wide-grip-bar-muscle-up",
+    "video_id": "4XFxJjcDex8",
+    "title": "Wide Grip Muscle Up Progression",
+    "channel": "Jatkins"
   },
   {
     "exercise_id": "wide-knee-childs-pose",

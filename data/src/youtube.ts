@@ -1,8 +1,8 @@
 import { youtubeUrl, type Media, type VideoMedia } from './media';
 
 /**
- * One hand-picked demo clip (data/curated/youtube-media.json), for curated stretches and mobility drills that have no
- * other media (v1.1 spec §5). Each clip was checked public and embeddable through YouTube oEmbed when it was added.
+ * One hand-picked demo clip (data/curated/youtube-media.json), for curated stretches, mobility drills and skill-ladder
+ * steps that have no other media (v1.1 spec §5). Each clip was checked public and embeddable through YouTube oEmbed when it was added.
  */
 export interface YoutubeClip {
   exercise_id: string;
