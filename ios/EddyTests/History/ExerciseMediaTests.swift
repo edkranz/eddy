@@ -9,22 +9,89 @@ import UniformTypeIdentifiers
 struct ExerciseMediaTests {
     let provider = DefaultExerciseMediaProvider()
 
-    @Test func prefersGifThenImageThenVideo() {
+    static let youtube = MediaItem(kind: .video, url: "https://www.youtube.com/watch?v=7p-Ma0eksaY", credit: "Stick Mobility",
+                                   license: nil, source: "youtube", videoId: "7p-Ma0eksaY", title: "Shoulder dislocates")
+
+    /// Spec §5: GIF, then a YouTube clip, then stills.
+    @Test func prefersGifThenYouTubeThenImage() {
         let image = MediaItem(kind: .image, url: "https://raw.githubusercontent.com/x/0.jpg", credit: nil, license: nil)
         let gif = MediaItem(kind: .gif, url: "https://static.exercisedb.dev/media/b1.gif", credit: "ExerciseDB", license: "non-commercial")
-        let video = MediaItem(kind: .video, url: "https://example.com/v.mp4", credit: nil, license: nil)
-        #expect(provider.preferred(from: [image, video, gif]) == gif)
-        #expect(provider.preferred(from: [video, image]) == image)
-        #expect(provider.preferred(from: [video]) == video)
+        let youtube = Self.youtube
+        #expect(provider.preferred(from: [image, youtube, gif]) == gif)
+        #expect(provider.preferred(from: [image, youtube]) == youtube)
+        #expect(provider.preferred(from: [image]) == image)
         #expect(provider.preferred(from: []) == nil)
     }
 
-    /// M1's `MediaItem.Kind` is an enum, so an unknown kind cannot reach the provider; bad URLs still can.
-    @Test func skipsBadURLs() {
+    /// A video the app cannot play (not YouTube, or no valid id) and unknown kinds never win; bad URLs are skipped.
+    @Test func skipsUnplayableItems() {
         let broken = MediaItem(kind: .gif, url: "", credit: nil, license: nil)
         let relative = MediaItem(kind: .gif, url: "media/b1.gif", credit: nil, license: nil)
+        let mp4 = MediaItem(kind: .video, url: "https://example.com/v.mp4", credit: nil, license: nil, source: "vimeo")
+        let badId = MediaItem(kind: .video, url: "", credit: nil, license: nil, source: "youtube", videoId: "x\"><script>")
+        let model = MediaItem(kind: MediaItem.Kind(rawValue: "model3d"), url: "https://example.com/a.usdz", credit: nil, license: nil)
         let image = MediaItem(kind: .image, url: "https://example.com/a.jpg", credit: nil, license: nil)
-        #expect(provider.preferred(from: [broken, relative, image]) == image)
+        #expect(provider.preferred(from: [broken, relative, mp4, badId, model, image]) == image)
+        #expect(provider.preferred(from: [mp4, model]) == nil)
+    }
+
+    /// One unknown or malformed entry must not drop the rest of the array (or the exercise).
+    @Test func decodingToleratesUnknownKindsSourcesAndJunk() throws {
+        let json: JSONValue = .array([
+            .object(["kind": .string("hologram"), "source": .string("future"), "url": .string("https://x/y")]),
+            .string("junk"),
+            .object(["source": .string("no-kind")]),
+            .object(["kind": .string("video"), "source": .string("youtube"), "video_id": .string("7p-Ma0eksaY"),
+                     "start_s": .number(5), "end_s": .number(20), "title": .string("T"), "credit": .string("C")]),
+            .object(["kind": .string("gif"), "source": .string("edb_gif"), "url": .string("https://static.exercisedb.dev/media/a.gif"),
+                     "credit": .string("ExerciseDB"), "license": .string("non-commercial")]),
+        ])
+        let items = MediaItem.decodeList(json)
+        #expect(items.map(\.kind.rawValue) == ["hologram", "video", "gif"])
+        #expect(items[1].videoId == "7p-Ma0eksaY")
+        #expect(items[1].startS == 5 && items[1].endS == 20)
+        #expect(items[1].url == "")
+        #expect(MediaItem.decodeList(.string("nope")).isEmpty)
+        #expect(MediaItem.decodeList(nil).isEmpty)
+
+        let exercise = Exercise(id: "x", name: "X")
+        exercise.update(from: ["id": .string("x"), "name": .string("X"), "media": json])
+        #expect(exercise.media.count == 3)
+    }
+
+    /// Custom exercises sync their media; an item round-trips without gaining keys.
+    @Test func encodingKeepsOnlyPresentKeys() throws {
+        let encoded = try JSONValue.encode(Self.youtube)
+        #expect(encoded == .object([
+            "kind": .string("video"), "url": .string("https://www.youtube.com/watch?v=7p-Ma0eksaY"),
+            "credit": .string("Stick Mobility"), "source": .string("youtube"), "video_id": .string("7p-Ma0eksaY"),
+            "title": .string("Shoulder dislocates"),
+        ]))
+        #expect(MediaItem.decodeList(.array([encoded])) == [Self.youtube])
+    }
+
+    @Test func youTubeEmbedSendsOriginAndKeepsControls() throws {
+        let html = try #require(YouTubeEmbed.html(videoId: "7p-Ma0eksaY", startS: 5, endS: 20))
+        #expect(html.contains("https://www.youtube.com/iframe_api"))
+        #expect(html.contains("videoId: '7p-Ma0eksaY'"))
+        #expect(html.contains("origin: 'https://api.eddy.au'"))
+        #expect(html.contains("controls: 1"))
+        #expect(html.contains("playsinline: 1"))
+        #expect(html.contains("start: 5"))
+        #expect(html.contains("end: 20"))
+        #expect(YouTubeEmbed.baseURL.absoluteString == "https://api.eddy.au/")
+        #expect(YouTubeEmbed.html(videoId: "bad'id", startS: nil, endS: nil) == nil)
+        #expect(YouTubeEmbed.html(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)?.contains("start:") == false)
+    }
+
+    /// Only the wrapper page and YouTube's own frames load inside the player; anything else opens outside the app.
+    @Test func youTubeNavigationPolicy() {
+        let base = YouTubeEmbed.baseURL
+        #expect(YouTubeEmbed.allowsInPlayer(base, mainFrame: true))
+        #expect(YouTubeEmbed.allowsInPlayer(URL(string: "https://www.youtube.com/embed/7p-Ma0eksaY?origin=x")!, mainFrame: false))
+        #expect(YouTubeEmbed.allowsInPlayer(URL(string: "about:blank")!, mainFrame: false))
+        #expect(!YouTubeEmbed.allowsInPlayer(URL(string: "https://www.youtube.com/watch?v=7p-Ma0eksaY")!, mainFrame: true))
+        #expect(!YouTubeEmbed.allowsInPlayer(URL(string: "https://evil.example/x")!, mainFrame: false))
     }
 
     @Test func attributionJoinsCreditAndLicense() {

@@ -63,12 +63,83 @@ struct ExerciseMuscle: Codable, Hashable, Sendable {
 }
 
 /// One element of exercises.media.
+/// One element of exercises.media (contracts §9): free-exercise-db stills, ExerciseDB GIFs and YouTube clips.
+/// Decoding is tolerant: an unknown `kind` or `source` decodes (and is skipped by the player), and a missing `url`
+/// reads as "" (YouTube items play from `video_id`).
 struct MediaItem: Codable, Hashable, Sendable {
-    enum Kind: String, Codable, Sendable { case image, gif, video }
+    /// Open set of kinds, so a kind added by a later data build does not fail decoding.
+    struct Kind: RawRepresentable, Codable, Hashable, Sendable {
+        let rawValue: String
+        init(rawValue: String) { self.rawValue = rawValue }
+        static let image = Kind(rawValue: "image")
+        static let gif = Kind(rawValue: "gif")
+        static let video = Kind(rawValue: "video")
+
+        init(from decoder: any Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+        func encode(to encoder: any Encoder) throws {
+            var c = encoder.singleValueContainer()
+            try c.encode(rawValue)
+        }
+    }
+
     var kind: Kind
     var url: String
     var credit: String?
     var license: String?
+    /// `fedb_img`, `edb_gif`, `youtube`, or a source this build does not know.
+    var source: String?
+    var videoId: String?
+    var startS: Int?
+    var endS: Int?
+    var title: String?
+
+    init(kind: Kind, url: String, credit: String?, license: String?, source: String? = nil, videoId: String? = nil,
+         startS: Int? = nil, endS: Int? = nil, title: String? = nil) {
+        self.kind = kind; self.url = url; self.credit = credit; self.license = license; self.source = source
+        self.videoId = videoId; self.startS = startS; self.endS = endS; self.title = title
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, url, credit, license, source, title
+        case videoId = "video_id", startS = "start_s", endS = "end_s"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        credit = try? c.decodeIfPresent(String.self, forKey: .credit)
+        license = try? c.decodeIfPresent(String.self, forKey: .license)
+        source = try? c.decodeIfPresent(String.self, forKey: .source)
+        videoId = try? c.decodeIfPresent(String.self, forKey: .videoId)
+        startS = (try? c.decodeIfPresent(Double.self, forKey: .startS)).flatMap { $0.map { Int($0) } }
+        endS = (try? c.decodeIfPresent(Double.self, forKey: .endS)).flatMap { $0.map { Int($0) } }
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(url, forKey: .url)
+        try c.encodeIfPresent(credit, forKey: .credit)
+        try c.encodeIfPresent(license, forKey: .license)
+        try c.encodeIfPresent(source, forKey: .source)
+        try c.encodeIfPresent(videoId, forKey: .videoId)
+        try c.encodeIfPresent(startS, forKey: .startS)
+        try c.encodeIfPresent(endS, forKey: .endS)
+        try c.encodeIfPresent(title, forKey: .title)
+    }
+
+    /// Decodes a media array element by element: entries that are not objects or have no `kind` are dropped
+    /// instead of failing the whole array. Accepts the array as a JSON value or a JSON string.
+    static func decodeList(_ value: JSONValue?) -> [MediaItem] {
+        var value = value
+        if case .string(let text)? = value, let data = text.data(using: .utf8) {
+            value = try? JSONDecoder().decode(JSONValue.self, from: data)
+        }
+        guard case .array(let elements)? = value else { return [] }
+        return elements.compactMap { try? $0.decode(MediaItem.self) }
+    }
 }
 
 /// One element of user_settings.plates (per side).

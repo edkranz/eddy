@@ -15,16 +15,26 @@ protocol ExerciseMediaProvider: Sendable {
 }
 
 struct DefaultExerciseMediaProvider: ExerciseMediaProvider {
-    static let rank: [MediaItem.Kind: Int] = [.gif: 0, .image: 1, .video: 2]
+    /// Spec §5: a GIF, then a YouTube clip, then stills.
+    static let rank: [MediaItem.Kind: Int] = [.gif: 0, .video: 1, .image: 2]
 
-    /// GIF over image over video; ties keep the seed order. Entries without an absolute URL are skipped.
+    /// Ties keep the seed order. Skipped: unknown kinds, GIFs and stills without an absolute URL, and videos the app
+    /// cannot play (only YouTube clips with a valid id play).
     func preferred(from items: [MediaItem]) -> MediaItem? {
         items.enumerated()
-            .filter { URL(string: $0.element.url)?.scheme != nil }
+            .filter { Self.isPlayable($0.element) }
             .min { a, b in
                 let ra = Self.rank[a.element.kind] ?? .max, rb = Self.rank[b.element.kind] ?? .max
                 return ra == rb ? a.offset < b.offset : ra < rb
             }?
             .element
+    }
+
+    static func isPlayable(_ item: MediaItem) -> Bool {
+        switch item.kind {
+        case .gif, .image: URL(string: item.url)?.scheme?.hasPrefix("http") == true
+        case .video: item.source == "youtube" && item.videoId.map(YouTubeEmbed.isValidId) == true
+        default: false
+        }
     }
 }

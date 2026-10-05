@@ -85,7 +85,7 @@ final class Exercise {
         eccentricHeavy = row.bool("eccentric_heavy") ?? false
         straightArm = row.bool("straight_arm") ?? false
         muscles = row.json("muscles", as: [ExerciseMuscle].self) ?? []
-        media = row.json("media", as: [MediaItem].self) ?? []
+        media = MediaItem.decodeList(row["media"])
         aliases = row.json("aliases", as: [String].self) ?? []
         refVersion = row.int("ref_version")
     }

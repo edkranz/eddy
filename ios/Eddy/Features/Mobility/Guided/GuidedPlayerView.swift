@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 struct GuidedPlayerView: View {
@@ -73,9 +74,10 @@ struct GuidedPlayerView: View {
         } else if let step = machine.current {
             let remaining = machine.remaining(at: now)
             let progress = step.durationS > 0 ? 1 - remaining / Double(step.durationS) : 1
-            VStack(spacing: 24) {
+            VStack(spacing: 16) {
                 Text("Step \(machine.index + 1) of \(machine.steps.count)").font(.caption).foregroundStyle(.secondary)
                 Text(Self.title(for: step)).font(.largeTitle.bold()).multilineTextAlignment(.center)
+                    .lineLimit(2).minimumScaleFactor(0.6)
                 if step.kind == .work {
                     HStack(spacing: 12) {
                         if let side = step.side { Text(side == .left ? "Left side" : "Right side") }
@@ -84,6 +86,8 @@ struct GuidedPlayerView: View {
                     }
                     .font(.title3)
                 }
+                // The demo of the exercise being held, or of the one coming up during rests.
+                GuidedMediaView(exerciseId: step.exerciseId)
                 ZStack {
                     Circle().stroke(.quaternary, lineWidth: 16)
                     Circle()
@@ -95,7 +99,7 @@ struct GuidedPlayerView: View {
                         .font(.system(size: 64, weight: .bold, design: .rounded))
                         .monospacedDigit()
                 }
-                .frame(width: 240, height: 240)
+                .frame(width: 180, height: 180)
                 if let next = Self.upNext(machine) {
                     Text("Next: \(next)").foregroundStyle(.secondary)
                 }
@@ -135,5 +139,21 @@ struct GuidedPlayerView: View {
         if step.kind == .prepare || step.kind == .transition { return step.nextName }
         return machine.steps[(machine.index + 1)...]
             .first { $0.kind == .work && $0.itemIndex != step.itemIndex }?.exerciseName
+    }
+}
+
+/// The guided step's exercise demo (GIF, YouTube clip or still), keyed by exercise so a step change swaps it.
+struct GuidedMediaView: View {
+    @Query private var exercises: [Exercise]
+
+    init(exerciseId: String) {
+        _exercises = Query(filter: #Predicate<Exercise> { $0.id == exerciseId })
+    }
+
+    var body: some View {
+        if let exercise = exercises.first, !exercise.media.isEmpty {
+            ExerciseMediaView(items: exercise.media, height: 200)
+                .id(exercise.id)
+        }
     }
 }
