@@ -173,6 +173,9 @@ final class AppModel {
 
     var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
 
+    /// Settings → "Log effort (RIR)" (off by default).
+    var tracksRIR: Bool { settings?.tracksRIR ?? false }
+
     /// The time zone chosen in Settings (user_settings.timezone); dates and times are shown in it.
     var timeZone: TimeZone {
         TimeZone(identifier: settings?.timezone ?? "") ?? .current

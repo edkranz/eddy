@@ -162,7 +162,7 @@ struct LiveWorkoutView: View {
                            formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset) {
+                           supersetLabel: wex.superset, showRIR: app.tracksRIR) {
                     if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
                         app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
                     }

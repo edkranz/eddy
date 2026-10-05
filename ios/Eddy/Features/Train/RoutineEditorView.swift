@@ -118,7 +118,7 @@ struct RoutineEditorView: View {
             .listRowBackground(SupersetRowBackground(label: label))
             ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
                 TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
-                                  formatter: app.formatter, index: setIndex)
+                                  formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
                     .swipeActions {
                         Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
                     }
@@ -157,6 +157,7 @@ struct TemplateSetEditor: View {
     let tracking: TrackingType
     let formatter: UnitFormatter
     let index: Int
+    var showRIR = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -167,11 +168,13 @@ struct TemplateSetEditor: View {
                     Text(set.type == .normal ? "Set \(index + 1)" : set.type.title).font(.subheadline.bold())
                 }
                 Spacer()
-                Menu {
-                    Button("No target") { set.rirTarget = nil }
-                    ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
-                } label: {
-                    Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                if showRIR {
+                    Menu {
+                        Button("No target") { set.rirTarget = nil }
+                        ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
+                    } label: {
+                        Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                    }
                 }
             }
             HStack {

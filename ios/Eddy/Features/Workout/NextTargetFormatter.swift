@@ -2,14 +2,14 @@ import Foundation
 
 /// One-line hint for the live workout, from TrainingState.exercises_next[].next_target.
 enum NextTargetFormatter {
-    static func text(_ t: TrainingState.NextTarget, units: UnitFormatter) -> String? {
+    static func text(_ t: TrainingState.NextTarget, units: UnitFormatter, showRIR: Bool = true) -> String? {
         switch t.action {
         case .increaseLoad, .addRep, .reduceAssist:
             guard let reps = t.reps, !reps.isEmpty else { return nil }
             return "Next: \(load(t, units: units)) · \(repsText(reps))"
         case .repeatSame:
             guard let reps = t.reps, !reps.isEmpty else { return nil }
-            return "Next: \(load(t, units: units)) · \(repsText(reps)) at RIR \(t.rirTarget)"
+            return "Next: \(load(t, units: units)) · \(repsText(reps))" + (showRIR ? " at RIR \(t.rirTarget)" : "")
         case .addHold:
             guard let holds = t.holdS, !holds.isEmpty else { return nil }
             return "Next: holds \(holds.map(NumberText.short).joined(separator: "/")) s"

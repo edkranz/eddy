@@ -26,6 +26,10 @@ struct NextTargetFormatterTests {
         #expect(NextTargetFormatter.text(target(.addHold, hold: [40, 35, 32]), units: kg) == "Next: holds 40/35/32 s")
         #expect(NextTargetFormatter.text(target(.nextProgression, hold: [30]), units: kg) == "Next: move to the harder progression")
     }
+    @Test func repeatWithoutRIRWhenEffortIsNotLogged() {
+        #expect(NextTargetFormatter.text(target(.repeatSame, weight: 100, reps: [12, 12, 12]), units: kg, showRIR: false)
+                == "Next: 100 kg · 3 × 12")
+    }
     @Test func unknownOrEmptyGivesNil() {
         #expect(NextTargetFormatter.text(target(.unknown), units: kg) == nil)
         #expect(NextTargetFormatter.text(target(.addRep, weight: 100, reps: []), units: kg) == nil)

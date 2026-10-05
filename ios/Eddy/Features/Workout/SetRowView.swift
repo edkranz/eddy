@@ -15,6 +15,8 @@ struct SetRowView: View {
     var dumbbellTotal: Bool = false
     /// The exercise's superset, drawn as a side bracket.
     var supersetLabel: String?
+    /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
+    var showRIR = false
     let onCompleted: () -> Void
 
     /// Same rule as the engine's load grid (backend/src/engine/progression.ts loadGrid): barbell wins.
@@ -33,7 +35,7 @@ struct SetRowView: View {
             typeMenu
             previousText
             inputs
-            rirMenu
+            if showRIR { rirMenu }
             doneButton
         }
         .font(.subheadline)
@@ -70,7 +72,7 @@ struct SetRowView: View {
                 $0.holdS = p.holdS; $0.durationS = p.durationS; $0.distanceM = p.distanceM
             }
         } label: {
-            Text(previous.map { PreviousPerformance.describe($0, tracking: tracking, formatter: formatter) } ?? "–")
+            Text(previous.map { PreviousPerformance.describe($0, tracking: tracking, formatter: formatter, showRIR: showRIR) } ?? "–")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)

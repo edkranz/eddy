@@ -166,7 +166,7 @@ struct RoutineDetailView: View {
                     Section(block.kind.title) {
                         ForEach(block.items) { item in
                             PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
-                                            lines: [Self.describe(item)] + (item.superset.map { ["Superset \($0)"] } ?? []))
+                                            lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []))
                         }
                     }
                 }
@@ -184,8 +184,8 @@ struct RoutineDetailView: View {
         do { guidedSession = try app.beginGuided(session) } catch { guidedError = error.localizedDescription }
     }
 
-    /// "3 × 8–12 @2 · rest 2:00"
-    static func describe(_ item: TemplateItem) -> String {
+    /// "3 × 8–12 @2 · rest 2:00" ("@2" only when effort is logged)
+    static func describe(_ item: TemplateItem, showRIR: Bool = true) -> String {
         let working = item.sets.filter { $0.type != .warmup }
         var parts: [String] = []
         if let first = working.first {
@@ -193,7 +193,7 @@ struct RoutineDetailView: View {
             if let lo = first.repsMin, let hi = first.repsMax { reps = lo == hi ? "\(lo)" : "\(lo)–\(hi)" }
             else if let r = first.repsMin ?? first.repsMax { reps = "\(r)" }
             else if let h = first.holdS { reps = UnitFormatter.duration(h) }
-            parts.append("\(working.count) × \(reps)" + (first.rirTarget.map { " @\($0)" } ?? ""))
+            parts.append("\(working.count) × \(reps)" + ((showRIR ? first.rirTarget : nil).map { " @\($0)" } ?? ""))
         }
         if let rest = item.restS { parts.append("rest \(UnitFormatter.duration(Double(rest)))") }
         return parts.joined(separator: " · ")

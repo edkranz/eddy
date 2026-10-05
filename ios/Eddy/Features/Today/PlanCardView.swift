@@ -110,6 +110,7 @@ struct PlanExerciseRow: View {
     let formatter: UnitFormatter
     var lines: [String]?
     @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         let exercise = try? Exercise.find(id: item.exerciseId, in: context)
@@ -119,7 +120,7 @@ struct PlanExerciseRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 ExerciseCardHeader(name: exercise?.name ?? name, thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array((lines ?? item.setLines(formatter: formatter)).enumerated()), id: \.offset) { _, line in
+                    ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()), id: \.offset) { _, line in
                         Text(line).font(.subheadline).foregroundStyle(.secondary)
                     }
                     if let notes = item.notes, !notes.isEmpty {
