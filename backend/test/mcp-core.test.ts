@@ -21,6 +21,31 @@ describe('Eddy MCP server', () => {
     await client.close();
   });
 
+  it('mentions the v1.1 editing tools and registers every one of them', async () => {
+    const { userId } = await createTestUser(env);
+    const client = await connectDirect(userId);
+    expect(client.getInstructions() ?? '').toContain('log_workout records a finished session');
+    const { tools } = await client.listTools();
+    const names = new Set(tools.map((t) => t.name));
+    const v11 = [
+      'log_workout', 'update_workout', 'delete_workout', 'add_sets', 'update_set', 'delete_set',
+      'get_settings', 'update_settings',
+      'get_body_measurements', 'log_body_measurement', 'delete_body_measurement',
+      'update_food_log', 'delete_food_log', 'create_custom_food', 'update_custom_food', 'delete_custom_food',
+      'list_saved_meals', 'create_saved_meal', 'delete_saved_meal', 'log_saved_meal',
+      'log_skill_measurement', 'delete_skill_goal', 'log_gtg_set',
+      'create_equipment_profile', 'update_equipment_profile', 'delete_equipment_profile', 'set_today_equipment_profile',
+      'get_muscle_params', 'set_muscle_override', 'reset_muscle_override',
+      'delete_routine', 'create_routine_folder', 'rename_routine_folder', 'delete_routine_folder',
+      'create_custom_exercise', 'update_custom_exercise', 'delete_custom_exercise',
+      'set_activity_intensity',
+    ];
+    expect(v11.filter((n) => !names.has(n))).toEqual([]);
+    for (const t of tools.filter((x) => x.name.startsWith('delete_'))) expect(t.annotations?.destructiveHint, t.name).toBe(true);
+    for (const t of tools.filter((x) => /^(get|list)_/.test(x.name))) expect(t.annotations?.readOnlyHint, t.name).toBe(true);
+    await client.close();
+  });
+
   it('refuses requests that reach the handler without auth props', async () => {
     const res = await mcpApiHandler.fetch(new Request(`${BASE()}/mcp`, { method: 'POST', body: '{}' }), env, createExecutionContext());
     expect(res.status).toBe(401);

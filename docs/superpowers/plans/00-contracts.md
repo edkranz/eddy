@@ -585,3 +585,29 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
   sign-out, which also clears `lastUsedAt`). `ProteinMath` mirrors the engine for the instant ring. `FoodCatalog`
   searches offline on every keystroke; online search only on submit. `BarcodeLookup` is local first, then the
   Worker. Settings → Protein (1.2–2.2 g/kg) writes through `SettingsStore.setProteinGPerKg`.
+
+## 17. v1.1 additions (Claude controls everything: MCP parity)
+
+Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-design.md) §3. Strava is withdrawn, so `get_strava_status` is not built.
+
+- **Migration `0010_today_profile.sql`:** `user_settings.today_profile TEXT` (JSON `{ "date": "YYYY-MM-DD", "profile_id": "<equipment_profiles.id>" }` or NULL), a JSON column in `SYNC_TABLES.user_settings`. `TrainingState.equipment_profile_today` uses it when `date` is today in the user's timezone and the profile is live; otherwise the `default_weekdays` rule. Malformed values read as unset (`engine/load.ts parseTodayProfile`, `engine/state.ts equipmentProfileToday`).
+- **iOS contract fixture:** `SYNC_TABLES` columns not yet modelled by iOS are listed in `IOS_PENDING_COLUMNS` (`db/sync-tables.ts`; now `user_settings.today_profile`) and left out of `ios/EddyTests/Fixtures/sync-tables.json` by `pnpm sync-tables:export`. Pushes that omit the column leave it unchanged (§12.5). The iOS pass removes the entry, regenerates the fixture and moves the Today pick from UserDefaults to this field.
+- **Server writes:** `writeSyncedRows(db, userId, [{ table, row }])` (`db/server-write.ts`) upserts up to 200 full rows in one D1 batch with their seqs reserved in it; `writeSyncedRow` delegates to it. `liveRowsWhere` and `requireLiveRow` are the user-scoped reads. Deletes are tombstones (`deleted_at`); a deleted workout tombstones its `workout_exercises` and `sets`.
+- **Id-or-name lookups:** `resolveNamed` (`lib/resolve-named.ts`) for custom foods, saved meals, routines, routine folders and custom exercises; unknown values answer with did-you-mean names and ids. Equipment profiles keep `resolveEquipmentProfile`; exercises keep `requireExercise`/`assertKnownExercises`; equipment names go through `shared/vocab.ts normaliseEquipment` (a copy of `data/src/vocab.ts`, kept equal by `test/vocab.test.ts`).
+- **`get_workout_history`** sets now carry `id` and exercises carry `workout_exercise_id`.
+- **New MCP tools** (one file per group under `mcp/tools/`, all appended to `MCP_REGISTRARS`):
+
+  | Group (file) | Tools |
+  |---|---|
+  | Workouts (`workouts.ts`, `workouts/service.ts`) | `log_workout` (exercises → sets; every tracking type, `side` left/right/both with per-side default both, set types, `rir`, `rir_estimated`, `is_max_test`, `completed_at`; `started_at`/`ended_at` default to a session ending now at 3 min per set, min 10; `source = 'claude'`, `ended_at` never NULL; `planned_workout_id` marks the plan `done`), `update_workout`, `delete_workout` (reopens a done plan no other workout fulfils), `add_sets`, `update_set`, `delete_set` (removes an emptied exercise entry) |
+  | Settings (`settings.ts`, `settings/service.ts`) | `get_settings` (every field + `equipment_profile_today: { id, name, source: picked\|weekday }`), `update_settings` (IANA timezone, `units` metric\|imperial, `sex` male\|female\|null, `birth_year` 1900–now−5, `training_status`, `preferred_training_time` HH:MM, `hr_rest` 30–120, `hr_max` 100–230 with rest < max, `protein_g_per_kg` 1.2–2.2, `bar_kg` 0–50, `plates [{kg,count}]`, `bands [{color,kg}]`, `default_rest_s` 0–900, `preferences` merged with null deleting a key) |
+  | Equipment (`equipment.ts`) | `create_equipment_profile`, `update_equipment_profile`, `delete_equipment_profile`, `set_today_equipment_profile(profile \| null, date?)` |
+  | Body (`body.ts`, `workouts/body.ts`) | `get_body_measurements(kind?, from?, to?, limit?)`, `log_body_measurement` (lb/in converted; weight 20–400 kg, body_fat 2–70 %, lengths 10–300 cm; `source = 'claude'`), `delete_body_measurement` |
+  | Food (`food.ts`, `foods/manage-service.ts`) | `update_food_log` (grams recompute protein/kcal), `delete_food_log`, `create_custom_food`, `update_custom_food`, `delete_custom_food`, `list_saved_meals`, `create_saved_meal` (items resolved like `log_food`), `delete_saved_meal`, `log_saved_meal(meal, at?, servings?)` |
+  | Skills and GTG (`skill-logging.ts`, `skills/manage.ts`) | `log_skill_measurement` (metric/unit/step default from the goal's current step), `delete_skill_goal`, `log_gtg_set(program_id \| exercise_id, reps?, skipped?, at?)` |
+  | Muscles (`muscles.ts`, `settings/muscles.ts`) | `get_muscle_params`, `set_muscle_override` (`OVERRIDE_BOUNDS`, null resets a field, one live row per muscle), `reset_muscle_override(muscle_id \| "all")` |
+  | Routines (`routines.ts`) | `delete_routine`, `create_routine_folder`, `rename_routine_folder`, `delete_routine_folder(folder, delete_routines?)` |
+  | Custom exercises (`custom-exercises.ts`, `exercises/custom.ts`) | `create_custom_exercise` (UUID id, `source = 'custom'`), `update_custom_exercise`, `delete_custom_exercise` |
+  | Activities (`activity-edits.ts`) | `set_activity_intensity(activity_id, light\|moderate\|hard\|null)` |
+
+- **Tests:** `test/mcp-*-tools.test.ts`, one file per group, each with a second-user isolation test.
