@@ -293,7 +293,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 | M1 | GET `/reference?since=<int>` | | `{ version, muscles: [...], exercises: [...], skills?, skill_steps?, skill_step_prereqs?, foods? }`. Returns `{ version }` only when `since >= version` |
 | M1 | GET `/exercises/:id/substitutes?profile=<id>` | | `{ substitutes: [{ exercise_id, name, score }] }` (max 10) |
 | M1 | POST `/import/hevy/preview` | `text/csv` body | `{ import_id, workouts: n, sets: n, unmatched: [{ hevy_name, suggestions: [{ exercise_id, name, score }] }] }` |
-| M1 | POST `/import/hevy/commit` | `{ import_id, mappings: { [hevy_name]: exercise_id } }` | `{ imported_workouts, skipped_duplicates }` |
+| M1 | POST `/import/hevy/commit` | `{ import_id, mappings: { [hevy_name]: exercise_id } }` | `{ imported_workouts, skipped_duplicates, updated_workouts, remapped_exercises }` |
 | M2 | GET `/exercises/:id/progress` | | `{ exercise_id, tracking_type, e1rm: [{ at, value, approximate }], best_sets: [{ at, workout_id, set_id, weight_kg, reps, hold_s, e1rm }], prs: [{ kind: heaviest_weight\|best_e1rm\|best_volume_set\|longest_hold\|most_reps_at_weight, value, at, workout_id, set_id, weight_kg, reps, hold_s }], volume: [{ week /* local Monday */, kg }] }` (404 `not_found` with `details.suggestions`) |
 | M2 | POST `/photos` (multipart), GET `/photos/:id` | | |
 | M2 | GET `/export/workouts.csv` | | CSV |
@@ -533,6 +533,8 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
    - Imported cardio sets have `rir = null`.
    - `external_ref = "hevy:<start UTC ISO>|<title>"`.
    - `import_jobs.payload` is gzip+base64 JSON.
+   - Matching order: `data/curated/hevy-aliases.json` (Hevy title → exercise id), exact name, alias, saved `hevy_exercise_map`, base name with the qualifier's equipment, then trigram ≥ 0.9 only for an exercise with that equipment and every movement word.
+   - Re-import: a workout whose `external_ref` already exists (and is live) is not inserted again; its `workout_exercises` are re-pointed at the current matches with `writeSyncedRows` (sets re-converted when the tracking type changes), unless its live exercises are no longer exactly sorts 0..n-1. `updated_workouts` counts those workouts; `skipped_duplicates` counts the unchanged ones.
 
 ## 13. M4 extension points (later milestones extend these; do not fork them)
 

@@ -68,7 +68,7 @@ describe('Hevy import', () => {
     const p = await preview(call, kgCsv);
     const res = await commit(call, p.import_id, { 'Cable Woodchopper Deluxe': 'cable-crunch' });
     expect(res.status).toBe(200);
-    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 4, skipped_duplicates: 0 });
+    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 4, skipped_duplicates: 0, updated_workouts: 0, remapped_exercises: 0 });
 
     const w = await env.DB.prepare(`SELECT * FROM workouts WHERE user_id = ? AND name = 'Push Day'`).bind(u.userId).first<Record<string, unknown>>();
     expect(w).toMatchObject({
@@ -116,9 +116,61 @@ describe('Hevy import', () => {
     const second = await preview(call, kgCsv);
     expect(second.unmatched).toEqual([]);
     const res = await commit(call, second.import_id, {});
-    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 0, skipped_duplicates: 4 });
+    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 0, skipped_duplicates: 4, updated_workouts: 0, remapped_exercises: 0 });
     const n = await env.DB.prepare(`SELECT count(*) AS n FROM workouts WHERE user_id = ?`).bind(u.userId).first<{ n: number }>();
     expect(n!.n).toBe(4);
+  });
+
+  it('re-import re-applies the exercise mapping to workouts it already imported, through sync', async () => {
+    const u = await createTestUser();
+    const call = authed(api, u.accessToken);
+    await commit(call, (await preview(call, kgCsv)).import_id, { 'Cable Woodchopper Deluxe': 'cable-crunch' });
+    const wexOf = async (workout: string, sort: number) =>
+      env.DB.prepare(
+        `SELECT we.* FROM workout_exercises we JOIN workouts w ON w.id = we.workout_id WHERE w.user_id = ? AND w.name = ? AND we.sort = ?`,
+      ).bind(u.userId, workout, sort).first<{ id: string; exercise_id: string; server_seq: number }>();
+
+    // Simulate an older matcher's mistakes: RDL as a stiff-legged deadlift, and the triceps dip as a (loaded) dip machine.
+    const rdl = (await wexOf('Leg Day', 1))!;
+    const dip = (await wexOf('Push Day', 3))!;
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE workout_exercises SET exercise_id = 'stiff-legged-barbell-deadlift' WHERE id = ?`).bind(rdl.id),
+      env.DB.prepare(`UPDATE workout_exercises SET exercise_id = 'dip-machine' WHERE id = ?`).bind(dip.id),
+      env.DB.prepare(`UPDATE sets SET weight_kg = added_kg, added_kg = NULL WHERE workout_exercise_id = ?`).bind(dip.id),
+    ]);
+    const before = (await pullChanges(env.DB, u.userId, 0, 1000)).cursor;
+
+    const res = await commit(call, (await preview(call, kgCsv)).import_id, {});
+    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 0, skipped_duplicates: 2, updated_workouts: 2, remapped_exercises: 2 });
+    expect((await wexOf('Leg Day', 1))!.exercise_id).toBe('romanian-deadlift');
+    expect((await wexOf('Push Day', 3))!.exercise_id).toBe('dips-triceps-version');
+    // The tracking type changed (weight → bodyweight), so the Hevy sets were converted again.
+    expect(await env.DB.prepare(`SELECT added_kg, weight_kg FROM sets WHERE workout_exercise_id = ?`).bind(dip.id).first()).toEqual({ added_kg: 10, weight_kg: null });
+
+    const pulled = await pullChanges(env.DB, u.userId, before, 1000);
+    expect(pulled.changes.filter((c) => c.table === 'workout_exercises').map((c) => c.row.id).sort()).toEqual([rdl.id, dip.id].sort());
+    expect(pulled.changes.filter((c) => c.table === 'sets')).toHaveLength(1);
+    expect(pulled.changes.filter((c) => c.table === 'workouts')).toHaveLength(0);
+
+    // An explicit new mapping also re-applies; an unchanged mapping is left alone.
+    const again = await commit(call, (await preview(call, kgCsv)).import_id, { 'Cable Woodchopper Deluxe': 'cable-seated-crunch' });
+    expect(await again.json<CommitResult>()).toEqual({ imported_workouts: 0, skipped_duplicates: 3, updated_workouts: 1, remapped_exercises: 1 });
+    expect((await wexOf('Leg Day', 4))!.exercise_id).toBe('cable-seated-crunch');
+  });
+
+  it('leaves an imported workout alone when its exercises were edited in the app', async () => {
+    const u = await createTestUser();
+    const call = authed(api, u.accessToken);
+    await commit(call, (await preview(call, kgCsv)).import_id, { 'Cable Woodchopper Deluxe': 'cable-crunch' });
+    const leg = await env.DB.prepare(`SELECT id FROM workouts WHERE user_id = ? AND name = 'Leg Day'`).bind(u.userId).first<{ id: string }>();
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE workout_exercises SET exercise_id = 'stiff-legged-barbell-deadlift' WHERE workout_id = ? AND sort = 1`).bind(leg!.id),
+      env.DB.prepare(`UPDATE workout_exercises SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE workout_id = ? AND sort = 0`).bind(leg!.id),
+    ]);
+    const res = await commit(call, (await preview(call, kgCsv)).import_id, {});
+    expect(await res.json<CommitResult>()).toMatchObject({ updated_workouts: 0, skipped_duplicates: 4 });
+    const rdl = await env.DB.prepare(`SELECT exercise_id FROM workout_exercises WHERE workout_id = ? AND sort = 1`).bind(leg!.id).first();
+    expect(rdl).toEqual({ exercise_id: 'stiff-legged-barbell-deadlift' });
   });
 
   it('imports a pounds export in kilograms', async () => {
@@ -193,6 +245,6 @@ describe('Hevy import', () => {
     expect(p.workouts).toBe(300);
     expect(p.sets).toBe(6000);
     const res = await commit(call, p.import_id, {});
-    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 300, skipped_duplicates: 0 });
+    expect(await res.json<CommitResult>()).toEqual({ imported_workouts: 300, skipped_duplicates: 0, updated_workouts: 0, remapped_exercises: 0 });
   });
 });
