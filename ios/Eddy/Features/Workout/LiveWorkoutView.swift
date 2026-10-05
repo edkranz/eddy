@@ -226,9 +226,7 @@ struct RestTimerBar: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             if timer.state.isRunning(at: context.date) {
-                HStack(spacing: 16) {
-                    ProgressView(value: timer.state.progress(at: context.date))
-                        .progressViewStyle(.circular)
+                HStack(spacing: 12) {
                     Text(UnitFormatter.duration(timer.state.remaining(at: context.date)))
                         .font(.title2.bold()).monospacedDigit()
                         .accessibilityIdentifier("restRemaining")

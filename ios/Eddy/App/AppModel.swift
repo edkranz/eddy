@@ -96,7 +96,7 @@ final class AppModel {
 
         let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
         self.presenter = presenter
-        restTimer = RestTimerController(presenter: presenter)
+        restTimer = RestTimerController(presenter: presenter, endAlert: uiTesting ? nil : SystemRestEndAlert())
 
         let context = container.mainContext
         if let syncAPI {

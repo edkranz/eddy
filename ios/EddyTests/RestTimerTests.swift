@@ -53,4 +53,50 @@ struct RestTimerControllerTests {
         #expect(presenter.events == ["show 90 Bench · set 1 of 3", "show 120 Bench · set 1 of 3", "cancel"])
         #expect(!timer.isRunning)
     }
+
+    @Test func alertsOnceWhenTheRestEnds() {
+        let presenter = RecordingPresenter()
+        let alert = RecordingEndAlert()
+        var now = t0
+        let timer = RestTimerController(presenter: presenter, endAlert: alert, clock: { now })
+        timer.start(seconds: 60, detail: "Bench")
+        now = t0.addingTimeInterval(59)
+        timer.checkEnded()
+        #expect(alert.count == 0)
+        now = t0.addingTimeInterval(60.2)
+        timer.checkEnded()
+        timer.checkEnded()
+        #expect(alert.count == 1)
+        #expect(!timer.isRunning)
+        #expect(presenter.events.last == "cancel")   // the Live Activity ends with the rest
+    }
+
+    @Test func skippedOrLongOverdueRestsDoNotAlert() {
+        let alert = RecordingEndAlert()
+        var now = t0
+        let timer = RestTimerController(presenter: RecordingPresenter(), endAlert: alert, clock: { now })
+        timer.start(seconds: 60, detail: "")
+        timer.skip()
+        now = t0.addingTimeInterval(61)
+        timer.checkEnded()
+        #expect(alert.count == 0)
+        // Back from the background long after the end: the notification already played, so no late beep.
+        timer.start(seconds: 60, detail: "")
+        now = now.addingTimeInterval(300)
+        timer.checkEnded()
+        #expect(alert.count == 0)
+    }
+
+    @Test func restNotificationIsSilentInTheForegroundBecauseTheAppAlerts() {
+        #expect(GTGNotificationDelegate.foregroundOptions(identifier: SystemRestAlertPresenter.notificationId,
+                                                          category: "") == [])
+        #expect(GTGNotificationDelegate.foregroundOptions(identifier: "gtg.1", category: GTGNotificationContent.categoryID)
+                == [.banner, .list, .sound])
+    }
+}
+
+@MainActor
+final class RecordingEndAlert: RestEndAlerting {
+    var count = 0
+    func restEnded() { count += 1 }
 }

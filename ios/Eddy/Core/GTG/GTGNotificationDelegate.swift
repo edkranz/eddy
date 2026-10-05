@@ -2,9 +2,9 @@ import Foundation
 import SwiftData
 import UserNotifications
 
-/// Handles GTG actions (including when iOS launches the app in the background) and
-/// shows GTG banners while the app is in the foreground. Other categories keep the
-/// system default of not presenting in the foreground.
+/// The app's only notification-center delegate. Handles GTG actions (including when iOS launches the app in the
+/// background) and decides what shows while the app is in the foreground: GTG banners with sound; the rest-timer
+/// notification stays silent because the app plays its own sound and haptic (`SystemRestEndAlert`).
 final class GTGNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
     private let container: ModelContainer
     private let afterLog: @Sendable () async -> Void
@@ -24,9 +24,15 @@ final class GTGNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
         }
     }
 
+    static func foregroundOptions(identifier: String, category: String) -> UNNotificationPresentationOptions {
+        if identifier == SystemRestAlertPresenter.notificationId { return [] }
+        return category == GTGNotificationContent.categoryID ? [.banner, .list, .sound] : []
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        notification.request.content.categoryIdentifier == GTGNotificationContent.categoryID ? [.banner, .list, .sound] : []
+        Self.foregroundOptions(identifier: notification.request.identifier,
+                               category: notification.request.content.categoryIdentifier)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
