@@ -1,5 +1,6 @@
 import { refreshDuplicatesInRange } from '../../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../../db/seq';
+import { liveRowsWhere, MAX_SYNCED_WRITES, writeSyncedRows, type SyncedWrite, type WireRow } from '../../db/server-write';
 import { loadExercises, type ExerciseRow } from '../../exercises/repo';
 import { gunzipBase64, gzipBase64 } from '../../lib/compress';
 import { badRequest, notFoundError } from '../../lib/errors';
@@ -29,8 +30,16 @@ export interface PreviewResult {
 
 export interface CommitResult {
   imported_workouts: number;
+  /** Workouts already imported (same external_ref) whose exercise mapping was unchanged. */
   skipped_duplicates: number;
+  /** Already-imported workouts whose exercises were re-mapped to the current matches. */
+  updated_workouts: number;
+  /** workout_exercises rows whose exercise_id changed. */
+  remapped_exercises: number;
 }
+
+/** Set columns that come from the Hevy data, rewritten when a remap changes the tracking type. */
+const SET_VALUE_COLUMNS = ['type', 'weight_kg', 'added_kg', 'assist_kg', 'reps', 'hold_s', 'duration_s', 'distance_m', 'rir', 'rir_estimated'] as const;
 
 /** Dedupe key per spec §10: start time + title. */
 export function externalRef(w: HevyWorkout): string {
@@ -200,20 +209,25 @@ export async function commitHevyImport(
   }
 
   const { results } = await db
-    .prepare(`SELECT external_ref FROM workouts WHERE user_id = ? AND external_ref LIKE 'hevy:%'`)
+    .prepare(`SELECT id, external_ref, deleted_at FROM workouts WHERE user_id = ? AND external_ref LIKE 'hevy:%'`)
     .bind(userId)
-    .all<{ external_ref: string }>();
-  const seen = new Set(results.map((r) => r.external_ref));
+    .all<{ id: string; external_ref: string; deleted_at: string | null }>();
+  const existing = new Map(results.map((r) => [r.external_ref, r]));
+  const seen = new Set<string>();
   const fresh: HevyWorkout[] = [];
-  let skipped = 0;
+  const reimported: { workout: HevyWorkout; id: string }[] = [];
+  let duplicates = 0;
   for (const w of payload.workouts) {
     const ref = externalRef(w);
-    if (seen.has(ref)) skipped++;
-    else {
-      seen.add(ref);
-      fresh.push(w);
-    }
+    const row = existing.get(ref);
+    if (seen.has(ref)) duplicates++;
+    else if (row) {
+      duplicates++;
+      if (!row.deleted_at) reimported.push({ workout: w, id: row.id });
+    } else fresh.push(w);
+    seen.add(ref);
   }
+  const remap = await remapImported(db, userId, reimported, resolved, exercises);
 
   if (fresh.length > 0) {
     const now = nowIso();
@@ -249,5 +263,73 @@ export async function commitHevyImport(
   }
 
   await db.prepare(`DELETE FROM import_jobs WHERE id = ?`).bind(importId).run();
-  return { imported_workouts: fresh.length, skipped_duplicates: skipped };
+  return {
+    imported_workouts: fresh.length,
+    skipped_duplicates: duplicates - remap.updatedWorkouts,
+    updated_workouts: remap.updatedWorkouts,
+    remapped_exercises: remap.remappedExercises,
+  };
+}
+
+/**
+ * Re-import of workouts that already exist: point each workout_exercise at the exercise the current mapping
+ * resolves to, through the synced-write path so the app pulls the change. Hevy exercise i was imported at sort i,
+ * so a workout is only touched while its live exercises are still exactly sorts 0..n-1 (not edited in the app).
+ * When the tracking type changes (e.g. a dip machine → bodyweight dip), the Hevy sets are converted again.
+ */
+async function remapImported(
+  db: D1Database,
+  userId: string,
+  reimported: { workout: HevyWorkout; id: string }[],
+  resolved: Record<string, string>,
+  exercises: Map<string, ExerciseRow>,
+): Promise<{ updatedWorkouts: number; remappedExercises: number }> {
+  if (reimported.length === 0) return { updatedWorkouts: 0, remappedExercises: 0 };
+  const wexRows = await liveRowsWhere(db, userId, 'workout_exercises', 'workout_id', reimported.map((r) => r.id));
+  const byWorkout = new Map<string, WireRow[]>();
+  for (const row of wexRows) {
+    const list = byWorkout.get(row.workout_id as string) ?? [];
+    list.push(row);
+    byWorkout.set(row.workout_id as string, list);
+  }
+
+  const writes: SyncedWrite[] = [];
+  const retracked: { wexId: string; hevy: HevyExercise; exercise: ExerciseRow }[] = [];
+  let updatedWorkouts = 0;
+  for (const { workout, id } of reimported) {
+    const rows = (byWorkout.get(id) ?? []).sort((a, b) => (a.sort as number) - (b.sort as number));
+    if (rows.length !== workout.exercises.length || rows.some((r, i) => r.sort !== i)) continue;
+    let changed = false;
+    workout.exercises.forEach((hx, i) => {
+      const row = rows[i]!;
+      const target = exercises.get(resolved[hx.hevy_name]!)!;
+      if (row.exercise_id === target.id) return;
+      changed = true;
+      writes.push({ table: 'workout_exercises', row: { ...row, exercise_id: target.id } });
+      if (exercises.get(row.exercise_id as string)?.tracking_type !== target.tracking_type) {
+        retracked.push({ wexId: row.id as string, hevy: hx, exercise: target });
+      }
+    });
+    if (changed) updatedWorkouts++;
+  }
+  const remappedExercises = writes.length;
+
+  if (retracked.length > 0) {
+    const sets = await liveRowsWhere(db, userId, 'sets', 'workout_exercise_id', retracked.map((r) => r.wexId));
+    for (const { wexId, hevy, exercise } of retracked) {
+      for (const set of sets.filter((s) => s.workout_exercise_id === wexId)) {
+        const source = hevy.sets[set.sort as number];
+        if (!source) continue;
+        const v = convertSet(source, exercise, hevy.hevy_name);
+        // Wire rows carry rir_estimated as a boolean.
+        const want = (c: (typeof SET_VALUE_COLUMNS)[number]) => (c === 'rir_estimated' ? Boolean(v[c]) : (v[c] ?? null));
+        if (SET_VALUE_COLUMNS.every((c) => (set[c] ?? null) === want(c))) continue;
+        const row: WireRow = { ...set };
+        for (const c of SET_VALUE_COLUMNS) row[c] = want(c);
+        writes.push({ table: 'sets', row });
+      }
+    }
+  }
+  for (let i = 0; i < writes.length; i += MAX_SYNCED_WRITES) await writeSyncedRows(db, userId, writes.slice(i, i + MAX_SYNCED_WRITES));
+  return { updatedWorkouts, remappedExercises };
 }

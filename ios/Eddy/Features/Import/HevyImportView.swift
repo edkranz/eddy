@@ -84,7 +84,7 @@ struct HevyImportView: View {
             ContentUnavailableView {
                 Label("Import complete", systemImage: "checkmark.circle")
             } description: {
-                Text("\(result.importedWorkouts) workouts imported, \(result.skippedDuplicates) already present.")
+                Text(result.summary)
             } actions: {
                 Button("Import another file") { model.reset(); choosingFile = true }
             }
