@@ -11,6 +11,8 @@ struct AnatomyBodyMap: BodyMapView {
     let selected: [String]
     let options: BodyMapOptions
     let onSelect: ([String]) -> Void
+    /// The settled zoom, for VoiceOver (updated when a pinch or double-tap ends, not per frame).
+    @State private var zoom: CGFloat = 1
 
     init(muscles: [MuscleMapping], recovery: [String: Double], selected: [String] = [],
          options: BodyMapOptions = BodyMapOptions(), onSelect: @escaping ([String]) -> Void = { _ in }) {
@@ -23,16 +25,18 @@ struct AnatomyBodyMap: BodyMapView {
     }
 
     var body: some View {
-        Representable(map: self)
+        Representable(map: self) { zoom = $0 }
             .aspectRatio(BodyMapLayout.aspectRatio(sides: options.sides.count), contentMode: .fit)
             .sensoryFeedback(.selection, trigger: selected)
             .accessibilityElement()
             .accessibilityLabel("Muscle recovery map, \(options.sides.map(\.title).joined(separator: " and ").lowercased())")
+            .accessibilityValue(options.interactive ? "Zoom \(Int((zoom * 100).rounded()))%" : "")
             .accessibilityHint(options.interactive ? "Pinch to zoom. Every muscle is also listed below." : "")
     }
 
     private struct Representable: UIViewRepresentable {
         let map: AnatomyBodyMap
+        let onZoom: (CGFloat) -> Void
 
         func makeUIView(context: Context) -> BodyMapScrollView {
             BodyMapScrollView(frame: .zero)
@@ -40,6 +44,7 @@ struct AnatomyBodyMap: BodyMapView {
 
         func updateUIView(_ view: BodyMapScrollView, context: Context) {
             view.onSelect = map.onSelect
+            view.onZoom = onZoom
             view.update(index: map.index, names: map.names, recovery: map.recovery, selected: map.selected,
                         options: map.options)
         }

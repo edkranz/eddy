@@ -15,6 +15,8 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
     static let doubleTapZoom: CGFloat = 2.5
 
     var onSelect: ([String]) -> Void = { _ in }
+    /// Called with the zoom scale once a zoom settles.
+    var onZoom: (CGFloat) -> Void = { _ in }
 
     private(set) var index = BodyMapIndex(muscles: [])
     private var names: [String: String] = [:]
@@ -352,6 +354,7 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
         applyLineWidths()
         updateLabels(animated: true)
+        onZoom(scale)
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

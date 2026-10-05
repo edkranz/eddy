@@ -272,7 +272,7 @@ def _fmt(v):
 
 
 def serialize(segs):
-    """Absolute commands only, every command letter explicit (what the Swift parser reads)."""
+    """Absolute commands only, every command letter explicit."""
     parts = []
     for s in segs:
         parts.append(s[0] if s[0] == 'Z' else s[0] + ' ' + ' '.join(_fmt(v) for v in s[1:]))

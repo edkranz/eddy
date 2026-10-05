@@ -19,9 +19,11 @@ struct BodyMapLoadTimingTests {
     static let recovery = Dictionary(uniqueKeysWithValues: muscles.enumerated().map { ($1.id, Double($0 * 4)) })
 
     /// Host the map in a window, lay it out and force a full render, like the first frame on screen.
-    private func show(_ view: some View, size: CGSize) -> Duration {
-        ContinuousClock().measure {
-            let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+    private func show(_ view: some View, size: CGSize) throws -> Duration {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        return ContinuousClock().measure {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(origin: .zero, size: size)
             let host = UIHostingController(rootView: view.frame(width: size.width, height: size.height))
             window.rootViewController = host
             window.isHidden = false
@@ -32,15 +34,15 @@ struct BodyMapLoadTimingTests {
         }
     }
 
-    @Test func firstShow() {
+    @Test func firstShow() throws {
         let recoverySize = CGSize(width: 370, height: 352)
-        let first = show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery), size: recoverySize)
-        let mini = show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery,
+        let first = try show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery), size: recoverySize)
+        let mini = try show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery,
                                        options: BodyMapOptions(interactive: false, showsLabels: false)),
                         size: CGSize(width: 126, height: 120))
         var warm: [Double] = []
         for _ in 0..<5 {
-            warm.append(ms(show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery), size: recoverySize)))
+            try warm.append(ms(show(AnatomyBodyMap(muscles: Self.muscles, recovery: Self.recovery), size: recoverySize)))
         }
         print("BODYMAP-TIMING first-show recovery=\(ms(first)) today-mini=\(ms(mini)) warm-median=\(warm.sorted()[2]) ms")
     }
