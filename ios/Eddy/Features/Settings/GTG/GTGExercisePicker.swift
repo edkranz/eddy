@@ -24,7 +24,7 @@ struct GTGExercisePicker: View {
 
     private var filtered: [Exercise] {
         guard !search.isEmpty else { return exercises }
-        return exercises.filter { $0.name.localizedCaseInsensitiveContains(search) }
+        return ExerciseFilter.apply(ExerciseQuery(text: search), to: exercises)
     }
 
     var body: some View {

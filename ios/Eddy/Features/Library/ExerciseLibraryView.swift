@@ -7,11 +7,14 @@ struct ExerciseListContent: View {
     @Query(filter: #Predicate<Exercise> { $0.deletedAt == nil }, sort: \Exercise.name)
     private var exercises: [Exercise]
     @Query(sort: \Muscle.name) private var muscles: [Muscle]
+    @Environment(\.modelContext) private var context
     @State private var query = ExerciseQuery()
     @State private var creating = false
+    /// Exercise id → times logged; search ranks the user's own exercises higher.
+    @State private var history: [String: Int] = [:]
 
     var body: some View {
-        let results = ExerciseFilter.apply(query, to: exercises)
+        let results = ExerciseFilter.apply(query, to: exercises, history: history)
         List {
             Section {
                 filterBar
@@ -28,6 +31,7 @@ struct ExerciseListContent: View {
             }
         }
         .searchable(text: $query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
+        .task { history = ExerciseFilter.historyCounts(in: context) }
         .toolbar {
             Button { creating = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("New custom exercise")
