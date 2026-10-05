@@ -27,18 +27,37 @@ extension UITestSeeder {
             }
         }
 
-        // Today's plan from Claude.
+        // Today's plan from Claude, with bundled exercises so the cards show demo thumbnails (still, GIF, YouTube).
         let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "barbell-bench-press-medium-grip", restS: 120, sets: [
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+            ]),
+            TemplateItem(exerciseId: "pushups", restS: 90, sets: [
+                TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+            ]),
+            TemplateItem(exerciseId: "band-shoulder-dislocate", restS: 60, sets: [
+                TemplateSet(type: .normal, repsMin: 10, repsMax: 10),
+            ]),
+        ])])
+        // A routine with a superset for the live-workout screenshots.
+        context.insert(Routine(name: "Upper A", doc: TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
             TemplateItem(exerciseId: benchId, restS: 120, sets: [
                 TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
                 TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
-                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
             ]),
-            TemplateItem(exerciseId: "ui-push-up", restS: 90, sets: [
-                TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+            TemplateItem(exerciseId: "dumbbell-bicep-curl", superset: "A", restS: 60, sets: [
+                TemplateSet(type: .normal, repsMin: 10, repsMax: 12, weightKg: 24, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 10, repsMax: 12, weightKg: 24, rirTarget: 2),
+            ]),
+            TemplateItem(exerciseId: "pushups", superset: "A", restS: 60, sets: [
                 TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
             ]),
-        ])])
+        ])]), needsSync: false))
+        // A skill goal for Train → Skills.
+        _ = try? SkillGoalActions.addGoal(skillId: "handstand", context: context, now: now)
         let today = TodayPlanner.localDateString(now, timeZone: .current)
         context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
                                       rationale: "Chest is recovered and under its weekly target, so today leads with a heavy press.\n\nLegs are still recovering from Saturday's run: no squats or lunges.\nKeep the push-ups crisp and stop two reps short of failure.",

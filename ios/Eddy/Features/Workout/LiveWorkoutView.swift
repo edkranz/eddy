@@ -17,6 +17,11 @@ struct LiveWorkoutView: View {
     @State private var notesText = ""
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
+    @State private var pageTarget: ExercisePageTarget?
+
+    struct ExercisePageTarget: Identifiable {
+        let id: String
+    }
 
     struct PlateTarget: Identifiable {
         let id = UUID()
@@ -108,6 +113,7 @@ struct LiveWorkoutView: View {
                     .presentationDetents([.medium])
             }
             .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
+            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
         }
     }
 
@@ -118,7 +124,25 @@ struct LiveWorkoutView: View {
         let sets = session.sets(for: wex)
         let prev = previous[wex.exerciseId] ?? []
         Section {
-            if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Button { pageTarget = ExercisePageTarget(id: wex.exerciseId) } label: {
+                        ExerciseCardHeader(name: exercise?.name ?? wex.exerciseId,
+                                           thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("exerciseName-\(exIndex)")
+                    Spacer(minLength: 8)
+                    exerciseMenu(wex, exIndex: exIndex, tracking: tracking, sets: sets, prev: prev)
+                }
+                Group {
+                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
+                    // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
+                    SkillStepBadgeView(exerciseId: wex.exerciseId)
+                    if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+                }
+                .padding(.leading, 56)
+            }
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
@@ -138,42 +162,36 @@ struct LiveWorkoutView: View {
                 .font(.subheadline)
                 .accessibilityIdentifier("addSet-\(exIndex)")
         } header: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.name ?? wex.exerciseId).font(.headline).textCase(nil)
-                        .accessibilityIdentifier("exerciseName-\(exIndex)")
-                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
-                    // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
-                    SkillStepBadgeView(exerciseId: wex.exerciseId).textCase(nil)
-                    if let s = wex.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint).textCase(nil) }
-                }
-                Spacer()
-                Menu {
-                    Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
-                    Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
-                    if tracking == .weightReps {
-                        Button("Plate calculator", systemImage: "circle.grid.2x1") {
-                            plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
-                        }
-                        Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
-                    }
-                    Menu("Rest timer") {
-                        ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
-                            Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
-                        }
-                    }
-                    if wex.superset != nil {
-                        Button("Remove from superset") { try? session.removeFromSuperset(wex) }
-                    } else {
-                        Button("Superset with next") { try? session.supersetWithNext(wex) }
-                    }
-                    Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
-                } label: {
-                    Image(systemName: "ellipsis.circle").font(.title3)
-                }
-                .accessibilityIdentifier("exerciseMenu-\(exIndex)")
-            }
+            if let s = wex.superset { Text("Superset \(s)") }
         }
+    }
+
+    private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
+                              prev: [SetSnapshot]) -> some View {
+        Menu {
+            Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
+            Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
+            if tracking == .weightReps {
+                Button("Plate calculator", systemImage: "circle.grid.2x1") {
+                    plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
+                }
+                Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
+            }
+            Menu("Rest timer") {
+                ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
+                    Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
+                }
+            }
+            if wex.superset != nil {
+                Button("Remove from superset") { try? session.removeFromSuperset(wex) }
+            } else {
+                Button("Superset with next") { try? session.supersetWithNext(wex) }
+            }
+            Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title3)
+        }
+        .accessibilityIdentifier("exerciseMenu-\(exIndex)")
     }
 
     private func loadPrevious(_ exercises: [WorkoutExercise]) {

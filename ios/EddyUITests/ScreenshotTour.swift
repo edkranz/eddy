@@ -138,7 +138,7 @@ final class ScreenshotTour: XCTestCase {
         tab("Train")
         open(app.buttons["routine-Push Day"].firstMatch)
         open(app.buttons["startRoutine"].firstMatch)
-        XCTAssertTrue(app.staticTexts["exerciseName-0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["exerciseName-0"].waitForExistence(timeout: 10))
         snap("live-workout")
     }
 
@@ -202,6 +202,23 @@ final class ScreenshotTour: XCTestCase {
         app.swipeUp()
         snap("today-plan")
         if open(app.buttons["rationaleMore"].firstMatch) { snap("today-plan-more") }
+        if open(app.buttons["planExercise-barbell-bench-press-medium-grip"].firstMatch) {
+            Thread.sleep(forTimeInterval: 2)
+            snap("exercise-page")
+            back()
+        }
+
+        // Live workout from a routine with a superset
+        tab("Train")
+        open(app.buttons["routine-Upper A"].firstMatch)
+        open(app.buttons["startRoutine"].firstMatch)
+        XCTAssertTrue(app.buttons["exerciseName-0"].waitForExistence(timeout: 10))
+        snap("live-workout-cards")
+        if open(app.buttons["exerciseName-1"].firstMatch) {
+            Thread.sleep(forTimeInterval: 3)
+            snap("live-exercise-page")
+            open(app.buttons["Done"].firstMatch)
+        }
     }
 
     func testHealthOnboarding() {

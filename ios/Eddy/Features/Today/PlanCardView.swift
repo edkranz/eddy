@@ -103,22 +103,34 @@ struct PlanExerciseSections: View {
     }
 }
 
+/// An exercise in a plan or routine: thumbnail, name and set lines. Tapping opens the exercise page.
 struct PlanExerciseRow: View {
     let item: TemplateItem
     let name: String
     let formatter: UnitFormatter
+    var lines: [String]?
+    @Environment(\.modelContext) private var context
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.headline)
-            ForEach(Array(item.setLines(formatter: formatter).enumerated()), id: \.offset) { _, line in
-                Text(line).font(.subheadline).foregroundStyle(.secondary)
+        let exercise = try? Exercise.find(id: item.exerciseId, in: context)
+        NavigationLink {
+            ExercisePageView(exerciseId: item.exerciseId)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ExerciseCardHeader(name: exercise?.name ?? name, thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array((lines ?? item.setLines(formatter: formatter)).enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if let notes = item.notes, !notes.isEmpty {
+                        Text(notes).font(.caption).foregroundStyle(.secondary).italic()
+                    }
+                }
+                .padding(.leading, 56)
             }
-            if let notes = item.notes, !notes.isEmpty {
-                Text(notes).font(.caption).foregroundStyle(.secondary).italic()
-            }
+            .padding(.vertical, 2)
         }
-        .padding(.vertical, 2)
+        .accessibilityIdentifier("planExercise-\(item.exerciseId)")
     }
 }
 

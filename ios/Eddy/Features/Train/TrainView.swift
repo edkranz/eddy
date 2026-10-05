@@ -165,14 +165,8 @@ struct RoutineDetailView: View {
                 ForEach(routine.doc.blocks, id: \.kind) { block in
                     Section(block.kind.title) {
                         ForEach(block.items) { item in
-                            let ex = try? Exercise.find(id: item.exerciseId, in: context)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(ex?.name ?? item.exerciseId).font(.headline)
-                                    if let s = item.superset { Text("Superset \(s)").font(.caption).foregroundStyle(.tint) }
-                                }
-                                Text(Self.describe(item)).font(.subheadline).foregroundStyle(.secondary)
-                            }
+                            PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
+                                            lines: [Self.describe(item)] + (item.superset.map { ["Superset \($0)"] } ?? []))
                         }
                     }
                 }
