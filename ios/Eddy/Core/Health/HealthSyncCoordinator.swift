@@ -7,6 +7,10 @@ import SwiftData
 @Observable
 final class HealthSyncCoordinator {
     private(set) var isRunning = false
+    /// True while the Health permission sheet is up (Settings and onboarding show a spinner).
+    private(set) var isAuthorizing = false
+    /// Stored (not read from defaults on demand) so views update the moment authorization completes.
+    private(set) var hasRequestedAuthorization: Bool
     private(set) var lastImportAt: Date?
     private(set) var lastError: String?
 
@@ -30,6 +34,7 @@ final class HealthSyncCoordinator {
         self.syncNow = syncNow
         self.importer = importer ?? HealthImporter(service: service, context: context, defaults: defaults)
         self.exporter = exporter ?? WorkoutHealthExporter(service: service, context: context, defaults: defaults)
+        self.hasRequestedAuthorization = defaults.bool(forKey: HealthDefaults.requested)
         self.lastImportAt = (defaults.object(forKey: HealthDefaults.lastImportAt) as? Double).map(Date.init(timeIntervalSince1970:))
         self.finishObserver = NotificationCenter.default.addObserver(forName: .eddyWorkoutFinished, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.workoutFinished() }
@@ -37,20 +42,22 @@ final class HealthSyncCoordinator {
     }
 
     var isAvailable: Bool { service.isAvailable }
-    var hasRequestedAuthorization: Bool { defaults.bool(forKey: HealthDefaults.requested) }
-
     func requestAuthorization() async {
         guard service.isAvailable else {
             lastError = "Apple Health isn't available on this device."
             return
         }
+        isAuthorizing = true
         do {
             try await service.requestAuthorization()
         } catch {
+            isAuthorizing = false
             lastError = error.localizedDescription
             return
         }
         defaults.set(true, forKey: HealthDefaults.requested)
+        hasRequestedAuthorization = true
+        isAuthorizing = false
         if defaults.object(forKey: HealthDefaults.exportSince) == nil {
             defaults.set(Date.now.timeIntervalSince1970, forKey: HealthDefaults.exportSince)
         }

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 import Testing
 @testable import Eddy
@@ -7,6 +8,11 @@ import Testing
 final class SyncLog {
     /// How many workout queries had run each time sync was called.
     var workoutQueriesAtSync: [Int] = []
+}
+
+final class ObservationFlag: @unchecked Sendable {
+    private(set) var fired = false
+    func fire() { fired = true }
 }
 
 @MainActor
@@ -47,6 +53,49 @@ final class SyncLog {
         #expect(try container.mainContext.fetch(FetchDescriptor<ImportedActivity>()).count == 1)
         #expect(coordinator.lastImportAt != nil)
         #expect(coordinator.lastError == nil)
+    }
+
+    /// The connect button shows a spinner while the permission sheet is up, not the plain "Connect" prompt.
+    @Test func isAuthorizingWhileThePermissionSheetIsUp() async {
+        let coordinator = make(SyncLog())
+        var duringSheet: Bool?
+        fake.onRequestAuthorization = { duringSheet = coordinator.isAuthorizing }
+        #expect(coordinator.isAuthorizing == false)
+        await coordinator.requestAuthorization()
+        #expect(duringSheet == true)
+        #expect(coordinator.isAuthorizing == false)
+    }
+
+    /// Settings flips to the connected state as soon as the sheet closes; the import runs after that.
+    @Test func connectedStateIsObservableBeforeTheImportFinishes() async {
+        var connectedAtFirstSync: Bool?
+        var authorizingAtFirstSync: Bool?
+        var coordinator: HealthSyncCoordinator!
+        let context = container.mainContext
+        coordinator = HealthSyncCoordinator(
+            service: fake, context: context, defaults: defaults,
+            syncNow: {
+                if connectedAtFirstSync == nil {
+                    connectedAtFirstSync = coordinator.hasRequestedAuthorization
+                    authorizingAtFirstSync = coordinator.isAuthorizing
+                }
+            },
+            exporter: WorkoutHealthExporter(service: fake, context: context, defaults: defaults, candidates: { [] })
+        )
+        let changed = ObservationFlag()
+        withObservationTracking { _ = coordinator.hasRequestedAuthorization } onChange: { changed.fire() }
+        await coordinator.requestAuthorization()
+        #expect(changed.fired)
+        #expect(connectedAtFirstSync == true)
+        #expect(authorizingAtFirstSync == false)
+    }
+
+    @Test func failedAuthorizationStopsAuthorizing() async {
+        fake.isAvailable = false
+        let coordinator = make(SyncLog())
+        await coordinator.requestAuthorization()
+        #expect(coordinator.isAuthorizing == false)
+        #expect(coordinator.hasRequestedAuthorization == false)
     }
 
     @Test func importWithExistingCursorSyncsOnceAfterImport() async {

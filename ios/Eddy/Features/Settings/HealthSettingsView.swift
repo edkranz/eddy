@@ -28,11 +28,27 @@ struct HealthSettingsView: View {
             if !health.isAvailable {
                 Text("Apple Health isn't available on this device.")
             } else if !health.hasRequestedAuthorization {
-                Button("Connect Apple Health") { Task { await health.requestAuthorization() } }
-                    .accessibilityIdentifier("connectHealth")
+                Button { Task { await health.requestAuthorization() } } label: {
+                    HStack {
+                        Text("Connect Apple Health")
+                        Spacer()
+                        if health.isAuthorizing { ProgressView() }
+                    }
+                }
+                .disabled(health.isAuthorizing)
+                .accessibilityIdentifier("connectHealth")
             } else {
-                Button(health.isRunning ? "Importing…" : "Import now") { Task { await health.importAndSync() } }
-                    .disabled(health.isRunning)
+                LabeledContent("Status", value: "Connected")
+                    .accessibilityIdentifier("healthConnected")
+                Button { Task { await health.importAndSync() } } label: {
+                    HStack {
+                        Text(health.isRunning ? "Importing…" : "Import now")
+                        Spacer()
+                        if health.isRunning { ProgressView() }
+                    }
+                }
+                .disabled(health.isRunning)
+                .accessibilityIdentifier("importHealth")
                 if let last = health.lastImportAt {
                     LabeledContent("Last import", value: last.formatted(date: .abbreviated, time: .shortened))
                 }
@@ -43,7 +59,7 @@ struct HealthSettingsView: View {
         } header: {
             Text("Connection")
         } footer: {
-            Text("Eddy reads runs, rides, walks and other workouts, body weight, resting heart rate, date of birth and sex. It saves the sessions you log here as workouts. To change access, open the Health app and go to Profile › Apps › Eddy.")
+            Text("Manage access in Health › Profile › Apps › Eddy.")
         }
     }
 

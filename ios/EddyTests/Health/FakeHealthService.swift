@@ -14,8 +14,13 @@ final class FakeHealthService: HealthService, @unchecked Sendable {
     private(set) var workoutAnchorsSeen: [Data?] = []
     private(set) var saved: [HealthWorkoutToSave] = []
     private(set) var observing = false
+    /// Runs while the (fake) permission sheet is up.
+    var onRequestAuthorization: (@MainActor () -> Void)?
 
-    func requestAuthorization() async throws { authorizationRequests += 1 }
+    func requestAuthorization() async throws {
+        authorizationRequests += 1
+        await onRequestAuthorization?()
+    }
 
     func workouts(after anchor: Data?) async throws -> HealthWorkoutBatch {
         workoutAnchorsSeen.append(anchor)
