@@ -2,7 +2,7 @@
 import { loadEngineActivities } from '../activities/repo';
 import { loadGtgEngineData } from '../gtg/repo';
 import { DEFAULT_TIMEZONE, DEFAULT_TRAINING_TIME, isTimeZone } from '../plans/settings';
-import { isHhMm } from '../lib/zoned';
+import { isHhMm, isLocalDate } from '../lib/zoned';
 import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
@@ -17,6 +17,7 @@ import type {
 interface SettingsRow {
   timezone: string; preferred_training_time: string | null; training_status: string; sex: string | null; birth_year: number | null;
   hr_rest: number | null; hr_max: number | null; protein_g_per_kg: number; bar_kg: number; plates: string;
+  today_profile: string | null;
 }
 interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
 interface OverrideRow {
@@ -192,7 +193,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const to = new Date(now).toISOString();
 
   const [settings, muscleRows, overrideRows, setRows, bodyweight, activities, profiles] = await Promise.all([
-    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates
+    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates, today_profile
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
     db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
@@ -295,5 +296,14 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     plateInventory,
     flexibilityGoalMuscles: await loadFlexibilityGoalMuscles(db, userId, skillData.skillGoals, exercises),
     equipmentProfiles: profiles.map((p) => ({ id: p.id, defaultWeekdays: p.default_weekdays })),
+    todayProfile: parseTodayProfile(settings?.today_profile),
   };
+}
+
+/** user_settings.today_profile → engine form; anything malformed (a client bug) reads as "not picked". */
+export function parseTodayProfile(raw: string | null | undefined): { date: string; profileId: string } | null {
+  const v = parseJson<unknown>(raw, null);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const { date, profile_id: profileId } = v as Record<string, unknown>;
+  return typeof date === 'string' && isLocalDate(date) && typeof profileId === 'string' && profileId.length > 0 ? { date, profileId } : null;
 }

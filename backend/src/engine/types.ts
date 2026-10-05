@@ -184,4 +184,6 @@ export interface EngineInput {
   plannedSessions?: EnginePlannedSession[];
   /** Live equipment profiles in display order (sort, name); `equipment_profile_today` is the first one defaulting to today. */
   equipmentProfiles?: { id: string; defaultWeekdays: number[] }[];
+  /** v1.1: user_settings.today_profile, the profile the user (or Claude) picked for a local date. */
+  todayProfile?: { date: string; profileId: string } | null;
 }

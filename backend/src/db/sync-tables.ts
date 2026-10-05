@@ -16,8 +16,10 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'units', 'timezone', 'sex', 'birth_year', 'training_status', 'preferred_training_time', 'hr_rest', 'hr_max',
       'protein_g_per_kg', 'bar_kg', 'plates', 'bands', 'default_rest_s', 'preferences',
+      // v1.1: JSON { date: 'YYYY-MM-DD', profile_id } or null (migration 0010).
+      'today_profile',
     ],
-    json: ['plates', 'bands', 'preferences'],
+    json: ['plates', 'bands', 'preferences', 'today_profile'],
     bool: [],
   },
   equipment_profiles: {
@@ -115,6 +117,27 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
 export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
   foods: ['source', 'ref_version'],
 };
+
+/**
+ * Columns the server already syncs but the iOS app does not model yet. They are left out of the iOS contract fixture
+ * (`ios/EddyTests/Fixtures/sync-tables.json`) until the iOS pass adds them; meanwhile the app's pushes omit them, which
+ * leaves the server value unchanged (contracts §12.5). Remove an entry here, then run `pnpm sync-tables:export`, in the
+ * same change that adds the column to the iOS model.
+ */
+export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
+  user_settings: ['today_profile'],
+};
+
+/** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */
+export function iosSyncContract(): Record<string, { columns: readonly string[]; json: readonly string[]; bool: readonly string[] }> {
+  return Object.fromEntries(
+    Object.entries(SYNC_TABLES).map(([name, def]) => {
+      const pending = new Set(IOS_PENDING_COLUMNS[name] ?? []);
+      const keep = (cols: readonly string[]) => cols.filter((c) => !pending.has(c));
+      return [name, { columns: keep(def.columns), json: keep(def.json), bool: keep(def.bool) }];
+    }),
+  );
+}
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
 export function decodeRow(def: SyncTableDef, row: Record<string, unknown>): Record<string, unknown> {

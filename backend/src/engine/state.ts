@@ -86,8 +86,14 @@ export function computeTrainingState(input: EngineInput): TrainingState {
   };
 }
 
-/** The first profile (in display order) whose default_weekdays include today's ISO weekday in the user's zone. */
+/**
+ * The profile picked for today (user_settings.today_profile) when its date is today in the user's zone and the profile
+ * still exists; otherwise the first profile (in display order) whose default_weekdays include today's ISO weekday.
+ */
 function profileToday(input: EngineInput): string | null {
-  const weekday = isoWeekday(localDateOf(input.now, input.timezone));
+  const today = localDateOf(input.now, input.timezone);
+  const picked = input.todayProfile;
+  if (picked && picked.date === today && input.equipmentProfiles?.some((p) => p.id === picked.profileId)) return picked.profileId;
+  const weekday = isoWeekday(today);
   return input.equipmentProfiles?.find((p) => p.defaultWeekdays.includes(weekday))?.id ?? null;
 }

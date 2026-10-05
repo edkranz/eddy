@@ -98,6 +98,43 @@ describe('equipment_profile_today', () => {
     expect(body.equipment_profile_today).toBe(home);
   });
 
+  /** Today's local date in Australia/Sydney. */
+  function todaySydneyDate(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date());
+  }
+  const setTodayProfile = (userId: string, value: unknown) =>
+    env.DB.prepare('UPDATE user_settings SET today_profile = ? WHERE id = ?').bind(value === null ? null : JSON.stringify(value), userId).run();
+
+  it("prefers user_settings.today_profile when its date is today's local date", async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    await addProfile(userId, 'Home', [todaySydney()], 0);
+    const gym = await addProfile(userId, 'Gym', [], 1);
+    await setTodayProfile(userId, { date: todaySydneyDate(), profile_id: gym });
+    const body = TrainingState.parse(await (await get(accessToken)).json());
+    expect(body.equipment_profile_today).toBe(gym);
+  });
+
+  it('falls back to the weekday rule when today_profile is stale, deleted or malformed', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const home = await addProfile(userId, 'Home', [todaySydney()], 0);
+    const gym = await addProfile(userId, 'Gym', [], 1);
+    const gone = await addProfile(userId, 'Gone', [], 2, true);
+    for (const value of [
+      { date: '2020-01-01', profile_id: gym },
+      { date: todaySydneyDate(), profile_id: gone },
+      { date: todaySydneyDate() },
+      'not json',
+    ]) {
+      if (value === 'not json') {
+        await env.DB.prepare("UPDATE user_settings SET today_profile = 'not json' WHERE id = ?").bind(userId).run();
+      } else {
+        await setTodayProfile(userId, value);
+      }
+      const body = TrainingState.parse(await (await get(accessToken)).json());
+      expect(body.equipment_profile_today).toBe(home);
+    }
+  });
+
   it('is null when no profile defaults to today', async () => {
     const { userId, accessToken } = await createTestUser(env);
     await addProfile(userId, 'Elsewhere', [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== todaySydney()), 0);
