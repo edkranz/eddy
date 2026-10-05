@@ -25,13 +25,6 @@ struct MeasurementsView: View {
                 MeasurementChart(points: series, dimension: kind.dimension, imperial: imperial)
                     .frame(height: 200)
             }
-            Section {
-                NavigationLink {
-                    ProgressPhotosView()
-                } label: {
-                    Label("Progress photos", systemImage: "photo.on.rectangle")
-                }
-            }
             Section("Entries") {
                 let entries = Array(series.reversed())
                 ForEach(entries, id: \.id) { m in

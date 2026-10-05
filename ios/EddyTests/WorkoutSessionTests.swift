@@ -119,8 +119,9 @@ struct WorkoutSessionTests {
         let c = try session.addExercise("split-squat", restS: 120)
         try session.moveExercises(from: [2], to: 0)
         #expect(session.exercises.map(\.exerciseId) == ["split-squat", "bench", "pullups"])
-        try session.supersetWithNext(a)
+        try session.setSuperset(a, members: [b.id])
         #expect(a.superset == "A" && b.superset == "A")
+        #expect(session.supersetMembers(of: a) == [b.id])
         #expect(session.restSeconds(after: a, defaultRestS: 90) == nil)   // mid-superset: go straight on
         #expect(session.restSeconds(after: b, defaultRestS: 90) == 120)
         try session.swapExercise(b, to: "bench")
@@ -128,6 +129,20 @@ struct WorkoutSessionTests {
         try session.removeExercise(c)
         #expect(session.exercises.map(\.sort) == [0, 1])
         #expect(try context.fetch(FetchDescriptor<WorkoutExercise>()).count == 2)   // hard-deleted: never synced
+    }
+
+    @Test func addToSupersetMovesMembersTogetherAndRemovalDissolves() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        let a = try session.addExercise("bench", restS: 120)
+        let b = try session.addExercise("pullups", restS: 120)
+        let c = try session.addExercise("split-squat", restS: 120)
+        try session.setSuperset(a, members: [c.id])
+        #expect(session.exercises.map(\.id) == [a.id, c.id, b.id])
+        #expect(session.exercises.map(\.superset) == ["A", "A", nil])
+        #expect(session.restSeconds(after: a, defaultRestS: 90) == nil)
+        try session.removeFromSuperset(c)
+        #expect(session.exercises.map(\.superset) == [nil, nil, nil])
     }
 
     @Test func insertWarmupsGoFirst() throws {

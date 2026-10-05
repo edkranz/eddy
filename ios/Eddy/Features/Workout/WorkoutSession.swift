@@ -131,22 +131,39 @@ final class WorkoutSession {
         try commit()
     }
 
-    /// Links `wex` with the exercise after it into a superset (reusing its label if it has one).
-    func supersetWithNext(_ wex: WorkoutExercise) throws {
-        let list = exercises
-        guard let i = list.firstIndex(where: { $0.id == wex.id }), i + 1 < list.count else { return }
-        let label = wex.superset ?? list[i + 1].superset ?? nextSupersetLabel(in: list)
-        for e in [list[i], list[i + 1]] {
-            e.superset = label
-            e.touch(at: clock())
-        }
+    /// "Add to superset…": `wex` and `members` become one superset, moved next to each other.
+    /// An empty pick takes `wex` out of its superset.
+    func setSuperset(_ wex: WorkoutExercise, members: Set<UUID>) throws {
+        apply(SupersetGrouping.setGroup(supersetList, anchor: wex.id, members: members))
         try commit()
     }
 
+    /// Takes `wex` out of its superset; a superset left with one exercise is dissolved.
     func removeFromSuperset(_ wex: WorkoutExercise) throws {
-        wex.superset = nil
-        wex.touch(at: clock())
+        apply(SupersetGrouping.remove(supersetList, id: wex.id))
         try commit()
+    }
+
+    /// The other exercises in `wex`'s superset.
+    func supersetMembers(of wex: WorkoutExercise) -> Set<UUID> {
+        SupersetGrouping.members(of: wex.id, in: supersetList)
+    }
+
+    private var supersetList: [SupersetMember<UUID>] {
+        exercises.map { SupersetMember(id: $0.id, label: $0.superset) }
+    }
+
+    /// Writes new superset labels and order, touching only the rows that changed.
+    private func apply(_ list: [SupersetMember<UUID>]) {
+        let byId = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+        for (i, member) in list.enumerated() {
+            guard let e = byId[member.id] else { continue }
+            if e.superset != member.label || e.sort != i {
+                e.superset = member.label
+                e.sort = i
+                e.touch(at: clock())
+            }
+        }
     }
 
     func setNotes(_ notes: String, for wex: WorkoutExercise) throws {
@@ -305,11 +322,6 @@ final class WorkoutSession {
             e.sort = i
             e.touch(at: clock())
         }
-    }
-
-    private func nextSupersetLabel(in list: [WorkoutExercise]) -> String {
-        let used = Set(list.compactMap(\.superset))
-        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init).first { !used.contains($0) } ?? UUIDv7.string()
     }
 
     private func commit() throws {

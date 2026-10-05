@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The exercise demo (spec §5): an animated GIF, else a YouTube clip, else a still, with the credit in small print.
+/// The exercise demo: a YouTube clip (muted, looping), else a still, else the ExerciseDB GIF, with the credit in small print.
 struct ExerciseMediaView: View {
     let items: [MediaItem]
     var height: CGFloat = 220

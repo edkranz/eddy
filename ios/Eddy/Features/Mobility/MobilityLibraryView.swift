@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// The bundled guided routines (Train tab → Mobility routines): start one hands-free, or copy it into My routines.
+/// The bundled guided routines (Train → Mobility): start one hands-free, or copy it into My routines.
 struct MobilityLibraryView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -37,7 +37,7 @@ struct MobilityLibraryView: View {
             }
             .padding(.vertical, 4)
         }
-        .navigationTitle("Mobility")
+        .navigationTitle("Train")
         .task { refresh() }
         .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
         .guidedStartAlert($errorMessage)

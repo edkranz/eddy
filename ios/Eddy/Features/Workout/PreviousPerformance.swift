@@ -61,9 +61,9 @@ enum PreviousPerformance {
     }
 
     /// "60 kg × 8 @2", "+10 kg × 5", "−16 kg × 6", "BW × 12", "L 45s", "5.00 km · 25:00".
-    static func describe(_ s: SetSnapshot, tracking: TrackingType, formatter: UnitFormatter) -> String {
+    static func describe(_ s: SetSnapshot, tracking: TrackingType, formatter: UnitFormatter, showRIR: Bool = true) -> String {
         let side = s.side.map { $0 == .left ? "L " : "R " } ?? ""
-        let rir = s.rir.map { " @\($0 >= 5 ? "5+" : String($0))" } ?? ""
+        let rir = (showRIR ? s.rir : nil).map { " @\($0 >= 5 ? "5+" : String($0))" } ?? ""
         switch tracking {
         case .weightReps:
             return "\(side)\(s.weightKg.map(formatter.format(kg:)) ?? "–") × \(s.reps.map(String.init) ?? "–")\(rir)"

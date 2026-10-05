@@ -9,7 +9,7 @@ struct NextTargetHint: View {
     var body: some View {
         if let next = app.trainingState.next(for: exerciseId) {
             VStack(alignment: .leading, spacing: 2) {
-                if let target = next.nextTarget, let text = NextTargetFormatter.text(target, units: units) {
+                if let target = next.nextTarget, let text = NextTargetFormatter.text(target, units: units, showRIR: app.tracksRIR) {
                     Label(text, systemImage: "arrow.up.forward.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -24,6 +24,16 @@ struct SettingsStore {
         try update { $0.proteinGPerKg = ProteinMath.clampGPerKg(value) }
     }
 
+    /// "Log effort (RIR)": merged into the synced preferences so Claude sees it too.
+    func setTracksRIR(_ on: Bool) throws {
+        try update { s in
+            var prefs: [String: JSONValue] = [:]
+            if case .object(let current)? = try? JSONDecoder().decode(JSONValue.self, from: s.preferences) { prefs = current }
+            prefs["track_rir"] = .bool(on)
+            s.preferences = (try? JSONEncoder().encode(JSONValue.object(prefs))) ?? s.preferences
+        }
+    }
+
     /// v1.1 `today_profile`: the profile picked on Today for `date` (YYYY-MM-DD); nil clears the pick.
     func setTodayProfile(_ id: UUID?, date: String) throws {
         let s = try settings()
