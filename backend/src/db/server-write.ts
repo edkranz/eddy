@@ -1,3 +1,4 @@
+import { refreshDuplicatesFor } from '../activities/dedupe';
 import { ApiError } from '../lib/errors';
 import { nowIso } from '../lib/time';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from './seq';
@@ -52,6 +53,10 @@ export async function writeSyncedRow(db: D1Database, userId: string, table: stri
   const [, result] = await db.batch<{ created_at: string; server_seq: number }>([reserveSeqStatement(db, userId, 1), write]);
   const written = result?.results[0];
   if (!written) throw new ApiError(403, 'forbidden', `${table} row ${id} belongs to another user`);
+
+  // v1.1 §2: a server-side workout or activity write (MCP tools) re-applies the cross-source duplicate rule.
+  if (table === 'activities') await refreshDuplicatesFor(db, userId, { activityIds: [id] });
+  if (table === 'workouts') await refreshDuplicatesFor(db, userId, { workoutIds: [id] });
 
   const out: WireRow = { id };
   for (const c of cols) out[c] = row[c] ?? null;

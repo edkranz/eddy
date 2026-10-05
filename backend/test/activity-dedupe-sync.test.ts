@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { refreshDuplicatesFor } from '../src/activities/dedupe';
-import { createTestUser } from './helpers';
+import { writeSyncedRow } from '../src/db/server-write';
+import kgCsv from './fixtures/hevy-kg.csv?raw';
+import { api, authed, createTestUser, jsonBody } from './helpers';
 import { syncAs } from './health-helpers';
 
 const WATCH = { source_bundle_id: 'com.apple.health.5B6C2C35', source_name: 'Workout', device_name: 'Apple Watch', device_model: 'Watch' };
@@ -214,5 +216,44 @@ describe('refreshDuplicatesFor', () => {
     expect(seqs!.d).toBe(seqs!.n);
     const counter = await env.DB.prepare('SELECT value FROM sync_counters WHERE user_id = ?').bind(userId).first<{ value: number }>();
     expect(seqs!.hi).toBe(counter!.value);
+  });
+});
+
+describe('duplicates on server-side writes', () => {
+  it('a Hevy import hides the Health copy of an imported session', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const hk = uuid();
+    // Hevy's "Push Day" in the fixture runs 2025-03-09T20:02Z..21:10Z; Hevy wrote a copy to Health.
+    await syncAs(accessToken, { cursor: 0, changes: [activity(hk, 'other', '2025-03-09T20:03:00.000Z', '2025-03-09T21:09:00.000Z', HEVY)] });
+    expect(await duplicateOf(userId, hk)).toBeNull();
+    const call = authed(api, accessToken);
+    const preview = await call('/v1/import/hevy/preview', { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: kgCsv });
+    const { import_id } = await preview.json<{ import_id: string }>();
+    const res = await call('/v1/import/hevy/commit', jsonBody({ import_id, mappings: { 'Cable Woodchopper Deluxe': 'cable-crunch' } }));
+    expect(res.status).toBe(200);
+    const w = await env.DB.prepare(`SELECT id FROM workouts WHERE user_id = ? AND name = 'Push Day'`).bind(userId).first<{ id: string }>();
+    expect(await duplicateOf(userId, hk)).toBe(w!.id);
+  });
+
+  it('writeSyncedRow on workouts and activities re-applies the rule (MCP writes)', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const hk = uuid();
+    const w = uuid();
+    await syncAs(accessToken, { cursor: 0, changes: [activity(hk, 'other', '2026-10-01T07:00:00.000Z', '2026-10-01T08:00:00.000Z', HEVY)] });
+    const wRow = workout(w, '2026-10-01T07:00:00.000Z', '2026-10-01T08:00:00.000Z').row;
+    await writeSyncedRow(env.DB, userId, 'workouts', wRow);
+    expect(await duplicateOf(userId, hk)).toBe(w);
+    await writeSyncedRow(env.DB, userId, 'workouts', { ...wRow, deleted_at: '2026-10-02T00:00:00.000Z' });
+    expect(await duplicateOf(userId, hk)).toBeNull();
+
+    // An activity written on the server keeps its server-owned duplicate_of, and is itself evaluated.
+    const watch = uuid();
+    const strava = uuid();
+    await syncAs(accessToken, { cursor: 0, changes: [activity(watch, 'run', '2026-10-03T06:00:00.000Z', '2026-10-03T06:50:00.000Z', WATCH)] });
+    const stravaRow = activity(strava, 'run', '2026-10-03T06:02:00.000Z', '2026-10-03T06:55:00.000Z', STRAVA).row;
+    await writeSyncedRow(env.DB, userId, 'activities', stravaRow);
+    expect(await duplicateOf(userId, strava)).toBe(watch);
+    await writeSyncedRow(env.DB, userId, 'activities', { ...stravaRow, intensity_override: 'hard' });
+    expect(await duplicateOf(userId, strava)).toBe(watch);
   });
 });
