@@ -85,22 +85,21 @@ struct SettingsView: View {
             }
             Section {
                 NavigationLink("Import from Hevy") { HevyImportView() }
-                Button { Task { await app.syncNow() } } label: {
-                    HStack {
-                        Text("Sync now")
-                        Spacer()
-                        if app.isSyncing {
-                            ProgressView()
-                        } else {
-                            TimelineView(.periodic(from: .now, by: 30)) { context in
-                                Text(SyncStatusText.describe(lastSyncedAt: app.lastSyncedAt, now: context.date))
-                                    .foregroundStyle(.secondary)
-                            }
+                // Status sits outside the button so it keeps the secondary colour instead of the tint.
+                LabeledContent {
+                    if app.isSyncing {
+                        ProgressView()
+                    } else {
+                        TimelineView(.periodic(from: .now, by: 30)) { context in
+                            Text(SyncStatusText.describe(lastSyncedAt: app.lastSyncedAt, now: context.date))
                         }
+                        .accessibilityIdentifier("syncStatus")
                     }
+                } label: {
+                    Button("Sync now") { Task { await app.syncNow() } }
+                        .disabled(app.isSyncing)
+                        .accessibilityIdentifier("syncNow")
                 }
-                .disabled(app.isSyncing)
-                .accessibilityIdentifier("syncNow")
                 if let error = app.lastSyncError {
                     Text(error).font(.footnote).foregroundStyle(.red)
                 }
