@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    # App-only and docs-only changes don't need a backend test run or redeploy (Xcode Cloud builds the app).
+    paths-ignore: ['ios/**', 'docs/**', 'skills/**', '*.md']
   pull_request:
+    paths-ignore: ['ios/**', 'docs/**', 'skills/**', '*.md']
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,23 +27,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
-  ios:
-    name: iOS (optional until the app exists)
-    runs-on: macos-26
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build and test
-        run: |
-          if [ ! -f ios/project.yml ]; then
-            echo "ios/project.yml not found yet; skipping."
-            exit 0
-          fi
-          brew install xcodegen
-          xcodegen generate --spec ios/project.yml
-          xcodebuild test -project ios/Eddy.xcodeproj -scheme Eddy \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' CODE_SIGNING_ALLOWED=NO
-
+  # iOS builds and TestFlight uploads run on Xcode Cloud (ios/ci_scripts/ci_post_clone.sh).
   deploy:
     name: Deploy API
     needs: backend-data
