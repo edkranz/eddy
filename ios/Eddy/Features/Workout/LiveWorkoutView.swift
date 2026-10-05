@@ -18,6 +18,7 @@ struct LiveWorkoutView: View {
     @State private var confirmFinish = false
     @State private var confirmDiscard = false
     @State private var pageTarget: ExercisePageTarget?
+    @State private var supersetTarget: WorkoutExercise?
 
     struct ExercisePageTarget: Identifiable {
         let id: String
@@ -48,7 +49,8 @@ struct LiveWorkoutView: View {
                     }
                 }
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                    exerciseSection(wex, exIndex: exIndex)
+                    exerciseSection(wex, exIndex: exIndex,
+                                    continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                 }
                 Section {
                     Button("Add exercise", systemImage: "plus") { addingExercise = true }
@@ -114,11 +116,20 @@ struct LiveWorkoutView: View {
             }
             .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
             .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .sheet(item: $supersetTarget) { wex in
+                SupersetPickerSheet(
+                    candidates: session.exercises.filter { $0.id != wex.id }.map {
+                        .init(id: $0.id, name: session.exercise(for: $0)?.name ?? $0.exerciseId, label: $0.superset)
+                    },
+                    selected: session.supersetMembers(of: wex)
+                ) { members in try? session.setSuperset(wex, members: members) }
+            }
         }
     }
 
     @ViewBuilder
-    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int) -> some View {
+    /// `continuesSuperset`: the exercise before is in the same superset, so this card sits tight under it, unlabelled.
+    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, continuesSuperset: Bool) -> some View {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
         let sets = session.sets(for: wex)
@@ -143,13 +154,15 @@ struct LiveWorkoutView: View {
                 }
                 .padding(.leading, 56)
             }
+            .listRowBackground(SupersetRowBackground(label: wex.superset))
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
                            formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
-                           dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment)) {
+                           dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
+                           supersetLabel: wex.superset) {
                     if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
                         app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
                     }
@@ -161,9 +174,11 @@ struct LiveWorkoutView: View {
             Button("Add set", systemImage: "plus") { _ = try? session.addSet(to: wex) }
                 .font(.subheadline)
                 .accessibilityIdentifier("addSet-\(exIndex)")
+                .listRowBackground(SupersetRowBackground(label: wex.superset))
         } header: {
-            if let s = wex.superset { Text("Superset \(s)") }
+            if let s = wex.superset, !continuesSuperset { SupersetLabel(label: s) }
         }
+        .listSectionSpacing(wex.superset == nil ? .default : .compact)
     }
 
     private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
@@ -182,10 +197,11 @@ struct LiveWorkoutView: View {
                     Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
                 }
             }
+            if session.exercises.count > 1 {
+                Button("Add to superset…", systemImage: "link") { supersetTarget = wex }
+            }
             if wex.superset != nil {
                 Button("Remove from superset") { try? session.removeFromSuperset(wex) }
-            } else {
-                Button("Superset with next") { try? session.supersetWithNext(wex) }
             }
             Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
         } label: {

@@ -19,18 +19,20 @@ struct RoutineDraftTests {
         #expect(doc.blocks[0].items.map(\.exerciseId) == ["bench", "plank"])
     }
 
-    @Test func supersetToggleAndDissolve() {
+    @Test func addToSupersetAndDissolve() {
         var d = RoutineDraft()
         d.addExercise("a", tracking: .weightReps, restS: nil)
         d.addExercise("b", tracking: .weightReps, restS: nil)
         d.addExercise("c", tracking: .weightReps, restS: nil)
-        d.toggleSupersetWithNext(0)
+        d.setSuperset(0, members: [d.entries[2].id])
+        #expect(d.entries.map(\.item.exerciseId) == ["a", "c", "b"])
         #expect(d.entries.map(\.item.superset) == ["A", "A", nil])
-        d.toggleSupersetWithNext(1)
+        d.setSuperset(0, members: [d.entries[1].id, d.entries[2].id])
         #expect(d.entries.map(\.item.superset) == ["A", "A", "A"])
-        d.toggleSupersetWithNext(1)          // unlink b–c: c leaves, a–b stay
+        #expect(d.supersetMembers(of: 2).count == 2)
+        d.removeFromSuperset(2)                // b leaves, a–c stay
         #expect(d.entries.map(\.item.superset) == ["A", "A", nil])
-        d.removeEntry(at: 1)                  // a alone in its superset → dissolved
+        d.removeEntry(at: 1)                   // a alone in its superset → dissolved
         #expect(d.entries.map(\.item.superset) == [nil, nil])
     }
 

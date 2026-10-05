@@ -13,6 +13,8 @@ struct SetRowView: View {
     let session: WorkoutSession
     /// Dumbbell exercises are logged as the total of both dumbbells; the empty weight field says "kg total".
     var dumbbellTotal: Bool = false
+    /// The exercise's superset, drawn as a side bracket.
+    var supersetLabel: String?
     let onCompleted: () -> Void
 
     /// Same rule as the engine's load grid (backend/src/engine/progression.ts loadGrid): barbell wins.
@@ -35,7 +37,7 @@ struct SetRowView: View {
             doneButton
         }
         .font(.subheadline)
-        .listRowBackground(set.isCompleted ? Color.green.opacity(0.15) : nil)
+        .listRowBackground(SupersetRowBackground(label: supersetLabel, fill: set.isCompleted ? Color.green.opacity(0.15) : nil))
     }
 
     // MARK: Pieces

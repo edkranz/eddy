@@ -219,6 +219,18 @@ final class ScreenshotTour: XCTestCase {
             snap("live-exercise-page")
             open(app.buttons["Done"].firstMatch)
         }
+        app.swipeUp()
+        snap("live-workout-superset")
+        app.swipeDown()
+        if open(app.buttons["exerciseMenu-0"].firstMatch), open(app.buttons["Add to superset…"].firstMatch) {
+            open(app.buttons["supersetPick-Pushups"].firstMatch)
+            snap("superset-picker")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+        // Rest timer
+        if open(app.buttons["complete-0-0"].firstMatch) {
+            snap("rest-timer")
+        }
     }
 
     func testHealthOnboarding() {

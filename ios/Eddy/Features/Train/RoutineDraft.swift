@@ -61,25 +61,40 @@ struct RoutineDraft: Equatable {
     }
 
     mutating func removeEntry(at index: Int) {
-        let removed = entries.remove(at: index)
-        if let label = removed.item.superset { dissolveIfAlone(label) }
+        removeFromSuperset(index)
+        entries.remove(at: index)
     }
 
     mutating func moveEntries(from source: IndexSet, to destination: Int) {
         entries.move(fromOffsets: source, toOffset: destination)
     }
 
-    /// Toggles a superset between this entry and the next one.
-    mutating func toggleSupersetWithNext(_ index: Int) {
-        guard index + 1 < entries.count else { return }
-        if let label = entries[index].item.superset, entries[index + 1].item.superset == label {
-            entries[index + 1].item.superset = nil
-            dissolveIfAlone(label)
-            return
+    /// "Add to superset…": the entry at `index` and the entries with `members` ids become one superset,
+    /// moved next to each other. An empty pick takes the entry out of its superset.
+    mutating func setSuperset(_ index: Int, members: Set<UUID>) {
+        reorder(SupersetGrouping.setGroup(supersetList, anchor: entries[index].id, members: members))
+    }
+
+    mutating func removeFromSuperset(_ index: Int) {
+        reorder(SupersetGrouping.remove(supersetList, id: entries[index].id))
+    }
+
+    /// Ids of the other entries in this entry's superset.
+    func supersetMembers(of index: Int) -> Set<UUID> {
+        SupersetGrouping.members(of: entries[index].id, in: supersetList)
+    }
+
+    private var supersetList: [SupersetMember<UUID>] {
+        entries.map { SupersetMember(id: $0.id, label: $0.item.superset) }
+    }
+
+    private mutating func reorder(_ list: [SupersetMember<UUID>]) {
+        let byId = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        entries = list.compactMap { member in
+            guard var e = byId[member.id] else { return nil }
+            e.item.superset = member.label
+            return e
         }
-        let label = entries[index].item.superset ?? entries[index + 1].item.superset ?? nextLabel()
-        entries[index].item.superset = label
-        entries[index + 1].item.superset = label
     }
 
     func buildDoc() throws -> TemplateDoc {
@@ -95,15 +110,6 @@ struct RoutineDraft: Equatable {
         return doc
     }
 
-    private mutating func dissolveIfAlone(_ label: String) {
-        let members = entries.indices.filter { entries[$0].item.superset == label }
-        if members.count == 1 { entries[members[0]].item.superset = nil }
-    }
-
-    private func nextLabel() -> String {
-        let used = Set(entries.compactMap(\.item.superset))
-        return "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init).first { !used.contains($0) } ?? UUIDv7.string()
-    }
 }
 
 extension TemplateBlock.Kind {
