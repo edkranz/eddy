@@ -15,3 +15,4 @@ ios/Config/Local.xcconfig
 .DS_Store
 coverage/
 .claude/
+dist/
