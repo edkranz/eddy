@@ -41,13 +41,6 @@ struct LiveWorkoutView: View {
         let exercises = session.exercises
         return NavigationStack {
             List {
-                Section {
-                    HStack {
-                        Label { Text(session.workout.startedAt, style: .timer).monospacedDigit() } icon: { Image(systemName: "stopwatch") }
-                        Spacer()
-                        Text("\(completedCount(exercises)) sets").foregroundStyle(.secondary)
-                    }
-                }
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
                     exerciseSection(wex, exIndex: exIndex,
                                     continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
@@ -62,14 +55,14 @@ struct LiveWorkoutView: View {
             }
             .listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
+            .contentMargins(.top, 12, for: .scrollContent)
             .navigationTitle(session.workout.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                        .accessibilityIdentifier("workoutMenu")
+                    Button("Discard", role: .destructive) { confirmDiscard = true }
+                        .tint(.red)
+                        .accessibilityIdentifier("discardWorkout")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Finish") { confirmFinish = true }
@@ -77,7 +70,11 @@ struct LiveWorkoutView: View {
                         .accessibilityIdentifier("finishWorkout")
                 }
             }
-            .safeAreaInset(edge: .bottom) { RestTimerBar(timer: app.restTimer) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                WorkoutStatsBar(startedAt: session.workout.startedAt, volumeKg: volumeKg(exercises),
+                                sets: completedCount(exercises), formatter: app.formatter)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { RestTimerBar(timer: app.restTimer) }
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") { summary = app.finishActiveWorkout() }
@@ -88,7 +85,10 @@ struct LiveWorkoutView: View {
             }
             .alert("Discard workout?", isPresented: $confirmDiscard) {
                 Button("Discard", role: .destructive) { app.discardActiveWorkout() }
+                    .accessibilityIdentifier("confirmDiscard")
                 Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Nothing from this workout is saved.")
             }
             .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
                 TextField("Notes", text: $notesText)
@@ -221,6 +221,10 @@ struct LiveWorkoutView: View {
         exercises.reduce(0) { $0 + session.sets(for: $1).filter(\.isCompleted).count }
     }
 
+    private func volumeKg(_ exercises: [WorkoutExercise]) -> Double {
+        WorkoutStatsBar.volumeKg(exercises.flatMap { session.sets(for: $0) })
+    }
+
     /// Position of the set among sets of the same kind (warm-ups vs everything else).
     static func typeIndex(of set: WorkoutSet, in sets: [WorkoutSet]) -> Int {
         let isWarmup = set.setType == .warmup
@@ -232,6 +236,41 @@ struct LiveWorkoutView: View {
         guard set.setType == .normal else { return set.setType.shortLabel }
         let normals = sets.filter { $0.setType == .normal }
         return "\((normals.firstIndex { $0.id == set.id } ?? 0) + 1)"
+    }
+}
+
+/// Sticky bar under the navigation bar: duration, volume and completed sets (as in Hevy).
+struct WorkoutStatsBar: View {
+    let startedAt: Date
+    let volumeKg: Double
+    let sets: Int
+    let formatter: UnitFormatter
+
+    /// Completed weight × reps, in kg.
+    static func volumeKg(_ sets: [WorkoutSet]) -> Double {
+        sets.filter(\.isCompleted).reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps ?? 0) }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            stat("Duration") { Text(startedAt, style: .timer) }
+            stat("Volume") { Text(formatter.format(kg: volumeKg)) }
+            stat("Sets") { Text("\(sets)") }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("workoutStats")
+    }
+
+    private func stat(_ title: String, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            value().font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -252,8 +291,10 @@ struct RestTimerBar: View {
                     Button("Skip") { timer.skip() }.buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("skipRest")
                 }
-                .padding()
-                .background(.regularMaterial)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("restTimer")
             }

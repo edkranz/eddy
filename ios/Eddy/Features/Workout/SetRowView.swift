@@ -36,6 +36,7 @@ struct SetRowView: View {
             previousText
             inputs
             if showRIR { rirMenu }
+            Spacer(minLength: 0)
             doneButton
         }
         .font(.subheadline)
