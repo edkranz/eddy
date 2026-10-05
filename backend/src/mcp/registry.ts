@@ -2,6 +2,7 @@ import type { McpRegistrar } from './context';
 import { registerDocsAndPrompts } from './docs';
 import { registerBodyTools } from './tools/body';
 import { registerCustomExerciseTools } from './tools/custom-exercises';
+import { registerActivityEditTools } from './tools/activity-edits';
 import { registerActivityTools } from './tools/activities';
 import { registerEquipmentTools } from './tools/equipment';
 import { registerExerciseTools } from './tools/exercises';
@@ -44,5 +45,6 @@ export const MCP_REGISTRARS: McpRegistrar[] = [
   registerSkillLoggingTools,
   registerMuscleTools,
   registerCustomExerciseTools,
+  registerActivityEditTools,
   registerDocsAndPrompts,
 ];
