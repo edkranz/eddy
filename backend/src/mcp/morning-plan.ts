@@ -31,9 +31,9 @@ export function buildMorningPlanPrompt(
    - Respect my preferences (goals, days per week, session length, notes). ${prefs}
    - Vary exercises across the week. Do not repeat yesterday's session.
    - Use only exercise ids from search_exercises, list_routines or get_workout_history. Use search_exercises(muscle=…, equipment=…) to find options that fit the equipment profile.
-   - Start with a short warm-up block (ramp sets for the first compound lift). Set rir_target on working sets, usually 1-3.
+   - Start with a short warm-up block (ramp sets for the first compound lift). Set rir_target only if my preferences have track_rir: true; otherwise leave it out (effort is described in notes if needed).
    - If nothing is recovered enough, plan an easy session, mobility or a rest day, and say why.
-7. Call create_planned_workout (or update_planned_workout) for ${date} with a short name, the doc, the equipment_profile, and a rationale of 2-5 sentences that cites the numbers you used (recovery %, weekly sets against target, progression targets).
+7. Call create_planned_workout (or update_planned_workout) for ${date} with a short name, the doc, the equipment_profile, and a rationale of at most 2 short sentences in plain language that cites only the key numbers (it is shown on the app's Today screen; no lists, no exercise-by-exercise commentary). Put per-exercise cues in that item's notes instead.
 8. Read the warnings it returns. For under_recovered, over_weekly_max or equipment_missing, change the plan and update it until the warnings are gone, or explain in the rationale why you accept one.
 9. Finish with a summary of 3-6 lines: the plan name, the main lifts with their targets, and any warning you accepted.
 

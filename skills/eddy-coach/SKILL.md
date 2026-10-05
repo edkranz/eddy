@@ -71,9 +71,9 @@ Apply these in order. The first rule that fires decides the day.
    - a short name;
    - the equipment profile (`equipment_profile_today`, or the location the coach notes give for this weekday);
    - the doc;
-   - a rationale of 1–3 sentences citing the numbers you used.
+   - a rationale of **at most 2 short sentences**, citing only the key numbers. It shows on the app's Today screen, so no lists and no exercise-by-exercise commentary; put per-exercise cues in that item's `notes` (one short line each).
 
-   Use only exercise ids returned by `search_exercises`, `list_routines` or `get_workout_history`. Set `rir_target` on working sets: usually 1–2, and 0–1 only on the last set when coach notes allow it.
+   Use only exercise ids returned by `search_exercises`, `list_routines` or `get_workout_history`. Set `rir_target` only when `preferences.track_rir` is true (the athlete finds RIR targets clutter); otherwise leave it out and, where effort matters, say it in notes ("stop 1-2 short of failure").
 3. **Read the warnings the tool returns.** For `under_recovered`, `over_weekly_max`, `equipment_missing`, `straight_arm_spacing`, `skill_step_jump` and `interference`, change the plan and update it, or explain in the rationale why you accept the warning.
 4. **Rest days:** create no workout, unless the coach notes ask for a mobility session. In that case, plan a guided mobility routine.
 5. **Weekly template changes:** edit the routines with `update_routine` or `create_routine`, and record the change in `coach_notes`.
