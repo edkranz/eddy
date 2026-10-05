@@ -26,11 +26,15 @@ struct BodyView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
                 .accessibilityIdentifier("bodySegment")
-                switch segment {
-                case .recovery: RecoveryView()
-                case .measurements: MeasurementsView()
-                case .photos: ProgressPhotosView()
+                Group {
+                    switch segment {
+                    case .recovery: RecoveryView()
+                    case .measurements: MeasurementsView()
+                    case .photos: ProgressPhotosView()
+                    }
                 }
+                // Segment content sits close under the picker, the same on every segment.
+                .contentMargins(.top, 8, for: .scrollContent)
             }
             .navigationTitle("Body")
         }

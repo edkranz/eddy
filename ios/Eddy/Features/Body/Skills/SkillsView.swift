@@ -49,7 +49,7 @@ struct SkillsView: View {
             SkillDetailView(route: route, store: app.skillProgress)
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showingAddGoal = true } label: { Label("Add skill goal", systemImage: "plus") }
             }
         }

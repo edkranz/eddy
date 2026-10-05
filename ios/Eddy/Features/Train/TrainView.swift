@@ -51,12 +51,16 @@ struct TrainView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
                 .accessibilityIdentifier("trainSegment")
-                switch segment {
-                case .routines: routinesList
-                case .skills: SkillsView()
-                case .mobility: MobilityLibraryView()
-                case .exercises: ExerciseListContent(onSelect: nil)
+                Group {
+                    switch segment {
+                    case .routines: routinesList
+                    case .skills: SkillsView()
+                    case .mobility: MobilityLibraryView()
+                    case .exercises: ExerciseListContent(onSelect: nil)
+                    }
                 }
+                // Segment content sits close under the picker, the same on every segment.
+                .contentMargins(.top, 8, for: .scrollContent)
             }
             .navigationTitle("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
