@@ -25,7 +25,7 @@ describe('curated/muscles.json', () => {
   });
   it('catches mistakes', () => {
     const broken = muscles.map((m) => (m.id === 'chest' ? { ...m, musclemap_ids: ['pecs'], tau_h: 12 } : m));
-    expect(validateMuscles(broken)).toEqual(['chest: invalid musclemap id "pecs"', 'chest: tau_h must be 24, 30 or 36']);
+    expect(validateMuscles(broken)).toEqual(['chest: invalid body map region id "pecs"', 'chest: tau_h must be 24, 30 or 36']);
     expect(validateMuscles(muscles.slice(1))[0]).toMatch(/canonical list/);
   });
 });
