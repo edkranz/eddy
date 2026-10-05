@@ -1,3 +1,4 @@
+import { validateMedia } from './media';
 import { validateMuscles } from './muscles';
 import { CATEGORIES, TRACKING_TYPES, type Reference } from './types';
 import { EQUIPMENT } from './vocab';
@@ -27,6 +28,7 @@ export function validateReference(ref: Reference): string[] {
     if (new Set(mids).size !== mids.length) errors.push(`${e.id}: muscle listed twice`);
     for (const m of mids) if (!muscleIds.has(m)) errors.push(`${e.id}: unknown muscle ${m}`);
     if (e.bw_factor !== null && !BODYWEIGHT_TYPES.has(e.tracking_type)) errors.push(`${e.id}: bw_factor on a loaded exercise`);
+    errors.push(...validateMedia(e.id, e.media));
     for (const label of [e.name, ...e.aliases]) {
       const key = label.trim().toLowerCase();
       const owner = names.get(key);

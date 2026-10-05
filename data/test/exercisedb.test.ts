@@ -3,6 +3,7 @@ import {
   EXERCISEDB_CREDIT, EXERCISEDB_LICENSE, applyExerciseDbMedia, dice, matchExerciseDb, nameTokens,
   type ExerciseDbItem,
 } from '../src/exercisedb';
+import type { Media } from '../src/media';
 
 const item = (exerciseId: string, name: string): ExerciseDbItem => ({
   exerciseId, name, gifUrl: `https://static.exercisedb.dev/media/${exerciseId}.gif`,
@@ -60,19 +61,23 @@ describe('matchExerciseDb', () => {
 });
 
 describe('applyExerciseDbMedia', () => {
+  const IMAGE: Media = {
+    kind: 'image', source: 'fedb_img', url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/x/0.jpg',
+    credit: 'free-exercise-db', license: 'Unlicense',
+  };
   const matches = { bench: { exercisedb_id: 'b1', name: 'barbell bench press', gif_url: 'https://static.exercisedb.dev/media/b1.gif', score: 1 } };
 
   it('appends a credited gif entry after existing media', () => {
     const [bench, other] = applyExerciseDbMedia(
       [
-        { id: 'bench', media: [{ kind: 'image' as const, url: 'https://raw.githubusercontent.com/x/0.jpg' }] },
+        { id: 'bench', media: [IMAGE] },
         { id: 'other', media: [] },
       ],
       matches,
     );
     expect(bench?.media).toEqual([
-      { kind: 'image', url: 'https://raw.githubusercontent.com/x/0.jpg' },
-      { kind: 'gif', url: 'https://static.exercisedb.dev/media/b1.gif', credit: EXERCISEDB_CREDIT, license: EXERCISEDB_LICENSE },
+      IMAGE,
+      { kind: 'gif', source: 'edb_gif', url: 'https://static.exercisedb.dev/media/b1.gif', credit: EXERCISEDB_CREDIT, license: EXERCISEDB_LICENSE },
     ]);
     expect(other?.media).toEqual([]);
   });

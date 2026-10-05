@@ -3,6 +3,8 @@
  * (spec §4); it must be replaced or licensed before any commercial release (spec §15).
  */
 
+import type { Media } from './media';
+
 export interface ExerciseDbItem {
   exerciseId: string;
   name: string;
@@ -15,7 +17,6 @@ export interface ExerciseDbItem {
 
 export interface OurExercise { id: string; name: string; aliases: string[] }
 
-export interface MediaEntry { kind: 'image' | 'gif' | 'video'; url: string; credit?: string; license?: string }
 
 export interface ExerciseDbMatch { exercisedb_id: string; name: string; gif_url: string; score: number }
 export type ExerciseDbMatches = Record<string, ExerciseDbMatch>;
@@ -83,7 +84,7 @@ export function matchExerciseDb(
   return result;
 }
 
-export function applyExerciseDbMedia<T extends { id: string; media: MediaEntry[] }>(
+export function applyExerciseDbMedia<T extends { id: string; media: Media[] }>(
   exercises: readonly T[],
   matches: ExerciseDbMatches,
 ): T[] {
@@ -92,7 +93,7 @@ export function applyExerciseDbMedia<T extends { id: string; media: MediaEntry[]
     if (!m || e.media.some((x) => x.url === m.gif_url)) return e;
     return {
       ...e,
-      media: [...e.media, { kind: 'gif', url: m.gif_url, credit: EXERCISEDB_CREDIT, license: EXERCISEDB_LICENSE }],
+      media: [...e.media, { kind: 'gif', source: 'edb_gif', url: m.gif_url, credit: EXERCISEDB_CREDIT, license: EXERCISEDB_LICENSE }],
     };
   });
 }

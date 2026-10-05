@@ -81,7 +81,7 @@ describe('buildReference', () => {
     expect(v2.version).toBe(2);
     const pullups = v2.exercises.find((e) => e.id === 'pullups')!;
     expect(pullups.ref_version).toBe(2);
-    expect(pullups.media).toContainEqual({ kind: 'gif', url: gif, credit: 'ExerciseDB', license: 'non-commercial' });
+    expect(pullups.media).toContainEqual({ kind: 'gif', source: 'edb_gif', url: gif, credit: 'ExerciseDB', license: 'non-commercial' });
     expect(v2.exercises.find((e) => e.id === 'barbell-squat')!.ref_version).toBe(1);
   });
 
@@ -113,6 +113,21 @@ describe('validateReference', () => {
       'barbell-squat: bw_factor on a loaded exercise',
       'pullups: name/alias "Pull Up" already used by barbell-squat',
     ]);
+  });
+
+  it('checks every media item (kind, source, URL, credit)', () => {
+    const ref = buildReference(inputs());
+    expect(ref.exercises.find((e) => e.id === 'pullups')!.media).toEqual([{
+      kind: 'image', source: 'fedb_img', url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Pullups/0.jpg',
+      credit: 'free-exercise-db', license: 'Unlicense',
+    }]);
+    const broken: Reference = {
+      ...ref,
+      exercises: ref.exercises.map((e) =>
+        e.id === 'barbell-squat' ? { ...e, media: [{ kind: 'gif', url: 'https://example.com/a.gif' } as never] } : e,
+      ),
+    };
+    expect(validateReference(broken)).toEqual(['barbell-squat: media[0] has unknown kind/source gif/undefined']);
   });
 });
 

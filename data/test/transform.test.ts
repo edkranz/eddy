@@ -131,6 +131,7 @@ describe('transformFedb', () => {
       media: [
         {
           kind: 'image',
+          source: 'fedb_img',
           url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Barbell_Bench_Press_-_Medium_Grip/0.jpg',
           credit: 'free-exercise-db',
           license: 'Unlicense',

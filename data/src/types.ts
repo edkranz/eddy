@@ -43,12 +43,8 @@ export const TRACKING_TYPES = [
 ] as const;
 export type TrackingType = (typeof TRACKING_TYPES)[number];
 
-export interface Media {
-  kind: 'image' | 'gif' | 'video';
-  url: string;
-  credit?: string;
-  license?: string;
-}
+export type { Media } from './media';
+import type { Media } from './media';
 
 /** An exercise before versioning: exactly the reference columns of `exercises` minus sync bookkeeping. */
 export interface ExerciseDef {
