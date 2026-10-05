@@ -90,10 +90,19 @@ export function computeTrainingState(input: EngineInput): TrainingState {
  * The profile picked for today (user_settings.today_profile) when its date is today in the user's zone and the profile
  * still exists; otherwise the first profile (in display order) whose default_weekdays include today's ISO weekday.
  */
-function profileToday(input: EngineInput): string | null {
+export function equipmentProfileToday(
+  input: Pick<EngineInput, 'now' | 'timezone' | 'equipmentProfiles' | 'todayProfile'>,
+): { id: string; source: 'picked' | 'weekday' } | null {
   const today = localDateOf(input.now, input.timezone);
   const picked = input.todayProfile;
-  if (picked && picked.date === today && input.equipmentProfiles?.some((p) => p.id === picked.profileId)) return picked.profileId;
+  if (picked && picked.date === today && input.equipmentProfiles?.some((p) => p.id === picked.profileId)) {
+    return { id: picked.profileId, source: 'picked' };
+  }
   const weekday = isoWeekday(today);
-  return input.equipmentProfiles?.find((p) => p.defaultWeekdays.includes(weekday))?.id ?? null;
+  const byWeekday = input.equipmentProfiles?.find((p) => p.defaultWeekdays.includes(weekday));
+  return byWeekday ? { id: byWeekday.id, source: 'weekday' } : null;
+}
+
+function profileToday(input: EngineInput): string | null {
+  return equipmentProfileToday(input)?.id ?? null;
 }
