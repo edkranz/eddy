@@ -160,6 +160,7 @@ protocol HevyImportAPI: Sendable {
 
 protocol AuthAPI: Sendable {
     func signInWithApple(identityToken: String, email: String?) async throws -> AuthTokens
+    func signInWithAccessKey(_ apiKey: String) async throws -> AuthTokens
     func devSignIn(appleSub: String) async throws -> AuthTokens
 }
 
@@ -181,6 +182,9 @@ extension APIClient: SyncAPI, ReferenceAPI, SubstitutesAPI, HevyImportAPI, AuthA
     }
     func signInWithApple(identityToken: String, email: String?) async throws -> AuthTokens {
         try await send(Endpoints.authApple(identityToken: identityToken, email: email))
+    }
+    func signInWithAccessKey(_ apiKey: String) async throws -> AuthTokens {
+        try await send(Endpoints.authKey(apiKey: apiKey))
     }
     func devSignIn(appleSub: String) async throws -> AuthTokens {
         try await send(Endpoints.authDev(appleSub: appleSub))

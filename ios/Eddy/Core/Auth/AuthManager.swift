@@ -51,10 +51,27 @@ final class AuthManager {
         await complete { try await self.api.signInWithApple(identityToken: identityToken, email: email) }
     }
 
+    static let invalidAccessKeyMessage = "That access key wasn't accepted. Check you pasted the whole key and that it hasn't been revoked."
+
+    /// Signs in with an `eddy_` access key (POST /v1/auth/key), for builds without Sign in with Apple.
+    /// Returns true when signed in.
+    @discardableResult
+    func signInWithAccessKey(_ rawKey: String) async -> Bool {
+        let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            lastError = "Paste your access key first."
+            return false
+        }
+        await complete(rejected: Self.invalidAccessKeyMessage) { try await self.api.signInWithAccessKey(key) }
+        return userId != nil
+    }
+
     /// Debug builds only: POST /v1/auth/dev (the backend returns 404 unless DEV_AUTH=1).
     func devSignIn(appleSub: String = "dev-user") async {
         await complete { try await self.api.devSignIn(appleSub: appleSub) }
     }
+
+    func clearError() { lastError = nil }
 
     func signOut() {
         tokens.clear()
@@ -68,7 +85,8 @@ final class AuthManager {
         lastError = "Your session expired. Please sign in again."
     }
 
-    private func complete(_ call: () async throws -> AuthTokens) async {
+    /// `rejected` replaces the error text when the server answers 401.
+    private func complete(rejected: String? = nil, _ call: () async throws -> AuthTokens) async {
         do {
             let t = try await call()
             guard let id = UUID(uuidString: t.userId) else {
@@ -78,6 +96,8 @@ final class AuthManager {
             tokens.save(t)
             lastError = nil
             state = .signedIn(userId: id)
+        } catch let APIError.server(status, _, _) where status == 401 && rejected != nil {
+            lastError = rejected
         } catch {
             lastError = String(describing: error)
         }

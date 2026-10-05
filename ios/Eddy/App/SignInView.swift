@@ -4,6 +4,7 @@ import SwiftUI
 struct SignInView: View {
     @Environment(AppModel.self) private var app
     @State private var working = false
+    @State private var enteringKey = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -27,6 +28,8 @@ struct SignInView: View {
             }
             .signInWithAppleButtonStyle(.black)
             .frame(height: 50)
+            Button("Sign in with access key") { enteringKey = true }
+                .accessibilityIdentifier("accessKeySignIn")
             #if DEBUG
             if AppConfig.showsDevSignIn {
                 Button("Dev sign-in") {
@@ -45,5 +48,62 @@ struct SignInView: View {
             }
         }
         .padding(24)
+        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet() }
+    }
+}
+
+/// Paste an `eddy_` access key (created in Settings › Claude & API keys, or by `pnpm bootstrap-owner`).
+struct AccessKeySignInSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var key = ""
+    @State private var working = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("eddy_…", text: $key)
+                        .textContentType(.password)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("accessKeyField")
+                    PasteButton(payloadType: String.self) { strings in
+                        if let first = strings.first { key = first }
+                    }
+                } footer: {
+                    Text("Use a key from Settings › Claude & API keys on another device, or the one written by the bootstrap-owner script.")
+                }
+                if let error = app.auth.lastError {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                        .accessibilityIdentifier("accessKeyError")
+                }
+            }
+            .onAppear { app.auth.clearError() }
+            .navigationTitle("Access key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if working {
+                        ProgressView()
+                    } else {
+                        Button("Sign in") {
+                            Task {
+                                working = true
+                                let ok = await app.auth.signInWithAccessKey(key)
+                                working = false
+                                if ok {
+                                    key = ""
+                                    dismiss()
+                                }
+                            }
+                        }
+                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("accessKeySubmit")
+                    }
+                }
+            }
+        }
     }
 }

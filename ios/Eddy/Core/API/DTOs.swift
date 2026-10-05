@@ -1,6 +1,6 @@
 import Foundation
 
-/// Response of /v1/auth/apple, /v1/auth/refresh and /v1/auth/dev.
+/// Response of /v1/auth/apple, /v1/auth/key, /v1/auth/refresh and /v1/auth/dev.
 struct AuthTokens: Codable, Equatable, Sendable {
     var accessToken: String
     var refreshToken: String
@@ -17,6 +17,11 @@ struct AppleSignInBody: Encodable, Sendable {
     var identityToken: String
     var email: String?
     enum CodingKeys: String, CodingKey { case identityToken = "identity_token", email }
+}
+
+struct AccessKeySignInBody: Encodable, Sendable {
+    var apiKey: String
+    enum CodingKeys: String, CodingKey { case apiKey = "api_key" }
 }
 
 struct RefreshBody: Encodable, Sendable {

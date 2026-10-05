@@ -22,6 +22,11 @@ enum Endpoints {
                  contentType: "application/json", requiresAuth: false)
     }
 
+    static func authKey(apiKey: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/auth/key", body: json(AccessKeySignInBody(apiKey: apiKey)),
+                 contentType: "application/json", requiresAuth: false)
+    }
+
     static func authDev(appleSub: String) -> Endpoint {
         Endpoint(method: .post, path: "/v1/auth/dev", body: json(DevSignInBody(appleSub: appleSub)),
                  contentType: "application/json", requiresAuth: false)

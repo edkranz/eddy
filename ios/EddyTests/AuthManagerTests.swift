@@ -38,6 +38,48 @@ struct AuthManagerTests {
         #expect(auth.userId != nil)
     }
 
+    @Test func accessKeySignInPostsTheTrimmedKeyAndStoresTokens() async throws {
+        let tokens = InMemoryTokenStore()
+        let session = MockURLProtocol.session { request, body in
+            #expect(request.url?.path == "/v1/auth/key")
+            #expect(request.httpMethod == "POST")
+            #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+            let sent = try JSONSerialization.jsonObject(with: body ?? Data()) as? [String: String]
+            #expect(sent == ["api_key": "eddy_abc"])
+            return (200, tokensJSON(access: "A", refresh: "R", userId: "0192a000-0000-7000-8000-00000000000a"))
+        }
+        let auth = AuthManager(api: APIClient(baseURL: base, session: session, tokens: tokens), tokens: tokens)
+        let ok = await auth.signInWithAccessKey("  eddy_abc\n")
+        #expect(ok)
+        #expect(auth.userId?.wireString == userId)
+        #expect(tokens.load() == AuthTokens(accessToken: "A", refreshToken: "R", expiresIn: 900, userId: userId))
+        #expect(auth.lastError == nil)
+    }
+
+    @Test func rejectedAccessKeyShowsAClearError() async throws {
+        let tokens = InMemoryTokenStore()
+        let session = MockURLProtocol.session { _, _ in
+            (401, json(["error": ["code": "unauthorized", "message": "Invalid access key"]]))
+        }
+        let auth = AuthManager(api: APIClient(baseURL: base, session: session, tokens: tokens), tokens: tokens)
+        let ok = await auth.signInWithAccessKey("eddy_wrong")
+        #expect(!ok)
+        #expect(auth.state == .signedOut)
+        #expect(tokens.load() == nil)
+        #expect(auth.lastError == AuthManager.invalidAccessKeyMessage)
+    }
+
+    @Test func blankAccessKeyIsNotSent() async throws {
+        let tokens = InMemoryTokenStore()
+        let session = MockURLProtocol.session { _, _ in
+            Issue.record("no request expected")
+            return (500, Data())
+        }
+        let auth = AuthManager(api: APIClient(baseURL: base, session: session, tokens: tokens), tokens: tokens)
+        #expect(await auth.signInWithAccessKey("   ") == false)
+        #expect(auth.lastError != nil)
+    }
+
     @Test func failedSignInReportsErrorAndStaysSignedOut() async throws {
         let tokens = InMemoryTokenStore()
         let session = MockURLProtocol.session { _, _ in (404, json(["error": ["code": "not_found", "message": "Not Found"]])) }
