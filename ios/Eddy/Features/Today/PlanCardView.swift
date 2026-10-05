@@ -19,22 +19,19 @@ struct StatusBadge: View {
     }
 }
 
-struct PlanCardView: View {
+/// The plan's name, status, reason, warnings and Start / Skip, as one List row.
+struct PlanSummaryRow: View {
     let plan: PlannedWorkout
-    let exerciseNames: [String: String]
     let profileName: String?
-    var formatter = UnitFormatter(system: .metric)
-    /// Draws its own rounded background; off inside a List row, which already has one.
-    var framed = true
     var onStart: (() -> Void)?
     var onSkip: (() -> Void)?
     var onRestore: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.name).font(.title2.bold())
+                    Text(plan.name).font(.title3.bold())
                     if let profileName {
                         Label(profileName, systemImage: "dumbbell").font(.subheadline).foregroundStyle(.secondary)
                     }
@@ -42,80 +39,97 @@ struct PlanCardView: View {
                 Spacer()
                 StatusBadge(status: plan.statusValue)
             }
-
-            if let rationale = plan.rationale, !rationale.isEmpty {
-                Text(rationale).font(.callout).foregroundStyle(.secondary)
+            if let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
+                PlanRationaleView(text: rationale)
             }
-
-            if !plan.warnings.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(plan.warnings, id: \.self) { warning in
-                        Label(warning.message, systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
-                            .foregroundStyle(.orange)
-                    }
-                }
+            ForEach(plan.warnings, id: \.self) { warning in
+                Label(warning.message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
             }
+            actions
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("plan-\(plan.id.wireString)")
+    }
 
-            if let summary = PlanDocSummary.decode(plan.docData) {
-                ForEach(Array(summary.blocks.enumerated()), id: \.offset) { _, block in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(block.kind.rawValue.capitalized).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        ForEach(Array(block.items.enumerated()), id: \.offset) { _, item in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(exerciseNames[item.exerciseId] ?? item.exerciseId).font(.headline)
-                                ForEach(Array(item.setLines(formatter: formatter).enumerated()), id: \.offset) { _, line in
-                                    Text(line).font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                if let notes = item.notes, !notes.isEmpty {
-                                    Text(notes).font(.caption).foregroundStyle(.secondary).italic()
-                                }
-                            }
-                        }
-                    }
+    @ViewBuilder
+    private var actions: some View {
+        switch plan.statusValue {
+        case .planned:
+            HStack {
+                if let onStart {
+                    Button(action: onStart) { Text("Start").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent)
                 }
-            } else {
-                Text("This plan's exercises couldn't be read.").foregroundStyle(.secondary)
-            }
-
-            switch plan.statusValue {
-            case .planned:
-                HStack {
-                    if let onStart {
-                        Button(action: onStart) { Text("Start").frame(maxWidth: .infinity) }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    if let onSkip {
-                        Button(action: onSkip) { Text("Skip").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered)
-                    }
-                }
-            case .skipped:
-                if let onRestore {
-                    Button(action: onRestore) { Text("Restore").frame(maxWidth: .infinity) }
+                if let onSkip {
+                    Button(action: onSkip) { Text("Skip").frame(maxWidth: .infinity) }
                         .buttonStyle(.bordered)
                 }
-            case .started:
-                EmptyView()   // the badge says "In progress"; finishing the workout marks the plan done
-            case .done:
-                Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
+            .padding(.top, 2)
+        case .skipped:
+            if let onRestore {
+                Button(action: onRestore) { Text("Restore").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
+        case .started:
+            EmptyView()   // the badge says "In progress"; finishing the workout marks the plan done
+        case .done:
+            EmptyView()   // the badge says "Done"
         }
-        .padding(framed ? 16 : 0)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(framed ? AnyShapeStyle(.background.secondary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 16))
-        .accessibilityIdentifier("plan-\(plan.id.wireString)")
     }
 }
 
-/// One session with its variants and a picker by equipment profile.
-struct PlanGroupCard: View {
+/// The plan's exercises: one row each (List draws the dividers), a section per block when there are several.
+struct PlanExerciseSections: View {
+    let plan: PlannedWorkout
+    let exerciseNames: [String: String]
+    var formatter = UnitFormatter(system: .metric)
+
+    var body: some View {
+        if let doc = PlanDocSummary.decode(plan.docData) {
+            let blocks = doc.blocks.filter { !$0.items.isEmpty }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                Section(blocks.count > 1 ? block.kind.title : "Exercises") {
+                    ForEach(Array(block.items.enumerated()), id: \.offset) { _, item in
+                        PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId, formatter: formatter)
+                    }
+                }
+            }
+        } else {
+            Section { Text("This plan's exercises couldn't be read.").foregroundStyle(.secondary) }
+        }
+    }
+}
+
+struct PlanExerciseRow: View {
+    let item: TemplateItem
+    let name: String
+    let formatter: UnitFormatter
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.headline)
+            ForEach(Array(item.setLines(formatter: formatter).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if let notes = item.notes, !notes.isEmpty {
+                Text(notes).font(.caption).foregroundStyle(.secondary).italic()
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// One session with its variants (a picker by equipment profile) as List sections.
+struct PlanGroupSections: View {
     let group: PlanGroup
+    let title: String
     let preferredProfileId: UUID?
     let exerciseNames: [String: String]
     let profileNames: [UUID: String]
     var formatter = UnitFormatter(system: .metric)
-    var framed = true
     let onSelectProfile: (UUID?) -> Void
     let onStart: (PlannedWorkout) -> Void
     let onSkip: (PlannedWorkout) -> Void
@@ -133,7 +147,8 @@ struct PlanGroupCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let plan = selected
+        Section(title) {
             if group.variants.count > 1 {
                 Picker("Where are you training?", selection: Binding(
                     get: { selected.id },
@@ -146,17 +161,31 @@ struct PlanGroupCard: View {
                 }
                 .pickerStyle(.segmented)
             }
-            let plan = selected
-            PlanCardView(
+            PlanSummaryRow(
                 plan: plan,
-                exerciseNames: exerciseNames,
                 profileName: plan.equipmentProfileId.flatMap { profileNames[$0] },
-                formatter: formatter,
-                framed: framed,
                 onStart: { onStart(plan) },
                 onSkip: { onSkip(plan) },
                 onRestore: { onRestore(plan) }
             )
         }
+        PlanExerciseSections(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
+    }
+}
+
+/// A plan from "This week", read only.
+struct PlanDetailView: View {
+    let plan: PlannedWorkout
+    let exerciseNames: [String: String]
+    let profileName: String?
+    var formatter = UnitFormatter(system: .metric)
+
+    var body: some View {
+        List {
+            Section { PlanSummaryRow(plan: plan, profileName: profileName) }
+            PlanExerciseSections(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
+        }
+        .navigationTitle(plan.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

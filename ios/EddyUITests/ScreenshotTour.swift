@@ -193,6 +193,17 @@ final class ScreenshotTour: XCTestCase {
         snap("settings-dumbbell")
     }
 
+    /// UX overhaul: Today's plan, exercise cards and pages, the live workout, supersets, swap, Train → Skills.
+    func testUXScreens() {
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+
+        // Today's plan
+        app.swipeUp()
+        snap("today-plan")
+        if open(app.buttons["rationaleMore"].firstMatch) { snap("today-plan-more") }
+    }
+
     func testHealthOnboarding() {
         app.launchArguments.append("-eddy-ui-health")
         app.launch()

@@ -58,20 +58,18 @@ struct TodayView: View {
                     }
                 }
                 ForEach(groups) { group in
-                    Section(groups.count > 1 ? "Plan" : "Today's plan") {
-                        PlanGroupCard(
-                            group: group,
-                            preferredProfileId: app.todaysProfileId(),
-                            exerciseNames: names,
-                            profileNames: profileNames,
-                            formatter: app.formatter,
-                            framed: false,
-                            onSelectProfile: { app.pickTodaysProfile($0) },
-                            onStart: perform { try start($0) },
-                            onSkip: perform { try actions.skip($0) },
-                            onRestore: perform { actions.restore($0) }
-                        )
-                    }
+                    PlanGroupSections(
+                        group: group,
+                        title: groups.count > 1 ? "Plan" : "Today's plan",
+                        preferredProfileId: app.todaysProfileId(),
+                        exerciseNames: names,
+                        profileNames: profileNames,
+                        formatter: app.formatter,
+                        onSelectProfile: { app.pickTodaysProfile($0) },
+                        onStart: perform { try start($0) },
+                        onSkip: perform { try actions.skip($0) },
+                        onRestore: perform { actions.restore($0) }
+                    )
                 }
                 if let suggestion = mobilitySuggestion {
                     Section {

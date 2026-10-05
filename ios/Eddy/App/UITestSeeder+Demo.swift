@@ -41,7 +41,7 @@ extension UITestSeeder {
         ])])
         let today = TodayPlanner.localDateString(now, timeZone: .current)
         context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
-                                      rationale: "Chest is recovered and under its weekly target.",
+                                      rationale: "Chest is recovered and under its weekly target, so today leads with a heavy press.\n\nLegs are still recovering from Saturday's run: no squats or lunges.\nKeep the push-ups crisp and stop two reps short of failure.",
                                       docData: (try? JSONEncoder().encode(doc)) ?? Data()))
 
         // Food: today and the last week.
