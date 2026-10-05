@@ -54,7 +54,11 @@ Apply these in order. The first rule that fires decides the day.
 4. **Yesterday's session was skipped:** don't stack sessions. Choose yesterday's session, today's, or a scaled version of both, and say which.
 5. **Repeated pattern** (for example, gym days keep getting skipped while park days happen): say what you're seeing, and rebuild the week around what the athlete actually does. Update `coach_notes`.
 6. **Otherwise,** take today's session from the weekly template in coach notes, then adjust it with the engine:
-   - Prefer muscles at 85–90% recovery or more at `preferred_training_time` that are still under `target_max`. Favour those furthest below `target_min`.
+   - **Check every exercise against muscle recovery before you keep it.** Look up its primary and secondary muscles (`search_exercises` returns them). Then compare each muscle's `recovery_pct` and `ready_at` in `get_training_state`, projected to `preferred_training_time`.
+     - **Primary muscle below 85%:** swap to a variation that loads a recovered muscle, move the exercise later in the week, or drop it. For example, biceps at 70% after yesterday's pull-ups means no curls today.
+     - **Only a secondary muscle below 85%:** keep the exercise but trim a set.
+     - **Accessories go first;** keep the main lifts if you can.
+   - Prefer muscles at 85–90% recovery or more that are still under `target_max`. Favour those furthest below `target_min`. Fill spare time with the muscles that are most recovered and furthest under target, not with template filler.
    - Use each exercise's `next_target`. When every set topped the rep range, progress: add load in the gym, or make the movement harder for bodyweight work (the coach notes give the progressions).
    - A `deload_flag` means cut that exercise's sets by 30–50% or swap the variation. Exception: if coach notes or the last two weeks show you already scaled back twice, stop scaling and say what you see instead.
    - If a hard or long run falls within 24h of heavy legs, prefer upper body.
@@ -71,9 +75,9 @@ Apply these in order. The first rule that fires decides the day.
    - a short name;
    - the equipment profile (`equipment_profile_today`, or the location the coach notes give for this weekday);
    - the doc;
-   - a rationale of 1–3 sentences citing the numbers you used.
+   - a rationale of **at most 2 short sentences**, citing only the key numbers. It shows on the app's Today screen, so no lists and no exercise-by-exercise commentary; put per-exercise cues in that item's `notes` (one short line each).
 
-   Use only exercise ids returned by `search_exercises`, `list_routines` or `get_workout_history`. Set `rir_target` on working sets: usually 1–2, and 0–1 only on the last set when coach notes allow it.
+   Use only exercise ids returned by `search_exercises`, `list_routines` or `get_workout_history`. Set `rir_target` only when `preferences.track_rir` is true (the athlete finds RIR targets clutter); otherwise leave it out and, where effort matters, say it in notes ("stop 1-2 short of failure").
 3. **Read the warnings the tool returns.** For `under_recovered`, `over_weekly_max`, `equipment_missing`, `straight_arm_spacing`, `skill_step_jump` and `interference`, change the plan and update it, or explain in the rationale why you accept the warning.
 4. **Rest days:** create no workout, unless the coach notes ask for a mobility session. In that case, plan a guided mobility routine.
 5. **Weekly template changes:** edit the routines with `update_routine` or `create_routine`, and record the change in `coach_notes`.
@@ -118,6 +122,10 @@ Keep it short:
 1. Today's session, with concrete exercises, sets × reps and loads (in the athlete's units). It is also in the Eddy app under Today.
 2. One line on why, based on recent data.
 3. Any change you made to the plan, the template or the coach notes, in one line.
+
+**What goes into Eddy:** the planned workout's structured doc already carries the exercises, sets, reps and loads, and the app shows them. So:
+- **The `rationale`** is the why only: at most 2 short sentences, with no exercise list.
+- **Item `notes`** hold cues only, such as "pause at the bottom" or "rear foot on bench". Never restate sets, reps or loads.
 
 On Mondays, the review comes first. Ask a question only if you genuinely can't decide without the athlete's input.
 

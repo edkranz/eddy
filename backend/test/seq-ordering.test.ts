@@ -67,7 +67,7 @@ describe('server_seq ordering under concurrent writers', () => {
       midCursor = r.cursor;
       seenBefore = r.tables.filter((t) => t === 'workouts').length;
     });
-    expect(await commitHevyImport(slow, u.userId, p.import_id, {})).toEqual({ imported_workouts: 30, skipped_duplicates: 0 });
+    expect(await commitHevyImport(slow, u.userId, p.import_id, {})).toEqual({ imported_workouts: 30, skipped_duplicates: 0, updated_workouts: 0, remapped_exercises: 0 });
     const after = await pullAll(u.userId, midCursor);
     expect(seenBefore + after.tables.filter((t) => t === 'workouts').length).toBe(30);
   });

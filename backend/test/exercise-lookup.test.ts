@@ -81,7 +81,7 @@ describe('searchCatalog', () => {
     expect(() => searchCatalog(catalog.values(), muscles, { category: 'yoga' })).toThrow(/valid categories: strength, calisthenics/);
   });
   it('adds a note with suggestions when text matches nothing', () => {
-    const r = searchCatalog(catalog.values(), muscles, { q: 'benchh pres' });
+    const r = searchCatalog(catalog.values(), muscles, { q: 'benchh pres flarg' });
     expect(r.results).toEqual([]);
     expect(r.note).toMatch(/closest names: 'barbell-bench-press-medium-grip'/);
   });

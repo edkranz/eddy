@@ -13,6 +13,8 @@ export interface CatalogExercise {
   aliases: string[];
   tracking_type: string;
   straight_arm: boolean;
+  /** free-exercise-db difficulty (beginner/intermediate/expert); search ranks easier, more common lifts first. */
+  level?: string | null;
   /** True for the user's own custom exercise. */
   custom: boolean;
 }
@@ -27,6 +29,7 @@ export function toCatalogExercise(row: ExerciseRow): CatalogExercise {
     aliases: row.aliases,
     tracking_type: row.tracking_type,
     straight_arm: row.straight_arm,
+    level: row.level,
     custom: row.user_id !== null,
   };
 }
