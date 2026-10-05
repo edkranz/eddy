@@ -226,6 +226,12 @@ CREATE TABLE import_jobs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TE
 - `activities (id, hk_uuid TEXT, type TEXT, started_at, ended_at, distance_m REAL, hr_avg REAL, hr_max REAL, ascent_m REAL, descent_m REAL, intensity_override TEXT, <SC>)`
 - Unique index on `(user_id, hk_uuid)`.
 
+### 0011_activity_dedupe.sql (v1.1 §2)
+
+- `activities` gains `meta TEXT JSON` (synced, client-written: `source_bundle_id`, `source_name`, `device_name`,
+  `device_model`, `product_type` from HealthKit) and `duplicate_of TEXT` (server-owned, in `SERVER_ONLY_COLUMNS`:
+  never accepted from a push, always pulled). See §14a.
+
 ### 0008_gtg.sql (M8)
 
 - `gtg_programs (id, exercise_id, reps_per_set INTEGER, window_start TEXT 'HH:MM', window_end TEXT, interval_min INTEGER, weekdays TEXT JSON [1..7 ISO], active INTEGER, current_max INTEGER, max_tested_at TEXT, <SC>)`
@@ -545,6 +551,25 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
   same `hk_uuid` (local copy becomes a local-only tombstone). Finished Eddy sessions are written to Health once (tagged
   with `HKMetadataKeyExternalUUID` = workout id), only for `source == 'app'` workouts that end after Health was
   connected. `WorkoutSession.finish()` posts `.eddyWorkoutFinished`.
+
+## 14a. v1.1 §2 additions (cross-source activity de-duplication, Apple Health sources only)
+
+- **Rule:** `backend/src/activities/dedupe.ts` (`computeDuplicates`, pure). (1) A live activity of type `other` that
+  overlaps a finished, live Eddy workout (any `source`, incl. `hevy_import`) by ≥ 50% of the shorter duration gets
+  `duplicate_of = <workout id>`. (2) Remaining activities with the same family (run, walk, cycle, swim,
+  yoga+flexibility = mobility, other), starts within ±5 min and durations within 20% of the longer one: the best
+  source is kept (Apple Watch: `product_type` `Watch…`, `device_model` `Watch` or a device name containing "Apple
+  Watch"; then a `source_bundle_id` starting `com.strava.`; then others; ties → earlier `created_at`, then smaller id)
+  and the others get `duplicate_of = <kept activity id>`.
+- **When:** `applyChanges` (after pushed `activities`/`workouts` rows land, before the pull), `writeSyncedRow` on
+  those two tables, and a Hevy commit. Re-evaluation covers activities starting within 24 h of the changed rows and
+  of the rows they hide (so a deleted winner or workout releases its duplicates). Only `duplicate_of` and
+  `server_seq` change; `updated_at` keeps the client's value.
+- **Readers:** `loadActivityRows` skips duplicates unless `includeDuplicates`, so the engine, training state and
+  interference never count them. MCP `get_activities(from, to, include_duplicates?)` adds `duplicate_of` and
+  `source_name`.
+- **iOS (to do):** send `meta` on `ImportedActivity`, decode `duplicate_of` on pull, hide duplicates in History with
+  a "Show duplicates" toggle. Strava-app Health workouts are imported (no Strava API: they are the only copy).
 
 
 ## 15. M8 additions (grease the groove)

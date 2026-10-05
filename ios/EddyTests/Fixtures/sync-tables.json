@@ -240,9 +240,12 @@
       "hr_max",
       "ascent_m",
       "descent_m",
-      "intensity_override"
+      "intensity_override",
+      "meta"
     ],
-    "json": [],
+    "json": [
+      "meta"
+    ],
     "bool": []
   },
   "gtg_programs": {

@@ -7,6 +7,7 @@ import { ApiError } from '../lib/errors';
 import { localDate } from '../lib/time';
 import { daysBetween } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
+import { parseActivityMeta } from './dedupe';
 import { loadActivityRows, toEngineActivity } from './repo';
 
 export const MAX_ACTIVITY_RANGE_DAYS = 366;
@@ -31,12 +32,32 @@ export interface ActivitySummary {
   load_method: LoadMethod;
   hard_or_long: boolean;
   affects_muscles: boolean;
+  /** The Health app or device that recorded it (from the importer's meta), or null for older rows. */
+  source_name: string | null;
+  /** v1.1 §2: null when shown; otherwise the id of the activity or Eddy workout that this row duplicates. */
+  duplicate_of: string | null;
 }
 
 const round = (v: number, dp: number): number => Math.round(v * 10 ** dp) / 10 ** dp;
 
-/** Activities whose local start date (user time zone) is within [from, to], with engine-computed load. */
-export async function listActivities(db: D1Database, userId: string, from: string, to: string, now = Date.now()): Promise<ActivitySummary[]> {
+function sourceName(meta: string | null): string | null {
+  const m = parseActivityMeta(meta);
+  const name = typeof m.source_name === 'string' && m.source_name ? m.source_name : m.device_name;
+  return typeof name === 'string' && name ? name : null;
+}
+
+/**
+ * Activities whose local start date (user time zone) is within [from, to], with engine-computed load. Duplicates
+ * (v1.1 §2) are left out unless `includeDuplicates`; they never count toward another activity's median pace.
+ */
+export async function listActivities(
+  db: D1Database,
+  userId: string,
+  from: string,
+  to: string,
+  now = Date.now(),
+  opts: { includeDuplicates?: boolean } = {},
+): Promise<ActivitySummary[]> {
   const span = daysBetween(from, to);
   if (span < 0) throw new ApiError(400, 'bad_request', `'from' (${from}) must be on or before 'to' (${to}).`);
   if (span > MAX_ACTIVITY_RANGE_DAYS) {
@@ -51,8 +72,11 @@ export async function listActivities(db: D1Database, userId: string, from: strin
   // Local dates span UTC−12..UTC+14, so read a day either side; the median pace needs 90 days before `from`.
   const fromIso = new Date(Date.parse(`${from}T00:00:00Z`) - MEDIAN_PACE_LOOKBACK_MS - MS_PER_DAY).toISOString();
   const toIso = new Date(Date.parse(`${to}T00:00:00Z`) + 2 * MS_PER_DAY).toISOString();
-  const rows = await loadActivityRows(db, userId, fromIso, toIso);
-  const history = rows.map(toEngineActivity).filter((a): a is EngineActivity => a !== null);
+  const rows = await loadActivityRows(db, userId, fromIso, toIso, { includeDuplicates: opts.includeDuplicates === true });
+  const history = rows
+    .filter((r) => r.duplicate_of === null)
+    .map(toEngineActivity)
+    .filter((a): a is EngineActivity => a !== null);
 
   const out: ActivitySummary[] = [];
   for (const row of rows) {
@@ -83,6 +107,8 @@ export async function listActivities(db: D1Database, userId: string, from: strin
       load_method: load.method,
       hard_or_long: isHardOrLong(load),
       affects_muscles: Object.keys(muscleWeights(a.type)).length > 0 || damage > 0,
+      source_name: sourceName(row.meta),
+      duplicate_of: row.duplicate_of,
     });
   }
   return out;

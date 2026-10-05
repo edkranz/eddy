@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { loadEngineActivities } from '../src/activities/repo';
 import { listActivities } from '../src/activities/service';
 import { createTestUser } from './helpers';
 import { insertActivity, setHealthSettings } from './health-helpers';
@@ -66,6 +67,48 @@ describe('get_activities MCP tool', () => {
     const { userId } = await createTestUser(env);
     const client = await connectDirect(userId);
     expect(await callError(client, 'get_activities', { from: '2024-01-01', to: '2026-01-01' })).toContain('366 days');
+    await client.close();
+  });
+});
+
+describe('duplicate activities (v1.1 §2)', () => {
+  async function seed() {
+    const { userId } = await createTestUser(env);
+    await setHealthSettings(userId, { timezone: 'UTC' });
+    await insertActivity(userId, {
+      id: 'watch', started_at: '2026-09-29T20:00:00.000Z', ended_at: '2026-09-29T20:50:00.000Z', distance_m: 10000,
+      meta: { source_name: 'Workout', device_model: 'Watch' },
+    });
+    await insertActivity(userId, {
+      id: 'strava', started_at: '2026-09-29T20:02:00.000Z', ended_at: '2026-09-29T20:52:00.000Z', distance_m: 10000,
+      meta: { source_bundle_id: 'com.strava.stravaride', source_name: 'Strava' }, duplicate_of: 'watch',
+    });
+    return userId;
+  }
+
+  it('listActivities leaves duplicates out unless asked, and labels them', async () => {
+    const userId = await seed();
+    expect((await listActivities(env.DB, userId, '2026-09-29', '2026-09-29', NOW)).map((a) => a.id)).toEqual(['watch']);
+    const all = await listActivities(env.DB, userId, '2026-09-29', '2026-09-29', NOW, { includeDuplicates: true });
+    expect(all.map((a) => [a.id, a.duplicate_of])).toEqual([['watch', null], ['strava', 'watch']]);
+    expect(all[0]!.source_name).toBe('Workout');
+    expect(all[1]!.source_name).toBe('Strava');
+  });
+
+  it('the engine never loads duplicates (training state, interference)', async () => {
+    const userId = await seed();
+    expect((await loadEngineActivities(env.DB, userId, NOW)).map((a) => a.id)).toEqual(['watch']);
+  });
+
+  it('get_activities takes include_duplicates', async () => {
+    const userId = await seed();
+    const client = await connectDirect(userId);
+    const plain = await callJson<{ activities: { id: string }[] }>(client, 'get_activities', { from: '2026-09-29', to: '2026-09-29' });
+    expect(plain.activities.map((a) => a.id)).toEqual(['watch']);
+    const all = await callJson<{ activities: { id: string; duplicate_of: string | null }[] }>(
+      client, 'get_activities', { from: '2026-09-29', to: '2026-09-29', include_duplicates: true },
+    );
+    expect(all.activities.map((a) => [a.id, a.duplicate_of])).toEqual([['watch', null], ['strava', 'watch']]);
     await client.close();
   });
 });

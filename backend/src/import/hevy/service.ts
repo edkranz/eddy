@@ -1,3 +1,4 @@
+import { refreshDuplicatesInRange } from '../../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../../db/seq';
 import { loadExercises, type ExerciseRow } from '../../exercises/repo';
 import { gunzipBase64, gzipBase64 } from '../../lib/compress';
@@ -241,6 +242,10 @@ export async function commitHevyImport(
       const writes = g.flatMap((w) => workoutStatements(db, userId, w, resolve, now, nextSeq));
       await db.batch([reserveSeqStatement(db, userId, n), ...writes]);
     }
+    // v1.1 §2: Hevy also writes its sessions to Apple Health; hide those copies now that the sessions are logged.
+    const starts = fresh.map((w) => Date.parse(w.start_time)).filter(Number.isFinite);
+    const ends = fresh.map((w) => Date.parse(w.end_time ?? w.start_time)).filter(Number.isFinite);
+    if (starts.length > 0) await refreshDuplicatesInRange(db, userId, Math.min(...starts), Math.max(...ends, ...starts));
   }
 
   await db.prepare(`DELETE FROM import_jobs WHERE id = ?`).bind(importId).run();

@@ -1,3 +1,4 @@
+import { refreshDuplicatesFor } from '../activities/dedupe';
 import { ApiError } from '../lib/errors';
 import { nowIso } from '../lib/time';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from './seq';
@@ -65,13 +66,20 @@ export async function writeSyncedRows(db: D1Database, userId: string, writes: Sy
     reserveSeqStatement(db, userId, n),
     ...prepared.map((p) => p.stmt),
   ]);
-  return prepared.map((p, i) => {
+  const out = prepared.map((p, i) => {
     const written = results[i + 1]?.results[0];
     if (!written) throw new ApiError(403, 'forbidden', `${p.table} row ${p.id} belongs to another user`);
-    const out: WireRow = { id: p.id };
-    for (const c of p.cols) out[c] = p.row[c] ?? null;
-    return { ...out, user_id: userId, created_at: written.created_at, updated_at: now, deleted_at: p.deletedAt, server_seq: written.server_seq };
+    const row: WireRow = { id: p.id };
+    for (const c of p.cols) row[c] = p.row[c] ?? null;
+    return { ...row, user_id: userId, created_at: written.created_at, updated_at: now, deleted_at: p.deletedAt, server_seq: written.server_seq };
   });
+
+  // v1.1 §2: a server-side workout or activity write (MCP tools) re-applies the cross-source duplicate rule.
+  const activityIds = prepared.filter((p) => p.table === 'activities').map((p) => p.id);
+  const workoutIds = prepared.filter((p) => p.table === 'workouts').map((p) => p.id);
+  if (activityIds.length > 0) await refreshDuplicatesFor(db, userId, { activityIds });
+  if (workoutIds.length > 0) await refreshDuplicatesFor(db, userId, { workoutIds });
+  return out;
 }
 
 /** One-row `writeSyncedRows`. */
