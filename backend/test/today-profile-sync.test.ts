@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { applyChanges, pullChanges } from '../src/sync/service';
 import { createTestUser } from './helpers';
 
-const T1 = '2026-10-05T10:00:00.000Z';
-const T2 = '2026-10-05T11:00:00.000Z';
+// Relative to now: createTestUser stamps its settings row with the current time, and an older push loses last-writer-wins.
+const T1 = new Date(Date.now() + 60_000).toISOString();
+const T2 = new Date(Date.now() + 120_000).toISOString();
 
 describe('user_settings.today_profile (v1.1)', () => {
   it('defaults to NULL and syncs as a JSON object', async () => {
