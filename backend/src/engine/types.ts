@@ -62,8 +62,9 @@ export interface EngineSet {
 /** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */
 export interface TemplateTarget { repsMin: number | null; repsMax: number | null; holdS: number | null; rirTarget: number | null }
 
-/** user_settings.bar_kg and user_settings.plates (per-side counts). */
-export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[] }
+/** user_settings.bar_kg, user_settings.plates (per-side counts) and user_settings.dumbbell_increment_kg (the step
+ *  between the user's dumbbells, per dumbbell; default DEFAULT_DUMBBELL_INCREMENT_KG). */
+export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[]; dumbbellIncrementKg?: number }
 
 // ---- M8 grease the groove ----
 export interface EngineGtgSet {

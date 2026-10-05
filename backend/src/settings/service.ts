@@ -25,6 +25,8 @@ export const UpdateSettingsInput = z.object({
   protein_g_per_kg: z.number().min(PROTEIN_G_PER_KG.min).max(PROTEIN_G_PER_KG.max).optional()
     .describe(`Daily protein target per kg of body weight (${PROTEIN_G_PER_KG.min}-${PROTEIN_G_PER_KG.max})`),
   bar_kg: z.number().min(0).max(50).optional().describe('Barbell weight used for plate maths'),
+  dumbbell_increment_kg: z.number().positive().max(10).optional()
+    .describe('Step between the user\'s dumbbells, per dumbbell (default 2). Dumbbell weights are logged as the total of both, so load targets step by twice this'),
   plates: z.array(Plate).max(30).optional().describe('Plates per side of the bar, replaces the list: [{"kg":25,"count":2}, ...]'),
   bands: z.array(Band).max(20).optional().describe('Resistance bands, replaces the list: [{"color":"red","kg":8}, ...]'),
   default_rest_s: z.number().int().min(0).max(900).optional().describe('Default rest timer in seconds (0-900)'),
@@ -35,7 +37,7 @@ export type UpdateSettingsInput = z.infer<typeof UpdateSettingsInput>;
 
 const SETTINGS_FIELDS = [
   'units', 'timezone', 'sex', 'birth_year', 'training_status', 'preferred_training_time', 'hr_rest', 'hr_max', 'protein_g_per_kg',
-  'bar_kg', 'plates', 'bands', 'default_rest_s', 'preferences', 'today_profile',
+  'bar_kg', 'dumbbell_increment_kg', 'plates', 'bands', 'default_rest_s', 'preferences', 'today_profile',
 ] as const;
 
 export async function requireSettingsRow(db: D1Database, userId: string): Promise<WireRow> {

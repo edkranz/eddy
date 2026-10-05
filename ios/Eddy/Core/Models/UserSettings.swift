@@ -15,6 +15,9 @@ final class UserSettings {
     var hrMax: Double?
     var proteinGPerKg: Double
     var barKg: Double
+    /// kg between the user's dumbbells, per dumbbell. Dumbbell weights are logged as the total of both, so the
+    /// engine's load targets step by twice this (migration 0012).
+    var dumbbellIncrementKg: Double = UserSettings.defaultDumbbellIncrementKg
     var plates: [PlateSpec]
     var bands: [BandSpec]
     var defaultRestS: Int
@@ -25,6 +28,9 @@ final class UserSettings {
     var deletedAt: Date?
     var serverSeq: Int
     var needsSync: Bool
+
+    /// Matches the server column default (backend/migrations/0012_dumbbell_increment.sql).
+    static let defaultDumbbellIncrementKg: Double = 2
 
     /// Plates per side of the bar. Matches the server's first-sign-in row (DEFAULT_PLATES in
     /// backend/src/auth/users.ts), which wins on the first pull anyway.
@@ -88,6 +94,7 @@ extension UserSettings: SyncRecord {
         row["hr_max"] = .from(hrMax)
         row["protein_g_per_kg"] = .number(proteinGPerKg)
         row["bar_kg"] = .number(barKg)
+        row["dumbbell_increment_kg"] = .number(dumbbellIncrementKg)
         row["plates"] = (try? JSONValue.encode(plates)) ?? .array([])
         row["bands"] = (try? JSONValue.encode(bands)) ?? .array([])
         row["default_rest_s"] = .from(defaultRestS)
@@ -115,6 +122,7 @@ extension UserSettings: SyncRecord {
         s.hrMax = row.double("hr_max")
         s.proteinGPerKg = row.double("protein_g_per_kg") ?? 1.6
         s.barKg = row.double("bar_kg") ?? 20
+        s.dumbbellIncrementKg = row.double("dumbbell_increment_kg") ?? UserSettings.defaultDumbbellIncrementKg
         s.plates = row.json("plates", as: [PlateSpec].self) ?? UserSettings.defaultPlates
         s.bands = row.json("bands", as: [BandSpec].self) ?? UserSettings.defaultBands
         s.defaultRestS = row.int("default_rest_s") ?? 120

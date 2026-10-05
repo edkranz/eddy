@@ -16,7 +16,7 @@ describe('get_settings', () => {
     const s = await callJson<Settings>(client, 'get_settings');
     expect(s).toMatchObject({
       units: 'metric', timezone: 'Australia/Sydney', sex: null, birth_year: null, training_status: 'trained', preferred_training_time: '07:00',
-      hr_rest: null, hr_max: null, protein_g_per_kg: 1.6, bar_kg: 20, default_rest_s: 120, preferences: {}, today_profile: null, equipment_profile_today: null,
+      hr_rest: null, hr_max: null, protein_g_per_kg: 1.6, bar_kg: 20, dumbbell_increment_kg: 2, default_rest_s: 120, preferences: {}, today_profile: null, equipment_profile_today: null,
     });
     expect(s.plates).toContainEqual({ kg: 25, count: 2 });
     expect(s.bands).toContainEqual({ color: 'red', kg: 8 });
@@ -29,13 +29,13 @@ describe('update_settings', () => {
     const before = await env.DB.prepare('SELECT server_seq FROM user_settings WHERE id = ?').bind(userId).first<{ server_seq: number }>();
     const res = await callJson<Settings>(client, 'update_settings', {
       units: 'imperial', timezone: 'Europe/London', sex: 'female', birth_year: 1990, training_status: 'untrained',
-      preferred_training_time: '18:30', hr_rest: 52, hr_max: 188, protein_g_per_kg: 2.0, bar_kg: 15,
+      preferred_training_time: '18:30', hr_rest: 52, hr_max: 188, protein_g_per_kg: 2.0, bar_kg: 15, dumbbell_increment_kg: 2.5,
       plates: [{ kg: 20, count: 2 }, { kg: 1.25, count: 2 }], bands: [{ color: 'green', kg: 18 }], default_rest_s: 90,
       preferences: { goals: ['front lever'], notes: 'bad knee' },
     });
     expect(res).toMatchObject({
       units: 'imperial', timezone: 'Europe/London', sex: 'female', birth_year: 1990, training_status: 'untrained', preferred_training_time: '18:30',
-      hr_rest: 52, hr_max: 188, protein_g_per_kg: 2.0, bar_kg: 15, plates: [{ kg: 20, count: 2 }, { kg: 1.25, count: 2 }],
+      hr_rest: 52, hr_max: 188, protein_g_per_kg: 2.0, bar_kg: 15, dumbbell_increment_kg: 2.5, plates: [{ kg: 20, count: 2 }, { kg: 1.25, count: 2 }],
       bands: [{ color: 'green', kg: 18 }], default_rest_s: 90, preferences: { goals: ['front lever'], notes: 'bad knee' },
     });
     const after = await env.DB.prepare('SELECT server_seq, units FROM user_settings WHERE id = ?').bind(userId).first<{ server_seq: number; units: string }>();
@@ -64,6 +64,8 @@ describe('update_settings', () => {
       [{ bands: [{ colour: 'red', kg: 8 }] }, /bands/],
       [{ birth_year: 1800 }, /birth_year/],
       [{ default_rest_s: 5000 }, /default_rest_s/],
+      [{ dumbbell_increment_kg: 0 }, /dumbbell_increment_kg/],
+      [{ dumbbell_increment_kg: 11 }, /dumbbell_increment_kg/],
       [{}, /pass at least one/],
     ];
     for (const [args, re] of cases) expect(await callError(client, 'update_settings', args), JSON.stringify(args)).toMatch(re);

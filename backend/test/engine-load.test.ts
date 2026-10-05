@@ -42,6 +42,13 @@ describe('loadEngineInput (D1)', () => {
     expect(input.trainingStatus).toBe('trained');
   });
 
+  it('reads dumbbell_increment_kg into the plate inventory (default 2 kg per dumbbell)', async () => {
+    const { userId } = await createTestUser(env);
+    expect((await loadEngineInput(env.DB, userId, Date.now())).plateInventory.dumbbellIncrementKg).toBe(2);
+    await env.DB.prepare('UPDATE user_settings SET dumbbell_increment_kg = 2.5 WHERE id = ?').bind(userId).run();
+    expect((await loadEngineInput(env.DB, userId, Date.now())).plateInventory.dumbbellIncrementKg).toBe(2.5);
+  });
+
   it("never reads another user's rows", async () => {
     const me = await createTestUser(env);
     const other = await createTestUser(env);

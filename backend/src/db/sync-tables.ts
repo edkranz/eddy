@@ -18,6 +18,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'protein_g_per_kg', 'bar_kg', 'plates', 'bands', 'default_rest_s', 'preferences',
       // v1.1: JSON { date: 'YYYY-MM-DD', profile_id } or null (migration 0010).
       'today_profile',
+      // v1.1: kg between dumbbells, per dumbbell (migration 0012); dumbbell weights are logged as totals.
+      'dumbbell_increment_kg',
     ],
     json: ['plates', 'bands', 'preferences', 'today_profile'],
     bool: [],

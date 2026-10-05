@@ -11,7 +11,20 @@ struct SetRowView: View {
     /// "<exerciseIndex>-<setIndex>", used for accessibility identifiers in UI tests.
     let idSuffix: String
     let session: WorkoutSession
+    /// Dumbbell exercises are logged as the total of both dumbbells; the empty weight field says "kg total".
+    var dumbbellTotal: Bool = false
     let onCompleted: () -> Void
+
+    /// Same rule as the engine's load grid (backend/src/engine/progression.ts loadGrid): barbell wins.
+    static func isDumbbellTotal(equipment: [String]?) -> Bool {
+        guard let equipment else { return false }
+        return equipment.contains("dumbbell") && !equipment.contains("barbell")
+    }
+
+    static func weightPlaceholder(previousKg: Double?, formatter: UnitFormatter, dumbbellTotal: Bool) -> String {
+        if let previousKg { return formatter.inputString(kg: previousKg) }
+        return dumbbellTotal ? "\(formatter.weightUnit) total" : formatter.weightUnit
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -95,7 +108,8 @@ struct SetRowView: View {
     private var distanceUnit: Double { formatter.system == .metric ? 1000 : 1609.344 }
 
     private func weightInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String) -> some View {
-        NumericField(placeholder: previous?[keyPath: snapshotPath(kp)].map { formatter.inputString(kg: $0) } ?? formatter.weightUnit,
+        NumericField(placeholder: Self.weightPlaceholder(previousKg: previous?[keyPath: snapshotPath(kp)], formatter: formatter,
+                                                         dumbbellTotal: dumbbellTotal && kp == \WorkoutSet.weightKg),
                      initial: formatter.inputString(kg: set[keyPath: kp])) { text in
             edit { $0[keyPath: kp] = NumericField.parse(text).map(formatter.kg(fromInput:)) }
         }

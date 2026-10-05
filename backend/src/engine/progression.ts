@@ -20,12 +20,22 @@ export function isLowerBody(ex: EngineExercise): boolean {
   return ex.muscles.some((m) => m.role === 'primary' && LOWER_BODY_MUSCLES.has(m.muscleId));
 }
 
-/** Load grid for rounding: barbell = bar + 2 × smallest plate steps; dumbbell 2.5; kettlebell 4; else 2.5. */
+/** user_settings.dumbbell_increment_kg default: dumbbells usually step 2 kg apart. */
+export const DEFAULT_DUMBBELL_INCREMENT_KG = 2;
+
+/**
+ * Load grid for rounding: barbell = bar + 2 × smallest plate steps; dumbbell = 2 × the per-dumbbell increment, because
+ * dumbbell weights are logged as the total of both dumbbells (16 + 16 = 32 → 36 with 2 kg steps); kettlebell 4; else 2.5.
+ */
 export function loadGrid(ex: EngineExercise, inv: PlateInventory): { base: number; step: number } {
   if (ex.equipment.includes('barbell')) {
     const sizes = inv.plates.filter((p) => p.count > 0 && p.kg > 0).map((p) => p.kg);
     const step = sizes.length > 0 ? 2 * Math.min(...sizes) : 2.5;
     return { base: inv.barKg, step };
+  }
+  if (ex.equipment.includes('dumbbell')) {
+    const inc = inv.dumbbellIncrementKg;
+    return { base: 0, step: 2 * (inc !== undefined && inc > 0 ? inc : DEFAULT_DUMBBELL_INCREMENT_KG) };
   }
   if (ex.equipment.includes('kettlebell')) return { base: 0, step: 4 };
   return { base: 0, step: 2.5 };

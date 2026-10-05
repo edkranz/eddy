@@ -73,6 +73,10 @@ struct SettingsView: View {
                     LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
                 }
                 NavigationLink("Bar and plates") { PlatesView(store: store, settings: s, formatter: s.formatter) }
+                Stepper(value: bind(store, s, \.dumbbellIncrementKg), in: 0.5...10, step: 0.5) {
+                    LabeledContent("Dumbbell step", value: s.formatter.format(kg: s.dumbbellIncrementKg))
+                }
+                .accessibilityIdentifier("dumbbellStep")
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }

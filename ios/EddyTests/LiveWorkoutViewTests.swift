@@ -18,4 +18,20 @@ struct LiveWorkoutViewTests {
         let s = sets([.warmup, .warmup, .normal, .drop])
         #expect(s.map { LiveWorkoutView.typeIndex(of: $0, in: s) } == [0, 1, 0, 1])
     }
+
+    /// Dumbbell weights are the total of both dumbbells, so their empty weight field says so.
+    @Test func dumbbellWeightPlaceholderSaysTotal() {
+        let metric = UnitFormatter(system: .metric)
+        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: metric, dumbbellTotal: true) == "kg total")
+        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: metric, dumbbellTotal: false) == "kg")
+        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: UnitFormatter(system: .imperial), dumbbellTotal: true) == "lb total")
+        #expect(SetRowView.weightPlaceholder(previousKg: 32, formatter: metric, dumbbellTotal: true) == "32")
+    }
+
+    @Test func dumbbellTotalAppliesToDumbbellExercisesOnly() {
+        #expect(SetRowView.isDumbbellTotal(equipment: ["dumbbell", "bench"]))
+        #expect(!SetRowView.isDumbbellTotal(equipment: ["barbell", "dumbbell"]))
+        #expect(!SetRowView.isDumbbellTotal(equipment: ["kettlebell"]))
+        #expect(!SetRowView.isDumbbellTotal(equipment: nil))
+    }
 }

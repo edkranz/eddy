@@ -641,3 +641,10 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   | Activities (`activity-edits.ts`) | `set_activity_intensity(activity_id, light\|moderate\|hard\|null)` |
 
 - **Tests:** `test/mcp-*-tools.test.ts`, one file per group, each with a second-user isolation test.
+- **Migration `0012_dumbbell_increment.sql`:** `user_settings.dumbbell_increment_kg REAL NOT NULL DEFAULT 2` (kg per
+  dumbbell; synced; MCP `get_settings`/`update_settings`, 0 < value ≤ 10; iOS Settings → Workout → Dumbbell step).
+  Dumbbell weights are logged as the **total** of both dumbbells, so `loadGrid` gives exercises whose equipment
+  includes `dumbbell` (and not `barbell`) the grid `{ base: 0, step: 2 × dumbbell_increment_kg }` (32 → 36 at 2 kg);
+  `PlateInventory.dumbbellIncrementKg`. The iOS weight field of those exercises shows the placeholder `kg total`.
+- **next_target inputs:** working sets with no reps (holds: no hold time), e.g. Hevy negatives logged as timed sets,
+  are ignored; a session with none falls back to the previous session (`progression.ts latestWorkingSets`).

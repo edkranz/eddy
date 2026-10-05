@@ -82,17 +82,56 @@
       "inventory": null
     },
     {
-      "name": "dumbbell isolation: range 10-15, 2.5 kg steps, never rounds back to the current weight",
-      "why": "12.5 x 1.025 = 12.8125 -> nearest 2.5 step = 12.5 (= current) -> use next step above current = 15. Restart at 10.",
+      "name": "dumbbell isolation: weights are totals of both dumbbells, default 2 kg per dumbbell = 4 kg total steps",
+      "why": "32 (2 x 16) x 1.025 = 32.8 -> nearest 4 kg total step = 32 (= current) -> use next step above current = 36 (2 x 18). Restart at 10.",
       "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
       "sets": [
-        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 12.5, "reps": 15, "rir": 2},
-        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 12.5, "reps": 15, "rir": 2},
-        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 12.5, "reps": 15, "rir": 2}
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32, "reps": 15, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 15, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
       "template": null,
       "inventory": null
+    },
+    {
+      "name": "dumbbell off-grid total never stays unloadable",
+      "why": "32.5 x 1.025 = 33.3125 -> nearest 4 kg step = 32; first step strictly above 32.5 = 36 -> 36 (never 32.5 or 34.5).",
+      "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 32.5, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32.5, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32.5, "reps": 15, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 2}
+    },
+    {
+      "name": "dumbbell increment 1 kg per dumbbell: 2 kg total steps",
+      "why": "32 x 1.025 = 32.8 -> nearest 2 kg step = 32 (= current) -> next 34 (2 x 17).",
+      "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32, "reps": 15, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 34, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 1}
+    },
+    {
+      "name": "dumbbell increment 2.5 kg per dumbbell: 5 kg total steps",
+      "why": "40 x 1.025 = 41 -> nearest 5 kg step = 40 (= current) -> next 45 (2 x 22.5).",
+      "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 40, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 40, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 40, "reps": 15, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 45, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 2.5}
     },
     {
       "name": "routine range 8-12 and RIR below target: repeat the load",
@@ -288,7 +327,7 @@
     },
     {
       "name": "per-side dumbbell lunge: left/right rows pair into one set each, lower body +5%",
-      "why": "6 rows (L/R x 3) of 20 kg x 10 @2 pair into 3 sets -> 20 x 1.05 = 21 -> nearest 2.5 step = 20 (= current) -> next step 22.5; one reps entry per set.",
+      "why": "6 rows (L/R x 3) of 20 kg x 10 @2 pair into 3 sets -> 20 (2 x 10) x 1.05 = 21 -> nearest 4 kg total step = 20 (= current) -> next step 24 (2 x 12); one reps entry per set.",
       "exercise": {
         "id": "dumbbell-lunges",
         "category": "strength",
@@ -305,7 +344,7 @@
         {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
         {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 22.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 24, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
       "template": null,
       "inventory": null
     },

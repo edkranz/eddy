@@ -39,7 +39,7 @@ struct SettingsModelTests {
                 .object(["color": .string("blue"), "kg": .number(14)]), .object(["color": .string("green"), "kg": .number(18)]),
                 .object(["color": .string("black"), "kg": .number(29)]), .object(["color": .string("purple"), "kg": .number(43)]),
             ]),
-            "default_rest_s": .number(120), "preferences": .object([:]),
+            "default_rest_s": .number(120), "preferences": .object([:]), "dumbbell_increment_kg": .number(2),
         ]
         for (key, value) in server { #expect(row[key] == value, "\(key)") }
 
@@ -82,7 +82,8 @@ struct SettingsModelTests {
         let keys = Set(s.toRow().keys)
         let expected: Set<String> = ["id", "created_at", "updated_at", "deleted_at", "units", "timezone", "sex",
                                      "birth_year", "training_status", "preferred_training_time", "hr_rest", "hr_max",
-                                     "protein_g_per_kg", "bar_kg", "plates", "bands", "default_rest_s", "preferences"]
+                                     "protein_g_per_kg", "bar_kg", "plates", "bands", "default_rest_s", "preferences",
+                                     "dumbbell_increment_kg"]
         #expect(keys == expected)
     }
 
@@ -104,5 +105,22 @@ struct SettingsModelTests {
         let copy = try #require(try EquipmentProfile.find(id: p.id, in: other))
         #expect(copy.defaultWeekdays == [6, 7])
         #expect(copy.equipment == ["dumbbell", "pull_up_bar"])
+    }
+
+    /// Dumbbell weights are logged as totals; the per-dumbbell step (migration 0012) syncs both ways.
+    @Test func dumbbellIncrementRoundTrips() throws {
+        let context = try makeContext()
+        let s = try UserSettings.current(userId: userId, in: context)
+        #expect(s.dumbbellIncrementKg == 2)
+        var row = s.toRow()
+        row["dumbbell_increment_kg"] = .number(2.5)
+        row["updated_at"] = .string("2026-01-01T00:00:00.000Z")
+        try UserSettings.apply(row: row, in: context)
+        #expect(s.dumbbellIncrementKg == 2.5)
+        #expect(s.toRow()["dumbbell_increment_kg"] == .number(2.5))
+        row["dumbbell_increment_kg"] = nil
+        row["updated_at"] = .string("2026-01-02T00:00:00.000Z")
+        try UserSettings.apply(row: row, in: context)
+        #expect(s.dumbbellIncrementKg == 2)
     }
 }

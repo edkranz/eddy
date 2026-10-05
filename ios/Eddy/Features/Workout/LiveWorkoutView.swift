@@ -124,7 +124,8 @@ struct LiveWorkoutView: View {
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
                            formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
-                           idSuffix: "\(exIndex)-\(setIndex)", session: session) {
+                           idSuffix: "\(exIndex)-\(setIndex)", session: session,
+                           dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment)) {
                     if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
                         app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
                     }

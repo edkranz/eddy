@@ -7,6 +7,7 @@ import { loadEngineSkillData } from '../skills/repo';
 import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
+import { DEFAULT_DUMBBELL_INCREMENT_KG } from './progression';
 import { resolveFlexGoalMuscles } from './stretch';
 import { listEquipmentProfiles } from '../profiles/service';
 import { type TemplateSource, templateTargets } from './template-targets';
@@ -17,7 +18,7 @@ import type {
 interface SettingsRow {
   timezone: string; preferred_training_time: string | null; training_status: string; sex: string | null; birth_year: number | null;
   hr_rest: number | null; hr_max: number | null; protein_g_per_kg: number; bar_kg: number; plates: string;
-  today_profile: string | null;
+  today_profile: string | null; dumbbell_increment_kg: number | null;
 }
 interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
 interface OverrideRow {
@@ -193,7 +194,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const to = new Date(now).toISOString();
 
   const [settings, muscleRows, overrideRows, setRows, bodyweight, activities, profiles] = await Promise.all([
-    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates, today_profile
+    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates, today_profile, dumbbell_increment_kg
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
     db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
@@ -264,6 +265,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const plates = parseJson<{ kg: number; count: number }[]>(settings?.plates, []);
   const plateInventory: PlateInventory = {
     barKg: settings?.bar_kg ?? 20,
+    dumbbellIncrementKg: settings?.dumbbell_increment_kg ?? DEFAULT_DUMBBELL_INCREMENT_KG,
     plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
   };
   const skillData = await loadEngineSkillData(db, userId);
