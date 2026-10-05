@@ -17,19 +17,27 @@ struct SignInView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Spacer()
-            SignInWithAppleButton(.signIn) { request in
-                request.requestedScopes = [.email]
-            } onCompletion: { result in
-                Task {
-                    working = true
-                    await app.auth.handleAppleSignIn(result)
-                    working = false
+            if AppConfig.supportsSignInWithApple {
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = [.email]
+                } onCompletion: { result in
+                    Task {
+                        working = true
+                        await app.auth.handleAppleSignIn(result)
+                        working = false
+                    }
                 }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 50)
+                Button("Sign in with access key") { enteringKey = true }
+                    .accessibilityIdentifier("accessKeySignIn")
+            } else {
+                // Free-signing builds (FREE_SIGNING) have no Sign in with Apple entitlement.
+                Button("Sign in with access key") { enteringKey = true }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("accessKeySignIn")
             }
-            .signInWithAppleButtonStyle(.black)
-            .frame(height: 50)
-            Button("Sign in with access key") { enteringKey = true }
-                .accessibilityIdentifier("accessKeySignIn")
             #if DEBUG
             if AppConfig.showsDevSignIn {
                 Button("Dev sign-in") {

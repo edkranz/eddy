@@ -9,9 +9,7 @@ Eddy.xcodeproj/project.xcworkspace/xcshareddata/*
 Eddy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
 !Eddy.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 Eddy/Info.plist
-Eddy/Eddy.entitlements
 EddyWidgets/Info.plist
-EddyWidgets/EddyWidgets.entitlements
 # Per-developer signing team
 Config/Local.xcconfig
 build/

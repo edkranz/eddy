@@ -1,9 +1,29 @@
 // Shared build settings for every Eddy target.
-// Local.xcconfig is gitignored and holds DEVELOPMENT_TEAM for device builds.
+// Local.xcconfig is gitignored and holds DEVELOPMENT_TEAM for device builds, and optionally EDDY_FREE_SIGNING.
+
+// Free signing (a free Apple ID "Personal Team") cannot use Sign in with Apple, App Groups or HealthKit background
+// delivery. Set EDDY_FREE_SIGNING = YES in Local.xcconfig to build without them: the bundle IDs get a `.dev` suffix,
+// the app and widget use the *.free.entitlements files (HealthKit only), and Swift sees FREE_SIGNING, which hides
+// Sign in with Apple (sign in with an access key instead). The default must come before the include.
+EDDY_FREE_SIGNING = NO
 #include? "Local.xcconfig"
 
-EDDY_APP_BUNDLE_ID = au.eddy.app
-EDDY_WIDGETS_BUNDLE_ID = au.eddy.app.widgets
+EDDY_BUNDLE_SUFFIX_NO =
+EDDY_BUNDLE_SUFFIX_YES = .dev
+EDDY_APP_BUNDLE_ID = au.eddy.app$(EDDY_BUNDLE_SUFFIX_$(EDDY_FREE_SIGNING))
+// The widget's ID must stay a child of the app's.
+EDDY_WIDGETS_BUNDLE_ID = $(EDDY_APP_BUNDLE_ID).widgets
+
+EDDY_APP_ENTITLEMENTS_NO = Eddy/Eddy.entitlements
+EDDY_APP_ENTITLEMENTS_YES = Eddy/Eddy.free.entitlements
+EDDY_APP_ENTITLEMENTS = $(EDDY_APP_ENTITLEMENTS_$(EDDY_FREE_SIGNING))
+EDDY_WIDGETS_ENTITLEMENTS_NO = EddyWidgets/EddyWidgets.entitlements
+EDDY_WIDGETS_ENTITLEMENTS_YES = EddyWidgets/EddyWidgets.free.entitlements
+EDDY_WIDGETS_ENTITLEMENTS = $(EDDY_WIDGETS_ENTITLEMENTS_$(EDDY_FREE_SIGNING))
+
+EDDY_SWIFT_CONDITIONS_NO =
+EDDY_SWIFT_CONDITIONS_YES = FREE_SIGNING
+EDDY_SWIFT_CONDITIONS = $(EDDY_SWIFT_CONDITIONS_$(EDDY_FREE_SIGNING))
 
 // The API base URL is resolved in code (AppConfig.apiBaseURL): localhost for Debug Simulator builds,
 // https://api.eddy.au otherwise, overridable with -eddy-api-base-url or EDDY_API_BASE_URL.
