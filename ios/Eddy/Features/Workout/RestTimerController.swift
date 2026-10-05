@@ -62,8 +62,15 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
     /// Each Task looks the activity up again.
     private var activityId: String?
 
-    private static func activity(_ id: String) -> Activity<RestTimerAttributes>? {
-        Activity<RestTimerAttributes>.activities.first { $0.id == id }
+    /// Nonisolated, so the looked-up Activity stays local to this function and is never sent across isolation domains.
+    private nonisolated static func update(_ id: String, _ content: ActivityContent<RestTimerAttributes.ContentState>) async {
+        guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.update(content)
+    }
+
+    private nonisolated static func end(_ id: String) async {
+        guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == id }) else { return }
+        await activity.end(nil, dismissalPolicy: .immediate)
     }
 
     func requestNotificationPermission() async {
@@ -75,7 +82,7 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
         let content = ActivityContent(state: RestTimerAttributes.ContentState(endsAt: endsAt, detail: detail),
                                       staleDate: endsAt.addingTimeInterval(60))
         if let id = activityId {
-            Task { await Self.activity(id)?.update(content) }
+            Task { await Self.update(id, content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             activityId = try? Activity.request(attributes: RestTimerAttributes(workoutName: workoutName),
                                                content: content, pushType: nil).id
@@ -86,7 +93,7 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
         if let id = activityId {
             activityId = nil
-            Task { await Self.activity(id)?.end(nil, dismissalPolicy: .immediate) }
+            Task { await Self.end(id) }
         }
     }
 
