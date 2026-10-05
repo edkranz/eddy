@@ -26,7 +26,8 @@ final class AppModel {
     @ObservationIgnored let reference: ReferenceLoader
     /// Apple Health import, export and observers (M6). Inert (unavailable) in UI-test runs.
     @ObservationIgnored private(set) var health: HealthSyncCoordinator!
-    @ObservationIgnored private let defaults: UserDefaults
+    /// `.standard`, or a throwaway suite in UI-test runs.
+    @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored private let presenter: any RestAlertPresenting
     /// M8: grease-the-groove notification schedule and its notification-center delegate.
     @ObservationIgnored let gtg: GTGNotificationService
@@ -99,13 +100,16 @@ final class AppModel {
 
         if uiTesting {
             try? UITestSeeder.seed(context)
+            if ProcessInfo.processInfo.arguments.contains(UITestSeeder.demoArgument) {
+                try? UITestSeeder.seedDemo(context, reference: reference)
+            }
         } else {
             _ = try? reference.loadBundledIfNeeded()
         }
         activeSession = try? WorkoutSession.resume(in: context)
 
         health = HealthSyncCoordinator(
-            service: uiTesting ? DisabledHealthService() : HealthKitService.shared,
+            service: uiTesting ? UITestHealthService.make() : HealthKitService.shared,
             context: context,
             defaults: defaults,
             // Pushes the import and pulls the server's rows, then refreshes recovery (calves turn orange after a run).

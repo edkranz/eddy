@@ -12,6 +12,8 @@ struct EddyApp: App {
                 .modifier(GTGLifecycleModifier())
                 .environment(app)
                 .modelContainer(app.container)
+                // UI tests get a throwaway suite, so @AppStorage flags never leak between runs.
+                .defaultAppStorage(app.defaults)
         }
         // M6: imports from Apple Health and syncs while in the background (Info.plist BGTaskSchedulerPermittedIdentifiers).
         // M8: the same task tops up the 72h GTG notification schedule.

@@ -1,0 +1,67 @@
+import Foundation
+import SwiftData
+
+/// Extra fixtures for `-eddy-demo-data` (UI tests and screenshots only): the bundled reference, a few months of
+/// workouts, today's plan, food, body weight and a run, so every screen has something to show.
+extension UITestSeeder {
+    static let demoArgument = "-eddy-demo-data"
+
+    @MainActor
+    static func seedDemo(_ context: ModelContext, reference: ReferenceLoader, now: Date = .now) throws {
+        _ = try? reference.loadBundledIfNeeded()
+        let day: TimeInterval = 86_400
+
+        // Workouts every few days over the last four months (not in the last three days: the
+        // live-workout UI test expects the seeded "Old Push" to be the latest bench session).
+        for (i, offset) in stride(from: 4, through: 120, by: 3).enumerated() {
+            let start = now.addingTimeInterval(-Double(offset) * day)
+            let w = Workout(name: i.isMultiple(of: 2) ? "Upper" : "Lower", startedAt: start,
+                            endedAt: start.addingTimeInterval(3_000), needsSync: false)
+            context.insert(w)
+            let wex = WorkoutExercise(workoutId: w.id, exerciseId: benchId, sort: 0, needsSync: false)
+            context.insert(wex)
+            for s in 0..<3 {
+                context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: s, weightKg: 50 + Double(i % 5) * 2.5,
+                                          reps: 8, rir: 2, completedAt: start.addingTimeInterval(Double(300 * (s + 1))),
+                                          needsSync: false))
+            }
+        }
+
+        // Today's plan from Claude.
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: benchId, restS: 120, sets: [
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 6, repsMax: 8, weightKg: 62.5, rirTarget: 2),
+            ]),
+            TemplateItem(exerciseId: "ui-push-up", restS: 90, sets: [
+                TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+                TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+            ]),
+        ])])
+        let today = TodayPlanner.localDateString(now, timeZone: .current)
+        context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
+                                      rationale: "Chest is recovered and under its weekly target.",
+                                      docData: (try? JSONEncoder().encode(doc)) ?? Data()))
+
+        // Food: today and the last week.
+        context.insert(FoodLog(at: now.addingTimeInterval(-3 * 3_600), proteinG: 32, note: "Protein shake"))
+        context.insert(FoodLog(at: now.addingTimeInterval(-6 * 3_600), grams: 200, proteinG: 46, note: "Chicken breast"))
+        for d in 1...6 {
+            context.insert(FoodLog(at: now.addingTimeInterval(-Double(d) * day), proteinG: Double(110 + d * 9), note: "Meals"))
+        }
+        context.insert(SavedMeal(name: "Brekky", items: [SavedMealItem(foodId: nil, name: "Eggs", grams: 150,
+                                                                       proteinG: 19, kcal: nil)]))
+
+        // Body weight and a run from Apple Health.
+        for d in stride(from: 0, through: 56, by: 7) {
+            context.insert(BodyMeasurement(kind: "weight", value: 82 - Double(d) / 28, unit: "kg",
+                                           at: now.addingTimeInterval(-Double(d) * day)))
+        }
+        let runStart = now.addingTimeInterval(-1 * day)
+        context.insert(ImportedActivity(hkUuid: "demo-run", type: "run", startedAt: runStart,
+                                        endedAt: runStart.addingTimeInterval(45 * 60), distanceM: 8_200,
+                                        hrAvg: 152, hrMax: 171, ascentM: 60, descentM: 60))
+        try context.save()
+    }
+}

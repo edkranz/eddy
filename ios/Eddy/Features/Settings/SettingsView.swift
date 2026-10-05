@@ -45,6 +45,7 @@ struct SettingsView: View {
             }
             Section("Health") {
                 NavigationLink("Apple Health & heart rate") { HealthSettingsView(store: store, settings: s) }
+                    .accessibilityIdentifier("healthSettings")
             }
             Section("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
@@ -78,7 +79,7 @@ struct SettingsView: View {
             }
             Section("Claude") {
                 NavigationLink {
-                    APIKeysView(service: LiveAPIKeysService(client: app.api))
+                    APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 } label: {
                     Label("Claude & API keys", systemImage: "key")
                 }
