@@ -1,5 +1,11 @@
 [
   {
+    "exercise_id": "ab-crunch-machine",
+    "video_id": "-OUSBPnHvsQ",
+    "title": "Machine Crunch",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "advanced-shrimp-squat",
     "video_id": "5EJtZsA43vI",
     "title": "The Shrimp Advanced",
@@ -50,6 +56,18 @@
     "channel": "Ido Portal"
   },
   {
+    "exercise_id": "archer-push-up",
+    "video_id": "wJKLatFY-aU",
+    "title": "How To Do An Archer Push up",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "arnold-dumbbell-press",
+    "video_id": "jeJttN2EWCo",
+    "title": "How To Do The Arnold Press",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "assisted-one-arm-pull-up",
     "video_id": "zoOC1BIriAU",
     "start_s": 522,
@@ -92,10 +110,88 @@
     "channel": "Tom Morrison"
   },
   {
+    "exercise_id": "barbell-ab-rollout",
+    "video_id": "80wyM461lec",
+    "title": "Barbell Ab Rollout",
+    "channel": "OPEX Fitness"
+  },
+  {
+    "exercise_id": "barbell-bench-press-medium-grip",
+    "video_id": "gMgvBspQ9lk",
+    "title": "Medium Grip Bench Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-curl",
+    "video_id": "JnLFSFurrqQ",
+    "title": "Barbell Curl Normal Grip",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-deadlift",
+    "video_id": "AweC3UaM14o",
+    "title": "Deadlift",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-glute-bridge",
+    "video_id": "1NeTe-QjCyw",
+    "title": "Barbell Glute Bridge",
+    "channel": "Glute Lab"
+  },
+  {
+    "exercise_id": "barbell-hip-thrust",
+    "video_id": "EF7jXP17DPE",
+    "title": "Barbell Hip Thrust",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-incline-bench-press-medium-grip",
+    "video_id": "lJ2o89kcnxY",
+    "title": "Incline Medium Grip Bench Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-lunge",
+    "video_id": "DctVhHXl7hA",
+    "title": "How To Do A BARBELL FORWARD LUNGE | Exercise Demonstration Video and Guide",
+    "channel": "Live Lean TV Daily Exercises"
+  },
+  {
+    "exercise_id": "barbell-shrug",
+    "video_id": "M_MjF5Nm_h4",
+    "title": "Barbell Shrug",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-squat",
+    "video_id": "i7J5h7BJ07g",
+    "title": "High Bar Squat",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "barbell-walking-lunge",
+    "video_id": "_meXEWq5MOQ",
+    "title": "Barbell Walking Lunge",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "battling-ropes",
+    "video_id": "zw0OMi00X5g",
+    "title": "How to perform BATTLE ROPES - HOIST Fitness MotionCage Exercise",
+    "channel": "HOIST Fitness"
+  },
+  {
     "exercise_id": "beginner-shrimp-squat",
     "video_id": "Dpgn6eRtsdw",
     "title": "The Shrimp Beginner & Intermediate",
     "channel": "Ido Portal"
+  },
+  {
+    "exercise_id": "bench-dips",
+    "video_id": "c3ZGl4pAwZ4",
+    "title": "How To: Bench Dip",
+    "channel": "ScottHermanFitness"
   },
   {
     "exercise_id": "bench-lat-triceps-stretch",
@@ -104,12 +200,60 @@
     "channel": "U.S. Forces Fitness"
   },
   {
+    "exercise_id": "bent-arm-dumbbell-pullover",
+    "video_id": "jQjWlIwG4sI",
+    "title": "Dumbbell Pullover",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "bent-over-barbell-row",
+    "video_id": "6FZHJGzMFEc",
+    "title": "Barbell Bent Over Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "bent-over-two-dumbbell-row",
+    "video_id": "5PoEksoJNaw",
+    "title": "Two Arm Dumbbell Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "bodyweight-lunge",
+    "video_id": "g8-Ge9S0aUw",
+    "title": "How To Do A Forward Lunge",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "bodyweight-split-squat",
+    "video_id": "jNihW0WDIL4",
+    "title": "Split Squat",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "bodyweight-squat",
+    "video_id": "l83R5PblSMA",
+    "title": "Leg exercise - How to bodyweight squat",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "bodyweight-walking-lunge",
+    "video_id": "mAgbXQdd4LM",
+    "title": "How To Do Walking Lunges",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "box-pistol-squat",
     "video_id": "mcVyqzzjUyk",
     "start_s": 136,
     "end_s": 161,
     "title": "PISTOL SQUAT TUTORIAL | Master the Pistol Squat (Project Calisthenics)",
     "channel": "Simonster Strength"
+  },
+  {
+    "exercise_id": "box-squat",
+    "video_id": "JYxj9fSe5yw",
+    "title": "How to Box Squat Correctly | Westside Barbell com",
+    "channel": "Westside Barbell"
   },
   {
     "exercise_id": "bridge-hold",
@@ -124,10 +268,70 @@
     "channel": "Glute Lab"
   },
   {
+    "exercise_id": "burpee",
+    "video_id": "auBLPXO8Fww",
+    "title": "The Burpee",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "butt-lift-bridge",
+    "video_id": "tqp5XQPpTxY",
+    "title": "How To Do A Glute Bridge",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "butterfly",
+    "video_id": "O-OBCfyh9Fw",
+    "title": "Pec Deck Flye",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "butterfly-stretch",
     "video_id": "bfvj51pOgF8",
     "title": "Butterfly Stretch | Physical Therapy Exercises for Hip Pain",
     "channel": "Physio Logic NYC"
+  },
+  {
+    "exercise_id": "cable-crossover",
+    "video_id": "4mfLHnFL0Uw",
+    "title": "Cable Flye",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "cable-crunch",
+    "video_id": "6GMKPQVERzw",
+    "title": "Rope Crunch",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "cable-hammer-curls-rope-attachment",
+    "video_id": "1Quc_tOv97I",
+    "title": "How To: Rope Hammer Curl",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "cable-rear-delt-fly",
+    "video_id": "qz1OLup4W_M",
+    "title": "Cable Single Arm Rear Delt Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "cable-rope-overhead-triceps-extension",
+    "video_id": "kqidUIf1eJE",
+    "title": "Rope Overhead Triceps Extension",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "cable-seated-lateral-raise",
+    "video_id": "lq7eLC30b9w",
+    "title": "Leaning Cable Lateral Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "calf-press-on-the-leg-press-machine",
+    "video_id": "KxEYX_cuesM",
+    "title": "Leg Press Calves",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "cat-cow",
@@ -152,10 +356,34 @@
     "channel": "Simonster Strength"
   },
   {
+    "exercise_id": "chin-up",
+    "video_id": "9JC1EwqezGY",
+    "title": "Underhand Pullup",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "close-grip-barbell-bench-press",
+    "video_id": "FiQUzPtS90E",
+    "title": "Narrow Grip Bench Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "close-grip-front-lat-pulldown",
+    "video_id": "GRHLNfmr_oI",
+    "title": "Narrow Grip Pulldown",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "cobra-stretch",
     "video_id": "Z1IM_NDRWn4",
     "title": "Prone Press Up",
     "channel": "[P]rehab"
+  },
+  {
+    "exercise_id": "concentration-curls",
+    "video_id": "Jvj2wV0vOYU",
+    "title": "How To: Dumbbell Concentration Curl",
+    "channel": "ScottHermanFitness"
   },
   {
     "exercise_id": "cossack-squat-mobility",
@@ -176,6 +404,42 @@
     "channel": "E3 Rehab Exercise Library"
   },
   {
+    "exercise_id": "crunches",
+    "video_id": "NnVhqMQRvmM",
+    "title": "AB EXERCISE - How to do an abdominal crunch (ab crunch)",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "dead-bug",
+    "video_id": "GbSC02oU3To",
+    "title": "How to Do a Dead Bug: A Guide from Physical Therapists",
+    "channel": "Hinge Health"
+  },
+  {
+    "exercise_id": "dead-hang",
+    "video_id": "0Bx_Ap7-EwU",
+    "title": "Dead Hang",
+    "channel": "OPEX Fitness"
+  },
+  {
+    "exercise_id": "decline-barbell-bench-press",
+    "video_id": "LfyQBUKR8SE",
+    "title": "How To: Barbell Decline Bench Press",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "decline-dumbbell-bench-press",
+    "video_id": "4R_GwRhG0rY",
+    "title": "How To Decline Dumbbell Press",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "decline-push-up",
+    "video_id": "QBlYp-EwHlo",
+    "title": "How To Do A Decline Push Up",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "deep-squat-hold",
     "video_id": "hOur_s-Rdnk",
     "title": "How To Do a Deep Squat Mobility Hold",
@@ -190,11 +454,23 @@
     "channel": "FitnessFAQs"
   },
   {
+    "exercise_id": "diamond-push-up",
+    "video_id": "K8bKxVcwjrk",
+    "title": "How To Do A Diamond Push up",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "dip-negative",
     "video_id": "l41SoWZiowI",
     "start_s": 159,
     "end_s": 255,
     "title": "Master The Dip - (BEGINNER TUTORIAL)",
+    "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "dips-triceps-version",
+    "video_id": "T1L4smOP0L8",
+    "title": "Dip Tutorial - Chest or Tricep",
     "channel": "FitnessFAQs"
   },
   {
@@ -226,6 +502,90 @@
     "channel": "FitnessFAQs"
   },
   {
+    "exercise_id": "dumbbell-bench-press",
+    "video_id": "YQ2s_Y7g5Qk",
+    "title": "Flat Dumbbell Bench Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-bicep-curl",
+    "video_id": "MtXdEcW3Eog",
+    "title": "How To Double Arm Curl (Dumbbell Bicep Curl)",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "dumbbell-bulgarian-split-squat",
+    "video_id": "Fmjj7wFJWRE",
+    "title": "Bulgarian Split Squat with Dumbbells",
+    "channel": "The Active Life"
+  },
+  {
+    "exercise_id": "dumbbell-deadlift",
+    "video_id": "plb5jEO4Unw",
+    "title": "COMPOUND EXERCISES - How to do a Dumbbell Deadlift",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "dumbbell-floor-press",
+    "video_id": "T0Y3OBF1bNI",
+    "title": "How To Do A Dumbbell Floor Press",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "dumbbell-flyes",
+    "video_id": "JFm8KbhjibM",
+    "title": "Flat Dumbbell Flye",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-incline-row",
+    "video_id": "tZUYS7X50so",
+    "title": "Incline Dumbbell Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-lunges",
+    "video_id": "eFWCn5iEbTU",
+    "title": "Dumbbell Walking Lunge",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-rear-lunge",
+    "video_id": "TQfhY5oJ_Sc",
+    "title": "Reverse Lunge",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-romanian-deadlift",
+    "video_id": "FQKfr1YDhEk",
+    "title": "How To: Dumbbell Romanian Deadlift",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "dumbbell-shoulder-press",
+    "video_id": "HzIiNhHhhtA",
+    "title": "Seated Dumbbell Shoulder Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-shrug",
+    "video_id": "_t3lrPI6Ns4",
+    "title": "Dumbbell Shrug",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "dumbbell-single-leg-romanian-deadlift",
+    "video_id": "pJewPISyHjw",
+    "title": "Dumbbell Single Leg Romanian Deadlift - OPEX Exercise Library",
+    "channel": "OPEX Fitness"
+  },
+  {
+    "exercise_id": "dumbbell-step-ups",
+    "video_id": "DxUNi119Qzs",
+    "title": "How To Do A Dumbbell Step Up",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "elevated-one-arm-push-up",
     "video_id": "xp1tgjT_3k0",
     "start_s": 90,
@@ -248,6 +608,30 @@
     "channel": "FitnessFAQs"
   },
   {
+    "exercise_id": "external-rotation-with-cable",
+    "video_id": "X-JP6sJTZAI",
+    "title": "Cable Shoulder External Rotation",
+    "channel": "E3 Rehab Exercise Library"
+  },
+  {
+    "exercise_id": "ez-bar-curl",
+    "video_id": "EK747VC37yE",
+    "title": "EZ Bar Curl Wide Grip",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "ez-bar-skullcrusher",
+    "video_id": "l3rHYPtMUo8",
+    "title": "Barbell Skullcrusher",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "face-pull",
+    "video_id": "-MODnZdnmAQ",
+    "title": "Cable Rope Facepull",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "false-grip-hang",
     "video_id": "Xz-6EI1abKo",
     "title": "Still Rings Basics: Master the False Grip With Antranik",
@@ -262,10 +646,28 @@
     "channel": "FitnessFAQs"
   },
   {
+    "exercise_id": "farmers-walk",
+    "video_id": "8OtwXwrJizk",
+    "title": "How To Do A Farmer's Walk (Farmer's Carry)",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "flutter-kicks",
+    "video_id": "ANVdMDaYRts",
+    "title": "How To: Flutter Kicks",
+    "channel": "ScottHermanFitness"
+  },
+  {
     "exercise_id": "foot-supported-l-sit",
     "video_id": "iCKhB7bTK7w",
     "title": "Foot Supported L-Sit Explained",
     "channel": "THENICS LAB"
+  },
+  {
+    "exercise_id": "freehand-jump-squat",
+    "video_id": "BRfxI2Es2lE",
+    "title": "How To Jump Squat",
+    "channel": "PureGym"
   },
   {
     "exercise_id": "freestanding-hspu",
@@ -288,6 +690,24 @@
     "channel": "Atlantic Physical Therapy Center"
   },
   {
+    "exercise_id": "front-barbell-squat",
+    "video_id": "HHxNbhP16UE",
+    "title": "Front Squat",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "front-box-jump",
+    "video_id": "NBY9-kTuHEk",
+    "title": "The Box Jump",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "front-dumbbell-raise",
+    "video_id": "hRJ6tR5-if0",
+    "title": "Dumbbell Front Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "front-split-stretch",
     "video_id": "SKL8_hvGyIE",
     "title": "How To Do The FRONT SPLITS | Exercise Demonstration Video and Guide",
@@ -298,6 +718,30 @@
     "video_id": "5KaDOUeMY98",
     "title": "German Hang Tutorial - Shoulder Strength and Mobility on the Gymnastic Rings",
     "channel": "GMB Fitness (Praxis)"
+  },
+  {
+    "exercise_id": "glute-ham-raise",
+    "video_id": "SBGYSfoqyfU",
+    "title": "Glute Ham Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "goblet-squat",
+    "video_id": "nfX7IFK9UNI",
+    "title": "How to do a Goblet Squat  | Proper Form & Technique | NASM",
+    "channel": "National Academy of Sports Medicine (NASM)"
+  },
+  {
+    "exercise_id": "good-morning",
+    "video_id": "dEJ0FTm-CEk",
+    "title": "High Bar Good Morning",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "hack-squat",
+    "video_id": "rYgNArpwE7E",
+    "title": "Hack Squat",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "half-lay-back-lever",
@@ -330,6 +774,24 @@
     "channel": "PureGym"
   },
   {
+    "exercise_id": "hammer-curls",
+    "video_id": "XOEL4MgekYE",
+    "title": "Hammer Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "hang-clean",
+    "video_id": "DaKC_BEN5bk",
+    "title": "The Hang Clean",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "hanging-leg-raise",
+    "video_id": "7FwGZ8qY5OU",
+    "title": "Hanging Straight Leg Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "headstand-push-up",
     "video_id": "j_PxZZ0lb8M",
     "title": "HSPU Progression I: The Tripod",
@@ -342,10 +804,52 @@
     "channel": "Cleveland Clinic"
   },
   {
+    "exercise_id": "hollow-body-hold",
+    "video_id": "jLxtFNO0r50",
+    "title": "How to Do a Hollow Hold: A Guide from Physical Therapists",
+    "channel": "Hinge Health"
+  },
+  {
+    "exercise_id": "hyperextensions-back-extensions",
+    "video_id": "5_ejbGfdAQE",
+    "title": "45 Degree Back Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "incline-dumbbell-curl",
+    "video_id": "aTYlqC_JacQ",
+    "title": "Incline Dumbbell Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "incline-dumbbell-flyes",
+    "video_id": "8oR5hBwbIBc",
+    "title": "Incline Dumbbell Flye",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "incline-dumbbell-press",
+    "video_id": "5CECBjd7HLQ",
+    "title": "Incline Dumbbell Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "incline-push-up",
+    "video_id": "yAbg3_pJKvw",
+    "title": "How To Do An Incline Push Up",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "intermediate-shrimp-squat",
     "video_id": "Dpgn6eRtsdw",
     "title": "The Shrimp Beginner & Intermediate",
     "channel": "Ido Portal"
+  },
+  {
+    "exercise_id": "inverted-row",
+    "video_id": "KOaCM1HMwU0",
+    "title": "Inverted Row",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "isometric-nordic-hold",
@@ -354,10 +858,28 @@
     "channel": "Rehab 2 Perform"
   },
   {
+    "exercise_id": "kettlebell-swing",
+    "video_id": "1cVT3ee9mgU",
+    "title": "Kettlebell Swing",
+    "channel": "StrongFirst"
+  },
+  {
+    "exercise_id": "kettlebell-turkish-get-up-lunge-style",
+    "video_id": "0bWRPC49-KI",
+    "title": "Turkish Get-Up Basics",
+    "channel": "StrongFirst"
+  },
+  {
     "exercise_id": "kipping-bar-muscle-up",
     "video_id": "OCg3UXgzftc",
     "title": "Kipping Bar Muscle-Up",
     "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "knee-push-up",
+    "video_id": "RWS6Q4IPO-8",
+    "title": "Knee Push Up Exercise",
+    "channel": "Husky Orthopaedics"
   },
   {
     "exercise_id": "knee-to-wall-ankle-mobilization",
@@ -372,10 +894,30 @@
     "channel": "Third Space London"
   },
   {
+    "exercise_id": "l-sit",
+    "video_id": "HxDP7SqggpI",
+    "start_s": 374,
+    "end_s": 405,
+    "title": "From ZERO to L-SIT in 8 Steps | L-Sit Exercises and Progression At Home",
+    "channel": "Vitality"
+  },
+  {
     "exercise_id": "l-sit-dip",
     "video_id": "q4hdSdt8fHk",
     "title": "L-Sit Dips",
     "channel": "BARSCIENCE101"
+  },
+  {
+    "exercise_id": "leg-extensions",
+    "video_id": "m0FOpMEgero",
+    "title": "Leg Extension",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "leg-press",
+    "video_id": "yZmx_Ac3880",
+    "title": "Leg Press",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "leg-swings-front-to-back",
@@ -390,10 +932,22 @@
     "channel": "Therapeutic Associates Physical Therapy"
   },
   {
+    "exercise_id": "leverage-iso-row",
+    "video_id": "_FrrYQxA6kc",
+    "title": "Machine Chest Supported Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "lizard-stretch",
     "video_id": "OEQwKJhursA",
     "title": "How to do Lizard Pose - Utthan Pristhasana",
     "channel": "Yoga & You"
+  },
+  {
+    "exercise_id": "low-cable-crossover",
+    "video_id": "e_8HLu59-to",
+    "title": "Cable Underhand Flye",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "low-ring-transition",
@@ -404,12 +958,36 @@
     "channel": "FitnessFAQs"
   },
   {
+    "exercise_id": "lying-leg-curls",
+    "video_id": "n5WDXD_mpVY",
+    "title": "Lying Leg Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "lying-leg-raise",
     "video_id": "pvz7k5gO-DE",
     "start_s": 20,
     "end_s": 54,
     "title": "Master the DRAGON FLAG | Learn in 5 Minutes",
     "channel": "FitnessFAQs"
+  },
+  {
+    "exercise_id": "machine-bench-press",
+    "video_id": "NwzUje3z0qY",
+    "title": "Machine Chest Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "machine-bicep-curl",
+    "video_id": "Ja6ZlIDONac",
+    "title": "Machine Preacher Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "machine-shoulder-military-press",
+    "video_id": "WvLMauqrnK8",
+    "title": "Machine Shoulder Press",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "manna",
@@ -422,6 +1000,12 @@
     "video_id": "bsUcOoxkaGE",
     "title": "How To Do A STANDING STRADDLE STRETCH | Exercise Demonstration Video and Guide",
     "channel": "Live Lean TV Daily Exercises"
+  },
+  {
+    "exercise_id": "mountain-climbers",
+    "video_id": "kLh-uczlPLg",
+    "title": "How To Do Mountain Climbers",
+    "channel": "PureGym"
   },
   {
     "exercise_id": "ninety-ninety-hip-stretch",
@@ -452,12 +1036,24 @@
     "channel": "Simonster Strength"
   },
   {
+    "exercise_id": "one-arm-dumbbell-row",
+    "video_id": "DMo3HJoawrU",
+    "title": "Single Arm Supported Dumbbell Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "one-arm-handstand",
     "video_id": "QKRG9g_Yo5g",
     "start_s": 944,
     "end_s": 968,
     "title": "The Only One Arm Handstand Tutorial You'll Ever Need.",
     "channel": "Anton"
+  },
+  {
+    "exercise_id": "one-arm-kettlebell-swings",
+    "video_id": "sxtfgmzhXvE",
+    "title": "How To Do A One Arm Kettlebell Swing",
+    "channel": "PureGym"
   },
   {
     "exercise_id": "one-arm-pull-up",
@@ -506,16 +1102,40 @@
     "channel": "Vitality"
   },
   {
+    "exercise_id": "one-legged-cable-kickback",
+    "video_id": "SqO-VUEak2M",
+    "title": "How To Do Cable Kickbacks",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "open-book-rotation",
     "video_id": "peeW19ofFUg",
     "title": "Thoracic Rotation Open Book",
     "channel": "Elite Performance Institute"
   },
   {
+    "exercise_id": "overhead-squat",
+    "video_id": "pn8mqlG0nkE",
+    "title": "The Overhead Squat",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "pallof-press",
+    "video_id": "HXrLaqNIkTs",
+    "title": "How To Do A Pallof Press",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "pancake-stretch",
     "video_id": "rAW9R44UJf0",
     "title": "Pancake Stretch Tutorial: How to Improve Your Pancake Flexibility",
     "channel": "The Flexibility Guy - Coach Elia"
+  },
+  {
+    "exercise_id": "parallel-bar-dip",
+    "video_id": "4LA1kF7yCGo",
+    "title": "Dip",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "parallel-bar-support-hold",
@@ -546,6 +1166,24 @@
     "channel": "Simonster Strength"
   },
   {
+    "exercise_id": "plank",
+    "video_id": "pSHjTRCQxIw",
+    "title": "How To: Plank",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "power-clean",
+    "video_id": "KwYJTpQ_x5A",
+    "title": "The Power Clean",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "preacher-curl",
+    "video_id": "sxA__DoLsgo",
+    "title": "EZ Bar Preacher Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "pseudo-planche-push-up",
     "video_id": "TZ63httkob4",
     "start_s": 22,
@@ -560,16 +1198,64 @@
     "channel": "Bodybuilding.com"
   },
   {
+    "exercise_id": "pullups",
+    "video_id": "iWpoegdfgtc",
+    "title": "Normal Grip Pullup",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "puppy-pose",
     "video_id": "tR2UYHTTv5U",
     "title": "Extended Puppy Pose - Yoga Pose Tutorial by Muscle and Motion",
     "channel": "Muscle & Motion"
   },
   {
+    "exercise_id": "push-press",
+    "video_id": "iaBVSJm78ko",
+    "title": "The Push Press",
+    "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "pushups",
+    "video_id": "mm6_WcoCVTA",
+    "title": "Pushup",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "quadruped-wrist-rocks",
     "video_id": "r1HERKUN5Vw",
     "title": "Wrist Rocks",
     "channel": "The Active Life"
+  },
+  {
+    "exercise_id": "rack-pulls",
+    "video_id": "9vYBWV5OeKg",
+    "title": "How To Do A Rack Pull",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "reverse-barbell-curl",
+    "video_id": "TUX58GM5fRQ",
+    "title": "Barbell Reverse Curl",
+    "channel": "Functional Bodybuilding"
+  },
+  {
+    "exercise_id": "reverse-crunch",
+    "video_id": "XY8KzdDcMFg",
+    "title": "How To Do A Reverse Crunch",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "reverse-flyes",
+    "video_id": "34gVHrkaiz0",
+    "title": "Bent Lateral Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "reverse-machine-flyes",
+    "video_id": "5YK4bgzXDp0",
+    "title": "Machine Reverse Flye",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "ring-dip-negative",
@@ -598,6 +1284,12 @@
     "channel": "Brandon Wynn"
   },
   {
+    "exercise_id": "romanian-deadlift",
+    "video_id": "7j-2w4-P14I",
+    "title": "Romanian Deadlift | Nuffield Health",
+    "channel": "Nuffield Health"
+  },
+  {
     "exercise_id": "rto-dip",
     "video_id": "xx0njfsTPhs",
     "title": "Rings Turned Out Dips",
@@ -608,6 +1300,48 @@
     "video_id": "9PKChU9Ozs8",
     "title": "Still Rings Basics: Master the RTO Support Hold with Antranik",
     "channel": "Antranik Kizirian"
+  },
+  {
+    "exercise_id": "russian-twist",
+    "video_id": "99T1EfpMwPA",
+    "title": "How To Do A Russian Twist",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "seated-barbell-military-press",
+    "video_id": "IuzRCN6eG6Y",
+    "title": "Seated Barbell Shoulder Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "seated-cable-rows",
+    "video_id": "UCXxvVItLoM",
+    "title": "Seated Cable Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "seated-calf-raise",
+    "video_id": "3ZRe_QpvRPg",
+    "title": "How To Do A Seated Calf Raise",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "seated-leg-curl",
+    "video_id": "Orxowest56U",
+    "title": "Seated Leg Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "seated-one-arm-cable-pulley-rows",
+    "video_id": "1jN6qeXdvWA",
+    "title": "Single Arm Cable Row - Tutorial",
+    "channel": "Robur Exercise Library"
+  },
+  {
+    "exercise_id": "seated-palm-up-barbell-wrist-curl",
+    "video_id": "qMtmHwaCmYI",
+    "title": "How To: Seated Wrist Curl",
+    "channel": "ScottHermanFitness"
   },
   {
     "exercise_id": "seated-pike-stretch",
@@ -622,16 +1356,112 @@
     "channel": "Dr. Beau Beard"
   },
   {
+    "exercise_id": "side-bridge",
+    "video_id": "Oe9Tp9SvTCE",
+    "title": "How To Do A Side Plank",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "side-lateral-raise",
+    "video_id": "OuG1smZTsQQ",
+    "title": "Lateral Raise",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "single-leg-glute-bridge",
+    "video_id": "sVfp4LN9niA",
+    "title": "How To  Do A Single Leg Glute Bridge",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "single-leg-romanian-deadlift",
     "video_id": "DPFnfAUCvTA",
     "title": "Bodyweight Single Leg RDL (Exercise Library)",
     "channel": "Horton Barbell"
   },
   {
+    "exercise_id": "sit-up",
+    "video_id": "onaQ0v_J5uU",
+    "title": "How To Sit up | Nuffield Health",
+    "channel": "Nuffield Health"
+  },
+  {
+    "exercise_id": "sled-push",
+    "video_id": "QwscR2BhdEg",
+    "title": "How To Do The Sled Push",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "sleeper-stretch",
     "video_id": "FODQxJh5PeI",
     "title": "Sleeper Shoulder Stretch - Physical Therapy Exercises",
     "channel": "TSAOG Orthopaedics & Spine"
+  },
+  {
+    "exercise_id": "smith-machine-bench-press",
+    "video_id": "O5viuEPDXKY",
+    "title": "Smith Machine Bench Press",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "smith-machine-squat",
+    "video_id": "AHnX-aimA4E",
+    "title": "How To: Smith Machine- Squat",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "spider-curl",
+    "video_id": "WG3vdcq__I0",
+    "title": "EZ Bar Spider Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "split-squat-with-dumbbells",
+    "video_id": "Wcmg-3iHwjQ",
+    "title": "Dumbbell Split Squat",
+    "channel": "OPEX Fitness"
+  },
+  {
+    "exercise_id": "split-squats",
+    "video_id": "jNihW0WDIL4",
+    "title": "Split Squat",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "standing-biceps-cable-curl",
+    "video_id": "opFVuRi_3b8",
+    "title": "Cable EZ Bar Curl",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "standing-cable-wood-chop",
+    "video_id": "ZDt4MCvjMAA",
+    "title": "HOW TO: Cable Wood Chop",
+    "channel": "Goodlife Health Clubs"
+  },
+  {
+    "exercise_id": "standing-calf-raises",
+    "video_id": "N3awlEyTY98",
+    "title": "Calf Machine",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "standing-dumbbell-calf-raise",
+    "video_id": "ADIDoYt_ko4",
+    "title": "Dumbbell Standing Calf Raise",
+    "channel": "OPEX Fitness"
+  },
+  {
+    "exercise_id": "standing-dumbbell-triceps-extension",
+    "video_id": "-Vyt2QdsR7E",
+    "title": "How To: Standing Overhead Dumbbell Tricep Extension",
+    "channel": "ScottHermanFitness"
+  },
+  {
+    "exercise_id": "standing-military-press",
+    "video_id": "G2qpTG1Eh40",
+    "title": "Standing Barbell Shoulder Press",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "standing-pike-fold",
@@ -644,6 +1474,12 @@
     "video_id": "uq4Y-IPp5-M",
     "title": "CALF STRETCH ON STEP - from Fit-Smarter.com: physical therapy exercises",
     "channel": "Fit-Smarter Exercise Videos"
+  },
+  {
+    "exercise_id": "stiff-legged-dumbbell-deadlift",
+    "video_id": "cYKYGwcg0U8",
+    "title": "Dumbbell Stiff Legged Deadlift",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "straddle-back-lever",
@@ -702,6 +1538,12 @@
     "channel": "Calisthenicmovement"
   },
   {
+    "exercise_id": "straight-arm-pulldown",
+    "video_id": "G9uNaXGTJ4w",
+    "title": "Straight Arm Pulldown",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "strict-bar-muscle-up",
     "video_id": "o69WaY_7k2c",
     "title": "The Strict Bar Muscle-Up",
@@ -712,6 +1554,12 @@
     "video_id": "vJTJFc2wmk4",
     "title": "The Strict Muscle-Up",
     "channel": "CrossFit"
+  },
+  {
+    "exercise_id": "sumo-deadlift",
+    "video_id": "pfSMst14EFk",
+    "title": "Sumo Deadlift",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "supine-figure-four-stretch",
@@ -732,10 +1580,58 @@
     "channel": "Resilience RX"
   },
   {
+    "exercise_id": "t-bar-row-with-handle",
+    "video_id": "yPis7nlbqdY",
+    "title": "T Bar Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "thigh-abductor",
+    "video_id": "G_8LItOiZ0Q",
+    "title": "How To Use The Seated Hip Abductor (Outer Thigh)",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "thigh-adductor",
+    "video_id": "CjAVezAggkI",
+    "title": "How To Use The Seated Thigh Adduction (Hip Adduction) Machine",
+    "channel": "PureGym"
+  },
+  {
     "exercise_id": "thread-the-needle",
     "video_id": "ktazPiK1dMA",
     "title": "Thread the needle with thoracic rotation",
     "channel": "Elevation Physical Therapy"
+  },
+  {
+    "exercise_id": "trap-bar-deadlift",
+    "video_id": "v709aJKv-gM",
+    "title": "Trap Bar Deadlift",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "tricep-dumbbell-kickback",
+    "video_id": "JPmbMOu4IYw",
+    "title": "How To Do A Tricep Kickback",
+    "channel": "PureGym"
+  },
+  {
+    "exercise_id": "triceps-pushdown",
+    "video_id": "6Fzep104f0s",
+    "title": "Cable Triceps Pushdown",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "triceps-pushdown-rope-attachment",
+    "video_id": "-xa-6cQaZKY",
+    "title": "Rope Pushdown",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "triceps-pushdown-v-bar-attachment",
+    "video_id": "hDVOeUv5NJk",
+    "title": "How to Maximise Your V Bar Pushdown",
+    "channel": "RNT Fitness"
   },
   {
     "exercise_id": "tuck-back-lever",
@@ -786,10 +1682,28 @@
     "channel": "Simonster Strength"
   },
   {
+    "exercise_id": "underhand-cable-pulldowns",
+    "video_id": "VprlTxpB1rk",
+    "title": "Underhand Pulldown",
+    "channel": "Renaissance Periodization"
+  },
+  {
     "exercise_id": "uneven-push-up",
     "video_id": "GjT5keK0nIo",
     "title": "Uneven Push Ups",
     "channel": "12 Minute Athlete"
+  },
+  {
+    "exercise_id": "upright-barbell-row",
+    "video_id": "um3VVzqunPU",
+    "title": "Barbell Upright Row",
+    "channel": "Renaissance Periodization"
+  },
+  {
+    "exercise_id": "v-bar-pulldown",
+    "video_id": "--utaPT7XYQ",
+    "title": "Parallel Pulldown",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "v-sit-100",
@@ -900,6 +1814,12 @@
     "channel": "Ashton Fitness"
   },
   {
+    "exercise_id": "weighted-pull-ups",
+    "video_id": "HuuyDNGrCI8",
+    "title": "How To: Weighted Pull-Up",
+    "channel": "ScottHermanFitness"
+  },
+  {
     "exercise_id": "weighted-ring-dip",
     "video_id": "MfbR9k0-Mck",
     "title": "Weighted Strict Ring Dip",
@@ -910,6 +1830,12 @@
     "video_id": "4XFxJjcDex8",
     "title": "Wide Grip Muscle Up Progression",
     "channel": "Jatkins"
+  },
+  {
+    "exercise_id": "wide-grip-lat-pulldown",
+    "video_id": "YCKPD4BSD2E",
+    "title": "Wide Grip Pulldown",
+    "channel": "Renaissance Periodization"
   },
   {
     "exercise_id": "wide-knee-childs-pose",
@@ -928,5 +1854,11 @@
     "video_id": "cOYA0cTIwzM",
     "title": "Wrist extension stretch (to stretch the forearm flexor muscles)",
     "channel": "Rehab My Patient"
+  },
+  {
+    "exercise_id": "zottman-curl",
+    "video_id": "ZrpRBgswtHs",
+    "title": "How To: Zottman Curl",
+    "channel": "ScottHermanFitness"
   }
 ]
