@@ -208,6 +208,11 @@ final class ScreenshotTour: XCTestCase {
             snap("exercise-page")
             back()
         }
+        if open(app.buttons["planExercise-band-shoulder-dislocate"].firstMatch) {
+            Thread.sleep(forTimeInterval: 8)   // the YouTube demo autoplays muted
+            snap("exercise-page-youtube")
+            back()
+        }
 
         // Train → Skills: long press and swipe to delete a goal
         tab("Train")
