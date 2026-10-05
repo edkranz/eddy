@@ -5,10 +5,14 @@ export function buildMorningPlanPrompt(
   date: string, weekEnd: string, isToday: boolean, preferences: Record<string, unknown> = {},
 ): string {
   const day = isToday ? `today, ${date}` : date;
-  const prefs = Object.keys(preferences).length > 0
-    ? `My saved preferences: ${JSON.stringify(preferences)}`
+  const { coach_notes: coachNotes, ...rest } = preferences;
+  const prefs = Object.keys(rest).length > 0
+    ? `My saved preferences: ${JSON.stringify(rest)}`
     : 'I have not saved any preferences yet. If I tell you some, store them with set_training_preferences.';
-  return `Plan Eddy training for ${day}. Eddy is my training app. Its MCP tools are the source of truth for my training data. Work through these steps in order.
+  const coach = typeof coachNotes === 'string' && coachNotes.trim()
+    ? `\n\nCoach notes (my standing decisions; they override the generic rules below):\n${coachNotes}\n`
+    : '';
+  return `Plan Eddy training for ${day}. Eddy is my training app. Its MCP tools are the source of truth for my training data. Work through these steps in order.${coach}
 
 1. Call get_training_state. Note each muscle's recovery_pct, ready_at and weekly_hard_sets against target_min and target_max, each exercise's next_target and deload_flag, my skills, activities_7d, and equipment_profile_today.
 2. Call get_planned_workouts with from = ${date} and to = ${weekEnd}.

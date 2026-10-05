@@ -8,6 +8,8 @@ export const SetPreferencesInput = z.object({
   days_per_week: z.number().int().min(1).max(7).optional(),
   session_minutes: z.number().int().min(10).max(240).optional(),
   notes: z.string().max(4000).optional().describe('Free text for future planning (injuries, schedule, likes)'),
+  coach_notes: z.string().max(20000).optional()
+    .describe("The coach's standing decisions and athlete profile (markdown). Replaces the whole text: read it first, edit, write it back. Overrides generic planning rules."),
   preferred_training_time: z.string().refine(isHhMm, { message: 'must be a 24-hour time in HH:MM form, e.g. 06:30' }).optional(),
 });
 export type SetPreferencesInput = z.infer<typeof SetPreferencesInput>;
@@ -16,7 +18,7 @@ export async function setTrainingPreferences(db: D1Database, userId: string, inp
   const { preferred_training_time, ...prefs } = input;
   const changes = Object.fromEntries(Object.entries(prefs).filter(([, v]) => v !== undefined));
   if (Object.keys(changes).length === 0 && preferred_training_time === undefined) {
-    throw new ApiError(400, 'bad_request', 'pass at least one of goals, days_per_week, session_minutes, notes, preferred_training_time');
+    throw new ApiError(400, 'bad_request', 'pass at least one of goals, days_per_week, session_minutes, notes, coach_notes, preferred_training_time');
   }
   const row = await readSyncedRow(db, userId, 'user_settings', userId);
   if (!row || row.deleted_at) {
