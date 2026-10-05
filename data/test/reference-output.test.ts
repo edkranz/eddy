@@ -31,11 +31,10 @@ describe('generated reference outputs (run after scripts/build.ts)', () => {
     expect(readFileSync(root('backend/seed/reference.sql'), 'utf8')).toContain("'half-split-stretch'");
   });
 
-  it('gives demo media to every guided-template, flexibility-ladder and curated stretch/mobility exercise (v1.1 §5)', () => {
-    const flexibility = new Set(ref.skills.filter((s) => s.kind === 'flexibility').map((s) => s.id));
+  it('gives demo media to every guided-template, skill-step and curated stretch/mobility exercise (v1.1 §5)', () => {
     const needed = new Set([
       ...ref.routine_templates.flatMap((t) => t.doc.blocks.flatMap((b) => b.items.map((i) => i.exercise_id))),
-      ...ref.skill_steps.filter((s) => flexibility.has(s.skill_id)).map((s) => s.exercise_id),
+      ...ref.skill_steps.map((s) => s.exercise_id),
       ...ref.exercises.filter((e) => e.source === 'curated' && (e.category === 'stretch' || e.category === 'mobility')).map((e) => e.id),
     ]);
     const byId = new Map(ref.exercises.map((e) => [e.id, e]));
