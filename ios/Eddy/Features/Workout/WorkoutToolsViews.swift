@@ -113,7 +113,19 @@ struct WarmupSheet: View {
     }
 }
 
-/// Substitutes from the server (or local muscle matching offline), plus the full library.
+/// The swap sheet's two sections: suggested substitutes, then the rest of the library (both narrowed by the search).
+enum SwapList {
+    /// `matching`: library ids for the current search, in display order (every exercise when not searching).
+    static func make(suggested: [SubstituteDTO], matching: [String], current: String,
+                     searching: Bool) -> (suggested: [SubstituteDTO], library: [String]) {
+        let matches = Set(matching)
+        let shown = searching ? suggested.filter { matches.contains($0.exerciseId) } : suggested
+        let shownIds = Set(shown.map(\.exerciseId))
+        return (shown, matching.filter { $0 != current && !shownIds.contains($0) })
+    }
+}
+
+/// Search first; suggested substitutes (server, or local muscle matching offline), then the whole library.
 struct SwapExerciseView: View {
     let exerciseId: String
     let profileId: UUID?
@@ -121,53 +133,61 @@ struct SwapExerciseView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query(filter: #Predicate<Exercise> { $0.deletedAt == nil }, sort: \Exercise.name)
+    private var exercises: [Exercise]
     @State private var items: [SubstituteDTO] = []
-    @State private var offline = false
     @State private var loading = true
-    @State private var browsing = false
+    @State private var search = ""
 
     var body: some View {
+        let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
+        let matching = ExerciseFilter.apply(ExerciseQuery(text: search), to: exercises)
+        let byId = Dictionary(matching.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let list = SwapList.make(suggested: items, matching: matching.map(\.id), current: exerciseId, searching: searching)
         NavigationStack {
             List {
-                Section {
-                    if loading { ProgressView() }
-                    ForEach(items, id: \.exerciseId) { s in
-                        Button {
-                            onPick(s.exerciseId)
-                            dismiss()
-                        } label: {
-                            HStack {
-                                Text(s.name)
-                                Spacer()
-                                Text("\(Int((s.score * 100).rounded()))%").foregroundStyle(.secondary)
-                            }
+                if loading || !list.suggested.isEmpty {
+                    Section("Suggested") {
+                        if loading { ProgressView().frame(maxWidth: .infinity) }
+                        ForEach(list.suggested, id: \.exerciseId) { s in
+                            row(id: s.exerciseId, name: s.name, media: byId[s.exerciseId]?.media
+                                ?? (try? Exercise.find(id: s.exerciseId, in: context))?.media ?? [])
                         }
                     }
-                    if !loading && items.isEmpty { Text("No substitutes found").foregroundStyle(.secondary) }
-                } header: {
-                    Text(offline ? "Similar exercises (offline)" : "Substitutes")
                 }
-                Section {
-                    Button("Browse library", systemImage: "books.vertical") { browsing = true }
+                Section(searching ? "Results" : "All exercises") {
+                    ForEach(list.library, id: \.self) { id in
+                        if let e = byId[id] { row(id: e.id, name: e.name, media: e.media) }
+                    }
+                    if list.library.isEmpty && list.suggested.isEmpty && !loading {
+                        Text("No matches").foregroundStyle(.secondary)
+                    }
                 }
             }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .navigationTitle("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task {
                 let service = SubstitutesService(api: app.isUITesting ? nil : app.api, context: context)
-                let result = await service.substitutes(for: exerciseId, profileId: profileId)
-                items = result.items
-                offline = result.offline
+                items = await service.substitutes(for: exerciseId, profileId: profileId).items
                 loading = false
             }
-            .sheet(isPresented: $browsing) {
-                ExercisePickerView { e in
-                    onPick(e.id)
-                    dismiss()
-                }
+        }
+    }
+
+    private func row(id: String, name: String, media: [MediaItem]) -> some View {
+        Button {
+            onPick(id)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36)
+                Text(name).foregroundStyle(.primary)
             }
         }
+        .tint(.primary)
+        .accessibilityIdentifier("swap-\(id)")
     }
 }
 
