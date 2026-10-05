@@ -17,18 +17,21 @@ struct MobilityLibraryView: View {
                 Text(template.name).font(.headline)
                 Text(template.description).font(.subheadline).foregroundStyle(.secondary)
                 if let m = minutes[template.id] {
-                    Label("\(m) min · hands-free", systemImage: "figure.flexibility").font(.caption)
+                    Text("\(m) min").font(.caption).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button("Start", systemImage: "play.fill") {
+                    Button {
                         start(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
+                    } label: {
+                        Text("Start").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     let isInstalled = installed.contains(template.id)
-                    Button(isInstalled ? "In my routines" : "Add to my routines",
-                           systemImage: isInstalled ? "checkmark" : "plus") { install(template) }
-                        .buttonStyle(.bordered)
-                        .disabled(isInstalled)
+                    Button { install(template) } label: {
+                        Text(isInstalled ? "In routines" : "Add to routines").lineLimit(1).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isInstalled)
                 }
             }
             .padding(.vertical, 4)

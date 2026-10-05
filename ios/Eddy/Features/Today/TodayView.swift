@@ -100,7 +100,7 @@ struct TodayView: View {
                     Button {
                         app.startEmptyWorkout()
                     } label: {
-                        Label("Start empty workout", systemImage: "plus.circle.fill").font(.headline)
+                        Label("Start empty workout", systemImage: "plus.circle.fill")
                     }
                     .accessibilityIdentifier("startEmptyWorkout")
                 }

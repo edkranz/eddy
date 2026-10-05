@@ -28,7 +28,7 @@ struct MobilitySuggestionCard: View {
                 }
             }
             Button(action: onStart) {
-                Label("Start \(suggestion.templateName)", systemImage: "play.fill").frame(maxWidth: .infinity)
+                Text("Start \(suggestion.templateName)").lineLimit(1).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
         }

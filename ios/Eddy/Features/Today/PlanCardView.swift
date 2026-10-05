@@ -44,10 +44,7 @@ struct PlanCardView: View {
             }
 
             if let rationale = plan.rationale, !rationale.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Label("Why this plan", systemImage: "sparkles").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    Text(rationale).font(.callout)
-                }
+                Text(rationale).font(.callout).foregroundStyle(.secondary)
             }
 
             if !plan.warnings.isEmpty {
@@ -85,19 +82,21 @@ struct PlanCardView: View {
             case .planned:
                 HStack {
                     if let onStart {
-                        Button("Start", systemImage: "play.fill", action: onStart).buttonStyle(.borderedProminent)
+                        Button(action: onStart) { Text("Start").frame(maxWidth: .infinity) }
+                            .buttonStyle(.borderedProminent)
                     }
                     if let onSkip {
-                        Button("Skip", systemImage: "forward.end", action: onSkip).buttonStyle(.bordered)
+                        Button(action: onSkip) { Text("Skip").frame(maxWidth: .infinity) }
+                            .buttonStyle(.bordered)
                     }
                 }
             case .skipped:
                 if let onRestore {
-                    Button("Restore plan", systemImage: "arrow.uturn.backward", action: onRestore).buttonStyle(.bordered)
+                    Button(action: onRestore) { Text("Restore").frame(maxWidth: .infinity) }
+                        .buttonStyle(.bordered)
                 }
             case .started:
-                Label("In progress. Finish the workout to mark this plan done.", systemImage: "figure.strengthtraining.traditional")
-                    .font(.footnote).foregroundStyle(.secondary)
+                EmptyView()   // the badge says "In progress"; finishing the workout marks the plan done
             case .done:
                 Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
