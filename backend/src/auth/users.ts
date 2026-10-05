@@ -1,5 +1,5 @@
 import { allocateSeq } from '../db/seq';
-import { unauthorized } from '../lib/errors';
+import { ApiError, unauthorized } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { nowIso } from '../lib/time';
@@ -39,6 +39,37 @@ export async function accountSummary(db: D1Database, userId: string): Promise<Ac
   const row = await db.prepare(`SELECT apple_sub FROM users WHERE id = ?`).bind(userId).first<{ apple_sub: string }>();
   if (!row) throw unauthorized('Unknown user');
   return { user_id: userId, apple_linked: !row.apple_sub.startsWith(UNLINKED_APPLE_SUB_PREFIX) };
+}
+
+const appleIdConflict = () => new ApiError(409, 'conflict', 'This Apple ID is already linked to another account');
+
+/**
+ * Links a verified Apple `sub` to an account created without Apple. Linking the sub the account already has is a
+ * no-op; a sub owned by another account, or an account already linked to a different sub, is 409 conflict.
+ */
+export async function linkAppleSub(db: D1Database, userId: string, appleSub: string): Promise<AccountSummary> {
+  const owner = await db.prepare(`SELECT id FROM users WHERE apple_sub = ?`).bind(appleSub).first<{ id: string }>();
+  if (owner) {
+    if (owner.id !== userId) throw appleIdConflict();
+    return { user_id: userId, apple_linked: true };
+  }
+  let changes: number;
+  try {
+    const result = await db
+      .prepare(`UPDATE users SET apple_sub = ? WHERE id = ? AND substr(apple_sub, 1, ?) = ?`)
+      .bind(appleSub, userId, UNLINKED_APPLE_SUB_PREFIX.length, UNLINKED_APPLE_SUB_PREFIX)
+      .run();
+    changes = result.meta.changes;
+  } catch (err) {
+    // UNIQUE(apple_sub): another account claimed this sub between the lookup and the update.
+    if (String(err).includes('UNIQUE')) throw appleIdConflict();
+    throw err;
+  }
+  if (changes !== 1) {
+    await accountSummary(db, userId); // 401 when the user no longer exists
+    throw new ApiError(409, 'conflict', 'This account is already linked to a different Apple ID');
+  }
+  return { user_id: userId, apple_linked: true };
 }
 
 export interface UserRecord {

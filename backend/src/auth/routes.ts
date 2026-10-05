@@ -7,9 +7,10 @@ import { readJson } from '../lib/http';
 import { verifyAppleIdentityToken } from './apple';
 import { issueSession, refreshSession } from './session';
 import { requireUser } from './middleware';
-import { accountSummary, findOrCreateUser } from './users';
+import { accountSummary, findOrCreateUser, linkAppleSub } from './users';
 
 const AppleBody = z.object({ identity_token: z.string().min(1), email: z.email().optional() });
+const LinkBody = z.object({ identity_token: z.string().min(1) });
 const RefreshBody = z.object({ refresh_token: z.string().min(1) });
 const KeyBody = z.object({ api_key: z.string().min(1).max(200) });
 const DevBody = z.object({ apple_sub: z.string().min(1).max(200) });
@@ -21,6 +22,13 @@ authRoutes.post('/apple', async (c) => {
   const apple = await verifyAppleIdentityToken(body.identity_token, c.env.APPLE_BUNDLE_ID);
   const user = await findOrCreateUser(c.env.DB, apple.sub, apple.email ?? body.email);
   return c.json(await issueSession(c.env.DB, c.env.SESSION_SECRET, user.id));
+});
+
+/** Links Sign in with Apple to the signed-in account (one created with an access key). */
+authRoutes.post('/apple/link', requireUser, async (c) => {
+  const body = await readJson(c, LinkBody);
+  const apple = await verifyAppleIdentityToken(body.identity_token, c.env.APPLE_BUNDLE_ID);
+  return c.json(await linkAppleSub(c.env.DB, c.get('userId'), apple.sub));
 });
 
 /**
