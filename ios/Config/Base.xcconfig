@@ -6,6 +6,11 @@
 // the app and widget use the *.free.entitlements files (HealthKit only), and Swift sees FREE_SIGNING, which hides
 // Sign in with Apple (sign in with an access key instead). The default must come before the include.
 EDDY_FREE_SIGNING = NO
+// Paid team (individual membership). Local.xcconfig may override it, e.g. with a Personal Team.
+DEVELOPMENT_TEAM = G7M3U84J7A
+// Build number. Xcode Cloud's ci_scripts/ci_post_clone.sh sets it from CI_BUILD_NUMBER in Local.xcconfig;
+// scripts/release-testflight.sh sets it to App Store Connect's next build number.
+EDDY_BUILD_NUMBER = 1
 #include? "Local.xcconfig"
 
 EDDY_BUNDLE_SUFFIX_NO =

@@ -16,3 +16,4 @@ ios/Config/Local.xcconfig
 coverage/
 .claude/
 dist/
+ios/build/
