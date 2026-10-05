@@ -24,6 +24,17 @@ struct SettingsStore {
         try update { $0.proteinGPerKg = ProteinMath.clampGPerKg(value) }
     }
 
+    /// v1.1 `today_profile`: the profile picked on Today for `date` (YYYY-MM-DD); nil clears the pick.
+    func setTodayProfile(_ id: UUID?, date: String) throws {
+        let s = try settings()
+        let newDate = id == nil ? nil : date
+        guard s.todayProfileId != id?.wireString || s.todayProfileDate != newDate else { return }
+        try update {
+            $0.todayProfileDate = newDate
+            $0.todayProfileId = id?.wireString
+        }
+    }
+
     // MARK: Plates and bands
 
     /// Replaces the plate inventory, dropping empty rows and sorting heaviest first.

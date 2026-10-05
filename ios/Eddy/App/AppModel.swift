@@ -231,7 +231,9 @@ final class AppModel {
         }
     }
 
-    /// The equipment profile whose default weekdays include today (ISO 1 = Monday).
+    /// Today's equipment profile: the synced pick (`user_settings.today_profile`) when it is for today's local date
+    /// and the profile is live, else the profile whose default weekdays include today (ISO 1 = Monday). Same rule
+    /// as the engine's `equipment_profile_today`.
     func todaysProfileId(now: Date = .now) -> UUID? {
         var cal = Calendar(identifier: .iso8601)
         cal.timeZone = timeZone
@@ -239,7 +241,19 @@ final class AppModel {
         let iso = weekday == 1 ? 7 : weekday - 1
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
+        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        if let picked = settings?.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
+            return picked
+        }
         return profiles.first { $0.defaultWeekdays.contains(iso) }?.id
+    }
+
+    /// Saves the Today pick for today's local date (nil clears it) and syncs it.
+    func pickTodaysProfile(_ id: UUID?, now: Date = .now) {
+        guard let userId = auth.userId else { return }
+        let date = TodayPlanner.localDateString(now, timeZone: timeZone)
+        try? SettingsStore(context: context, userId: userId).setTodayProfile(id, date: date)
+        requestSync()
     }
 
     // MARK: - Account

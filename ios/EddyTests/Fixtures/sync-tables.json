@@ -16,12 +16,14 @@
       "bands",
       "default_rest_s",
       "preferences",
+      "today_profile",
       "dumbbell_increment_kg"
     ],
     "json": [
       "plates",
       "bands",
-      "preferences"
+      "preferences",
+      "today_profile"
     ],
     "bool": []
   },

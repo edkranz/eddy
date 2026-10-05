@@ -9,7 +9,6 @@ struct TodayView: View {
     @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }, sort: \PlannedWorkout.date) private var plans: [PlannedWorkout]
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
-    @AppStorage("eddy.today.profileId") private var preferredProfileId = ""
     @State private var errorMessage: String?
     @State private var guidedSession: GuidedSession?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
@@ -69,12 +68,12 @@ struct TodayView: View {
                     Section(groups.count > 1 ? "Plan" : "Today's plan") {
                         PlanGroupCard(
                             group: group,
-                            preferredProfileId: UUID(uuidString: preferredProfileId),
+                            preferredProfileId: app.todaysProfileId(),
                             exerciseNames: names,
                             profileNames: profileNames,
                             formatter: app.formatter,
                             framed: false,
-                            onSelectProfile: { preferredProfileId = $0?.uuidString ?? "" },
+                            onSelectProfile: { app.pickTodaysProfile($0) },
                             onStart: perform { try start($0) },
                             onSkip: perform { try actions.skip($0) },
                             onRestore: perform { actions.restore($0) }

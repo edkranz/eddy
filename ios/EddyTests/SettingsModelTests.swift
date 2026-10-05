@@ -40,6 +40,7 @@ struct SettingsModelTests {
                 .object(["color": .string("black"), "kg": .number(29)]), .object(["color": .string("purple"), "kg": .number(43)]),
             ]),
             "default_rest_s": .number(120), "preferences": .object([:]), "dumbbell_increment_kg": .number(2),
+            "today_profile": .null,
         ]
         for (key, value) in server { #expect(row[key] == value, "\(key)") }
 
@@ -83,7 +84,7 @@ struct SettingsModelTests {
         let expected: Set<String> = ["id", "created_at", "updated_at", "deleted_at", "units", "timezone", "sex",
                                      "birth_year", "training_status", "preferred_training_time", "hr_rest", "hr_max",
                                      "protein_g_per_kg", "bar_kg", "plates", "bands", "default_rest_s", "preferences",
-                                     "dumbbell_increment_kg"]
+                                     "dumbbell_increment_kg", "today_profile"]
         #expect(keys == expected)
     }
 
@@ -122,5 +123,27 @@ struct SettingsModelTests {
         row["updated_at"] = .string("2026-01-02T00:00:00.000Z")
         try UserSettings.apply(row: row, in: context)
         #expect(s.dumbbellIncrementKg == 2)
+    }
+
+    /// v1.1: today_profile is JSON { date, profile_id } or null; anything malformed reads as unset.
+    @Test func todayProfileRoundTripsAndToleratesBadValues() throws {
+        let context = try makeContext()
+        let s = try UserSettings.current(userId: userId, in: context)
+        var row = s.toRow()
+        let pick: JSONValue = .object(["date": .string("2026-10-05"), "profile_id": .string("0192a000-0000-7000-8000-0000000000bb")])
+        row["today_profile"] = pick
+        row["updated_at"] = .string("2026-01-01T00:00:00.000Z")
+        try UserSettings.apply(row: row, in: context)
+        #expect(s.todayProfileDate == "2026-10-05")
+        #expect(s.todayProfileId == "0192a000-0000-7000-8000-0000000000bb")
+        #expect(s.toRow()["today_profile"] == pick)
+        #expect(s.pickedProfileId(on: "2026-10-05") == UUID(uuidString: "0192a000-0000-7000-8000-0000000000bb"))
+        #expect(s.pickedProfileId(on: "2026-10-06") == nil)
+
+        row["today_profile"] = .object(["date": .number(3)])
+        row["updated_at"] = .string("2026-01-02T00:00:00.000Z")
+        try UserSettings.apply(row: row, in: context)
+        #expect(s.todayProfileDate == nil && s.todayProfileId == nil)
+        #expect(s.toRow()["today_profile"] == .null)
     }
 }

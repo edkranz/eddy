@@ -67,4 +67,41 @@ struct AppShellTests {
         #expect(app.todaysProfileId(now: wednesday) == gym.id)
         #expect(app.todaysProfileId(now: saturday) == home.id)
     }
+
+    /// v1.1: a pick made on Today (or by Claude) for today's local date wins over the weekday rule; a stale pick,
+    /// or one naming a deleted profile, falls back to it (same rule as the engine's equipment_profile_today).
+    @Test func todaysPickedProfileWinsForItsDateOnly() throws {
+        let app = AppModel(uiTesting: true)
+        let gym = EquipmentProfile(name: "Gym", equipment: ["barbell"], defaultWeekdays: [1, 2, 3, 4, 5])
+        let home = EquipmentProfile(name: "Home", equipment: ["dumbbell"], defaultWeekdays: [6, 7], sort: 1)
+        app.context.insert(gym)
+        app.context.insert(home)
+        let settings = try #require(app.settings)
+        settings.todayProfileDate = "2026-09-30"
+        settings.todayProfileId = home.id.wireString
+        try app.context.save()
+        let wednesday = ISO8601.date(from: "2026-09-30T00:00:00.000Z")!    // 10:00 Wednesday in Sydney
+        let thursday = ISO8601.date(from: "2026-10-01T00:00:00.000Z")!
+        #expect(app.todaysProfileId(now: wednesday) == home.id)
+        #expect(app.todaysProfileId(now: thursday) == gym.id)
+        home.markDeleted()
+        #expect(app.todaysProfileId(now: wednesday) == gym.id)
+    }
+
+    @Test func pickingTodaysProfileWritesTheSyncedSetting() throws {
+        let app = AppModel(uiTesting: true)
+        let home = EquipmentProfile(name: "Home", equipment: ["dumbbell"], defaultWeekdays: [])
+        app.context.insert(home)
+        try app.context.save()
+        let wednesday = ISO8601.date(from: "2026-09-30T00:00:00.000Z")!
+        app.pickTodaysProfile(home.id, now: wednesday)
+        let settings = try #require(app.settings)
+        #expect(settings.needsSync)
+        #expect(settings.toRow()["today_profile"] == .object([
+            "date": .string("2026-09-30"), "profile_id": .string(home.id.wireString),
+        ]))
+        #expect(app.todaysProfileId(now: wednesday) == home.id)
+        app.pickTodaysProfile(nil, now: wednesday)
+        #expect(settings.toRow()["today_profile"] == .null)
+    }
 }
