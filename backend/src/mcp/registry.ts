@@ -11,6 +11,7 @@ import { registerProteinTools } from './tools/protein';
 import { registerRoutineTools } from './tools/routines';
 import { registerSkillsTools } from './tools/skills';
 import { registerTrainingTools } from './tools/training';
+import { registerWorkoutTools } from './tools/workouts';
 
 /**
  * Every tool, resource and prompt group on the Eddy MCP server.
@@ -28,5 +29,6 @@ export const MCP_REGISTRARS: McpRegistrar[] = [
   registerActivityTools,
   registerGtgTools,
   registerProteinTools,
+  registerWorkoutTools,
   registerDocsAndPrompts,
 ];

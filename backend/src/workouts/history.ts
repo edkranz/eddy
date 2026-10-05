@@ -7,11 +7,11 @@ import { loadPlanSettings } from '../plans/settings';
 export const MAX_HISTORY_DAYS = 92;
 
 export interface HistorySet {
-  type: string; side: string | null; weight_kg: number | null; added_kg: number | null; assist_kg: number | null;
+  id: string; type: string; side: string | null; weight_kg: number | null; added_kg: number | null; assist_kg: number | null;
   reps: number | null; hold_s: number | null; duration_s: number | null; distance_m: number | null;
   rir: number | null; rir_estimated: boolean; completed_at: string | null;
 }
-export interface HistoryExercise { exercise_id: string; name: string; superset: string | null; notes: string | null; sets: HistorySet[] }
+export interface HistoryExercise { workout_exercise_id: string; exercise_id: string; name: string; superset: string | null; notes: string | null; sets: HistorySet[] }
 export interface HistoryWorkout {
   id: string; name: string; started_at: string; ended_at: string | null; source: string; routine_id: string | null;
   planned_workout_id: string | null; equipment_profile_id: string | null; notes: string | null; exercises: HistoryExercise[];
@@ -45,7 +45,7 @@ export async function getWorkoutHistory(
       .bind(userId, start, end).all<WexRow>()
   ).results;
   const sets = (
-    await db.prepare(`SELECT s.workout_exercise_id, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s, s.duration_s,
+    await db.prepare(`SELECT s.id, s.workout_exercise_id, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s, s.duration_s,
                              s.distance_m, s.rir, s.rir_estimated, s.completed_at
                       FROM sets s
                       JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
@@ -66,7 +66,7 @@ export async function getWorkoutHistory(
     if (q.exerciseId && we.exercise_id !== q.exerciseId) continue;
     const list = exByWorkout.get(we.workout_id) ?? [];
     list.push({
-      exercise_id: we.exercise_id, name: catalog.get(we.exercise_id)?.name ?? we.exercise_id,
+      workout_exercise_id: we.id, exercise_id: we.exercise_id, name: catalog.get(we.exercise_id)?.name ?? we.exercise_id,
       superset: we.superset, notes: we.notes, sets: setsByWex.get(we.id) ?? [],
     });
     exByWorkout.set(we.workout_id, list);
