@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SignInView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var colorScheme
     @State private var working = false
     @State private var enteringKey = false
 
@@ -27,7 +28,7 @@ struct SignInView: View {
                         working = false
                     }
                 }
-                .signInWithAppleButtonStyle(.black)
+                .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(height: 50)
                 Button("Sign in with access key") { enteringKey = true }
                     .accessibilityIdentifier("accessKeySignIn")

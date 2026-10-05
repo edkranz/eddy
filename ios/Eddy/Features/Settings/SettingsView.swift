@@ -166,6 +166,7 @@ enum TrainingStatusInfo {
 /// free-signing builds (AppleLinkModel.showsLinkRow).
 struct AppleLinkSection: View {
     let model: AppleLinkModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if model.showsLinkRow || model.successMessage != nil {
@@ -176,7 +177,7 @@ struct AppleLinkSection: View {
                     } onCompletion: { result in
                         Task { await model.handleAppleAuthorization(result) }
                     }
-                    .signInWithAppleButtonStyle(.black)
+                    .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                     .frame(height: 44)
                     .disabled(model.isLinking)
                     .accessibilityIdentifier("linkSignInWithApple")
