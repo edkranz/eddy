@@ -135,6 +135,7 @@ export function transformFedb(e: FedbExercise, map: FedbMuscleMap): ExerciseDef 
     muscles: mapMuscles(e, map),
     media: e.images.map((path) => ({
       kind: 'image' as const,
+      source: 'fedb_img' as const,
       url: FEDB_IMAGE_BASE + path,
       credit: 'free-exercise-db',
       license: 'Unlicense',

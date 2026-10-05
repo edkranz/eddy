@@ -31,6 +31,8 @@ const ref = buildReference({
   overrides: await readJson('data/curated/exercise-overrides.json'),
   extras: await readJson('data/curated/exercises-extra.json'),
   exerciseDbMatches: await readJson('data/curated/exercisedb-matches.json'),
+  // v1.1: hand-picked YouTube demo clips for curated stretches with no other media.
+  youtubeClips: await readJson('data/curated/youtube-media.json'),
   // M5: skill ladders. An invalid file, unknown exercise or prerequisite cycle fails the build.
   skills: await loadSkillFiles(fileURLToPath(at('data/skills/'))),
   // M7: built-in guided routine templates (bundle-only). An unknown or non-guidable exercise fails the build.

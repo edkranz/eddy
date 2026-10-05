@@ -81,8 +81,26 @@ describe('buildReference', () => {
     expect(v2.version).toBe(2);
     const pullups = v2.exercises.find((e) => e.id === 'pullups')!;
     expect(pullups.ref_version).toBe(2);
-    expect(pullups.media).toContainEqual({ kind: 'gif', url: gif, credit: 'ExerciseDB', license: 'non-commercial' });
+    expect(pullups.media).toContainEqual({ kind: 'gif', source: 'edb_gif', url: gif, credit: 'ExerciseDB', license: 'non-commercial' });
     expect(v2.exercises.find((e) => e.id === 'barbell-squat')!.ref_version).toBe(1);
+  });
+
+  it('appends YouTube clips before versioning and validates them', () => {
+    const v1 = buildReference(inputs());
+    const v2 = buildReference(inputs({
+      previous: v1,
+      youtubeClips: [{ exercise_id: 'barbell-squat', video_id: 'dQw4w9WgXcQ', end_s: 30, title: 'Squat', channel: 'Coach' }],
+    }));
+    expect(v2.version).toBe(2);
+    const squat = v2.exercises.find((e) => e.id === 'barbell-squat')!;
+    expect(squat.ref_version).toBe(2);
+    expect(squat.media).toEqual([{
+      kind: 'video', source: 'youtube', video_id: 'dQw4w9WgXcQ', end_s: 30,
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', title: 'Squat', credit: 'Coach',
+    }]);
+    expect(() => buildReference(inputs({
+      youtubeClips: [{ exercise_id: 'barbell-squat', video_id: 'nope', title: 'Squat', channel: 'Coach' }],
+    }))).toThrow(/barbell-squat: media\[0\] video_id "nope" is not an 11-character YouTube id/);
   });
 
   it('bumps when an exercise disappears', () => {
@@ -113,6 +131,21 @@ describe('validateReference', () => {
       'barbell-squat: bw_factor on a loaded exercise',
       'pullups: name/alias "Pull Up" already used by barbell-squat',
     ]);
+  });
+
+  it('checks every media item (kind, source, URL, credit)', () => {
+    const ref = buildReference(inputs());
+    expect(ref.exercises.find((e) => e.id === 'pullups')!.media).toEqual([{
+      kind: 'image', source: 'fedb_img', url: 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/Pullups/0.jpg',
+      credit: 'free-exercise-db', license: 'Unlicense',
+    }]);
+    const broken: Reference = {
+      ...ref,
+      exercises: ref.exercises.map((e) =>
+        e.id === 'barbell-squat' ? { ...e, media: [{ kind: 'gif', url: 'https://example.com/a.gif' } as never] } : e,
+      ),
+    };
+    expect(validateReference(broken)).toEqual(['barbell-squat: media[0] has unknown kind/source gif/undefined']);
   });
 });
 
