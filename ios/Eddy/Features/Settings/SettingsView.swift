@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
+    @State private var showTrainingStatusInfo = false
     @State private var appleLink: AppleLinkModel?
     @Query private var rejected: [RejectedChange]
     @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
@@ -37,9 +38,29 @@ struct SettingsView: View {
                 } label: {
                     LabeledContent("Time zone", value: s.timezone)
                 }
-                Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
-                    Text("Trained").tag("trained")
-                    Text("Untrained").tag("untrained")
+                HStack {
+                    Text("Training status")
+                    Button { showTrainingStatusInfo = true } label: {
+                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("About training status")
+                    .accessibilityIdentifier("trainingStatusInfo")
+                    .popover(isPresented: $showTrainingStatusInfo) {
+                        Text(TrainingStatusInfo.text)
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(idealWidth: 300)
+                            .padding()
+                            .presentationCompactAdaptation(.popover)
+                    }
+                    Spacer()
+                    Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
+                        Text("Trained").tag("trained")
+                        Text("Untrained").tag("untrained")
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
                 NavigationLink("Muscle recovery") { MuscleOverridesView() }
             }
@@ -135,6 +156,11 @@ struct SettingsView: View {
     private func bind<T>(_ store: SettingsStore, _ s: UserSettings, _ kp: ReferenceWritableKeyPath<UserSettings, T>) -> Binding<T> {
         Binding(get: { s[keyPath: kp] }, set: { v in try? store.update { $0[keyPath: kp] = v } })
     }
+}
+
+/// Matches the engine's τ multipliers (backend/src/engine/params.ts TAU_STATUS_MULTIPLIER: trained 0.85, untrained 1.3).
+enum TrainingStatusInfo {
+    static let text = "Sets how fast the recovery model expects your muscles to recover: about 15% faster when trained, about 30% slower when untrained."
 }
 
 /// "Link Sign in with Apple" for an account created with an access key. Hidden once linked, and in

@@ -28,7 +28,7 @@ struct MuscleOverridesView: View {
                 }
             }
             Section {
-                Text("Recovery time (τ) is multiplied by 0.85 when your training status is Trained and by 1.3 when Untrained. Eddy syncs your change and recalculates recovery on the server.")
+                Text("Training status scales τ: ×0.85 trained, ×1.3 untrained.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
