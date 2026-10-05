@@ -142,6 +142,57 @@ final class ScreenshotTour: XCTestCase {
         snap("live-workout")
     }
 
+    /// v1.1: exercise demos (GIF and YouTube), duplicate activities, the activity intensity picker and the dumbbell step.
+    func testV11Screens() {
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+
+        tab("Train")
+        open(app.buttons["Exercise library"].firstMatch)
+        for (name, file) in [("Dumbbell Bicep Curl", "exercise-gif"), ("Band Shoulder Dislocate", "exercise-youtube")] {
+            let search = app.searchFields.firstMatch
+            open(search)
+            let clear = search.buttons["Clear text"]
+            if clear.exists { clear.tap() }
+            search.typeText(name)
+            if open(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch) {
+                Thread.sleep(forTimeInterval: file == "exercise-youtube" ? 6 : 3)
+                snap(file)
+                back()
+            }
+        }
+        tab("Train")   // a second tap pops to the Train root
+        tab("Train")
+        open(app.buttons["Mobility routines"].firstMatch)
+        if open(app.buttons["Start"].firstMatch) {
+            Thread.sleep(forTimeInterval: 6)
+            snap("guided-player")
+            open(app.buttons["Close"].firstMatch)
+        }
+
+        tab("History")
+        open(app.buttons["Runs & activities"].firstMatch)
+        let toggle = app.switches["showDuplicates"].firstMatch
+        if toggle.waitForExistence(timeout: 3) {
+            toggle.switches.firstMatch.tap()
+        } else {
+            XCTFail("Missing duplicates toggle")
+        }
+        snap("history-duplicates")
+        if open(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Run' AND NOT label CONTAINS 'Duplicate'")).firstMatch) {
+            snap("activity-detail")
+            back()
+        }
+        back()
+
+        tab("Today")
+        open(app.buttons["openSettings"].firstMatch)
+        for _ in 0..<3 where !app.otherElements["dumbbellStep"].firstMatch.isHittable && !app.steppers["dumbbellStep"].firstMatch.isHittable {
+            app.swipeUp()
+        }
+        snap("settings-dumbbell")
+    }
+
     func testHealthOnboarding() {
         app.launchArguments.append("-eddy-ui-health")
         app.launch()

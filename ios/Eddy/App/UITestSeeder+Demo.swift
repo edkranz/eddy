@@ -59,9 +59,19 @@ extension UITestSeeder {
                                            at: now.addingTimeInterval(-Double(d) * day)))
         }
         let runStart = now.addingTimeInterval(-1 * day)
-        context.insert(ImportedActivity(hkUuid: "demo-run", type: "run", startedAt: runStart,
-                                        endedAt: runStart.addingTimeInterval(45 * 60), distanceM: 8_200,
-                                        hrAvg: 152, hrMax: 171, ascentM: 60, descentM: 60))
+        let run = ImportedActivity(hkUuid: "demo-run", type: "run", startedAt: runStart,
+                                   endedAt: runStart.addingTimeInterval(45 * 60), distanceM: 8_200,
+                                   hrAvg: 152, hrMax: 171, ascentM: 60, descentM: 60,
+                                   meta: ActivityMeta(sourceBundleId: "com.apple.health.demo", sourceName: "Apple Watch",
+                                                      deviceName: "Apple Watch", deviceModel: "Watch", productType: "Watch7,9").jsonValue)
+        context.insert(run)
+        // The Strava app's Health copy of the same run, which the server marks as a duplicate (v1.1 §2).
+        let copy = ImportedActivity(hkUuid: "demo-run-strava", type: "run", startedAt: runStart.addingTimeInterval(20),
+                                    endedAt: runStart.addingTimeInterval(45 * 60 + 10), distanceM: 8_150,
+                                    meta: ActivityMeta(sourceBundleId: "com.strava.stravaride", sourceName: "Strava",
+                                                       deviceName: nil, deviceModel: nil, productType: nil).jsonValue)
+        copy.duplicateOf = run.id.wireString
+        context.insert(copy)
         try context.save()
     }
 }
