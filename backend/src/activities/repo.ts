@@ -13,6 +13,10 @@ export interface ActivityRow {
   ascent_m: number | null;
   descent_m: number | null;
   intensity_override: string | null;
+  /** JSON text from the iOS importer (HealthKit source and device), or null. */
+  meta: string | null;
+  /** v1.1 §2: id of the activity or workout that hides this row, or null when it is shown. */
+  duplicate_of: string | null;
 }
 
 const TYPES: ReadonlySet<string> = new Set<ActivityType>(['run', 'walk', 'cycle', 'swim', 'yoga', 'flexibility', 'other']);
@@ -40,12 +44,21 @@ export function toEngineActivity(r: ActivityRow): EngineActivity | null {
   };
 }
 
-export async function loadActivityRows(db: D1Database, userId: string, fromIso: string, toIso: string): Promise<ActivityRow[]> {
+/** Live activities starting within [fromIso, toIso]. Duplicates (duplicate_of set) are left out unless asked for. */
+export async function loadActivityRows(
+  db: D1Database,
+  userId: string,
+  fromIso: string,
+  toIso: string,
+  opts: { includeDuplicates?: boolean } = {},
+): Promise<ActivityRow[]> {
+  const duplicates = opts.includeDuplicates ? '' : ' AND duplicate_of IS NULL';
   const { results } = await db
     .prepare(
-      `SELECT id, hk_uuid, type, started_at, ended_at, distance_m, hr_avg, hr_max, ascent_m, descent_m, intensity_override
+      `SELECT id, hk_uuid, type, started_at, ended_at, distance_m, hr_avg, hr_max, ascent_m, descent_m, intensity_override,
+              meta, duplicate_of
          FROM activities
-        WHERE user_id = ? AND deleted_at IS NULL AND started_at >= ? AND started_at <= ?
+        WHERE user_id = ? AND deleted_at IS NULL AND started_at >= ? AND started_at <= ?${duplicates}
         ORDER BY started_at`,
     )
     .bind(userId, fromIso, toIso)
@@ -53,7 +66,7 @@ export async function loadActivityRows(db: D1Database, userId: string, fromIso: 
   return results;
 }
 
-/** The 90-day history the engine needs: 21 days of events plus the median-pace lookback. */
+/** The 90-day history the engine needs: 21 days of events plus the median-pace lookback. Never includes duplicates. */
 export async function loadEngineActivities(db: D1Database, userId: string, now: number): Promise<EngineActivity[]> {
   const rows = await loadActivityRows(db, userId, new Date(now - MEDIAN_PACE_LOOKBACK_MS).toISOString(), new Date(now).toISOString());
   return rows.map(toEngineActivity).filter((a): a is EngineActivity => a !== null);

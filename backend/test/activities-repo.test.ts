@@ -11,6 +11,7 @@ function row(overrides: Partial<ActivityRow> = {}): ActivityRow {
   return {
     id: 'a', hk_uuid: 'hk', type: 'run', started_at: '2026-09-29T20:00:00.000Z', ended_at: '2026-09-29T20:50:00.000Z',
     distance_m: 10000, hr_avg: 165, hr_max: 182, ascent_m: 120, descent_m: null, intensity_override: null,
+    meta: null, duplicate_of: null,
     ...overrides,
   };
 }

@@ -14,6 +14,8 @@ export interface ActivityInsert {
   descent_m?: number | null;
   intensity_override?: string | null;
   deleted_at?: string | null;
+  meta?: unknown;
+  duplicate_of?: string | null;
 }
 
 /** Writes an activities row straight into D1 (bypasses sync validation, so tests can store bad rows). */
@@ -21,13 +23,14 @@ export async function insertActivity(userId: string, a: ActivityInsert): Promise
   const now = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO activities (id, hk_uuid, type, started_at, ended_at, distance_m, hr_avg, hr_max, ascent_m, descent_m,
-       intensity_override, user_id, created_at, updated_at, deleted_at, server_seq)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+       intensity_override, user_id, created_at, updated_at, deleted_at, meta, duplicate_of, server_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
   )
     .bind(
       a.id, a.hk_uuid ?? `hk-${a.id}`, a.type ?? 'run', a.started_at, a.ended_at,
       a.distance_m ?? null, a.hr_avg ?? null, a.hr_max ?? null, a.ascent_m ?? null, a.descent_m ?? null,
       a.intensity_override ?? null, userId, now, now, a.deleted_at ?? null,
+      a.meta === undefined || a.meta === null ? null : JSON.stringify(a.meta), a.duplicate_of ?? null,
     )
     .run();
 }

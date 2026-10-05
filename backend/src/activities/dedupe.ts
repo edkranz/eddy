@@ -35,7 +35,7 @@ export const START_TOLERANCE_MS = 5 * 60_000;
 
 /** 0 = Apple Watch, 1 = the Strava app, 2 = any other Health source (or unknown). Lower wins. */
 export function sourceRank(meta: unknown): 0 | 1 | 2 {
-  const m = parseMeta(meta);
+  const m = parseActivityMeta(meta);
   const str = (k: string): string => (typeof m[k] === 'string' ? (m[k] as string) : '');
   if (str('source_bundle_id').startsWith('com.strava.')) return 1;
   if (/^Watch\d/.test(str('product_type')) || str('device_model') === 'Watch' || /apple watch/i.test(str('device_name'))) return 0;
@@ -58,7 +58,8 @@ export function typeFamily(type: string): string {
   }
 }
 
-function parseMeta(meta: unknown): Record<string, unknown> {
+/** The activities.meta column as an object ({} when missing or malformed). */
+export function parseActivityMeta(meta: unknown): Record<string, unknown> {
   let v = meta;
   if (typeof v === 'string') {
     try {
