@@ -58,7 +58,13 @@ final class RestTimerController {
 @MainActor
 final class SystemRestAlertPresenter: RestAlertPresenting {
     static let notificationId = "eddy.rest-timer"
-    private var activity: Activity<RestTimerAttributes>?
+    /// Only the ID is kept: an `Activity` isn't Sendable, so it can't be captured into a Task (Xcode 27 rejects that).
+    /// Each Task looks the activity up again.
+    private var activityId: String?
+
+    private static func activity(_ id: String) -> Activity<RestTimerAttributes>? {
+        Activity<RestTimerAttributes>.activities.first { $0.id == id }
+    }
 
     func requestNotificationPermission() async {
         _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -68,19 +74,19 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
         scheduleNotification(endsAt: endsAt, detail: detail)
         let content = ActivityContent(state: RestTimerAttributes.ContentState(endsAt: endsAt, detail: detail),
                                       staleDate: endsAt.addingTimeInterval(60))
-        if let activity {
-            Task { await activity.update(content) }
+        if let id = activityId {
+            Task { await Self.activity(id)?.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            activity = try? Activity.request(attributes: RestTimerAttributes(workoutName: workoutName),
-                                             content: content, pushType: nil)
+            activityId = try? Activity.request(attributes: RestTimerAttributes(workoutName: workoutName),
+                                               content: content, pushType: nil).id
         }
     }
 
     func cancel() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
-        if let activity {
-            self.activity = nil
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        if let id = activityId {
+            activityId = nil
+            Task { await Self.activity(id)?.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
