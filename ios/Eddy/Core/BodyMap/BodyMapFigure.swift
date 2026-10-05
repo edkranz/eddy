@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One view of the body with its paths parsed, plus hit-testing. Coordinates are artwork units.
+/// One view of the body with its region bounds, plus hit-testing. Coordinates are artwork units.
 struct BodyMapFigure: Sendable {
     struct Region: Sendable, Identifiable {
         let id: String
@@ -18,15 +18,13 @@ struct BodyMapFigure: Sendable {
     init(side: BodyMapSide) {
         let art = BodyMapArt.art(for: side)
         self.side = side
-        silhouette = BodyMapPathParser.parse(art.silhouette) ?? Path()
-        inactive = art.inactive.isEmpty ? Path() : BodyMapPathParser.parse(art.inactive) ?? Path()
-        details = BodyMapPathParser.parse(art.details) ?? Path()
-        regions = art.regions.map { r in
-            let path = BodyMapPathParser.parse(r.path) ?? Path()
-            return Region(id: r.id, path: path, bounds: path.boundingRect, label: r.label)
-        }
+        silhouette = art.silhouette
+        inactive = art.inactive
+        details = art.details
+        regions = art.regions.map { Region(id: $0.id, path: $0.path, bounds: $0.path.boundingRect, label: $0.label) }
     }
 
+    /// Built once per process (the artwork's paths are generated code, see BodyMapArtwork.swift).
     static let front = BodyMapFigure(side: .front)
     static let back = BodyMapFigure(side: .back)
 

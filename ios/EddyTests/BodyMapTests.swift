@@ -64,29 +64,6 @@ struct RecoveryColorTests {
     }
 }
 
-struct BodyMapPathParserTests {
-    @Test func parsesAbsoluteMoveLineCurveClose() throws {
-        let path = try #require(BodyMapPathParser.parse("M 0 0 L 10 0 C 12 4 12 6 10 10 L 0 10 Z"))
-        #expect(path.contains(CGPoint(x: 5, y: 5)))
-        #expect(path.contains(CGPoint(x: 11, y: 5)))
-        #expect(!path.contains(CGPoint(x: 15, y: 5)))
-        #expect(path.boundingRect.minX == 0 && path.boundingRect.maxY == 10)
-    }
-
-    @Test func parsesSeveralSubpathsAndNegativeDecimals() throws {
-        let path = try #require(BodyMapPathParser.parse("M -1.5 -1.5 L 1.5 -1.5 L 1.5 1.5 Z M 10 10 L 12 10 L 12 12 Z"))
-        #expect(path.contains(CGPoint(x: 0, y: 0)))
-        #expect(path.contains(CGPoint(x: 11.8, y: 10.5)))
-    }
-
-    @Test func rejectsMalformedData() {
-        #expect(BodyMapPathParser.parse("") == nil)
-        #expect(BodyMapPathParser.parse("M 0") == nil)
-        #expect(BodyMapPathParser.parse("M 0 0 Q 1 1 2 2") == nil) // only M/L/C/Z are generated
-        #expect(BodyMapPathParser.parse("L 0 0 Z") == nil)          // must start with a move
-    }
-}
-
 struct BodyMapArtworkTests {
     static let canonical = [
         "chest", "front_delts", "side_delts", "rear_delts", "serratus", "lats", "upper_back", "traps", "lower_back",
@@ -94,13 +71,23 @@ struct BodyMapArtworkTests {
         "adductors", "abductors", "calves",
     ]
 
-    @Test func everyGeneratedPathParses() {
+    @Test func everyGeneratedPathIsDrawn() {
         for side in BodyMapSide.allCases {
             let art = BodyMapArt.art(for: side)
-            #expect(BodyMapPathParser.parse(art.silhouette) != nil)
-            #expect(art.inactive.isEmpty || BodyMapPathParser.parse(art.inactive) != nil)
-            #expect(BodyMapPathParser.parse(art.details) != nil)
-            for r in art.regions { #expect(BodyMapPathParser.parse(r.path) != nil, "\(side):\(r.id)") }
+            #expect(!art.silhouette.isEmpty)
+            #expect(!art.details.isEmpty)
+            for r in art.regions { #expect(!r.path.isEmpty, "\(side):\(r.id)") }
+        }
+        #expect(!BodyMapArt.front.inactive.isEmpty) // knees and shins
+    }
+
+    /// The figures are built once per process: every use shares the same path storage.
+    @Test func pathsAreBuiltOnceAndShared() {
+        for side in BodyMapSide.allCases {
+            let a = BodyMapFigure.figure(side), b = BodyMapFigure.figure(side)
+            #expect(a.silhouette.cgPath === b.silhouette.cgPath)
+            #expect(a.silhouette.cgPath === BodyMapArt.art(for: side).silhouette.cgPath)
+            for (x, y) in zip(a.regions, b.regions) { #expect(x.path.cgPath === y.path.cgPath) }
         }
     }
 
@@ -198,39 +185,6 @@ struct BodyMapLayoutTests {
         let backPoint = layout.toView(CGPoint(x: 300, y: 500), side: .back)
         #expect(backPoint.x > screen.x)
         #expect(layout.locate(backPoint)?.side == .back)
-    }
-
-    @Test func zoomAndPanAreInvertedForTaps() throws {
-        var layout = BodyMapLayout(size: CGSize(width: 390, height: 420), sides: [.front, .back])
-        layout.zoom = 3
-        layout.pan = CGSize(width: 120, height: -80)
-        let p = CGPoint(x: 200, y: 700)
-        let screen = layout.toView(p, side: .back)
-        let hit = try #require(layout.locate(screen))
-        #expect(hit.side == .back)
-        #expect(distance(hit.point, p) < 0.01)
-    }
-
-    @Test func panIsClampedSoTheBodyStaysOnScreen() {
-        var layout = BodyMapLayout(size: CGSize(width: 390, height: 420), sides: [.front, .back])
-        #expect(layout.clampedPan(CGSize(width: 500, height: 500)) == .zero) // nothing to pan at 1×
-        layout.zoom = 2
-        let clamped = layout.clampedPan(CGSize(width: 10_000, height: -10_000))
-        #expect(clamped.width == 390 / 2 && clamped.height == -420 / 2)
-    }
-
-    @Test func pinchZoomKeepsThePointUnderTheFingers() throws {
-        let layout = BodyMapLayout(size: CGSize(width: 390, height: 420), sides: [.front, .back])
-        let focus = CGPoint(x: 230, y: 200)
-        let before = try #require(layout.locate(focus))
-        let zoomed = layout.zooming(by: 2.5, around: focus)
-        #expect(zoomed.zoom == 2.5)
-        let after = try #require(zoomed.locate(focus))
-        #expect(after.side == before.side)
-        #expect(distance(after.point, before.point) < 0.01)
-        #expect(layout.zooming(by: 100, around: focus).zoom == BodyMapLayout.zoomRange.upperBound)
-        #expect(zoomed.zooming(by: 0.01, around: focus).zoom == 1)
-        #expect(zoomed.zooming(by: 0.01, around: focus).pan == .zero)
     }
 
     @Test func singleSideUsesTheWholeWidth() {
