@@ -3,11 +3,12 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from '../env';
 import type { EddyAuthProps } from '../mcp/context';
 import { ApiError } from '../lib/errors';
-import { appleWeb, appleWebConfigured, buildAppleAuthorizeUrl } from './apple-web';
+import { isWebSignInState, webAppleCallback } from '../web/routes';
+import { APPLE_CALLBACK_PATH, appleWeb, appleWebConfigured, buildAppleAuthorizeUrl } from './apple-web';
 import { APPLE_NOT_CONFIGURED, consentPage, htmlResponse, messagePage } from './pages';
 import { findOrCreateUserByAppleSub } from './users';
 
-export const APPLE_CALLBACK_PATH = '/oauth/apple/callback';
+export { APPLE_CALLBACK_PATH };
 
 export const oauthRoutes = new Hono<AppEnv>();
 
@@ -79,6 +80,8 @@ oauthRoutes.post('/authorize', async (c) => {
 });
 
 oauthRoutes.get('/apple/callback', async (c) => {
+  // The web key manager's sign-in shares this return URL; its states never look like the provider's.
+  if (isWebSignInState(new URL(c.req.url).searchParams.get('state'))) return webAppleCallback(c);
   let resumed: Awaited<ReturnType<typeof c.env.OAUTH_PROVIDER.finishUpstream>>;
   try {
     resumed = await c.env.OAUTH_PROVIDER.finishUpstream(c.req.raw);

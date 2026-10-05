@@ -4,6 +4,8 @@ import type { Env } from '../env';
 import { ApiError } from '../lib/errors';
 
 export const APPLE_AUTHORIZE_URL = 'https://appleid.apple.com/auth/authorize';
+/** The Services ID's one return URL, shared by the claude.ai connector flow and the web key manager sign-in. */
+export const APPLE_CALLBACK_PATH = '/oauth/apple/callback';
 
 /**
  * Sign in with Apple (web) authorize URL. It uses response_mode=query with no scopes: Apple requires form_post only
@@ -59,7 +61,7 @@ export const appleWeb = {
       teamId: env.APPLE_TEAM_ID ?? '', keyId: env.APPLE_KEY_ID ?? '', clientId: env.APPLE_SERVICES_ID,
       privateKeyPem: env.APPLE_PRIVATE_KEY ?? '', now: Date.now(),
     });
-    return exchangeAppleCode({ code, clientId: env.APPLE_SERVICES_ID, clientSecret, redirectUri: `${env.PUBLIC_BASE_URL}/oauth/apple/callback` });
+    return exchangeAppleCode({ code, clientId: env.APPLE_SERVICES_ID, clientSecret, redirectUri: `${env.PUBLIC_BASE_URL}${APPLE_CALLBACK_PATH}` });
   },
   verifyIdToken(idToken: string, audience: string): Promise<{ sub: string; email?: string }> {
     return verifyAppleIdentityToken(idToken, audience);

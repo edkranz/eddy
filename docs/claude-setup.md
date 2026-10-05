@@ -11,7 +11,9 @@ There are two ways to sign in:
 
 ## Quick start: Claude Code with an API key
 
-1. In the Eddy app, open **Settings → Claude → API keys** and tap **+**. Name the key (for example "Claude Code") and copy it. Eddy shows the key only once. The sheet also has a **Copy command** button that gives you the command in step 2.
+1. Create a key in one of two places. Eddy shows a new key only once, and both places also have a **Copy command** button that gives you the command in step 2.
+   - In the Eddy app, open **Settings → Claude → API keys** and tap **+**. Name the key (for example "Claude Code") and copy it.
+   - In a browser, open **https://api.eddy.au**, click **Sign in with Apple** (use the Apple ID you use in the app), type a name and click **Create key**.
 2. Add the server:
 
    ```bash
@@ -24,29 +26,31 @@ There are two ways to sign in:
 
 The access key written by `pnpm --filter backend bootstrap-owner` (see the README, "Installing on an iPhone") is an ordinary API key, so it also works in step 2.
 
-To revoke a key, swipe left on it in the app and tap **Revoke**. Anything that uses the key stops working immediately.
+To revoke a key, swipe left on it in the app and tap **Revoke**, or click **Revoke** next to it at https://api.eddy.au. Anything that uses the key stops working immediately.
 
-## One-time server setup for the claude.ai connector (owner only)
+The web page signs in only an Apple ID that already has an Eddy account. Sign in on the iPhone first. Its session lasts 30 days; **Sign out** ends it.
 
-The API is deployed, the OAuth KV namespace (`eddy-api-OAUTH_KV`) exists and is bound in `backend/wrangler.jsonc`, and the D1 migrations are applied. Only the Apple web sign-in is missing:
+## One-time server setup for the claude.ai connector and the web key manager (owner only)
 
-1. In the Apple Developer portal:
-   - Create the Services ID `au.eddy.web` and turn on Sign in with Apple.
+The API is deployed, the OAuth KV namespace (`eddy-api-OAUTH_KV`) exists and is bound in `backend/wrangler.jsonc`, and the D1 migrations are applied. Only the Apple web sign-in is missing. The same setup switches on both the claude.ai connector's sign-in and the key manager at https://api.eddy.au:
+
+1. Apple Developer portal. `asc` can do the first and last steps; the middle ones need the portal web page (developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → Services IDs):
+   - Create the Services ID `au.eddy.web`: `asc web service-ids create --identifier au.eddy.web --name "Eddy Web" --confirm`.
+   - Turn on Sign in with Apple for it, with `au.eddy.app` as the primary App ID, so the web and the app give you the same Apple user ID.
    - Set the domain to `api.eddy.au` and the return URL to `https://api.eddy.au/oauth/apple/callback`.
-   - Group the Services ID with the app ID `au.eddy.app`, so the web and the app give you the same Apple user ID.
-   - Create a Sign in with Apple key and download its `.p8` file.
-2. Add the three secrets from `backend/`:
+   - Create a Sign in with Apple key for the primary App ID and save its `.p8` file: `asc web sign-in-keys create --name "Eddy Web SIWA" --bundle-id <au.eddy.app resource id> --output-dir ~/.eddy-secrets --confirm`. The file is `AuthKey_<KEY_ID>.p8`.
+2. Add the three secrets from `backend/`. Each command reads the value from standard input, so the key never appears on screen:
 
    ```bash
-   npx wrangler secret put APPLE_TEAM_ID         # your 10-character Team ID
-   npx wrangler secret put APPLE_KEY_ID          # the key's 10-character Key ID
-   npx wrangler secret put APPLE_PRIVATE_KEY     # paste the whole .p8 file, including the BEGIN/END lines
+   printf %s "<Team ID>" | npx wrangler secret put APPLE_TEAM_ID
+   printf %s "<Key ID>"  | npx wrangler secret put APPLE_KEY_ID
+   npx wrangler secret put APPLE_PRIVATE_KEY < ~/.eddy-secrets/AuthKey_<KEY_ID>.p8
    ```
 
    Secrets apply without a redeploy.
 3. Check the setup:
    - `curl https://api.eddy.au/.well-known/oauth-protected-resource/mcp` returns JSON whose `resource` is `https://api.eddy.au/mcp`.
-   - Opening the connector's sign-in page no longer shows "Sign in with Apple is not configured yet".
+   - Opening the connector's sign-in page, or **Sign in with Apple** at https://api.eddy.au, no longer shows "Sign in with Apple is not configured yet".
 
 ## claude.ai connector
 
@@ -125,6 +129,7 @@ This option needs the Apple web setup above.
 
 - **401 from `/mcp`:** the key was revoked or mistyped, or the OAuth token expired. Create a new key, or reconnect the connector.
 - **"Sign in with Apple is not configured yet":** the server has no Apple web secrets. Use an API key, or finish the one-time setup above.
+- **"No Eddy account for this Apple ID — sign in on the iPhone first":** the web key manager never creates accounts. Sign in with Apple in the app first, or, for an account created with an access key, link Sign in with Apple in the app's Settings. Then try the web page again.
 - **"exercise 'x' not found; did you mean …":** Claude used an exercise id that doesn't exist. It should retry with one of the suggested ids. The server instructions tell Claude to use only ids that `search_exercises` returned.
 - **The plan was created but isn't in the app:** pull down to refresh on Today. Plans sync like any other data.
 - **Two plans on the same day:** Claude created variants for different equipment profiles, with the same `variant_group`. Pick where you're training with the selector at the top of the card.

@@ -14,6 +14,7 @@ import { skillRoutes } from './skills/routes';
 import { syncRoutes } from './sync/routes';
 import { trainingStateRoutes } from './training-state/routes';
 import { foodsRoutes } from './foods/routes';
+import { webRoutes } from './web/routes';
 
 export function buildApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -34,5 +35,6 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/skills', skillRoutes);
   app.route('/v1/foods', foodsRoutes);
   app.route('/oauth', oauthRoutes);
+  app.route('/', webRoutes);
   return app;
 }
