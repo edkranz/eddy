@@ -44,6 +44,15 @@ enum AppConfig {
         return isDebug && isSimulator ? localAPIBaseURL : productionAPIBaseURL
     }
 
+    /// False in free (Personal Team) signing builds: their profiles cannot carry the Sign in with Apple entitlement.
+    static var supportsSignInWithApple: Bool {
+        #if FREE_SIGNING
+        false
+        #else
+        true
+        #endif
+    }
+
     /// The dev sign-in button (POST /v1/auth/dev) only makes sense against a local backend.
     static var showsDevSignIn: Bool { showsDevSignIn(isDebug: isDebugBuild, isSimulator: isSimulator) }
 

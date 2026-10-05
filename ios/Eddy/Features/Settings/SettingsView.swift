@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftData
 import SwiftUI
 
@@ -6,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @State private var confirmSignOut = false
+    @State private var appleLink: AppleLinkModel?
     @Query private var rejected: [RejectedChange]
     @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
            sort: \BodyMeasurement.at, order: .reverse)
@@ -81,6 +83,7 @@ struct SettingsView: View {
                     Label("Claude & API keys", systemImage: "key")
                 }
             }
+            if let appleLink { AppleLinkSection(model: appleLink) }
             Section("About") {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
@@ -90,6 +93,12 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .toolbar { Button("Done") { dismiss() } }
+        .task {
+            guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }
+            let model = AppleLinkModel(api: app.api)
+            appleLink = model
+            await model.load()
+        }
         .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) {
                 Task {
@@ -105,6 +114,43 @@ struct SettingsView: View {
     /// Binding that writes through SettingsStore (touch + save) on every change.
     private func bind<T>(_ store: SettingsStore, _ s: UserSettings, _ kp: ReferenceWritableKeyPath<UserSettings, T>) -> Binding<T> {
         Binding(get: { s[keyPath: kp] }, set: { v in try? store.update { $0[keyPath: kp] = v } })
+    }
+}
+
+/// "Link Sign in with Apple" for an account created with an access key. Hidden once linked, and in
+/// free-signing builds (AppleLinkModel.showsLinkRow).
+struct AppleLinkSection: View {
+    let model: AppleLinkModel
+
+    var body: some View {
+        if model.showsLinkRow || model.successMessage != nil {
+            Section {
+                if model.showsLinkRow {
+                    SignInWithAppleButton(.continue) { request in
+                        request.requestedScopes = []
+                    } onCompletion: { result in
+                        Task { await model.handleAppleAuthorization(result) }
+                    }
+                    .signInWithAppleButtonStyle(.black)
+                    .frame(height: 44)
+                    .disabled(model.isLinking)
+                    .accessibilityIdentifier("linkSignInWithApple")
+                    if model.isLinking { ProgressView() }
+                }
+                if let message = model.successMessage {
+                    Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                if let error = model.errorMessage {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Link Sign in with Apple")
+            } footer: {
+                if model.showsLinkRow {
+                    Text("This account was created with an access key. Link your Apple ID to sign in without one.")
+                }
+            }
+        }
     }
 }
 

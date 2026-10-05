@@ -27,6 +27,17 @@ enum Endpoints {
                  contentType: "application/json", requiresAuth: false)
     }
 
+    /// GET /v1/me: the signed-in account and whether Sign in with Apple is linked.
+    static func me() -> Endpoint {
+        Endpoint(method: .get, path: "/v1/me")
+    }
+
+    /// POST /v1/auth/apple/link: links Sign in with Apple to an account created with an access key.
+    static func linkApple(identityToken: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/auth/apple/link",
+                 body: json(AppleSignInBody(identityToken: identityToken, email: nil)), contentType: "application/json")
+    }
+
     static func authDev(appleSub: String) -> Endpoint {
         Endpoint(method: .post, path: "/v1/auth/dev", body: json(DevSignInBody(appleSub: appleSub)),
                  contentType: "application/json", requiresAuth: false)
