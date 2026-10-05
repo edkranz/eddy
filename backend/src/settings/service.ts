@@ -3,9 +3,9 @@ import { readSyncedRow, writeSyncedRow, type WireRow } from '../db/server-write'
 import { parseTodayProfile } from '../engine/load';
 import { equipmentProfileToday } from '../engine/state';
 import { ApiError } from '../lib/errors';
-import { isHhMm } from '../lib/zoned';
+import { isHhMm, isLocalDate, localDateOf } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
-import { listEquipmentProfiles } from '../profiles/service';
+import { listEquipmentProfiles, resolveEquipmentProfile } from '../profiles/service';
 
 /** Same range as the app's Settings → Protein stepper (contracts §16). */
 export const PROTEIN_G_PER_KG = { min: 1.2, max: 2.2 } as const;
@@ -100,4 +100,25 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
   }
   const saved = await writeSyncedRow(db, userId, 'user_settings', next);
   return settingsView(db, userId, saved, now);
+}
+
+export const SetTodayProfileInput = z.object({
+  profile: z.string().min(1).nullable().describe('Equipment profile id or name from list_equipment_profiles; null clears the pick'),
+  date: z.string().refine(isLocalDate, { message: 'must be a real local date in YYYY-MM-DD form' }).optional()
+    .describe("Local date the pick is for; defaults to today in the user's timezone. There is one pick at a time"),
+});
+export type SetTodayProfileInput = z.infer<typeof SetTodayProfileInput>;
+
+/** Writes user_settings.today_profile ({ date, profile_id } or null), the synced pick the app shows on Today. */
+export async function setTodayEquipmentProfile(db: D1Database, userId: string, input: SetTodayProfileInput, now: number) {
+  const row = await requireSettingsRow(db, userId);
+  let todayProfile: { date: string; profile_id: string } | null = null;
+  if (input.profile !== null) {
+    const profile = await resolveEquipmentProfile(db, userId, input.profile);
+    const timezone = typeof row.timezone === 'string' && isTimeZone(row.timezone) ? row.timezone : DEFAULT_TIMEZONE;
+    todayProfile = { date: input.date ?? localDateOf(now, timezone), profile_id: profile.id };
+  }
+  const saved = await writeSyncedRow(db, userId, 'user_settings', { ...row, today_profile: todayProfile });
+  const view = await settingsView(db, userId, saved, now);
+  return { today_profile: todayProfile, equipment_profile_today: view.equipment_profile_today };
 }
