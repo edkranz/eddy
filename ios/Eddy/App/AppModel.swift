@@ -36,13 +36,17 @@ final class AppModel {
     /// The in-progress workout, shown full screen while non-nil.
     var activeSession: WorkoutSession?
     private(set) var isSyncing = false
+    /// A short, readable reason the last sync failed (nil after a success).
     private(set) var lastSyncError: String?
+    /// When a sync last succeeded; kept across launches.
+    private(set) var lastSyncedAt: Date?
+    nonisolated static let lastSyncedAtKey = "eddy.sync.lastSyncedAt"
 
     var context: ModelContext { container.mainContext }
 
-    /// `defaults` and `gtgCenter` are test seams; the app passes neither.
+    /// `defaults`, `gtgCenter` and `syncAPI` are test seams; the app passes none of them.
     init(uiTesting: Bool = AppConfig.isUITesting, defaults injectedDefaults: UserDefaults? = nil,
-         gtgCenter: (any GTGNotificationCenter)? = nil) {
+         gtgCenter: (any GTGNotificationCenter)? = nil, syncAPI: (any SyncAPI)? = nil) {
         isUITesting = uiTesting
         let defaults: UserDefaults
         if let injectedDefaults {
@@ -95,7 +99,12 @@ final class AppModel {
         restTimer = RestTimerController(presenter: presenter)
 
         let context = container.mainContext
-        syncEngine = uiTesting ? nil : SyncEngine(context: context, api: api, defaults: defaults)
+        if let syncAPI {
+            syncEngine = SyncEngine(context: context, api: syncAPI, defaults: defaults)
+        } else {
+            syncEngine = uiTesting ? nil : SyncEngine(context: context, api: api, defaults: defaults)
+        }
+        lastSyncedAt = defaults.object(forKey: Self.lastSyncedAtKey) as? Date
         reference = ReferenceLoader(context: context, api: uiTesting ? nil : api, defaults: defaults)
 
         if uiTesting {
@@ -135,10 +144,12 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             try await syncEngine.sync(afterLocalChange: afterLocalChange)
             lastSyncError = nil
+            lastSyncedAt = .now
+            defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
             // The server recomputes recovery from what was just pushed.
             await trainingState.refresh()
         } catch {
-            lastSyncError = String(describing: error)
+            lastSyncError = SyncStatusText.message(for: error)
         }
     }
 
@@ -243,6 +254,8 @@ final class AppModel {
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
         defaults.removeObject(forKey: SyncEngine.cursorKey)
+        defaults.removeObject(forKey: Self.lastSyncedAtKey)
+        lastSyncedAt = nil
         HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
     }

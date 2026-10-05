@@ -64,7 +64,25 @@ struct SettingsView: View {
             }
             Section {
                 NavigationLink("Import from Hevy") { HevyImportView() }
-                Button("Sync now") { Task { await app.syncNow() } }
+                Button { Task { await app.syncNow() } } label: {
+                    HStack {
+                        Text("Sync now")
+                        Spacer()
+                        if app.isSyncing {
+                            ProgressView()
+                        } else {
+                            TimelineView(.periodic(from: .now, by: 30)) { context in
+                                Text(SyncStatusText.describe(lastSyncedAt: app.lastSyncedAt, now: context.date))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .disabled(app.isSyncing)
+                .accessibilityIdentifier("syncNow")
+                if let error = app.lastSyncError {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
                 LabeledContent("Pending changes", value: "\(LocalStore.pendingChanges(context))")
                 if rejectedChanges > 0 {
                     LabeledContent("Rejected by server", value: "\(rejectedChanges)")
@@ -83,6 +101,7 @@ struct SettingsView: View {
                 } label: {
                     Label("Claude & API keys", systemImage: "key")
                 }
+                .accessibilityIdentifier("apiKeys")
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
             Section("About") {

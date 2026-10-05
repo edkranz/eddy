@@ -113,7 +113,7 @@ struct TodayView: View {
                     }
                 }
                 if let error = app.lastSyncError {
-                    Section { Text("Sync: \(error)").font(.footnote).foregroundStyle(.secondary) }
+                    Section { Text(error).font(.footnote).foregroundStyle(.secondary) }
                 }
             }
             .navigationTitle("Today")
