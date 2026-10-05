@@ -127,10 +127,7 @@ export async function logFood(deps: FoodsDeps, rawInput: unknown): Promise<LogFo
     ]);
   }
 
-  const ctx = await loadProteinContext(deps.db, deps.userId);
-  const nowMs = Date.parse(now);
-  const today = proteinSummary({ now: nowMs, timezone: ctx.timezone, bodyweightKg: ctx.bodyweightKg,
-    proteinGPerKg: ctx.proteinGPerKg, foodLogs: await loadFoodLogs(deps.db, deps.userId, nowMs) });
+  const today = await proteinToday(deps.db, deps.userId, Date.parse(now));
   return {
     dry_run: input.dry_run ?? false,
     at,
@@ -138,6 +135,13 @@ export async function logFood(deps: FoodsDeps, rawInput: unknown): Promise<LogFo
     total_protein_g: r1(resolved.reduce((s, r) => s + r.protein_g, 0)),
     today,
   };
+}
+
+/** Today's protein summary (TrainingState.protein) after a write. */
+export async function proteinToday(db: D1Database, userId: string, nowMs: number): Promise<ProteinState> {
+  const ctx = await loadProteinContext(db, userId);
+  return proteinSummary({ now: nowMs, timezone: ctx.timezone, bodyweightKg: ctx.bodyweightKg,
+    proteinGPerKg: ctx.proteinGPerKg, foodLogs: await loadFoodLogs(db, userId, nowMs) });
 }
 
 export async function getProteinLog(deps: FoodsDeps, rawInput: unknown): Promise<ProteinLogResult> {
