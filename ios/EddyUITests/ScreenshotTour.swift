@@ -92,12 +92,13 @@ final class ScreenshotTour: XCTestCase {
         // Train
         tab("Train")
         snap("train")
-        open(app.buttons["Mobility routines"].firstMatch)
+        open(app.buttons["Skills"].firstMatch)
+        snap("train-skills")
+        open(app.buttons["Mobility"].firstMatch)
         snap("mobility")
-        back()
-        open(app.buttons["Exercise library"].firstMatch)
+        open(app.buttons["Exercises"].firstMatch)
         snap("exercise-library")
-        back()
+        open(app.buttons["Routines"].firstMatch)
         open(app.buttons["routine-Push Day"].firstMatch)
         snap("routine")
         back()
@@ -105,10 +106,10 @@ final class ScreenshotTour: XCTestCase {
         // Body
         tab("Body")
         snap("body-recovery")
-        open(app.buttons["Skills"].firstMatch)
-        snap("body-skills")
         open(app.buttons["Measurements"].firstMatch)
         snap("body-measurements")
+        open(app.buttons["Photos"].firstMatch)
+        snap("body-photos")
 
         // History
         tab("History")
@@ -148,7 +149,7 @@ final class ScreenshotTour: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
 
         tab("Train")
-        open(app.buttons["Exercise library"].firstMatch)
+        open(app.buttons["Exercises"].firstMatch)
         for (name, file) in [("Dumbbell Bicep Curl", "exercise-gif"), ("Band Shoulder Dislocate", "exercise-youtube")] {
             let search = app.searchFields.firstMatch
             open(search)
@@ -163,7 +164,7 @@ final class ScreenshotTour: XCTestCase {
         }
         tab("Train")   // a second tap pops to the Train root
         tab("Train")
-        open(app.buttons["Mobility routines"].firstMatch)
+        open(app.buttons["Mobility"].firstMatch)
         if open(app.buttons["Start"].firstMatch) {
             Thread.sleep(forTimeInterval: 6)
             snap("guided-player")
@@ -208,8 +209,25 @@ final class ScreenshotTour: XCTestCase {
             back()
         }
 
-        // Live workout from a routine with a superset
+        // Train → Skills: long press and swipe to delete a goal
         tab("Train")
+        open(app.buttons["Skills"].firstMatch)
+        snap("train-skills")
+        let goal = app.buttons["skill-goal-handstand"].firstMatch
+        if goal.waitForExistence(timeout: 5) {
+            goal.press(forDuration: 1.2)
+            snap("skill-delete-menu")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+            goal.swipeLeft()
+            snap("skill-delete-swipe")
+            open(app.buttons["Delete"].firstMatch)
+            snap("skill-deleted")
+        } else {
+            XCTFail("Missing skill goal")
+        }
+        open(app.buttons["Routines"].firstMatch)
+
+        // Live workout from a routine with a superset
         open(app.buttons["routine-Upper A"].firstMatch)
         open(app.buttons["startRoutine"].firstMatch)
         XCTAssertTrue(app.buttons["exerciseName-0"].waitForExistence(timeout: 10))
@@ -227,9 +245,19 @@ final class ScreenshotTour: XCTestCase {
             snap("superset-picker")
             open(app.buttons["Cancel"].firstMatch)
         }
+        // Swap sheet: search first, suggestions, then the library
+        if open(app.buttons["exerciseMenu-1"].firstMatch), open(app.buttons["Swap exercise"].firstMatch) {
+            Thread.sleep(forTimeInterval: 1)
+            snap("swap-sheet")
+            open(app.buttons["Cancel"].firstMatch)
+        }
         // Rest timer
         if open(app.buttons["complete-0-0"].firstMatch) {
             snap("rest-timer")
+        }
+        // Discard sits in the top bar, behind a confirmation
+        if open(app.buttons["discardWorkout"].firstMatch) {
+            snap("discard-confirm")
         }
     }
 

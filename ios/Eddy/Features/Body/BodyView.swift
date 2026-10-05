@@ -1,18 +1,18 @@
 import SwiftUI
 
 enum BodySegment: String, CaseIterable, Identifiable {
-    case recovery, skills, measurements
+    case recovery, measurements, photos
     var id: String { rawValue }
     var title: String {
         switch self {
         case .recovery: "Recovery"
-        case .skills: "Skills"
         case .measurements: "Measurements"
+        case .photos: "Photos"
         }
     }
 }
 
-/// Body tab (spec §10): Recovery (M3), Skills (M5) and Measurements (M2).
+/// Body tab: Recovery (M3), Measurements (M2) and progress photos. Skills live in Train.
 struct BodyView: View {
     @State private var segment: BodySegment = .recovery
 
@@ -24,11 +24,12 @@ struct BodyView: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
+                .padding(.bottom, 8)
                 .accessibilityIdentifier("bodySegment")
                 switch segment {
                 case .recovery: RecoveryView()
-                case .skills: SkillsView()
                 case .measurements: MeasurementsView()
+                case .photos: ProgressPhotosView()
                 }
             }
             .navigationTitle("Body")

@@ -6,7 +6,7 @@ struct SkillGoalRoute: Hashable {
     let skillId: String
 }
 
-/// Body → Skills: the active goals with progress toward the next step.
+/// Train → Skills: the active goals with progress toward the next step.
 struct SkillsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
