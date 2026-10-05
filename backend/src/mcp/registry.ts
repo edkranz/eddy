@@ -13,6 +13,7 @@ import { registerProfileTools } from './tools/profiles';
 import { registerProteinTools } from './tools/protein';
 import { registerRoutineTools } from './tools/routines';
 import { registerSettingsTools } from './tools/settings';
+import { registerSkillLoggingTools } from './tools/skill-logging';
 import { registerSkillsTools } from './tools/skills';
 import { registerTrainingTools } from './tools/training';
 import { registerWorkoutTools } from './tools/workouts';
@@ -38,5 +39,6 @@ export const MCP_REGISTRARS: McpRegistrar[] = [
   registerEquipmentTools,
   registerBodyTools,
   registerFoodTools,
+  registerSkillLoggingTools,
   registerDocsAndPrompts,
 ];
