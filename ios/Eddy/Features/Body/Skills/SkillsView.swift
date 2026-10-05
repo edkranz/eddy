@@ -9,6 +9,7 @@ struct SkillGoalRoute: Hashable {
 /// Body → Skills: the active goals with progress toward the next step.
 struct SkillsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<SkillGoal> { $0.active && $0.deletedAt == nil }, sort: \SkillGoal.startedAt)
     private var goals: [SkillGoal]
     @Query(sort: \Skill.name) private var skills: [Skill]
@@ -36,6 +37,12 @@ struct SkillsView: View {
                     )
                 }
                 .accessibilityIdentifier("skill-goal-\(goal.skillId)")
+                .swipeActions {
+                    Button("Delete", role: .destructive) { delete(goal) }
+                }
+                .contextMenu {
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }
+                }
             }
         }
         .navigationDestination(for: SkillGoalRoute.self) { route in
@@ -49,6 +56,11 @@ struct SkillsView: View {
         .sheet(isPresented: $showingAddGoal) { AddSkillGoalSheet() }
         .task(id: goals.map(\.skillId)) { await refreshAll() }
         .refreshable { await refreshAll() }
+    }
+
+    private func delete(_ goal: SkillGoal) {
+        try? SkillGoalActions.delete(goal, context: context)
+        app.requestSync()
     }
 
     private func refreshAll() async {

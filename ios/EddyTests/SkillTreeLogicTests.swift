@@ -108,6 +108,22 @@ struct SkillGoalActionsTests {
         #expect(goal.stepHistory.map(\.stepId) == ["planche-lean", "planche-frog-stand"])
     }
 
+    /// Delete is a synced tombstone (the server and MCP's delete_skill_goal see it); re-adding starts a fresh goal.
+    @Test func deleteTombstonesTheGoal() throws {
+        let container = try seeded()
+        let context = container.mainContext
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        try context.save()
+        goal.needsSync = false
+        try SkillGoalActions.delete(goal, context: context, now: now)
+        #expect(goal.deletedAt == now)
+        #expect(goal.needsSync)
+        #expect(goal.toRow()["deleted_at"] != .null)
+        let again = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        #expect(again.id != goal.id)
+    }
+
     @Test func logMeasurementInsertsADirtyRow() throws {
         let container = try seeded()
         let at = Date(timeIntervalSince1970: 1_790_000_000)
