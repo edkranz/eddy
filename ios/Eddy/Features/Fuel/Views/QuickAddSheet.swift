@@ -24,7 +24,7 @@ struct QuickAddSheet: View {
                         Text("g").foregroundStyle(.secondary)
                     }
                 }
-                Section("Label (optional)") {
+                Section("Label") {
                     TextField("e.g. Protein shake", text: $note)
                 }
             }

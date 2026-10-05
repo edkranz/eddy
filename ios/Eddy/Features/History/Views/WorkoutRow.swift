@@ -8,12 +8,9 @@ struct WorkoutRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(workout.name).font(.headline)
-            HStack {
-                Text(workout.startedAt, format: Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute())
-                if let end = workout.endedAt {
-                    Text("· \(UnitFormatter.duration(end.timeIntervalSince(workout.startedAt)))")
-                }
-            }
+            // One Text, so a long line wraps between words instead of squeezing two side-by-side columns.
+            Text(workout.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute())
+                 + (workout.endedAt.map { " · " + UnitFormatter.duration($0.timeIntervalSince(workout.startedAt)) } ?? ""))
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }

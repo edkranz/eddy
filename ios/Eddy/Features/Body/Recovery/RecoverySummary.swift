@@ -1,11 +1,11 @@
 import Foundation
 
 enum RecoverySummary {
-    /// "14 of 22 muscles ready" (ready = ≥ 90%), or "No recovery data yet".
+    /// "14 of 22 ready" (ready = ≥ 90%), or "No recovery data yet".
     static func headline(_ muscles: [TrainingState.MuscleState]) -> String {
         guard !muscles.isEmpty else { return "No recovery data yet" }
         let ready = muscles.filter { $0.recoveryPct >= 90 }.count
-        return "\(ready) of \(muscles.count) muscles ready"
+        return "\(ready) of \(muscles.count) ready"
     }
 
     /// Up to `limit` muscle names below 90%, least recovered first.

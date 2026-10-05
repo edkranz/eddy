@@ -26,7 +26,7 @@ struct MiniHeatmapCard: View {
                     Text(RecoverySummary.headline(store.state?.muscles ?? []))
                     let tired = RecoverySummary.mostFatigued(store.state?.muscles ?? [], names: names)
                     if !tired.isEmpty {
-                        Text("Still recovering: \(tired.joined(separator: ", "))")
+                        Text("Recovering: \(tired.joined(separator: ", "))")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Text(RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil,

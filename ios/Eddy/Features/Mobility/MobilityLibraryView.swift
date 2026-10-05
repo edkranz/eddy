@@ -28,8 +28,9 @@ struct MobilityLibraryView: View {
                     .buttonStyle(.borderedProminent)
                     let isInstalled = installed.contains(template.id)
                     Button { install(template) } label: {
-                        Text(isInstalled ? "In routines" : "Add to routines").lineLimit(1).frame(maxWidth: .infinity)
+                        Text(isInstalled ? "Added" : "Add").frame(maxWidth: .infinity)
                     }
+                    .accessibilityLabel(isInstalled ? "In my routines" : "Add to my routines")
                     .buttonStyle(.bordered)
                     .disabled(isInstalled)
                 }

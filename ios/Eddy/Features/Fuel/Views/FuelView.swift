@@ -27,6 +27,8 @@ struct FuelView: View {
     private var weights: [BodyMeasurement]
     @State private var sheet: FuelSheet?
     @State private var errorMessage: String?
+    /// Same height for every tile icon (SF Symbols differ), scaled with Dynamic Type.
+    @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 24
 
     init() {
         let since = Date.now.addingTimeInterval(-9 * 86_400)
@@ -54,14 +56,16 @@ struct FuelView: View {
                     ProteinRingView(summary: summary, size: 160)
                         .frame(maxWidth: .infinity)
                     HStack(spacing: 12) {
-                        actionButton("Quick add", systemImage: "plus.circle.fill", id: "fuel-quick-add") { sheet = .quickAdd }
+                        actionButton("Add", systemImage: "plus", id: "fuel-quick-add") { sheet = .quickAdd }
                         actionButton("Search", systemImage: "magnifyingglass", id: "fuel-search") { sheet = .search }
                         actionButton("Scan", systemImage: "barcode.viewfinder", id: "fuel-scan") { sheet = .scan }
                     }
                 }
                 .listRowBackground(Color.clear)
 
-                Section("Saved meals") { mealsRow }
+                if !meals.isEmpty {
+                    Section("Saved meals") { mealsRow }
+                }
 
                 Section {
                     if todayLogs.isEmpty {
@@ -105,34 +109,35 @@ struct FuelView: View {
     }
 
     private func actionButton(_ title: String, systemImage: String, id: String, action: @escaping () -> Void) -> some View {
+        // Icon over a one-word title: three equal tiles that never wrap mid-word.
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 4) {
+                Image(systemName: systemImage).font(.title3).frame(height: iconHeight)
+                Text(title).font(.subheadline).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
         }
         .buttonStyle(.bordered)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityIdentifier(id)
     }
 
-    @ViewBuilder
     private var mealsRow: some View {
-        if meals.isEmpty {
-            Text("Log food, then “Save as meal” for one-tap logging.").foregroundStyle(.secondary)
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(meals) { meal in
-                        Button { perform { _ = try store.logMeal(meal) } } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(meal.name).font(.subheadline.bold()).lineLimit(1)
-                                Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(10)
-                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(meals) { meal in
+                    Button { perform { _ = try store.logMeal(meal) } } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(meal.name).font(.subheadline.bold()).lineLimit(1)
+                            Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.caption).foregroundStyle(.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }
-                        }
+                        .padding(10)
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }
                     }
                 }
             }

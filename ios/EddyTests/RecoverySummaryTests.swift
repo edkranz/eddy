@@ -9,7 +9,7 @@ struct RecoverySummaryTests {
 
     @Test func headline() {
         #expect(RecoverySummary.headline([]) == "No recovery data yet")
-        #expect(RecoverySummary.headline([m("chest", 95), m("quads", 50), m("lats", 90)]) == "2 of 3 muscles ready")
+        #expect(RecoverySummary.headline([m("chest", 95), m("quads", 50), m("lats", 90)]) == "2 of 3 ready")
     }
     @Test func mostFatigued() {
         let names = ["quads": "Quads", "chest": "Chest"]

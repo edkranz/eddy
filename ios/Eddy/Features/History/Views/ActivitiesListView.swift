@@ -42,7 +42,7 @@ struct ActivityRow: View {
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.title).font(.headline)
-                Text(activity.startedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: timeZone)))
+                Text(activity.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute()))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
