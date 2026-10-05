@@ -25,6 +25,16 @@ struct AppShellTests {
         #expect(state.muscles.first?.readyAt != nil)
     }
 
+    /// `-eddy-demo-data` (screenshots) colours the whole body map: all 22 muscles, spread across the ramp.
+    @Test func demoTrainingStateCoversEveryMuscle() throws {
+        let state = try TrainingState.decode(UITestSeeder.trainingStateJSON(demo: true))
+        #expect(state.muscles.count == 22)
+        #expect(Set(state.muscles.map(\.id)) == Set(BodyMapArtworkTests.canonical))
+        #expect(state.muscles.contains { $0.recoveryPct < 60 })
+        #expect(state.muscles.contains { $0.recoveryPct >= 60 && $0.recoveryPct < 90 })
+        #expect(state.muscles.contains { $0.recoveryPct >= 90 })
+    }
+
     @Test func startFinishAndCloseWorkout() throws {
         let app = AppModel(uiTesting: true)
         let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first)

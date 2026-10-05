@@ -6,18 +6,28 @@ enum BodyMapSide: String, CaseIterable, Sendable, Identifiable {
     var title: String { self == .front ? "Front" : "Back" }
 }
 
-/// One canonical muscle and its body-map region ids (muscles.musclemap_ids).
+/// One canonical muscle and its body-map region ids ("<front|back>:<region>", muscles.musclemap_ids).
 struct MuscleMapping: Equatable, Sendable {
     var id: String
-    var musclemapIds: [String]
+    var name: String
+    var regionIds: [String]
 }
 
-/// Spec §10: the heatmap is behind a protocol so a 3D implementation can replace MuscleMap later.
-/// `recovery` maps canonical muscle id → recovery %. `onSelect` receives the canonical muscle
-/// ids under the tapped region (several when muscles share a region, e.g. lats + upper_back).
+struct BodyMapOptions: Equatable, Sendable {
+    /// Views drawn side by side, left to right.
+    var sides: [BodyMapSide] = BodyMapSide.allCases
+    /// Tap to select, pinch to zoom, drag to pan when zoomed, double-tap to reset.
+    var interactive = true
+    /// Muscle names appear once the map is zoomed in.
+    var showsLabels = true
+}
+
+/// Spec §10: the heatmap is behind a protocol so another renderer (e.g. 3D) can replace it.
+/// `recovery` maps canonical muscle id → recovery %, `selected` lists the highlighted muscles and
+/// `onSelect` receives the canonical muscle ids under a tapped region.
 protocol BodyMapView: View {
-    init(side: BodyMapSide, female: Bool, muscles: [MuscleMapping], recovery: [String: Double],
+    init(muscles: [MuscleMapping], recovery: [String: Double], selected: [String], options: BodyMapOptions,
          onSelect: @escaping ([String]) -> Void)
 }
 
-typealias DefaultBodyMap = MuscleMapBodyView
+typealias DefaultBodyMap = AnatomyBodyMap

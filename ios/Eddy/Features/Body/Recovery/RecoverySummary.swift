@@ -19,8 +19,26 @@ enum RecoverySummary {
     /// "Ready now" when readyAt is nil, otherwise e.g. "Ready Thu 2:50 AM" in `timeZone` (Settings → time zone).
     static func readyText(_ readyAt: Date?, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
         guard let readyAt else { return "Ready now" }
-        let style = Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).hour().minute()
-        return "Ready \(readyAt.formatted(style))"
+        return "Ready \(dayTimeText(readyAt, timeZone: timeZone, locale: locale))"
+    }
+
+    /// "Thu 2:50 AM" in `timeZone`.
+    static func dayTimeText(_ date: Date, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).hour().minute())
+    }
+
+    /// "Ready" once `readyAt` has passed (or is nil), else "Ready in 20 min", "Ready in 6 h" (< 48 h) or "Ready in 3 d".
+    static func readyInText(_ readyAt: Date?, now: Date = .now) -> String {
+        guard let readyAt, readyAt > now else { return "Ready" }
+        let seconds = readyAt.timeIntervalSince(now)
+        if seconds < 3_600 { return "Ready in \(max(1, Int((seconds / 60).rounded(.up)))) min" }
+        if seconds < 48 * 3_600 { return "Ready in \(max(1, Int((seconds / 3_600).rounded()))) h" }
+        return "Ready in \(Int((seconds / 86_400).rounded())) d"
+    }
+
+    /// "7 / 10–20 sets"
+    static func weeklySetsText(_ m: TrainingState.MuscleState) -> String {
+        "\(NumberText.short(m.weeklyHardSets)) / \(NumberText.short(m.targetMin))–\(NumberText.short(m.targetMax)) sets"
     }
 
     /// "3 of 10–20 hard sets"

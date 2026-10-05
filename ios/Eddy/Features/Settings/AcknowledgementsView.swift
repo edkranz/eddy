@@ -58,7 +58,7 @@ struct AcknowledgementsView: View {
         Entry(name: "USDA FoodData Central",
               detail: "Fallback food data by the U.S. Department of Agriculture — CC0 1.0 (public domain)",
               url: "https://fdc.nal.usda.gov"),
-        Entry(name: "MuscleMap", detail: "Body heatmap by Melih Colpan — MIT License",
+        Entry(name: "MuscleMap", detail: "Body map artwork derived from MuscleMap by Melih Colpan — MIT License",
               url: "https://github.com/melihcolpan/MuscleMap", license: muscleMapLicense),
     ]
 
