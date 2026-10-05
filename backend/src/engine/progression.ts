@@ -95,6 +95,22 @@ function repRange(ex: EngineExercise, t: TemplateTarget | undefined): { min: num
   return ex.mechanic === 'isolation' ? DEFAULT_REP_RANGE.isolation : DEFAULT_REP_RANGE.compound;
 }
 
+const isHoldTracking = (ex: EngineExercise) => ex.trackingType === 'hold' || ex.trackingType === 'hold_per_side';
+
+/**
+ * Working (normal/failure) sets of the latest session that has any with a rep count (or a hold time, for holds).
+ * Sets with no reps, such as negatives Hevy logged as timed sets, cannot seed a rep target, so they are skipped
+ * and an all-timed session falls back to the one before it.
+ */
+function latestWorkingSets(ex: EngineExercise, sessions: ExerciseSession[]): EngineSet[] {
+  const counts = isHoldTracking(ex) ? (s: EngineSet) => (s.holdS ?? 0) > 0 : (s: EngineSet) => (s.reps ?? 0) > 0;
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const work = pairSides(sessions[i]!.sets.filter((s) => isWorkingSet(s) && counts(s)));
+    if (work.length > 0) return work;
+  }
+  return [];
+}
+
 /**
  * Spec §7.3 double progression, from the LATEST session's working (normal/failure) sets.
  * Returns null for duration/distance exercises or when there are no working sets.
@@ -102,9 +118,8 @@ function repRange(ex: EngineExercise, t: TemplateTarget | undefined): { min: num
 export function nextTarget(
   ex: EngineExercise, sessions: ExerciseSession[], template: TemplateTarget | undefined, inv: PlateInventory,
 ): NextTarget | null {
-  const latest = sessions.at(-1);
-  if (!latest) return null;
-  const work = pairSides(latest.sets.filter(isWorkingSet));
+  if (sessions.length === 0) return null;
+  const work = latestWorkingSets(ex, sessions);
   if (work.length === 0) return null;
   const rirTarget = template?.rirTarget ?? DEFAULT_RIR_TARGET;
   const meetsRir = (s: EngineSet) => effectiveRir(s.rir, s.type) >= rirTarget;
@@ -115,7 +130,7 @@ export function nextTarget(
 
   if (ex.trackingType === 'duration' || ex.trackingType === 'distance_duration') return null;
 
-  if (ex.trackingType === 'hold' || ex.trackingType === 'hold_per_side') {
+  if (isHoldTracking(ex)) {
     const holds = work.map((s) => s.holdS ?? 0);
     const goal = template?.holdS ?? null;
     if (goal !== null && work.every((s) => (s.holdS ?? 0) >= goal && meetsRir(s))) {
