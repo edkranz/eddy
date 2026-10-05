@@ -1,5 +1,6 @@
 import { ApiError } from '../lib/errors';
 import { loadCatalog, primaryMuscles, secondaryMuscles, type CatalogExercise } from './catalog';
+import { rankExercises, searchTokens } from './ranking';
 import { suggestExercises } from './suggest';
 
 export const EXERCISE_CATEGORIES = ['strength', 'calisthenics', 'stretch', 'mobility', 'cardio'] as const;
@@ -15,9 +16,17 @@ export interface SearchHit {
 }
 export interface SearchResult { results: SearchHit[]; total: number; note?: string }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-export function searchCatalog(catalog: Iterable<CatalogExercise>, muscleIds: Set<string>, query: SearchQuery): SearchResult {
+/**
+ * Filters by muscle, equipment and category, then ranks text matches with the shared algorithm in `ranking.ts`
+ * (exact > starts with > whole words > word prefixes > fuzzy > alias; logged exercises first). Without `q` the
+ * results are alphabetical.
+ */
+export function searchCatalog(
+  catalog: Iterable<CatalogExercise>,
+  muscleIds: Set<string>,
+  query: SearchQuery,
+  history: ReadonlyMap<string, number> = new Map(),
+): SearchResult {
   const muscle = query.muscle?.trim().toLowerCase();
   if (muscle && !muscleIds.has(muscle)) {
     throw new ApiError(400, 'bad_request', `unknown muscle '${query.muscle}'; valid muscles: ${[...muscleIds].sort().join(', ')}`);
@@ -27,27 +36,22 @@ export function searchCatalog(catalog: Iterable<CatalogExercise>, muscleIds: Set
     throw new ApiError(400, 'bad_request', `unknown category '${query.category}'; valid categories: ${EXERCISE_CATEGORIES.join(', ')}`);
   }
   const equipment = query.equipment?.trim().toLowerCase();
-  const tokens = query.q ? norm(query.q).split(' ').filter(Boolean) : [];
   const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
   const all = [...catalog];
 
-  const matches = all.filter((e) => {
+  const filtered = all.filter((e) => {
     if (category && e.category !== category) return false;
     if (muscle && !e.muscles.some((m) => m.muscle_id === muscle)) return false;
     if (equipment) {
       const eq = e.equipment.map((x) => x.toLowerCase());
       if (BODYWEIGHT.has(equipment) ? eq.length > 0 : !eq.includes(equipment)) return false;
     }
-    if (tokens.length) {
-      const hay = norm(`${e.id} ${e.name} ${e.aliases.join(' ')}`);
-      if (!tokens.every((t) => hay.includes(t))) return false;
-    }
     return true;
   });
-
-  const q = query.q ? norm(query.q) : '';
-  const rank = (e: CatalogExercise) => (norm(e.name) === q || norm(e.id) === q ? 0 : norm(e.name).startsWith(q) ? 1 : 2);
-  matches.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const hasText = searchTokens(query.q ?? '').length > 0;
+  const matches = hasText
+    ? rankExercises(query.q!, filtered, { history }).map((r) => r.item)
+    : filtered.sort((a, b) => a.name.localeCompare(b.name));
 
   const results = matches.slice(0, limit).map((e) => ({
     exercise_id: e.id, name: e.name, category: e.category, equipment: e.equipment,
@@ -66,8 +70,18 @@ export function searchCatalog(catalog: Iterable<CatalogExercise>, muscleIds: Set
   return out;
 }
 
+/** exercise_id → how many live workout entries the user has for it. */
+export async function exerciseHistory(db: D1Database, userId: string): Promise<Map<string, number>> {
+  const { results } = await db
+    .prepare(`SELECT exercise_id, COUNT(*) AS n FROM workout_exercises WHERE user_id = ? AND deleted_at IS NULL GROUP BY exercise_id`)
+    .bind(userId)
+    .all<{ exercise_id: string; n: number }>();
+  return new Map(results.map((r) => [r.exercise_id, r.n]));
+}
+
 export async function searchExercises(db: D1Database, userId: string, query: SearchQuery): Promise<SearchResult> {
   const catalog = await loadCatalog(db, userId);
   const { results } = await db.prepare('SELECT id FROM muscles').all<{ id: string }>();
-  return searchCatalog(catalog.values(), new Set(results.map((r) => r.id)), query);
+  const history = query.q ? await exerciseHistory(db, userId) : new Map<string, number>();
+  return searchCatalog(catalog.values(), new Set(results.map((r) => r.id)), query, history);
 }
