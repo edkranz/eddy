@@ -5,7 +5,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
-    @Query(TodayView.recent) private var recent: [Workout]
+    @Query(TodayQueries.recent) private var recent: [Workout]
     @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }, sort: \PlannedWorkout.date) private var plans: [PlannedWorkout]
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
@@ -14,13 +14,6 @@ struct TodayView: View {
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
-
-    static var recent: FetchDescriptor<Workout> {
-        var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
-                                         sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-        d.fetchLimit = 5
-        return d
-    }
 
     private var today: String { TodayPlanner.localDateString(.now, timeZone: app.timeZone) }
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
@@ -166,5 +159,15 @@ struct TodayView: View {
             try? context.save()
             app.syncSoon()
         }
+    }
+}
+
+/// Kept outside `TodayView`: `@Query(TodayView.recent)` is a circular macro reference that Xcode 27's compiler rejects.
+enum TodayQueries {
+    static var recent: FetchDescriptor<Workout> {
+        var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
+                                         sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        d.fetchLimit = 5
+        return d
     }
 }

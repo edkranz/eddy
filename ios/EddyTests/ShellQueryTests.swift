@@ -16,6 +16,6 @@ struct ShellQueryTests {
         deleted.deletedAt = t0
         context.insert(deleted)
         try context.save()
-        #expect(try context.fetch(TodayView.recent).map(\.name) == ["W6", "W5", "W4", "W3", "W2"])
+        #expect(try context.fetch(TodayQueries.recent).map(\.name) == ["W6", "W5", "W4", "W3", "W2"])
     }
 }
