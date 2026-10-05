@@ -8,10 +8,12 @@ import { insertWorkout } from './m4-fixtures';
 import { createTestUser } from './helpers';
 
 interface Case { query: string; top: string[]; history?: Record<string, number> }
+/** Test names travel in an HTTP header in the workers pool, so keep them ASCII. */
+const ascii = (s: string) => JSON.stringify(s).replace(/[^\x20-\x7e]/g, '?');
 
 describe('exercise search normalisation (shared fixture)', () => {
   for (const { input, expected } of fixture.normalize) {
-    it(`${JSON.stringify(input)} → ${JSON.stringify(expected)}`, () => {
+    it(`${ascii(input)} -> ${JSON.stringify(expected)}`, () => {
       expect(normalizeSearchText(input)).toBe(expected);
       expect(searchTokens(input).join(' ')).toBe(expected);
     });
@@ -24,7 +26,7 @@ describe('exercise search ranking (shared fixture, real reference catalog)', asy
   const muscles = new Set((await env.DB.prepare('SELECT id FROM muscles').all<{ id: string }>()).results.map((r) => r.id));
 
   for (const c of fixture.cases as Case[]) {
-    it(`${JSON.stringify(c.query)}${c.history ? ' with history' : ''} → ${c.top.join(', ')}`, () => {
+    it(`${ascii(c.query)}${c.history ? ' with history' : ''} -> ${c.top.join(', ')}`, () => {
       const history = new Map(Object.entries(c.history ?? {}));
       const ranked = rankExercises(c.query, catalog, { history }).map((r) => r.item.id);
       expect(ranked.slice(0, c.top.length)).toEqual(c.top);
