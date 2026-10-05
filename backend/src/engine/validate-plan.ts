@@ -13,7 +13,8 @@ import { isStretchExercise } from './stretch';
 export const UNDER_RECOVERED_PCT = 85;
 const WEEK_MS = 7 * 86_400_000;
 /** Equipment `[]` means body weight (contracts §12.3); these legacy strings are treated the same. */
-const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none']);
+// 'other' is free-exercise-db's catch-all (inverted row, etc.): it names no real kit, so it can't be missing.
+const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none', 'other']);
 
 export interface PlanExercise {
   id: string;

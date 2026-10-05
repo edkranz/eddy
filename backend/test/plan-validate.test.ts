@@ -1,3 +1,4 @@
+import { equipmentMissingRule } from '../src/engine/validate-plan';
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { writeSyncedRow } from '../src/db/server-write';
@@ -61,6 +62,15 @@ describe('validatePlanForUser', () => {
     const eq = r.warnings.filter((w) => w.code === 'equipment_missing');
     expect(eq).toHaveLength(1);
     expect(eq[0]!.exercise_id).toBe(ex.bench);
+  });
+
+  it("never flags the catch-all equipment 'other' (e.g. free-exercise-db's inverted row)", () => {
+    const ctx = {
+      profile: { name: 'Gym', equipment: ['barbell'] },
+      plan: { doc: { v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'inverted-row', sets: [{ type: 'normal' }] }] }] } },
+      exercises: new Map([['inverted-row', { id: 'inverted-row', name: 'Inverted Row', equipment: ['other'] }]]),
+    } as unknown as Parameters<typeof equipmentMissingRule>[0];
+    expect(equipmentMissingRule(ctx)).toEqual([]);
   });
 
   it('includes earlier planned sessions, but not skipped ones', async () => {
