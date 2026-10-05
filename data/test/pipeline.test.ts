@@ -167,8 +167,10 @@ describe('emit', () => {
     const ref = buildReference(inputs());
     const lines = toSql(ref).trimEnd().split('\n');
     expect(lines).toHaveLength(22 + 2 + 1);
-    expect(lines.every((l) => l.startsWith('INSERT OR REPLACE INTO ') && l.endsWith(');'))).toBe(true);
-    expect(lines.at(-1)).toBe("INSERT OR REPLACE INTO reference_meta (key, value) VALUES ('version', '1');");
+    expect(lines.every((l) => l.startsWith('INSERT INTO ') && l.endsWith(';'))).toBe(true);
+    expect(lines.at(-1)).toBe(
+      "INSERT INTO reference_meta (key, value) VALUES ('version', '1') ON CONFLICT(key) DO UPDATE SET (value) = (excluded.value) WHERE (reference_meta.value) IS NOT (excluded.value);",
+    );
     expect(lines.find((l) => l.includes("'barbell-squat'"))).toContain(`'["Squat, don''t bounce."]'`);
   });
   it('writes JSON that parses back to the reference', () => {
@@ -227,11 +229,11 @@ describe('buildReference with skills', () => {
 
   it('writes skill rows to SQL, one statement per line, before the version', () => {
     const lines = toSql(buildReference(inputs({ skills: [ladder()] }))).trimEnd().split('\n');
-    expect(lines).toContain('DELETE FROM skill_step_prereqs;');
-    expect(lines).toContain("INSERT INTO skill_step_prereqs (step_id, requires_step_id) VALUES ('pull-two', 'pull-one');");
-    expect(lines.filter((l) => l.startsWith('INSERT OR REPLACE INTO skill_steps '))).toHaveLength(2);
+    expect(lines).toContain("DELETE FROM skill_step_prereqs WHERE (step_id, requires_step_id) NOT IN (VALUES ('pull-two', 'pull-one'));");
+    expect(lines).toContain("INSERT OR IGNORE INTO skill_step_prereqs (step_id, requires_step_id) VALUES ('pull-two', 'pull-one');");
+    expect(lines.filter((l) => l.startsWith('INSERT INTO skill_steps '))).toHaveLength(2);
     expect(lines.every((l) => l.endsWith(';') && !l.startsWith('--'))).toBe(true);
-    expect(lines.at(-1)).toBe("INSERT OR REPLACE INTO reference_meta (key, value) VALUES ('version', '1');");
+    expect(lines.at(-1)).toMatch(/^INSERT INTO reference_meta \(key, value\) VALUES \('version', '1'\) ON CONFLICT/);
   });
 
   it('writes skill JSON that parses back to the reference', () => {

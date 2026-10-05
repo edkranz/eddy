@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Criterion } from '../../backend/src/shared/skills';
+import { upsertSql } from './sql';
 
 const Slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be a kebab-case slug');
 
@@ -177,21 +178,26 @@ const q = (v: string | number | null): string =>
 
 export function skillRowsToSql(rows: SkillRows): string {
   // One statement per line and no comment lines: backend/vitest.config.ts runs each line as a statement.
+  // Unchanged rows are left alone (see upsertSql), so re-running the seed writes nothing.
   const lines: string[] = [];
   for (const s of rows.skills) {
-    lines.push(
-      `INSERT OR REPLACE INTO skills (id, name, kind, straight_arm, description, ref_version) VALUES (${q(s.id)}, ${q(s.name)}, ${q(s.kind)}, ${s.straight_arm ? 1 : 0}, ${q(s.description)}, ${s.ref_version});`,
-    );
+    lines.push(upsertSql('skills', ['id'], ['id', 'name', 'kind', 'straight_arm', 'description', 'ref_version'], [
+      q(s.id), q(s.name), q(s.kind), s.straight_arm ? '1' : '0', q(s.description), q(s.ref_version),
+    ]));
   }
   for (const st of rows.skill_steps) {
-    lines.push(
-      `INSERT OR REPLACE INTO skill_steps (id, skill_id, sort, exercise_id, name, criterion, ref_version) VALUES (${q(st.id)}, ${q(st.skill_id)}, ${st.sort}, ${q(st.exercise_id)}, ${q(st.name)}, ${q(JSON.stringify(st.criterion))}, ${st.ref_version});`,
-    );
+    lines.push(upsertSql('skill_steps', ['id'], ['id', 'skill_id', 'sort', 'exercise_id', 'name', 'criterion', 'ref_version'], [
+      q(st.id), q(st.skill_id), q(st.sort), q(st.exercise_id), q(st.name), q(JSON.stringify(st.criterion)), q(st.ref_version),
+    ]));
   }
-  lines.push('DELETE FROM skill_step_prereqs;');
-  for (const p of rows.skill_step_prereqs) {
-    lines.push(`INSERT INTO skill_step_prereqs (step_id, requires_step_id) VALUES (${q(p.step_id)}, ${q(p.requires_step_id)});`);
-  }
+  // Drop only the edges that are gone, then add the new ones.
+  const edges = rows.skill_step_prereqs.map((p) => `(${q(p.step_id)}, ${q(p.requires_step_id)})`);
+  lines.push(
+    edges.length === 0
+      ? 'DELETE FROM skill_step_prereqs;'
+      : `DELETE FROM skill_step_prereqs WHERE (step_id, requires_step_id) NOT IN (VALUES ${edges.join(', ')});`,
+  );
+  for (const edge of edges) lines.push(`INSERT OR IGNORE INTO skill_step_prereqs (step_id, requires_step_id) VALUES ${edge};`);
   return `${lines.join('\n')}\n`;
 }
 

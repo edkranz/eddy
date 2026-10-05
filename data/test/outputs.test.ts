@@ -24,7 +24,7 @@ describe('committed reference outputs', () => {
   });
 
   it('have the SQL seed at the same version', () => {
-    expect(readFileSync(sqlPath, 'utf8')).toContain(`VALUES ('version', '${ref.version}');`);
+    expect(readFileSync(sqlPath, 'utf8')).toContain(`VALUES ('version', '${ref.version}') ON CONFLICT`);
     expect(read<{ version: number }>(new URL('data/version.json', root)).version).toBe(ref.version);
   });
 

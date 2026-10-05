@@ -92,6 +92,11 @@ pnpm seed:build    # regenerates backend/seed/reference.sql, ios/Eddy/Resources/
 The version only bumps when content changes, and each row keeps the version it last changed in, so
 `GET /v1/reference?since=N` returns real deltas. Commit the regenerated files.
 
+Every deploy runs `reference.sql`, so each statement is an upsert that leaves an unchanged row alone: re-running
+it writes no D1 rows (D1's free tier allows 100,000 rows written a day, and `INSERT OR REPLACE` used to spend about
+9,000 per deploy). After changing only the SQL emitter, `pnpm -C data emit-sql` rewrites the seed from
+`reference.json` without the fetched sources.
+
 ## Deploy
 
 ```bash

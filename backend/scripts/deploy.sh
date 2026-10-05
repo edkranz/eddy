@@ -56,6 +56,7 @@ if [[ $CHECK_ONLY == 1 ]]; then
 fi
 
 wr d1 migrations apply eddy --remote
+# Upserts that skip unchanged rows (data/src/sql.ts): an unchanged seed writes no D1 rows.
 wr d1 execute eddy --remote --file seed/reference.sql
 wr deploy
 if ! wr secret list --format json 2>/dev/null | grep -q '"SESSION_SECRET"'; then

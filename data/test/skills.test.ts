@@ -170,14 +170,14 @@ describe('skillRowsToSql', () => {
   it('escapes quotes and writes booleans and criterion JSON', () => {
     const sql = skillRowsToSql(buildSkillRows([file({ name: "Alpha's ladder", straight_arm: true })], 3));
     expect(sql).toContain(
-      "INSERT OR REPLACE INTO skills (id, name, kind, straight_arm, description, ref_version) VALUES ('alpha', 'Alpha''s ladder', 'strength', 1, 'A test ladder with enough words.', 3);",
+      "INSERT INTO skills (id, name, kind, straight_arm, description, ref_version) VALUES ('alpha', 'Alpha''s ladder', 'strength', 1, 'A test ladder with enough words.', 3) ON CONFLICT(id) DO UPDATE SET ",
     );
     expect(sql).toContain(
-      `INSERT OR REPLACE INTO skill_steps (id, skill_id, sort, exercise_id, name, criterion, ref_version) VALUES ('alpha-one', 'alpha', 1, 'ex-reps', 'One', '{"type":"reps","sets":3,"target":8,"max_rir":2}', 3);`,
+      `INSERT INTO skill_steps (id, skill_id, sort, exercise_id, name, criterion, ref_version) VALUES ('alpha-one', 'alpha', 1, 'ex-reps', 'One', '{"type":"reps","sets":3,"target":8,"max_rir":2}', 3) ON CONFLICT(id) DO UPDATE SET `,
     );
-    expect(sql).toContain('DELETE FROM skill_step_prereqs;');
-    expect(sql).toContain("INSERT INTO skill_step_prereqs (step_id, requires_step_id) VALUES ('alpha-two', 'alpha-one');");
-    expect(sql.indexOf('DELETE FROM skill_step_prereqs;')).toBeLessThan(sql.indexOf('INSERT INTO skill_step_prereqs'));
+    expect(sql).toContain("DELETE FROM skill_step_prereqs WHERE (step_id, requires_step_id) NOT IN (VALUES ('alpha-two', 'alpha-one'));");
+    expect(sql).toContain("INSERT OR IGNORE INTO skill_step_prereqs (step_id, requires_step_id) VALUES ('alpha-two', 'alpha-one');");
+    expect(sql.indexOf('DELETE FROM skill_step_prereqs')).toBeLessThan(sql.indexOf('INSERT OR IGNORE INTO skill_step_prereqs'));
   });
 
   it('writes NULL for steps without an exercise', () => {

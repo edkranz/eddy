@@ -1,11 +1,14 @@
 import { afcdNotice } from './attribution';
+import { upsertSql } from '../sql';
 import type { FoodSeed, ReferenceFood } from './types';
 
 /** Fixed timestamp for AFCD rows (Release 3 publication month) so builds are deterministic. */
 export const REFERENCE_FOOD_TIMESTAMP = '2025-12-01T00:00:00.000Z';
 
-const FOOD_COLUMNS =
-  'id, user_id, source, name, brand, barcode, protein_per_100g, kcal_per_100g, servings, ref_version, created_at, updated_at, deleted_at, server_seq';
+const FOOD_COLUMNS = [
+  'id', 'user_id', 'source', 'name', 'brand', 'barcode', 'protein_per_100g', 'kcal_per_100g', 'servings', 'ref_version',
+  'created_at', 'updated_at', 'deleted_at', 'server_seq',
+];
 
 function lit(v: string | number | null): string {
   if (v === null) return 'NULL';
@@ -45,10 +48,10 @@ export function assignFoodRefVersions(next: readonly FoodSeed[], previous: reado
 export function foodsToSql(foods: readonly ReferenceFood[]): string[] {
   if (foods.length === 0) return [];
   const header = afcdNotice().split('\n').map((l) => `-- ${l}`);
-  const inserts = foods.map((f) => `INSERT OR REPLACE INTO foods (${FOOD_COLUMNS}) VALUES (${[
+  const inserts = foods.map((f) => upsertSql('foods', ['id'], FOOD_COLUMNS, [
     lit(f.id), 'NULL', lit(f.source), lit(f.name), lit(f.brand), lit(f.barcode), lit(f.protein_per_100g),
     lit(f.kcal_per_100g), lit(JSON.stringify(f.servings)), lit(f.ref_version),
     lit(REFERENCE_FOOD_TIMESTAMP), lit(REFERENCE_FOOD_TIMESTAMP), 'NULL', '0',
-  ].join(', ')});`);
+  ]));
   return [...header, ...inserts];
 }

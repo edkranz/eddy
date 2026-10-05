@@ -1,5 +1,6 @@
 import { foodsToSql } from './foods/sql';
 import { skillRowsToSql } from './skills';
+import { upsertSql } from './sql';
 import type { ExerciseDef, ExerciseRow, Reference } from './types';
 
 /** created_at/updated_at for global reference rows. Fixed so rebuilding does not churn the outputs. */
@@ -30,9 +31,9 @@ export function sqlLiteral(v: unknown): string {
   return `'${s.replace(/'/g, "''")}'`;
 }
 
-function insert(table: string, row: Record<string, unknown>): string {
+function upsert(table: string, key: string, row: Record<string, unknown>): string {
   const cols = Object.keys(row);
-  return `INSERT OR REPLACE INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((c) => sqlLiteral(row[c])).join(', ')});`;
+  return upsertSql(table, [key], cols, cols.map((c) => sqlLiteral(row[c])));
 }
 
 const EXERCISE_COLUMNS = [
@@ -52,11 +53,11 @@ function pick<K extends string>(row: Record<string, unknown>, cols: readonly K[]
 /** backend/seed/reference.sql. Exactly one statement per line (backend/vitest.config.ts relies on it). */
 export function toSql(ref: Reference): string {
   const lines = [
-    ...ref.muscles.map((m) => insert('muscles', pick(m as unknown as Record<string, unknown>, MUSCLE_COLUMNS))),
-    ...ref.exercises.map((e) => insert('exercises', pick(e as unknown as Record<string, unknown>, EXERCISE_COLUMNS))),
+    ...ref.muscles.map((m) => upsert('muscles', 'id', pick(m as unknown as Record<string, unknown>, MUSCLE_COLUMNS))),
+    ...ref.exercises.map((e) => upsert('exercises', 'id', pick(e as unknown as Record<string, unknown>, EXERCISE_COLUMNS))),
     ...(ref.skills.length > 0 ? skillRowsToSql(ref).trimEnd().split('\n') : []),
     ...foodsToSql(ref.foods),
-    insert('reference_meta', { key: 'version', value: String(ref.version) }),
+    upsert('reference_meta', 'key', { key: 'version', value: String(ref.version) }),
   ];
   return lines.join('\n') + '\n';
 }

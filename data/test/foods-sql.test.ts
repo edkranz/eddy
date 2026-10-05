@@ -47,7 +47,7 @@ describe('foodsToSql', () => {
     expect(lines[0]).toMatch(/^-- Food composition data: Food Standards Australia New Zealand/);
     const inserts = lines.filter((l) => !l.startsWith('--'));
     expect(inserts).toHaveLength(1);
-    expect(inserts[0]).toMatch(/^INSERT OR REPLACE INTO foods \(id, user_id, source, name/);
+    expect(inserts[0]).toMatch(/^INSERT INTO foods \(id, user_id, source, name/);
     expect(inserts[0]).toContain(`('afcd-x', NULL, 'afcd', 'Cow''s milk', NULL, NULL, 10, NULL, '[]', 2, '${REFERENCE_FOOD_TIMESTAMP}', '${REFERENCE_FOOD_TIMESTAMP}', NULL, 0)`);
     expect(lines.every((l) => !l.includes('\n'))).toBe(true);
   });
@@ -118,7 +118,7 @@ describe('foods in the reference build', () => {
     const v2 = buildReference(base({ previous: v1, foods: [seed('afcd-a', 'A'), seed('afcd-b', 'B')] }));
     expect(v2.version).toBe(2);
     expect(v2.foods.map((f) => [f.id, f.ref_version])).toEqual([['afcd-a', 1], ['afcd-b', 2]]);
-    expect(toSql(v2)).toContain("INSERT OR REPLACE INTO foods (id, user_id, source, name, brand, barcode, protein_per_100g, kcal_per_100g, servings, ref_version, created_at, updated_at, deleted_at, server_seq) VALUES ('afcd-b'");
+    expect(toSql(v2)).toContain("INSERT INTO foods (id, user_id, source, name, brand, barcode, protein_per_100g, kcal_per_100g, servings, ref_version, created_at, updated_at, deleted_at, server_seq) VALUES ('afcd-b'");
     expect(JSON.parse(toJson(v2)).foods).toHaveLength(2);
   });
 
