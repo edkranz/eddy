@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { apiKeyRoutes } from './apikeys/routes';
-import { authRoutes } from './auth/routes';
+import { authRoutes, meRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { exerciseRoutes } from './exercises/routes';
 import { exportRoutes } from './export/routes';
@@ -21,6 +21,7 @@ export function buildApp(): Hono<AppEnv> {
   app.notFound(notFound);
   app.get('/v1/health', (c) => c.json({ ok: true }));
   app.route('/v1/auth', authRoutes);
+  app.route('/v1/me', meRoutes);
   app.route('/v1/sync', syncRoutes);
   app.route('/v1/reference', referenceRoutes);
   app.route('/v1/exercises', exerciseRoutes);

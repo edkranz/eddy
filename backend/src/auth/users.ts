@@ -1,4 +1,5 @@
 import { allocateSeq } from '../db/seq';
+import { unauthorized } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { nowIso } from '../lib/time';
@@ -23,6 +24,22 @@ export const DEFAULT_BANDS = [
   { color: 'black', kg: 29 },
   { color: 'purple', kg: 43 },
 ];
+
+/** apple_sub prefix of an account created without Apple (access-key sign-in); linking replaces it. */
+export const UNLINKED_APPLE_SUB_PREFIX = 'unlinked:';
+
+export const unlinkedAppleSub = (userId: string) => `${UNLINKED_APPLE_SUB_PREFIX}${userId}`;
+
+export interface AccountSummary {
+  user_id: string;
+  apple_linked: boolean;
+}
+
+export async function accountSummary(db: D1Database, userId: string): Promise<AccountSummary> {
+  const row = await db.prepare(`SELECT apple_sub FROM users WHERE id = ?`).bind(userId).first<{ apple_sub: string }>();
+  if (!row) throw unauthorized('Unknown user');
+  return { user_id: userId, apple_linked: !row.apple_sub.startsWith(UNLINKED_APPLE_SUB_PREFIX) };
+}
 
 export interface UserRecord {
   id: string;

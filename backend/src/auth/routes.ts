@@ -6,7 +6,8 @@ import { notFoundError, unauthorized } from '../lib/errors';
 import { readJson } from '../lib/http';
 import { verifyAppleIdentityToken } from './apple';
 import { issueSession, refreshSession } from './session';
-import { findOrCreateUser } from './users';
+import { requireUser } from './middleware';
+import { accountSummary, findOrCreateUser } from './users';
 
 const AppleBody = z.object({ identity_token: z.string().min(1), email: z.email().optional() });
 const RefreshBody = z.object({ refresh_token: z.string().min(1) });
@@ -52,4 +53,13 @@ authRoutes.post('/dev', async (c) => {
   const body = await readJson(c, DevBody);
   const user = await findOrCreateUser(c.env.DB, body.apple_sub);
   return c.json(await issueSession(c.env.DB, c.env.SESSION_SECRET, user.id));
+});
+
+/** GET /v1/me: who the session belongs to, and whether Sign in with Apple is linked yet. */
+export const meRoutes = new Hono<AppEnv>();
+meRoutes.use('*', requireUser);
+
+meRoutes.get('/', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json(await accountSummary(c.env.DB, c.get('userId')));
 });
