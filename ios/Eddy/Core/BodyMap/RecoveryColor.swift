@@ -30,6 +30,11 @@ enum RecoveryColor {
         return Color(red: c.r, green: c.g, blue: c.b)
     }
 
+    static func cgColor(for pct: Double, alpha: Double = 1) -> CGColor {
+        let c = rgb(for: pct)
+        return CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha)
+    }
+
     static func label(for pct: Double) -> String {
         pct >= 90 ? "Ready" : pct >= 70 ? "Recovering" : "Fatigued"
     }
