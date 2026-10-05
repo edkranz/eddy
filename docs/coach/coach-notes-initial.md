@@ -63,7 +63,9 @@ Three full-body strength days, so every muscle is trained 3×/week and missing o
 - **Recovery and spacing:** pulling recovers in 48 h. Don't reinstate the old 72 h pull spacing or the adjacent-day bar-work rule.
 
 ## Logging conventions
-- **Dumbbell weights before 2026-09-14** were logged as the combined weight of both dumbbells. From 2026-09-14 they are per dumbbell, Hevy's convention. A halving at that date is not a regression. Imported Hevy history in Eddy still has the old combined values unless they've been corrected.
+- **Dumbbell weights are logged as the total of both dumbbells,** following Hevy's guidance, and he wants to keep it that way. For example, 32 kg DB bench means 2 × 16 kg.
+  - The data is consistent except **2026-09-14**, which looks per-dumbbell (DB bench 15 kg × 10, about 30 kg total). Ignore that session for trends.
+  - When prescribing, give the total. Steps go up by two dumbbell increments (for example +4 kg total for 2 kg dumbbells).
 - **Cable, machine and barbell entries** were always correct.
 
 ## Accountability preferences
@@ -76,3 +78,4 @@ Three full-body strength days, so every muscle is trained 3×/week and missing o
 
 ## Recent changes
 - 2026-10-05: moved from the Strava/Hevy prompt to Eddy. Eddy is now the source of truth. Strava is no longer read.
+- 2026-10-05: corrected the dumbbell convention. It is total weight throughout, not the 'per dumbbell from 14 Sep' that the old prompt claimed.
