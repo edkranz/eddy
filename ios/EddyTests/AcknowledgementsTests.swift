@@ -3,8 +3,10 @@ import Testing
 
 struct AcknowledgementsTests {
     /// MIT requires the copyright notice and the permission notice to ship with the app.
+    /// The body map artwork is derived from MuscleMap's paths (the package itself is no longer linked).
     @Test func muscleMapShipsItsMITNotice() throws {
         let entry = try #require(AcknowledgementsView.entries.first { $0.name == "MuscleMap" })
+        #expect(entry.detail.contains("derived from"))
         let license = try #require(entry.license)
         #expect(license.contains("Copyright (c) 2026 Melih Colpan"))
         #expect(license.contains("Permission is hereby granted, free of charge"))

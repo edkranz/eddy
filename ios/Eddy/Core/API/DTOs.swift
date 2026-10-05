@@ -123,6 +123,32 @@ struct HevyCommitBody: Codable, Equatable, Sendable {
 
 struct HevyCommitResult: Codable, Equatable, Sendable {
     var importedWorkouts: Int
+    /// Already-imported workouts left unchanged.
     var skippedDuplicates: Int
-    enum CodingKeys: String, CodingKey { case importedWorkouts = "imported_workouts", skippedDuplicates = "skipped_duplicates" }
+    /// Already-imported workouts whose exercises were re-matched on this import.
+    var updatedWorkouts = 0
+    var remappedExercises = 0
+    enum CodingKeys: String, CodingKey {
+        case importedWorkouts = "imported_workouts", skippedDuplicates = "skipped_duplicates"
+        case updatedWorkouts = "updated_workouts", remappedExercises = "remapped_exercises"
+    }
+
+    /// "12 workouts imported, 3 workouts updated (5 exercises re-matched), 40 already up to date."
+    var summary: String {
+        func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+        let rematched = remappedExercises > 0 ? " (\(count(remappedExercises, "exercise")) re-matched)" : ""
+        return "\(count(importedWorkouts, "workout")) imported, \(count(updatedWorkouts, "workout")) updated\(rematched), "
+            + "\(skippedDuplicates) already up to date."
+    }
+}
+
+extension HevyCommitResult {
+    /// The re-import counts are optional so an older server's response still decodes.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        importedWorkouts = try c.decode(Int.self, forKey: .importedWorkouts)
+        skippedDuplicates = try c.decode(Int.self, forKey: .skippedDuplicates)
+        updatedWorkouts = try c.decodeIfPresent(Int.self, forKey: .updatedWorkouts) ?? 0
+        remappedExercises = try c.decodeIfPresent(Int.self, forKey: .remappedExercises) ?? 0
+    }
 }

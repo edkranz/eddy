@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// Library search state.
 struct ExerciseQuery: Equatable, Sendable {
@@ -9,13 +10,11 @@ struct ExerciseQuery: Equatable, Sendable {
 }
 
 enum ExerciseFilter {
-    /// Every whitespace-separated token must appear in the name or an alias (case- and
-    /// diacritic-insensitive). Muscle matches primary or secondary. Deleted rows are hidden.
-    /// Results: names starting with the query first, then alphabetical.
-    static func apply(_ q: ExerciseQuery, to exercises: [Exercise]) -> [Exercise] {
-        let tokens = normalize(q.text).split(separator: " ").map(String.init)
-        let needle = normalize(q.text)
-        return exercises
+    /// Muscle matches primary or secondary; deleted rows are hidden. With text, results are ranked by
+    /// `ExerciseSearch` (the same algorithm as the server's `search_exercises`), with exercises from `history`
+    /// (exercise id → times logged) boosted; without text they are alphabetical.
+    static func apply(_ q: ExerciseQuery, to exercises: [Exercise], history: [String: Int] = [:]) -> [Exercise] {
+        let filtered = exercises
             .filter { $0.deletedAt == nil }
             .filter { e in
                 if let c = q.category, e.category != c.rawValue { return false }
@@ -23,21 +22,23 @@ enum ExerciseFilter {
                     if eq == EquipmentCatalog.bodyweightFilter ? !e.equipment.isEmpty : !e.equipment.contains(eq) { return false }
                 }
                 if let m = q.muscle, !e.muscles.contains(where: { $0.muscleId == m }) { return false }
-                guard !tokens.isEmpty else { return true }
-                let haystack = ([e.name] + e.aliases).map(normalize).joined(separator: " | ")
-                return tokens.allSatisfy { haystack.contains($0) }
+                return true
             }
-            .sorted { a, b in
-                let ap = !needle.isEmpty && normalize(a.name).hasPrefix(needle)
-                let bp = !needle.isEmpty && normalize(b.name).hasPrefix(needle)
-                if ap != bp { return ap }
-                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-            }
+        if ExerciseSearch.tokens(q.text).isEmpty {
+            return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        }
+        return ExerciseSearch.rank(q.text, filtered, history: history) {
+            ExerciseSearch.Candidate(id: $0.id, name: $0.name, aliases: $0.aliases, level: $0.level)
+        }.map(\.item)
     }
 
-    static func normalize(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .init(identifier: "en_US_POSIX"))
-            .replacingOccurrences(of: "-", with: " ")
-            .trimmingCharacters(in: .whitespaces)
+    /// exercise id → number of live workout entries, for boosting the user's own exercises in search.
+    static func historyCounts(in context: ModelContext) -> [String: Int] {
+        var descriptor = FetchDescriptor<WorkoutExercise>(predicate: #Predicate { $0.deletedAt == nil })
+        descriptor.propertiesToFetch = [\.exerciseId]
+        let rows = (try? context.fetch(descriptor)) ?? []
+        return rows.reduce(into: [:]) { $0[$1.exerciseId, default: 0] += 1 }
     }
+
+    static func normalize(_ s: String) -> String { ExerciseSearch.normalize(s) }
 }

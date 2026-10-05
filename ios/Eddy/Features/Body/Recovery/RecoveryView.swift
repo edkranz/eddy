@@ -6,11 +6,10 @@ struct MuscleSelection: Identifiable, Equatable {
     var id: String { ids.joined(separator: ",") }
 }
 
-/// Body → Recovery (spec §10): front/back heatmap, tap a muscle for details.
+/// Body → Recovery (spec §10): front and back heatmap side by side, tap a muscle for details.
 struct RecoveryView: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Muscle.id) private var muscles: [Muscle]
-    @State private var side: BodyMapSide = .front
     @State private var selection: MuscleSelection?
 
     var body: some View {
@@ -19,16 +18,12 @@ struct RecoveryView: View {
         let names = Dictionary(muscles.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         ScrollView {
             VStack(spacing: 16) {
-                Picker("Side", selection: $side) {
-                    ForEach(BodyMapSide.allCases) { Text($0.title).tag($0) }
+                DefaultBodyMap(muscles: muscles.map(MuscleMapping.init), recovery: store.recoveryById,
+                               selected: selection?.ids ?? [], options: BodyMapOptions()) { ids in
+                    selection = MuscleSelection(ids: ids)
                 }
-                .pickerStyle(.segmented)
-
-                DefaultBodyMap(side: side, female: app.settings?.sex == "female",
-                               muscles: muscles.map { MuscleMapping(id: $0.id, musclemapIds: $0.musclemapIds) },
-                               recovery: store.recoveryById) { ids in selection = MuscleSelection(ids: ids) }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 420)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("bodyMap")
 
                 legend
 
@@ -64,13 +59,30 @@ struct RecoveryView: View {
         }
     }
 
+    /// The colour ramp itself (OKLab stops every 5%) with its three bands named underneath.
     private var legend: some View {
-        HStack(spacing: 12) {
-            ForEach([(0.0, "Fatigued"), (70.0, "Recovering"), (95.0, "Ready")], id: \.1) { pct, label in
-                Label { Text(label) } icon: { Circle().fill(RecoveryColor.color(for: pct)).frame(width: 10, height: 10) }
-                    .font(.caption)
+        VStack(spacing: 4) {
+            Capsule()
+                .fill(LinearGradient(colors: stride(from: 0.0, through: 100, by: 5).map(RecoveryColor.color(for:)),
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(height: 6)
+            HStack {
+                Text("Fatigued")
+                Spacer()
+                Text("Recovering")
+                Spacer()
+                Text("Ready")
             }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            Text("Tap a muscle · pinch to zoom · double-tap to reset")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .padding(.top, 2)
         }
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Colour key: red is fatigued, amber recovering, green ready")
     }
 
     private func sortedStates(_ states: [String: TrainingState.MuscleState]) -> [TrainingState.MuscleState] {

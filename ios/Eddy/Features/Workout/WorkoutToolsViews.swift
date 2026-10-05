@@ -138,10 +138,12 @@ struct SwapExerciseView: View {
     @State private var items: [SubstituteDTO] = []
     @State private var loading = true
     @State private var search = ""
+    /// Exercise id → times logged; the shared search ranks the user's own exercises higher.
+    @State private var history: [String: Int] = [:]
 
     var body: some View {
         let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
-        let matching = ExerciseFilter.apply(ExerciseQuery(text: search), to: exercises)
+        let matching = ExerciseFilter.apply(ExerciseQuery(text: search), to: exercises, history: history)
         let byId = Dictionary(matching.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let list = SwapList.make(suggested: items, matching: matching.map(\.id), current: exerciseId, searching: searching)
         NavigationStack {
@@ -169,6 +171,7 @@ struct SwapExerciseView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task {
+                history = ExerciseFilter.historyCounts(in: context)
                 let service = SubstitutesService(api: app.isUITesting ? nil : app.api, context: context)
                 items = await service.substitutes(for: exerciseId, profileId: profileId).items
                 loading = false

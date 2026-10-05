@@ -208,6 +208,7 @@ final class ScreenshotTour: XCTestCase {
             snap("exercise-page")
             back()
         }
+        app.swipeUp()
         if open(app.buttons["planExercise-band-shoulder-dislocate"].firstMatch) {
             Thread.sleep(forTimeInterval: 8)   // the YouTube demo autoplays muted
             snap("exercise-page-youtube")
@@ -264,6 +265,40 @@ final class ScreenshotTour: XCTestCase {
         if open(app.buttons["discardWorkout"].firstMatch) {
             snap("discard-confirm")
         }
+    }
+
+    /// The body map: both views, pinch-zoomed with labels, panned, a tapped muscle's sheet and the Today card.
+    func testBodyMap() {
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        snap("bodymap-today")
+
+        tab("Body")
+        let map = app.descendants(matching: .any)["bodyMap"].firstMatch
+        XCTAssertTrue(map.waitForExistence(timeout: 5))
+        snap("bodymap-recovery")
+
+        // XCUITest pinches about the map's centre (between the figures); then drag a torso into view.
+        map.pinch(withScale: 1.6, velocity: 1)
+        drag(map, from: CGVector(dx: 0.15, dy: 0.25), to: CGVector(dx: 0.8, dy: 0.6))
+        snap("bodymap-zoomed-front")
+        drag(map, from: CGVector(dx: 0.9, dy: 0.5), to: CGVector(dx: 0.05, dy: 0.5))
+        drag(map, from: CGVector(dx: 0.9, dy: 0.5), to: CGVector(dx: 0.2, dy: 0.5))
+        snap("bodymap-zoomed-back")
+
+        map.doubleTap()
+        Thread.sleep(forTimeInterval: 0.6)
+        // The chest's label anchor in artwork units (275, 296) of the 1336 × 1274 two-figure layout.
+        map.coordinate(withNormalizedOffset: CGVector(dx: 275.0 / 1336, dy: 296.0 / 1274)).tap()
+        XCTAssertTrue(app.staticTexts["This week"].waitForExistence(timeout: 5) || app.otherElements["muscleWeeklyVolume"].exists)
+        snap("bodymap-selection")
+        open(app.buttons["Done"].firstMatch)
+    }
+
+    private func drag(_ element: XCUIElement, from: CGVector, to: CGVector) {
+        element.coordinate(withNormalizedOffset: from)
+            .press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: to),
+                   withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
     func testHealthOnboarding() {
