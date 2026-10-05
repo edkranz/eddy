@@ -1,7 +1,12 @@
 import Foundation
 
 enum MonthGrid {
-    /// Monday-first cells for the month containing `month`. `nil` = padding. Count is a multiple of 7.
+    static let rows = 6
+    /// Six full weeks: enough for any month, and the same for every month so the calendar's height never changes.
+    static let cellCount = rows * 7
+
+    /// Cells for the month containing `month`, starting on the calendar's first weekday. `nil` = padding.
+    /// Always `cellCount` long.
     static func cells(for month: Date, calendar: Calendar) -> [Date?] {
         guard let interval = calendar.dateInterval(of: .month, for: month),
               let dayCount = calendar.range(of: .day, in: .month, for: month)?.count else { return [] }
@@ -11,7 +16,7 @@ enum MonthGrid {
         for offset in 0..<dayCount {
             cells.append(calendar.date(byAdding: .day, value: offset, to: first))
         }
-        while cells.count % 7 != 0 { cells.append(nil) }
+        while cells.count < cellCount { cells.append(nil) }
         return cells
     }
 

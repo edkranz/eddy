@@ -16,11 +16,19 @@ struct MonthGridTests {
 
     @Test func september2026StartsOnTuesdayWithOneBlank() {
         let cells = MonthGrid.cells(for: date(2026, 9, 17), calendar: calendar)
-        #expect(cells.count == 35)
         #expect(cells[0] == nil)
         #expect(cells[1].map { calendar.component(.day, from: $0) } == 1)
         #expect(cells.compactMap { $0 }.count == 30)
-        #expect(cells.count % 7 == 0)
+    }
+
+    /// Every month fills the same six-row grid, so the calendar never changes height when paging
+    /// (a changing height inside the History list sent its collection view into a layout loop).
+    @Test func everyMonthHasSixFullRows() {
+        for offset in 0..<24 {
+            let month = calendar.date(byAdding: .month, value: offset, to: date(2026, 1, 15))!
+            #expect(MonthGrid.cells(for: month, calendar: calendar).count == MonthGrid.cellCount)
+        }
+        #expect(MonthGrid.cellCount == 42)
     }
 
     @Test func february2026StartsOnSundayWithSixBlanks() {

@@ -1,39 +1,55 @@
 import SwiftUI
 
+/// Month grid for History. Always six rows of fixed-height cells: it sits in a List row, and a row whose height
+/// changed from month to month (with a lazy grid measuring itself late) sent the list's collection view into a
+/// recursive layout loop.
 struct MonthCalendarView: View {
     @Binding var month: Date
     @Binding var selectedDay: Date?
     let workoutDays: Set<String>
     let calendar: Calendar
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+    @ScaledMetric(relativeTo: .callout) private var cellHeight: CGFloat = 40
 
     var body: some View {
+        let cells = MonthGrid.cells(for: month, calendar: calendar)
         VStack(spacing: 8) {
             HStack {
                 Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Previous month")
+                    .accessibilityIdentifier("previousMonth")
                 Spacer()
                 Text(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()))
                     .font(.headline)
+                    .accessibilityIdentifier("calendarMonth")
                 Spacer()
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }
                     .accessibilityLabel("Next month")
+                    .accessibilityIdentifier("nextMonth")
             }
             .buttonStyle(.borderless)
 
-            LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(Array(MonthGrid.cells(for: month, calendar: calendar).enumerated()), id: \.offset) { _, day in
-                    if let day {
-                        dayCell(day)
-                    } else {
-                        Color.clear.frame(height: 36)
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                GridRow {
+                    ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
+                        Text(symbol).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     }
                 }
+                ForEach(0..<MonthGrid.rows, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { column in
+                            if let day = cells[row * 7 + column] {
+                                dayCell(day)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                    .frame(height: cellHeight)
+                }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("calendarGrid")
         }
         .padding(.vertical, 4)
     }
@@ -49,12 +65,14 @@ struct MonthCalendarView: View {
                 Text("\(calendar.component(.day, from: day))")
                     .font(.callout.monospacedDigit())
                     .fontWeight(isToday ? .bold : .regular)
+                    .lineLimit(1)
                 Circle()
                     .fill(hasWorkout ? Color.accentColor : Color.clear)
                     .frame(width: 6, height: 6)
             }
-            .frame(maxWidth: .infinity, minHeight: 36)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone)))

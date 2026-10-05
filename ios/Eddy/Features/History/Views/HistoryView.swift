@@ -24,7 +24,7 @@ struct HistoryView: View {
         if let selectedDay {
             return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
         }
-        return "This month"
+        return month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide))
     }
 
     var body: some View {
