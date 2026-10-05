@@ -122,7 +122,8 @@ function labelTier(q: Text, n: Text): number | null {
   if (q.tokens.every((t) => n.tokens.includes(t))) return 2;
   if (q.tokens.every((t) => n.tokens.some((w) => w.startsWith(t)))) return 3;
   if (q.tokens.every((t) => n.tokens.some((w) => fuzzyToken(t, w)))) return 4;
-  if (editDistance(q.compact, n.compact) <= tolerance(q.compact.length)) return 4;
+  const tol = tolerance(q.compact.length);
+  if (Math.abs(n.compact.length - q.compact.length) <= tol && editDistance(q.compact, n.compact) <= tol) return 4;
   return null;
 }
 
