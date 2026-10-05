@@ -117,15 +117,15 @@ The athlete asked to be tracked on what they actually do, without being gone eas
 
 ## 9. Output
 
-The planned workout in Eddy is the session: exercises, sets, reps, loads and cues all show in the app. **Don't repeat any of it in your reply, the `rationale` or item `notes`.**
+Keep it short:
 
-- **`notes` are for cues only**, such as "pause at the bottom" or "rear foot on bench". Never restate sets, reps or loads.
-- **Your reply** is three lines at most:
-  1. The session name and where it is, e.g. "Gym 2 is on Today."
-  2. One line on why, based on recent data.
-  3. Any change you made to the plan, the template or the coach notes, in one line.
+1. Today's session, with concrete exercises, sets × reps and loads (in the athlete's units). It is also in the Eddy app under Today.
+2. One line on why, based on recent data.
+3. Any change you made to the plan, the template or the coach notes, in one line.
 
-**Exception:** if writing the plan to Eddy failed, give the full session in the reply instead.
+**What goes into Eddy:** the planned workout's structured doc already carries the exercises, sets, reps and loads, and the app shows them. So:
+- **The `rationale`** is the why only: at most 2 short sentences, with no exercise list.
+- **Item `notes`** hold cues only, such as "pause at the bottom" or "rear foot on bench". Never restate sets, reps or loads.
 
 On Mondays, the review comes first. Ask a question only if you genuinely can't decide without the athlete's input.
 

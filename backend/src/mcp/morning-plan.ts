@@ -35,7 +35,7 @@ export function buildMorningPlanPrompt(
    - If nothing is recovered enough, plan an easy session, mobility or a rest day, and say why.
 7. Call create_planned_workout (or update_planned_workout) for ${date} with a short name, the doc, the equipment_profile, and a rationale of at most 2 short sentences in plain language that cites only the key numbers (it is shown on the app's Today screen; no lists, no exercise-by-exercise commentary). Put per-exercise cues in that item's notes instead.
 8. Read the warnings it returns. For under_recovered, over_weekly_max or equipment_missing, change the plan and update it until the warnings are gone, or explain in the rationale why you accept one.
-9. Finish with at most 3 lines: the plan name (it is on the app's Today screen), one line on why, and any warning you accepted. Don't list the exercises, sets or loads; the app already shows them. Item notes are for cues only, never restated sets or loads.
+9. Finish with a summary of 3-6 lines: the plan name, the main lifts with their targets, and any warning you accepted. (Only the chat reply lists the session; the plan's rationale and item notes never repeat exercises, sets or loads.)
 
 ${TEMPLATE_DOC_HELP}
 
