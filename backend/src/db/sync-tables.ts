@@ -83,9 +83,9 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
   activities: {
     columns: [
       'id', 'hk_uuid', 'type', 'started_at', 'ended_at', 'distance_m', 'hr_avg', 'hr_max',
-      'ascent_m', 'descent_m', 'intensity_override',
+      'ascent_m', 'descent_m', 'intensity_override', 'meta',
     ],
-    json: [],
+    json: ['meta'],
     bool: [],
     naturalKey: ['hk_uuid'],
   },
@@ -114,6 +114,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
 /** D1 columns of a synced table that sync never writes (server-owned). The registry test allows them. */
 export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
   foods: ['source', 'ref_version'],
+  // v1.1 §2: set only by activities/dedupe.ts; pulled with the row so History can hide duplicates.
+  activities: ['duplicate_of'],
 };
 
 /** Converts a D1 row to its wire form: JSON columns parsed, 0/1 booleans to true/false. */
