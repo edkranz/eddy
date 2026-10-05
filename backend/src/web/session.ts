@@ -1,6 +1,6 @@
 import { jwtVerify, SignJWT } from 'jose';
 import { ISSUER, secretKey } from '../auth/session';
-import { randomToken } from '../lib/crypto';
+import { randomToken, timingSafeEqualStr } from '../lib/crypto';
 import { isCompactJws } from '../lib/jws';
 
 /**
@@ -71,9 +71,5 @@ export async function csrfTokenFor(secret: string, sid: string): Promise<string>
 /** Constant-time comparison of a submitted CSRF token with the session's. */
 export async function csrfMatches(secret: string, sid: string, submitted: string | null | undefined): Promise<boolean> {
   if (!submitted) return false;
-  const expected = await csrfTokenFor(secret, sid);
-  if (submitted.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ submitted.charCodeAt(i);
-  return diff === 0;
+  return timingSafeEqualStr(submitted, await csrfTokenFor(secret, sid));
 }
