@@ -62,6 +62,8 @@ struct TrainView: View {
                 // Segment content sits close under the picker, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
             }
+            // Every segment is a grouped list; the picker area matches it.
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {

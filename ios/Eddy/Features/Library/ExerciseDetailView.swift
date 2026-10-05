@@ -26,14 +26,14 @@ struct ExerciseDetailView: View {
                     }
                 }
             }
-            if let progress {
+            if let progress, !progress.result.bestSets.isEmpty {
                 ExerciseProgressChartSection(state: progress)
-            }
-            Section {
-                NavigationLink {
-                    ExerciseProgressView(exerciseId: exercise.id)
-                } label: {
-                    Label("Records", systemImage: "trophy")
+                Section {
+                    NavigationLink {
+                        ExerciseProgressView(exerciseId: exercise.id)
+                    } label: {
+                        Label("Records", systemImage: "trophy")
+                    }
                 }
             }
             Section {

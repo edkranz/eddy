@@ -36,6 +36,8 @@ struct BodyView: View {
                 // Segment content sits close under the picker, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
             }
+            // Measurements is a grouped list; the picker area matches it.
+            .background(segment == .measurements ? Color(.systemGroupedBackground) : Color(.systemBackground))
             .navigationTitle("Body")
         }
     }
