@@ -6,12 +6,13 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "docs:embed": "node scripts/embed-docs.mjs",
-    "typecheck": "node scripts/embed-docs.mjs --check && tsc --noEmit",
+    "typecheck": "node scripts/embed-docs.mjs --check && tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json",
     "cf-typegen": "wrangler types",
     "db:migrate:local": "wrangler d1 migrations apply eddy --local",
     "db:seed:local": "wrangler d1 execute eddy --local --file seed/reference.sql",
     "deploy": "bash scripts/deploy.sh",
-    "sync-tables:export": "node scripts/export-sync-tables.mjs"
+    "sync-tables:export": "node scripts/export-sync-tables.mjs",
+    "bootstrap-owner": "tsx scripts/bootstrap-owner.ts"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "^1.2.1",
@@ -24,6 +25,8 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.12.21",
     "@modelcontextprotocol/client": "2.0.0",
+    "@types/node": "^26.6.3",
+    "tsx": "^4.23.15",
     "typescript": "~5.9.3",
     "vitest": "~3.2.4",
     "wrangler": "^4.72.0"

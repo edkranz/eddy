@@ -72,6 +72,20 @@ export async function linkAppleSub(db: D1Database, userId: string, appleSub: str
   return { user_id: userId, apple_linked: true };
 }
 
+export const INSERT_USER_SQL = `INSERT INTO users (id, apple_sub, email, created_at) VALUES (?, ?, ?, ?)`;
+
+export function insertUserBindings(id: string, appleSub: string, email: string | null, now: string): (string | null)[] {
+  return [id, appleSub, email, now];
+}
+
+/** The user_settings row every new account starts with (id == user id); binds `defaultSettingsBindings`. */
+export const INSERT_DEFAULT_SETTINGS_SQL = `INSERT INTO user_settings (id, plates, bands, preferences, user_id, created_at, updated_at, server_seq)
+VALUES (?, ?, ?, '{}', ?, ?, ?, ?)`;
+
+export function defaultSettingsBindings(userId: string, now: string, serverSeq: number): (string | number)[] {
+  return [userId, toJsonColumn(DEFAULT_PLATES), toJsonColumn(DEFAULT_BANDS), userId, now, now, serverSeq];
+}
+
 export interface UserRecord {
   id: string;
   created: boolean;
@@ -91,13 +105,8 @@ export async function findOrCreateUser(db: D1Database, appleSub: string, email?:
   const now = nowIso();
   const seq = await allocateSeq(db, id, 1);
   await db.batch([
-    db.prepare(`INSERT INTO users (id, apple_sub, email, created_at) VALUES (?, ?, ?, ?)`).bind(id, appleSub, email ?? null, now),
-    db
-      .prepare(
-        `INSERT INTO user_settings (id, plates, bands, preferences, user_id, created_at, updated_at, server_seq)
-         VALUES (?, ?, ?, '{}', ?, ?, ?, ?)`,
-      )
-      .bind(id, toJsonColumn(DEFAULT_PLATES), toJsonColumn(DEFAULT_BANDS), id, now, now, seq),
+    db.prepare(INSERT_USER_SQL).bind(...insertUserBindings(id, appleSub, email ?? null, now)),
+    db.prepare(INSERT_DEFAULT_SETTINGS_SQL).bind(...defaultSettingsBindings(id, now, seq)),
   ]);
   return { id, created: true };
 }

@@ -25,18 +25,30 @@ export function generateApiKey(): string {
   return API_KEY_PREFIX + randomToken(KEY_BYTES);
 }
 
-export async function createApiKey(db: D1Database, userId: string, name: string): Promise<CreatedApiKey> {
+export const INSERT_API_KEY_SQL = 'INSERT INTO api_keys (id, user_id, name, prefix, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)';
+
+/** A fresh key and the `INSERT_API_KEY_SQL` bindings that store only its hash. Validates the name. */
+export async function newApiKeyRecord(
+  userId: string,
+  name: string,
+  created_at = nowIso(),
+): Promise<{ key: string; summary: ApiKeySummary; bindings: string[] }> {
   const trimmed = name.trim();
   if (trimmed.length < 1 || trimmed.length > 60) throw new ApiError(400, 'bad_request', 'name must be 1-60 characters');
   const key = generateApiKey();
   const id = uuidv7();
-  const created_at = nowIso();
   const prefix = key.slice(0, DISPLAY_PREFIX_LENGTH);
-  await db
-    .prepare('INSERT INTO api_keys (id, user_id, name, prefix, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, userId, trimmed, prefix, await sha256Hex(key), created_at)
-    .run();
-  return { id, name: trimmed, prefix, created_at, last_used_at: null, revoked_at: null, key };
+  return {
+    key,
+    summary: { id, name: trimmed, prefix, created_at, last_used_at: null, revoked_at: null },
+    bindings: [id, userId, trimmed, prefix, await sha256Hex(key), created_at],
+  };
+}
+
+export async function createApiKey(db: D1Database, userId: string, name: string): Promise<CreatedApiKey> {
+  const { key, summary, bindings } = await newApiKeyRecord(userId, name);
+  await db.prepare(INSERT_API_KEY_SQL).bind(...bindings).run();
+  return { ...summary, key };
 }
 
 export async function listApiKeys(db: D1Database, userId: string): Promise<ApiKeySummary[]> {
