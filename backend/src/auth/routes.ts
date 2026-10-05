@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import { notFoundError } from '../lib/errors';
+import { authenticateApiKey } from '../apikeys/service';
+import { notFoundError, unauthorized } from '../lib/errors';
 import { readJson } from '../lib/http';
 import { verifyAppleIdentityToken } from './apple';
 import { issueSession, refreshSession } from './session';
@@ -9,6 +10,7 @@ import { findOrCreateUser } from './users';
 
 const AppleBody = z.object({ identity_token: z.string().min(1), email: z.email().optional() });
 const RefreshBody = z.object({ refresh_token: z.string().min(1) });
+const KeyBody = z.object({ api_key: z.string().min(1).max(200) });
 const DevBody = z.object({ apple_sub: z.string().min(1).max(200) });
 
 export const authRoutes = new Hono<AppEnv>();
@@ -18,6 +20,26 @@ authRoutes.post('/apple', async (c) => {
   const apple = await verifyAppleIdentityToken(body.identity_token, c.env.APPLE_BUNDLE_ID);
   const user = await findOrCreateUser(c.env.DB, apple.sub, apple.email ?? body.email);
   return c.json(await issueSession(c.env.DB, c.env.SESSION_SECRET, user.id));
+});
+
+/**
+ * Signs in with an `eddy_` API key (for builds that cannot use Sign in with Apple, e.g. a free Personal Team).
+ * Every failure, malformed input included, is the same 401 so the response never says why a key was refused.
+ */
+authRoutes.post('/key', async (c) => {
+  const invalid = () => unauthorized('Invalid access key');
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw invalid();
+  }
+  const parsed = KeyBody.safeParse(raw);
+  if (!parsed.success) throw invalid();
+  const owner = await authenticateApiKey(c.env.DB, parsed.data.api_key);
+  if (!owner) throw invalid();
+  c.header('Cache-Control', 'no-store');
+  return c.json(await issueSession(c.env.DB, c.env.SESSION_SECRET, owner.userId));
 });
 
 authRoutes.post('/refresh', async (c) => {
