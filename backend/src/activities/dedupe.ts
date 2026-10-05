@@ -13,6 +13,7 @@
  *
  * Hidden rows are never deleted: they still sync, and the engine, training state and MCP skip them.
  */
+import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 
 export interface DedupeActivity {
   id: string;
@@ -140,4 +141,106 @@ export function computeDuplicates(activities: DedupeActivity[], workouts: Dedupe
     else kept.push(c);
   }
   return out;
+}
+
+const HOUR_MS = 3_600_000;
+/** Activities this far either side of a changed row are re-evaluated (an overlap partner starts within a day). */
+const TARGET_PAD_MS = 24 * HOUR_MS;
+/** Rows this far either side are loaded, so every re-evaluated activity sees all of its possible partners. */
+const LOAD_PAD_MS = 48 * HOUR_MS;
+/** Rows per UPDATE. Ids travel as one JSON parameter (json_each), so a large first import costs a few statements. */
+const WRITE_CHUNK = 500;
+
+interface StoredActivity extends DedupeActivity {
+  duplicate_of: string | null;
+}
+
+type StoredSpan = { started_at: string; ended_at: string | null };
+
+/**
+ * Re-applies the rule around activities and workouts that just changed (inserted, edited, moved or deleted), plus
+ * the activities they currently hide. Returns the number of activities whose duplicate_of changed.
+ */
+export async function refreshDuplicatesFor(
+  db: D1Database,
+  userId: string,
+  changed: { activityIds?: readonly string[]; workoutIds?: readonly string[] },
+): Promise<number> {
+  const activityIds = [...new Set(changed.activityIds ?? [])];
+  const workoutIds = [...new Set(changed.workoutIds ?? [])];
+  if (activityIds.length === 0 && workoutIds.length === 0) return 0;
+  const all = JSON.stringify([...activityIds, ...workoutIds]);
+  const [acts, wos] = await db.batch<StoredSpan>([
+    db
+      .prepare(
+        `SELECT started_at, ended_at FROM activities
+          WHERE user_id = ?1 AND (id IN (SELECT value FROM json_each(?2)) OR duplicate_of IN (SELECT value FROM json_each(?3)))`,
+      )
+      .bind(userId, JSON.stringify(activityIds), all),
+    db
+      .prepare('SELECT started_at, ended_at FROM workouts WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))')
+      .bind(userId, JSON.stringify(workoutIds)),
+  ]);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of [...(acts?.results ?? []), ...(wos?.results ?? [])]) {
+    const start = Date.parse(s.started_at);
+    if (!Number.isFinite(start)) continue;
+    const end = s.ended_at === null ? NaN : Date.parse(s.ended_at);
+    lo = Math.min(lo, start);
+    hi = Math.max(hi, Number.isFinite(end) && end > start ? end : start);
+  }
+  if (!Number.isFinite(lo)) return 0;
+  return refreshDuplicatesInRange(db, userId, lo, hi);
+}
+
+/** Re-applies the rule to every live activity of the user that starts within a day of [fromMs, toMs]. */
+export async function refreshDuplicatesInRange(db: D1Database, userId: string, fromMs: number, toMs: number): Promise<number> {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const loadFrom = iso(fromMs - LOAD_PAD_MS);
+  const loadTo = iso(toMs + LOAD_PAD_MS);
+  const [acts, workouts] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare(
+        `SELECT id, type, started_at, ended_at, meta, created_at, duplicate_of FROM activities
+          WHERE user_id = ? AND deleted_at IS NULL AND started_at >= ? AND started_at <= ?`,
+      )
+      .bind(userId, loadFrom, loadTo),
+    db
+      .prepare(
+        `SELECT id, started_at, ended_at FROM workouts
+          WHERE user_id = ? AND deleted_at IS NULL AND ended_at IS NOT NULL AND started_at >= ? AND started_at <= ?`,
+      )
+      .bind(userId, loadFrom, loadTo),
+  ]);
+  const activities = (acts?.results ?? []) as unknown as StoredActivity[];
+  const desired = computeDuplicates(activities, (workouts?.results ?? []) as unknown as DedupeWorkout[]);
+  const targetFrom = fromMs - TARGET_PAD_MS;
+  const targetTo = toMs + TARGET_PAD_MS;
+  const updates: { id: string; d: string | null }[] = [];
+  for (const a of activities) {
+    const start = Date.parse(a.started_at);
+    if (!(start >= targetFrom && start <= targetTo)) continue;
+    const next = desired.get(a.id) ?? null;
+    if (next !== a.duplicate_of) updates.push({ id: a.id, d: next });
+  }
+  // duplicate_of is server-owned: only it and server_seq change. updated_at stays the client's, so a client edit made
+  // around the same time is not lost to last-writer-wins. The seqs are reserved in the same batch (see db/seq.ts); the
+  // row at index k of a chunk of n gets counter - (n - 1 - k), so every row has its own seq.
+  for (let i = 0; i < updates.length; i += WRITE_CHUNK) {
+    const chunk = updates.slice(i, i + WRITE_CHUNK);
+    await db.batch([
+      reserveSeqStatement(db, userId, chunk.length),
+      db
+        .prepare(
+          `UPDATE activities SET
+             duplicate_of = (SELECT json_extract(j.value, '$.d') FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = activities.id),
+             server_seq = (SELECT value FROM sync_counters WHERE user_id = ?2)
+               - (?3 - (SELECT j.key FROM json_each(?1) j WHERE json_extract(j.value, '$.id') = activities.id))
+           WHERE user_id = ?2 AND id IN (SELECT json_extract(value, '$.id') FROM json_each(?1))`,
+        )
+        .bind(JSON.stringify(chunk), userId, chunk.length - 1),
+    ]);
+  }
+  return updates.length;
 }

@@ -201,8 +201,10 @@ const CASES: Case[] = [
 ];
 
 describe('computeDuplicates', () => {
-  it.each(CASES)('$name', ({ activities, workouts, expected }) => {
-    const out = computeDuplicates(activities, workouts ?? []);
-    expect(Object.fromEntries(out)).toEqual(expected);
-  });
+  for (const { name, activities, workouts, expected } of CASES) {
+    it(name, () => {
+      const out = computeDuplicates(activities, workouts ?? []);
+      expect(Object.fromEntries(out)).toEqual(expected);
+    });
+  }
 });

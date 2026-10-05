@@ -1,3 +1,4 @@
+import { refreshDuplicatesFor } from '../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
 import { isUuid } from '../lib/ids';
@@ -167,24 +168,42 @@ export async function applyChanges(
   // Seqs are reserved inside the same transaction as the writes (see db/seq.ts).
   const n = accepted.length;
   const statements = accepted.map((a, i) => writeStatement(db, a.c, a.exists, userId, n - 1 - i));
+  let written: Candidate[];
   try {
     await db.batch([reserveSeqStatement(db, userId, n), ...statements]);
-    return { applied: n, rejected };
+    written = accepted.map((a) => a.c);
   } catch {
     // One bad row (e.g. a NOT NULL column missing on insert) aborts the whole batch. Retry row by row
     // so the good rows land and the bad ones are reported.
-    let applied = 0;
+    written = [];
     for (let i = 0; i < n; i++) {
       const { c, exists } = accepted[i]!;
       try {
         await db.batch([reserveSeqStatement(db, userId, 1), writeStatement(db, c, exists, userId, 0)]);
-        applied++;
+        written.push(c);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         rejected.push({ table: c.table, id: c.id, reason: `constraint: ${message}` });
       }
     }
-    return { applied, rejected };
+  }
+  await refreshActivityDuplicates(db, userId, written);
+  return { applied: written.length, rejected };
+}
+
+/**
+ * v1.1 §2: re-applies the cross-source duplicate rule around pushed activities and workouts, before the pull, so the
+ * same response carries any duplicate_of change. A failure is logged and does not fail the push: the next change in
+ * that time range evaluates the rule again.
+ */
+async function refreshActivityDuplicates(db: D1Database, userId: string, written: Candidate[]): Promise<void> {
+  const activityIds = written.filter((c) => c.table === 'activities').map((c) => c.id);
+  const workoutIds = written.filter((c) => c.table === 'workouts').map((c) => c.id);
+  if (activityIds.length === 0 && workoutIds.length === 0) return;
+  try {
+    await refreshDuplicatesFor(db, userId, { activityIds, workoutIds });
+  } catch (err) {
+    console.error('activity duplicate refresh failed', err);
   }
 }
 
