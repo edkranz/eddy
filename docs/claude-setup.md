@@ -22,6 +22,8 @@ There are two ways to sign in:
 3. Check the connection: run `claude mcp list` and look for `eddy` marked as connected, or run `/mcp` inside Claude Code.
 4. Plan a session: in Claude Code, run the slash command `/mcp__eddy__morning_plan` (you can add a date), or ask "Use Eddy to plan today's workout."
 
+The access key written by `pnpm --filter backend bootstrap-owner` (see the README, "Installing on an iPhone") is an ordinary API key, so it also works in step 2.
+
 To revoke a key, swipe left on it in the app and tap **Revoke**. Anything that uses the key stops working immediately.
 
 ## One-time server setup for the claude.ai connector (owner only)

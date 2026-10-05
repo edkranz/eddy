@@ -23,6 +23,7 @@ Every milestone plan MUST follow this document. It fixes the names, schema, wire
 11. **iOS custom foods (M9):** SwiftData `CustomFood` (`id: UUID`, `SyncRecord`, table `foods`). `Food` (`id: String`) holds only AFCD and cached OFF/USDA rows and is never synced.
 12. **AFCD pipeline (M9):** `data/scripts/fetch-afcd.ts` downloads only with `--accept-afcd-licence` or `AFCD_ACCEPT_LICENCE=1`; the build commits `data/derived/afcd-foods.json` (stable per-row `ref_version`) and `data/derived/AFCD-NOTICE.txt`, and reuses them when the xlsx is absent (no foods at all when neither exists).
 13. **Open Food Facts User-Agent (M9):** `Eddy/1.0 (+https://api.eddy.au)` (no personal email address in the header).
+14. **Access-key sign-in (post-M9):** `POST /v1/auth/key { api_key }` returns the `/v1/auth/apple` session shape for a live `eddy_` key (every failure is the same 401 `unauthorized`). An account created without Apple (`backend/scripts/bootstrap-owner.ts`) has `apple_sub = 'unlinked:<user id>'`. `GET /v1/me` → `{ user_id, apple_linked }`; `POST /v1/auth/apple/link { identity_token }` replaces an `unlinked:` sub with the verified one (same sub: no-op; sub owned by another user, or a different real sub: 409 `conflict`). iOS builds with `EDDY_FREE_SIGNING = YES` use bundle IDs `au.eddy.app.dev` / `au.eddy.app.dev.widgets` and the `FREE_SIGNING` Swift condition.
 
 ## 1. Repo layout
 

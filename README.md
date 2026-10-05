@@ -44,6 +44,44 @@ curl -s -X POST localhost:8787/v1/import/hevy/preview -H "authorization: Bearer 
 
 `/v1/auth/dev` only exists when `DEV_AUTH=1` (local and tests). It is never set in production.
 
+## Installing on an iPhone
+
+Put your signing team in the gitignored `ios/Config/Local.xcconfig`, then generate the project and run the `Eddy`
+scheme on your iPhone from Xcode:
+
+```
+DEVELOPMENT_TEAM = <your team ID>
+```
+
+```bash
+cd ios && xcodegen generate --spec project.yml && open Eddy.xcodeproj
+```
+
+**Signing in without Apple.** The sign-in screen also offers **Sign in with access key**: paste any `eddy_` key
+(Settings › Claude & API keys on a signed-in device). To create the very first account without Sign in with Apple:
+
+```bash
+pnpm --filter backend bootstrap-owner --remote --out ~/eddy-access-key.txt   # --local (default) for wrangler dev
+```
+
+It refuses when the database already has a user (`--user <id>` mints another key for that user instead), writes
+the key to the `--out` file (mode 0600) and prints only the path. That account shows **Link Sign in with Apple** in
+Settings, so you can switch to Apple sign-in later.
+
+### Installing with a free Apple ID
+
+A free Apple ID ("Personal Team") cannot sign Sign in with Apple, App Groups, HealthKit background delivery or
+Health Records. Add this to `ios/Config/Local.xcconfig` (with your Personal Team ID as `DEVELOPMENT_TEAM`):
+
+```
+EDDY_FREE_SIGNING = YES
+```
+
+and run `xcodegen generate` again. The build then uses the bundle IDs `au.eddy.app.dev` / `au.eddy.app.dev.widgets`,
+signs with `Eddy.free.entitlements` (HealthKit only) and hides Sign in with Apple, so sign in with an access key.
+Apple Health still works but syncs only while Eddy is open. Free profiles expire after 7 days: run it from Xcode
+again to renew. `ios/scripts/check-signing.sh` checks both modes' bundle IDs and entitlements.
+
 ## Reference data
 
 ```bash
