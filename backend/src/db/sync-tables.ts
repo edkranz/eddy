@@ -7,6 +7,12 @@ export interface SyncTableDef {
   bool: readonly string[];
   /** Columns that identify a row besides `id` (unique per user). A pushed row whose key matches another id is rejected. */
   naturalKey?: readonly string[];
+  /**
+   * When true, deleted rows (tombstones) never hold the natural key: a pushed tombstone is not checked, and a live row
+   * may reuse the key of a deleted one. Off for activities, so a deleted HealthKit workout stays deleted when the
+   * same hk_uuid is imported again under a new id.
+   */
+  naturalKeyLiveOnly?: boolean;
 }
 
 export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
@@ -117,6 +123,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     json: [],
     bool: [],
     naturalKey: ['program_id', 'prompt_at'],
+    // A set deleted on one device must not make another device's answer to the same prompt a duplicate.
+    naturalKeyLiveOnly: true,
   },
   // M9 protein. Custom foods only: `source` and `ref_version` are deliberately NOT listed, so the column
   // defaults ('custom' / NULL) always apply and a client can never forge an AFCD/OFF/USDA row. Global rows

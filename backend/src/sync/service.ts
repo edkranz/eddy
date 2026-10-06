@@ -180,7 +180,8 @@ export async function applyChanges(
         rejected.push({ table, id: c.id, reason: 'forbidden' });
         continue;
       }
-      if (c.def.naturalKey) {
+      // A tombstone holds no natural key on a live-only table, so it is neither checked nor claimed.
+      if (c.def.naturalKey && !(c.def.naturalKeyLiveOnly && typeof c.values.get('deleted_at') === 'string')) {
         const key = naturalKeyOf(c.def, Object.fromEntries(c.values));
         const duplicateOf = (key !== null ? claimed.get(key) : undefined) ?? stored.get(c.id);
         if (duplicateOf) {

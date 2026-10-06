@@ -62,6 +62,29 @@ describe('gtg_sets.prompt_at natural key', () => {
     expect(rows.results).toEqual([{ id: SET_A }]);
   });
 
+  it('lets another device answer a prompt whose set was deleted (a tombstone holds no key)', async () => {
+    const { accessToken } = await createTestUser(env);
+    const deletedAt = '2026-10-02T04:00:00.000Z';
+    await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT }) }]);
+    const tombstone = await syncRows(accessToken, [{
+      table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: deletedAt, deleted_at: deletedAt }),
+    }]);
+    expect(tombstone.rejected).toEqual([]);
+    const answer = await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: SET_B, prompt_at: PROMPT }) }]);
+    expect(answer.rejected).toEqual([]);
+    const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE program_id = ? AND deleted_at IS NULL').bind(PROGRAM_ID).all<{ id: string }>();
+    expect(live.results).toEqual([{ id: SET_B }]);
+    // A tombstone pushed for a third copy of the same prompt is accepted too, and restoring the first copy now
+    // collides with the live answer, so sync reports the usual duplicate.
+    const SET_C = '01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8da4';
+    const third = await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: SET_C, prompt_at: PROMPT, deleted_at: deletedAt }) }]);
+    expect(third.rejected).toEqual([]);
+    const restore = await syncRows(accessToken, [{
+      table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: '2026-10-02T06:00:00.000Z', deleted_at: null }),
+    }]);
+    expect(restore.rejected).toEqual([{ table: 'gtg_sets', id: SET_A, reason: `duplicate: program_id,prompt_at already used by ${SET_B}` }]);
+  });
+
   it('keeps users apart and validates the instant', async () => {
     const a = await createTestUser(env);
     const b = await createTestUser(env);

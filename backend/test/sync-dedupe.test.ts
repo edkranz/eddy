@@ -51,6 +51,15 @@ describe('sync with duplicate hk_uuid', () => {
     expect(ids).not.toContain('0192f000-0000-7000-8000-00000000000b');
   });
 
+  it('keeps a deleted activity holding its hk_uuid, so a re-import under a new id stays out', async () => {
+    const { accessToken } = await createTestUser(env);
+    const a = '0192f000-0000-7000-8000-0000000000a1';
+    await syncAs(accessToken, { cursor: 0, changes: [{ table: 'activities', row: row(a) }] });
+    await syncAs(accessToken, { cursor: 0, changes: [{ table: 'activities', row: { ...row(a, '2026-09-30T00:00:00.000Z'), deleted_at: '2026-09-30T00:00:00.000Z' } }] });
+    const res = await syncAs(accessToken, { cursor: 0, changes: [{ table: 'activities', row: row('0192f000-0000-7000-8000-0000000000a2', '2026-09-30T01:00:00.000Z') }] });
+    expect(res.json.rejected.map((r: { reason: string }) => r.reason)).toEqual([`duplicate: hk_uuid already used by ${a}`]);
+  });
+
   it('rejects the second of two new rows with the same hk_uuid in one push', async () => {
     const { accessToken } = await createTestUser(env);
     const res = await syncAs(accessToken, {

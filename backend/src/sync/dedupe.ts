@@ -15,7 +15,7 @@ export async function findNaturalKeyConflict(
   if (!key || key.length === 0) return null;
   const values = key.map((c) => row[c]);
   if (values.some((v) => v === undefined || v === null)) return null;
-  const where = key.map((c) => `${c} = ?`).join(' AND ');
+  const where = key.map((c) => `${c} = ?`).join(' AND ') + (def.naturalKeyLiveOnly ? ' AND deleted_at IS NULL' : '');
   const found = await db
     .prepare(`SELECT id FROM ${table} WHERE user_id = ? AND ${where} AND id <> ? LIMIT 1`)
     .bind(userId, ...values, String(row.id))
@@ -60,7 +60,7 @@ export async function findNaturalKeyConflicts(
   for (let i = 0; i < values.length; i += 90) {
     const chunk = values.slice(i, i + 90);
     const { results } = await db
-      .prepare(`SELECT id, ${col} AS k FROM ${table} WHERE user_id = ? AND ${col} IN (${chunk.map(() => '?').join(', ')})`)
+      .prepare(`SELECT id, ${col} AS k FROM ${table} WHERE user_id = ? AND ${col} IN (${chunk.map(() => '?').join(', ')})${def.naturalKeyLiveOnly ? ' AND deleted_at IS NULL' : ''}`)
       .bind(userId, ...chunk)
       .all<{ id: string; k: unknown }>();
     for (const r of results) owners.set(r.k, [...(owners.get(r.k) ?? []), r.id]);
