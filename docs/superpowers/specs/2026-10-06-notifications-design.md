@@ -443,6 +443,25 @@ The plan fields have their own migration (§6.2).
 
 A change in permission status triggers `rescheduleAll()`.
 
+### 5.4 Sounds and haptics (this iPhone)
+
+Settings gets a **"Sounds and haptics"** section after Notifications with two device-local switches (UserDefaults,
+never synced, both on by default):
+
+- **Sounds** (`eddy.sounds.enabled`, read by `SoundEffects` and `FeedbackSettings`). In the app: `set_logged` when a
+  workout set is ticked, `gtg_logged` for a GTG tick, `rest_done` when a rest ends with the app open, `workout_done`
+  on Finish. They play through an `.ambient` audio session, so the silent switch mutes them and music keeps playing.
+  Notifications use `rest_done` (rest over) and `gtg_prompt` (GTG prompts and snoozes); with Sounds off they use the
+  iOS default sound. iOS's own notification-sound setting still decides whether either plays. Changing the switch
+  re-applies the pending rest-over alert and reschedules GTG prompts.
+- **Haptics** (`eddy.haptics.enabled`). Views use `.sensoryFeedback`: a rigid impact when a set is ticked, `.success`
+  for a GTG tick and on Finish. Paths without a view (a Live Activity button or a GTG notification action handled while
+  the app is in front) use `Haptics` (a rigid tap and a light echo). In the background nothing plays: the Live
+  Activity's update is the feedback.
+
+The guided player's voice cues set their `.playback` + ducking category again before every activation, because a
+sound effect may have switched the shared session to `.ambient` between cues.
+
 ## 6. Planned workout start time and reminder
 
 ### 6.1 Fields
@@ -880,6 +899,27 @@ launches the app in the background when needed, so no App Group store is require
 | Today, untimed | Today's plan is ready | Pull + core. Lats 92% recovered. |
 | Tomorrow | Tomorrow's plan is ready | Pull + core at 07:00. |
 
+### 8.5 One tick: what to do now
+
+The workout Live Activity always shows the one thing to do now and one big tick, an inverse block (primary fill,
+background-coloured check), that does it. `WorkoutActivityNow` (pure, `ios/Shared/LiveActivityNow.swift`) derives it
+from the content state, so the lock screen, the Dynamic Island (expanded, compact, minimal) and the tests agree.
+
+| State | Shows | Tick | Secondary (fine-line) |
+|---|---|---|---|
+| A set is next | `SET 3/4` (or `WARM-UP 1/2`, `NEXT EXERCISE · SET 1/3`) · Pull-up · `8 reps @ RIR 2` · Last: … | `CompleteSetIntent`: the set as prescribed (the plan's reps, the top of a range, beat last time's; an empty load takes last time's), then the rest starts | Skip set |
+| Resting | `REST` · countdown · Next: Pull-up · Set 3/4 · 8 reps @ RIR 2 | `SkipIntent` without a set: the rest ends and the next set shows | +N s · Pause |
+| Rest paused | `REST PAUSED` · remaining · Next: … | ends the rest | Resume |
+| Rest over (stale) | `GO · SET 3/4` · Pull-up · … | logs the set as prescribed | Skip set |
+| Every set ticked | `ALL SETS DONE` · Finish in Eddy | none | none |
+| Finished | `DONE` · Workout done · summary | none (an outlined check) | none |
+
+- Set labels read "Set 3/4", "Warm-up 1/2", "Set 2/3 · Left". Bodyweight targets read "8–12 reps"; with "Log effort
+  (RIR)" on, a working set's prescribed effort follows ("@ RIR 2"). `startsExercise` marks the first set of an
+  exercise for "Next exercise".
+- A tick is idempotent: a second tap on a completed set id, or "end rest" with no rest running, does nothing.
+- The tick plays the set-logged sound and haptic only when the app is in front (§5.4).
+
 ## 9. Grease-the-groove notifications
 
 ### 9.1 Prompt content and actions
@@ -1046,6 +1086,30 @@ prompt changes.
 - **Lock screen:** **Grease the groove** · "Pull-ups 4 sets · 20 reps" · "Next prompt 14:00" with a countdown.
 - **Button:** **+5 Pull-ups** (`LogGTGSetIntent`, a `LiveActivityIntent`, `prompt_at = nil`).
 - **Held:** "Held until 19:30 · Pull day at 17:30".
+
+**Tick and progress (added).** Each program row shows "4/9 sets · 20 reps" against today's prompts by its window
+(`GTGDayAttributes.Program.targetSets`, `GTGStats.dailyTarget`; holds and pauses do not lower it) and has an inverse
+tick block "✓ +5" (`LogGTGSetIntent`). Programs that prompt today take the 3 slots first. The next prompt is
+`GTGScheduleInput.nextPrompt` (pauses, holds and an open workout count). The content goes stale at the end of a hold
+or at the next prompt, so the widget redraws and shows the next countdown or "Prompt due" until the app updates it.
+The activity also starts (in the window, with the settings above) when the app comes to the foreground or the Today
+tick logs a set.
+
+### 9.7 Today GTG card
+
+On a day with an active GTG program that runs today and is not paused past the end of today's window
+(`GTGStats.dueToday`), Today's first section is the GTG card (`GTGTodayCard`):
+
+- **Header:** "GREASE THE GROOVE", "Next prompt 14:00" (or "Tue 09:00") and a live monospaced countdown. The next
+  prompt is `GTGScheduleInput.nextPrompt`: manual pauses, holds before planned sessions and an open workout all count,
+  so the countdown is the time the schedule really uses. (This also fixes Train → GTG and the program screen, whose
+  "Next prompt" used to ignore holds.)
+- **A row per program:** name, "4/9 sets · 20/45 reps today" with a thin progress line, the hold or pause, the
+  engine's warning, the program's own next prompt when several are shown, and a max suggestion row when one is
+  pending. Tapping the row opens the program.
+- **The tick:** an inverse block "✓ +5". It logs one set at `reps_per_set` with `prompt_at = null` (§9.3: never
+  deduplicated), plays the GTG-logged sound, a `.success` haptic and a bounce, and shows an outlined state for a
+  moment (a second tap waits for it). The GTG day Live Activity updates at once, before the sync.
 
 ## 10. Platform details (iOS)
 
