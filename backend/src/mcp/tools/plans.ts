@@ -41,7 +41,7 @@ export function registerPlanTools(server: McpServer, ctx: ToolContext): void {
     'update_planned_workout',
     {
       title: 'Update planned workout',
-      description: `Changes a planned workout. Only the fields you pass change; a new doc replaces the old one. Set status to skipped to drop a plan the user will not do, or back to planned. Plans the user has started or finished are locked: their status, date, doc and equipment profile cannot change. Warnings are recomputed while the status is planned. ${PLAN_TIME_HELP} start_time: null makes the plan untimed and also clears remind_before_min.\n\n${TEMPLATE_DOC_HELP}`,
+      description: `Changes a planned workout. Only the fields you pass change; a new doc replaces the old one. Set status to skipped to drop a plan the user will not do, or back to planned. Plans the user has started or finished are locked: their status, date, doc, equipment profile, start_time and remind_before_min cannot change. Warnings are recomputed while the status is planned. ${PLAN_TIME_HELP} start_time: null makes the plan untimed and also clears remind_before_min.\n\n${TEMPLATE_DOC_HELP}`,
       inputSchema: UpdatePlanToolInput,
       annotations: { idempotentHint: true },
     },

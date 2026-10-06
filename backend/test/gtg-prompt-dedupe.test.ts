@@ -46,6 +46,22 @@ describe('gtg_sets.prompt_at natural key', () => {
     expect(again.rejected).toEqual([]);
   });
 
+  it('reports a unique-index hit the lookup could not see (a partial row) as a duplicate, keeping one row', async () => {
+    const { accessToken } = await createTestUser(env);
+    const SET_C = '01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8da3';
+    await syncRows(accessToken, [
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT }) },
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_C, prompt_at: null }) },
+    ]);
+    // No program_id in the row, so the pre-write lookup has no key to compare; the index still refuses the write.
+    const res = await syncRows(accessToken, [{
+      table: 'gtg_sets', row: { id: SET_C, prompt_at: PROMPT, updated_at: '2026-10-02T05:00:00.000Z' },
+    }]);
+    expect(res.rejected).toEqual([{ table: 'gtg_sets', id: SET_C, reason: `duplicate: program_id,prompt_at already used by ${SET_A}` }]);
+    const rows = await env.DB.prepare('SELECT id FROM gtg_sets WHERE program_id = ? AND prompt_at IS NOT NULL').bind(PROGRAM_ID).all<{ id: string }>();
+    expect(rows.results).toEqual([{ id: SET_A }]);
+  });
+
   it('keeps users apart and validates the instant', async () => {
     const a = await createTestUser(env);
     const b = await createTestUser(env);

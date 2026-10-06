@@ -121,6 +121,8 @@ const rangeDescription = (key: RangeKey) => `${NOTIFICATION_RANGES[key][0]}-${NO
  * null leaf resets that key to its default.
  */
 export const NotificationPrefsPatch = z.object({
+  /** Accepted so get_settings.notifications can be sent back whole with one change; it never changes the version. */
+  v: z.literal(1).optional().describe('Prefs version from get_settings; optional'),
   enabled: nullable(z.boolean()).describe('Master switch for every Eddy notification on every device'),
   workout_reminders: z.object({
     enabled: nullable(z.boolean()).describe('Reminders for planned workouts that carry start_time and remind_before_min'),
@@ -159,9 +161,13 @@ export const NotificationPrefsPatch = z.object({
 }).strict();
 export type NotificationPrefsPatch = z.infer<typeof NotificationPrefsPatch>;
 
-/** Deep-merges `patch` into the stored prefs (null leaf → default), validates and returns the full prefs to store. */
+/**
+ * Deep-merges `patch` into the stored prefs (null leaf → default), validates and returns the full prefs to store. The
+ * base is the resolved prefs, so an invalid stored leaf (from an older writer or a narrowed range) falls back to its
+ * default instead of failing a patch that never touched it.
+ */
 export function applyNotificationPatch(stored: unknown, patch: NotificationPrefsPatch): NotificationPrefs {
-  const merged = mergePatch(isObject(stored) ? structuredClone(stored) : {}, patch as Record<string, unknown>);
+  const merged = mergePatch(resolveNotificationPrefs(stored), patch as Record<string, unknown>);
   const parsed = NotificationPrefs.safeParse(merged);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!;

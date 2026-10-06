@@ -128,6 +128,9 @@ describe('planned workout start_time and remind_before_min (MCP)', () => {
         expect.arrayContaining(['start_time', 'remind_before_min']),
       );
     }
+    // The lock covers the time and reminder too (updatePlannedWorkout returns 409 for them).
+    expect(tools.find((t) => t.name === 'update_planned_workout')!.description)
+      .toMatch(/locked: their status, date, doc, equipment profile, start_time and remind_before_min cannot change/);
   });
 });
 
@@ -164,6 +167,15 @@ describe('planned_workouts start_time sync', () => {
     const stored = await env.DB.prepare('SELECT status, start_time, remind_before_min FROM planned_workouts WHERE id = ?').bind(id)
       .first<{ status: string; start_time: string; remind_before_min: number }>();
     expect(stored).toEqual({ status: 'skipped', start_time: '17:30', remind_before_min: 30 });
+  });
+
+  it('clears the stored reminder when a push clears start_time without sending remind_before_min', async () => {
+    const { accessToken } = await createTestUser(env);
+    await push(accessToken, row('2026-09-30T21:00:00.000Z', { start_time: '17:30', remind_before_min: 30 }));
+    expect((await push(accessToken, row('2026-09-30T22:00:00.000Z', { start_time: null }))).rejected).toEqual([]);
+    const stored = await env.DB.prepare('SELECT start_time, remind_before_min FROM planned_workouts WHERE id = ?').bind(id)
+      .first<{ start_time: string | null; remind_before_min: number | null }>();
+    expect(stored).toEqual({ start_time: null, remind_before_min: null });
   });
 });
 

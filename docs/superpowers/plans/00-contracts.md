@@ -672,10 +672,13 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `gtg_programs.paused_until TEXT` (ISO; prompts before it are skipped by the app and by the engine's prompt
   projection, `EngineGtgProgram.pausedUntil`; validator `invalid_paused_until`). `gtg_sets.prompt_at TEXT` (ISO of the
   answered prompt; `SYNC_TABLES.gtg_sets.naturalKey = ['program_id', 'prompt_at']`, rows with a null key are never
-  compared; validator `invalid_prompt_at`). Both ISO columns are normalised on push, so the key compares across devices.
+  compared; validator `invalid_prompt_at`; backed by the partial UNIQUE index `idx_gtg_sets_prompt`, and a unique-index
+  failure on a natural-key table is reported as the same `duplicate:` rejection). Both ISO columns are normalised on
+  push, so the key compares across devices.
 - **Migration `0014_plan_start_time.sql`:** `planned_workouts.start_time TEXT` ('HH:MM' local in
   `user_settings.timezone`) and `remind_before_min INTEGER` (0–1440, requires `start_time`). Sync reasons
-  `invalid_start_time` and `invalid_reminder` (a non-null reminder must be pushed with a start time in the same row).
+  `invalid_start_time` and `invalid_reminder` (a non-null reminder must be pushed with a start time in the same row;
+  a row pushing `start_time: null` without `remind_before_min` also clears the stored reminder).
   `PlannedWorkoutDto` adds both plus the derived `starts_at` and `remind_at` (never stored). `ValidatePlanRequest` adds
   `start_time`. `update_planned_workout(start_time: null)` also clears the reminder; started/done plans reject changes.
 - **Session time:** `planStartEpoch(date, hhmm, tz)` (DST gap → later by the gap, repeat → first occurrence; shared

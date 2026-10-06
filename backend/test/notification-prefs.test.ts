@@ -67,6 +67,20 @@ describe('NotificationPrefs', () => {
     expect(() => applyNotificationPatch({}, { gtg: { default_window: { start: '18:00' } } })).toThrow(/notifications\.gtg\.default_window\.end must be after start/);
   });
 
+  it('applies a patch over an invalid stored leaf it does not touch, resetting that leaf to its default', () => {
+    const stored = { gtg: { horizon_h: 500, pause_lead_h: 6, custom: 'kept' }, live_workout: { rest_alert: 'loud' } };
+    const out = applyNotificationPatch(stored, NotificationPrefsPatch.parse({ gtg: { snooze_min: 20 } }));
+    expect(out.gtg).toMatchObject({ horizon_h: 72, pause_lead_h: 6, snooze_min: 20, custom: 'kept' });
+    expect(out.live_workout.rest_alert).toBe('sound');
+  });
+
+  it('accepts get_settings.notifications sent back whole (including v) with one change', () => {
+    const echoed = { ...structuredClone(DEFAULTS), gtg: { ...DEFAULTS.gtg, pause_lead_h: 3 } };
+    const out = applyNotificationPatch(null, NotificationPrefsPatch.parse(echoed));
+    expect(out).toEqual({ ...DEFAULTS, gtg: { ...DEFAULTS.gtg, pause_lead_h: 3 } });
+    expect(NotificationPrefsPatch.safeParse({ v: 2 }).success).toBe(false);
+  });
+
   it('rejects unknown patch keys and out-of-range values', () => {
     expect(NotificationPrefsPatch.safeParse({ gtg: { pause_lead: 3 } }).success).toBe(false);
     expect(NotificationPrefsPatch.safeParse({ quiet_hours: {} }).success).toBe(false);

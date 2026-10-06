@@ -7,7 +7,7 @@ import { toIso } from '../lib/time';
 import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
 import { TemplateDoc } from '../shared/template-doc';
-import { findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
+import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
@@ -87,6 +87,11 @@ function encode(userId: string, change: SyncChange): Encoded {
     const enc = encodeValue(def, col, raw);
     if (!enc.ok) return { ok: false, reason: `invalid_value:${col}` };
     values.set(col, enc.value);
+  }
+  // Notifications §6.3: a reminder needs a start time. A row that clears start_time without sending
+  // remind_before_min would otherwise keep the stored reminder (omitted columns are preserved) on an untimed plan.
+  if (change.table === 'planned_workouts' && values.get('start_time') === null && !values.has('remind_before_min')) {
+    values.set('remind_before_min', null);
   }
   values.set('user_id', userId);
   values.set('created_at', createdAt);
@@ -208,12 +213,31 @@ export async function applyChanges(
         written.push(c);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        rejected.push({ table: c.table, id: c.id, reason: `constraint: ${message}` });
+        const duplicate = /UNIQUE constraint failed/i.test(message) ? await uniqueDuplicateReason(db, c, userId) : null;
+        rejected.push({ table: c.table, id: c.id, reason: duplicate ?? `constraint: ${message}` });
       }
     }
   }
   await refreshActivityDuplicates(db, userId, written);
   return { applied: written.length, rejected };
+}
+
+/**
+ * Contracts §5 rule 3a under a race: a unique natural-key index (gtg_sets.prompt_at, activities.hk_uuid) can still
+ * fail the write when another push claimed the key after this push's lookup, or when a partial row left a key column
+ * out. Report that as the same `duplicate:` rejection the lookup gives, so clients drop their copy as usual.
+ */
+async function uniqueDuplicateReason(db: D1Database, c: Candidate, userId: string): Promise<string | null> {
+  const key = c.def.naturalKey;
+  if (!key || key.length === 0) return null;
+  const row: Record<string, unknown> = { ...Object.fromEntries(c.values), id: c.id };
+  if (key.some((col) => row[col] === undefined)) {
+    const stored = await db.prepare(`SELECT ${key.join(', ')} FROM ${c.table} WHERE id = ? AND user_id = ?`)
+      .bind(c.id, userId).first<Record<string, unknown>>();
+    for (const col of key) if (row[col] === undefined) row[col] = stored?.[col];
+  }
+  const other = await findNaturalKeyConflict(db, c.table, c.def, userId, row);
+  return other ? `duplicate: ${key.join(',')} already used by ${other}` : null;
 }
 
 /**
