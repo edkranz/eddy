@@ -663,3 +663,34 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `PlateInventory.dumbbellIncrementKg`. The iOS weight field of those exercises shows the placeholder `kg total`.
 - **next_target inputs:** working sets with no reps (holds: no hold time), e.g. Hevy negatives logged as timed sets,
   are ignored; a session with none falls back to the previous session (`progression.ts latestWorkingSets`).
+
+## 18. Notifications additions (docs/superpowers/specs/2026-10-06-notifications-design.md)
+
+- **Migration `0013_notifications.sql`:** `user_settings.notifications TEXT` (JSON `NotificationPrefs`, NULL = every
+  default; the zod source of truth is `backend/src/settings/notifications.ts`, mirrored by iOS `NotificationPrefs`
+  with the same ranges). Unknown keys are kept at every level. Sync rejects invalid prefs with `invalid_notifications`.
+  `gtg_programs.paused_until TEXT` (ISO; prompts before it are skipped by the app and by the engine's prompt
+  projection, `EngineGtgProgram.pausedUntil`; validator `invalid_paused_until`). `gtg_sets.prompt_at TEXT` (ISO of the
+  answered prompt; `SYNC_TABLES.gtg_sets.naturalKey = ['program_id', 'prompt_at']`, rows with a null key are never
+  compared; validator `invalid_prompt_at`). Both ISO columns are normalised on push, so the key compares across devices.
+- **Migration `0014_plan_start_time.sql`:** `planned_workouts.start_time TEXT` ('HH:MM' local in
+  `user_settings.timezone`) and `remind_before_min INTEGER` (0–1440, requires `start_time`). Sync reasons
+  `invalid_start_time` and `invalid_reminder` (a non-null reminder must be pushed with a start time in the same row).
+  `PlannedWorkoutDto` adds both plus the derived `starts_at` and `remind_at` (never stored). `ValidatePlanRequest` adds
+  `start_time`. `update_planned_workout(start_time: null)` also clears the reminder; started/done plans reject changes.
+- **Session time:** `planStartEpoch(date, hhmm, tz)` (DST gap → later by the gap, repeat → first occurrence; shared
+  fixtures `ios/EddyTests/Fixtures/plan-time-cases.json`) places a plan at its `start_time`, else at
+  `preferred_training_time` (validation only; no notification uses it). Used by plan validation, interference
+  neighbours and GTG upcoming sessions.
+- **MCP:** `get_settings` returns `notifications` (defaults applied) and `notifications_note`; `update_settings`
+  takes a strict deep-partial `notifications` patch (null leaf resets). `create/update_planned_workout` take
+  `start_time` and `remind_before_min`. `update_gtg_program` takes `paused_until` (ISO, `"tomorrow"` = next local
+  midnight, null; a past instant is rejected). `create_gtg_program` uses `notifications.gtg.default_window` when the
+  window is omitted. `get_gtg_summary` returns `paused_until`.
+- **iOS:** `UserSettings.notifications` (raw JSON bytes, empty = null), `PlannedWorkout.startTime`/`remindBeforeMin`,
+  `GTGProgram.pausedUntil`, `GTGSet.promptAt`. A `duplicate:` rejection of a `gtg_sets` row deletes the local copy
+  instead of recording a `RejectedChange`. `GTGNotificationDelegate` is now `EddyNotificationDelegate` (typealias
+  kept), `GTGNotificationCenter` is `NotificationCenterClient` (typealias kept), `RestTimerAttributes` is replaced by
+  `WorkoutActivityAttributes` (the old type stays only to end leftover activities), `AppModel.shared` exists, and the
+  GTG hold before planned sessions is computed on the device (`GTGHoldPlanner`). Notification identifiers live in
+  `NotificationIdentifiers`; `NotificationPermissionService` is the only caller of `requestAuthorization`.

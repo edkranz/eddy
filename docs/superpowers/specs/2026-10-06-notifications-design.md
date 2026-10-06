@@ -1,7 +1,8 @@
 # Eddy notifications: settings, live workout, grease the groove
 
 - **Date:** 2026-10-06 (revised the same day after user review)
-- **Status:** Draft for review. Nothing is built yet.
+- **Status:** Built in one branch (`claude/notifications`). The open questions (§16) took their proposed defaults,
+  and every timing below is a user setting (§5.1, "Timing"). The optional muscle-ready alerts were left out.
 - **Extends:** [2026-09-30-aio-fit-design.md](2026-09-30-aio-fit-design.md) (§10 iOS, §10 GTG, §14 rows 1, 4 and 8)
   and [2026-10-05-eddy-v1.1-design.md](2026-10-05-eddy-v1.1-design.md) (§3 MCP parity).
 - **Binding contracts:** [00-contracts.md](../plans/00-contracts.md). Where this spec changes a contract, §13 lists the change.
@@ -258,12 +259,19 @@ precedent.
 {
   "v": 1,
   "enabled": true,                                   // master switch (account level)
-  "workout_reminders": { "enabled": true },          // when to remind is per plan (§6)
+  "workout_reminders": {
+    "enabled": true,                                 // when to remind is per plan (§6)
+    "default_remind_before_min": 30,                 // 0..1440: pre-fills the app's plan editor; a plan's own value wins
+    "snooze_min": 15                                 // 5..120: the reminder's "In N min" action
+  },
   "plan_ready":        { "enabled": true },
   "live_workout": {
     "live_activity": true,
     "rest_alert": "sound",                           // "sound" | "silent" | "off"
-    "time_sensitive": true                           // rest-over breaks through Focus
+    "time_sensitive": true,                          // rest-over breaks through Focus
+    "rest_alert_lead_s": 0,                          // 0..30: fire the rest-over alert this early
+    "rest_adjust_s": 15,                             // 5..60: the +/- rest step (Live Activity and rest bar)
+    "finished_dismiss_min": 15                       // 0..240: how long the finished Live Activity stays
   },
   "gtg": {
     "enabled": true,
@@ -271,19 +279,29 @@ precedent.
     "show_progress": true,                           // "4 sets (20 reps) today" in the prompt body
     "pause_before_sessions": true,                   // device-computed holds (§9.5)
     "pause_lead_h": 4,                               // 1..12: hold this long before a timed session
+    "resume_after_h": 2,                             // 0..12: prompts resume this long after the start
+    "fatigue_hold_all_day": true,                    // a gtg_fatigue plan holds that program from the start of its day
     "notify_pauses": false,                          // one passive "GTG held …" note per hold
-    "snooze_min": 15,                                // 10 | 15 | 20 | 30
-    "default_window": { "start": "09:00", "end": "17:00", "interval_min": 60 }  // prefills new programs
-  },
-  "recovery": { "enabled": false }
+    "snooze_min": 15,                                // 5..60
+    "horizon_h": 72,                                 // 12..72: how far ahead prompts are scheduled
+    "default_window": { "start": "09:00", "end": "17:00", "interval_min": 60 }  // prefills new programs (15..480)
+  }
 }
 ```
 
+**No hard-coded timings.** Every user-meaningful timing is a field above, with a default, a range checked by the server
+(`NOTIFICATION_RANGES`) and mirrored by the app (`NotificationPrefs.Range`), a stepper or picker in the app's
+"Timing" section, and `get_settings` / `update_settings` access. Only technical limits stay constants: iOS's 64
+pending requests (`NotificationBudget`), the 0.5 s Live Activity update throttle, the reminder look-ahead (3 days) and
+the 15-minute plan-ready/reminder overlap.
+
+The `recovery` (muscle-ready) section was dropped with the feature (§8.4).
+
 **Server (zod).** A new file, `backend/src/settings/notifications.ts`, exports:
 
-- `NotificationPrefs`: every field has `.default(...)`; `.passthrough()` keeps unknown keys; HH:MM fields use
+- `NotificationPrefs`: every field has `.default(...)`; `.loose()` keeps unknown keys; HH:MM fields use
   `isHhMm` from `backend/src/lib/zoned.ts`.
-- `resolveNotificationPrefs(raw)`: the prefs with defaults applied.
+- `resolveNotificationPrefs(raw)`: the prefs with defaults applied; an invalid stored leaf falls back to its default.
 - `NotificationPrefsPatch`: a deep-partial, `.strict()` schema for MCP input.
 
 The server only validates, stores and returns these prefs. Nothing on the server acts on them.
@@ -357,7 +375,7 @@ The plan fields have their own migration (§6.2).
 │ Show today's progress                        [●]        │
 │ Lock-screen summary (Live Activity)          [●]        │
 │ Hold before planned sessions                 [●]        │
-│   Hold for                          4 h before ›        │  1–12 h
+│   Whole day when Eddy flags GTG fatigue      [●]        │  lead and resume times: TIMING
 │   footer: "For planned workouts with a start time that  │
 │   train the same muscles. If Eddy's plan check flagged  │
 │   GTG fatigue, prompts hold from the start of that day."│
@@ -365,8 +383,16 @@ The plan fields have their own migration (§6.2).
 │ Snooze for                              15 min ›        │
 │ New program defaults          09:00–17:00, 60 min ›     │
 │                                                         │
-│ RECOVERY                                                │
-│ Muscle-ready alerts                          [○]        │
+│ TIMING                                                  │
+│ Suggested reminder                  30 min before ›     │  pre-fills "Time and reminder…"
+│ Reminder snooze                            15 min [−+]  │
+│ Rest alert early by                    At the end [−+]  │
+│ Rest +/− buttons                             15 s [−+]  │
+│ Keep finished workout                      15 min [−+]  │
+│ GTG hold before session                       4 h [−+]  │
+│ GTG resume after start                        2 h [−+]  │
+│ GTG snooze                                 15 min [−+]  │
+│ GTG prompts scheduled ahead                  72 h [−+]  │
 │                                                         │
 │ THIS IPHONE                                             │
 │ Deliver on this iPhone                       [●]        │  device-local
@@ -433,8 +459,9 @@ Example: `"17:30"`.
      a UTC offset invites errors near DST changes.
   3. If the user changes their time zone, "17:30" stays 17:30 local. That is what a training plan means.
   4. Converting to an instant reuses existing helpers:
-     - on the server, `zonedDateTimeToEpoch` (`backend/src/lib/zoned.ts`): a time inside a DST gap moves one hour
-       later, and a repeated time takes its first occurrence;
+     - on the server, `planStartEpoch` (`backend/src/lib/zoned.ts`, built on `wallTimeToEpoch`): a time inside a
+       DST gap moves one hour later, and a repeated time takes its first occurrence. (`zonedDateTimeToEpoch` alone
+       takes the second occurrence and, west of UTC, moves a gap time earlier, so plans do not use it.)
      - on iOS, a new `PlanTime.instant(date:startTime:timeZone:)` follows the same rule, and a test checks the two
        agree.
 
@@ -599,7 +626,7 @@ an evening lift) therefore remind separately.
 
 - **Start** (`.foreground`): opens Today and starts the plan through `TodayActions.start`. For a variant group it
   opens Today without starting, so the user can pick.
-- **In 15 min:** a one-off `plan.remind.<id>.snooze` notification.
+- **In N min** (`workout_reminders.snooze_min`, default 15): a one-off `plan.remind.<id>.snooze` notification.
 - **Skip today** (`.destructive`, runs in the background): `TodayActions.skip` for the plan or each variant, then
   `requestSync()`.
 
@@ -614,7 +641,8 @@ an evening lift) therefore remind separately.
 reminder…**, shown only while the plan is `planned`. It opens a sheet with:
 
 - a time picker plus a "No set time" option;
-- a reminder picker: None, At start, 15 min, 30 min, 1 h, 2 h, The day before.
+- a reminder picker: None, At start, 15 min, 30 min, 1 h, 2 h, The day before. Turning a time on for an untimed plan
+  pre-fills `workout_reminders.default_remind_before_min`; a plan's own reminder (or its absence) always wins.
 
 The sheet writes `startTime` and `remindBeforeMin` on the plan, touches it, and syncs. The same §6.3 rules apply, and
 the reminder picker is disabled without a time.
@@ -755,7 +783,7 @@ A pure `WorkoutActivityState.make(session:cursor:timer:formatter:)` builds the s
 - **Rest over.** While resting, `staleDate = restEndsAt`. When the content goes stale the widget shows "Go". The "Rest
   over" notification supplies the sound.
 - **End.**
-  - On finish: a final state, then dismissal 15 minutes later.
+  - On finish: a final state, then dismissal `live_workout.finished_dismiss_min` (default 15) minutes later.
   - On discard or sign-out: immediately.
 - **Reconcile.** Runs at launch, when the app becomes active, and inside every intent.
   - With no active workout, end every activity.
@@ -793,7 +821,7 @@ launches the app in the background when needed, so no App Group store is require
 |---|---|---|
 | `CompleteSetIntent` | `workoutId`, `setId` | `session.complete(set, fallback: previous)`, then starts the rest as `LiveWorkoutView`'s `onCompleted` does. |
 | `SkipIntent` | `workoutId`, `setId?` | When ready: skip the set (cursor). When resting: `restTimer.skip()`. |
-| `AdjustRestIntent` | `workoutId`, `seconds` | `restTimer.adjust(by:)`. |
+| `AdjustRestIntent` | `workoutId`, `seconds` | `restTimer.adjust(by:)`; the button's step is `live_workout.rest_adjust_s`. |
 | `ToggleRestPauseIntent` | `workoutId` | The new `RestTimerState.pause(now:)` and `resume(now:)`. |
 
 **Running an intent.**
@@ -820,6 +848,7 @@ launches the app in the background when needed, so no App Group store is require
 - **In the foreground**, the app plays its own sound and haptic (`SystemRestEndAlert`) and hides the banner (as
   today).
 - **Pause and resume:** pausing removes the pending notification, and resuming schedules it again.
+- **Lead:** `live_workout.rest_alert_lead_s` (default 0) fires the alert that many seconds before the rest ends.
 - **Guided cues** (`GuidedBackgroundCues`) respect `rest_alert` and the master switch.
 
 ### 8.4 Plan ready and muscle-ready alerts
@@ -939,10 +968,10 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
 **Rule**, for each timed plan P with start S = `PlanTime.instant(P.date, P.startTime, tz)`:
 
 1. Find the programs whose exercise's primary muscles overlap the primary muscles of P's main-block exercises.
-2. For each such program G, hold its prompts from `from` until `S + 2 h`:
+2. For each such program G, hold its prompts from `from` until `S + resume_after_h`:
    - `from` = `S − pause_lead_h`, normally;
-   - `from` = the start of P's local day when P's stored `engine_warnings` holds a `gtg_fatigue` warning whose
-     `exercise_id` is G's exercise.
+   - `from` = the start of P's local day when `fatigue_hold_all_day` is on and P's stored `engine_warnings` holds a
+     `gtg_fatigue` warning whose `exercise_id` is G's exercise.
 3. Merge each program's windows.
 
 **About the `gtg_fatigue` signal.**
@@ -1146,6 +1175,8 @@ All of these store, validate and return data. None adds server-initiated work.
 
 ## 14. Phased rollout
 
+> Built as one branch instead (user decision): the table below served as the task list.
+
 Each task is one PR, with its tests. Each leaves `pnpm test`, `pnpm typecheck` and the iOS `xcodebuild test` green.
 Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS tasks.
 
@@ -1254,6 +1285,14 @@ Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS
 8. **Permission states.** Denied, provisional and lock-screen-off each show their banner.
 
 ## 16. Open questions
+
+**Resolved for the build (2026-10-06):** 1 yes (reminders and plan-ready on by default); 2 keep the settings time
+zone and offer to switch; 3 Pause pauses only the rest timer; 4 a Time Sensitive notification, no AlarmKit; 5 hold 4 h
+before to 2 h after the start, the whole day with `gtg_fatigue`, no hold after heavy sessions, and all of these are
+user settings; 6 muscle-ready alerts dropped; 7 the entitlement is in the paid-team entitlements only, so free builds
+use `.active`; 8 both the GTG day Live Activity and the "Time and reminder…" editor are built.
+
+The questions as they were asked:
 
 Resolved by the review, so removed:
 
