@@ -103,8 +103,11 @@ final class GuidedCueSpeaker {
 
     func say(_ text: String) {
         guard !isMuted else { return }
-        prepare()
         if !isSessionActive {
+            // The category is applied again before every activation: between cues the session is released, and
+            // `SoundEffects` may have switched the shared session to `.ambient` for a pop (a GTG tick, a logged
+            // set). Cues must still duck music and sound with the silent switch on.
+            prepare()
             do {
                 try session.setActive(true, notifyOthers: false)
                 isSessionActive = true
@@ -124,5 +127,6 @@ final class GuidedCueSpeaker {
         guard isSessionActive, !output.isSpeaking else { return }
         try? session.setActive(false, notifyOthers: true)
         isSessionActive = false
+        configured = false   // the next cue configures again (see `say`)
     }
 }
