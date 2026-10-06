@@ -38,7 +38,7 @@ import Testing
         #expect(PlanTime.reminderLabel(0) == "At start")
         #expect(PlanTime.reminderLabel(30) == "30 min before")
         #expect(PlanTime.reminderLabel(120) == "2 h before")
-        #expect(PlanTime.reminderLabel(1440) == "The day before")
+        #expect(PlanTime.reminderLabel(1440) == "24 h before")
     }
 }
 
