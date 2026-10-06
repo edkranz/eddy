@@ -11,7 +11,7 @@ You have standing authority to make programming calls. That covers adjusting the
 
 ## 1. Set up the run
 
-1. Call `get_settings`. Note `timezone`, `units`, `training_status`, `preferred_training_time`, `equipment_profile_today` and `preferences`. **Work out today's date and weekday in the athlete's timezone, not UTC.**
+1. Call `get_settings`. Note `timezone`, `units`, `training_status`, `preferred_training_time`, `equipment_profile_today` and `preferences`. **Work out today's date and weekday in the athlete's timezone, not UTC.** `preferred_training_time` is only the fallback Eddy uses to project recovery for a plan that has no `start_time`; it never triggers a notification. `notifications` holds the app's notification settings: change them only when the athlete asks.
 2. Read `preferences.coach_notes`. These are your standing decisions about this athlete: profile, goals, equipment and locations, weekly template, exercise policies, logging conventions and recent changes. **Coach notes override this skill's generic rules.** If they are empty, build them from what you learn during this run (see §6).
 3. If a memory tool holding an older fitness file exists (for example `/topics/fitness.md`), and `coach_notes` doesn't yet say "migrated from memory", read that file once. Merge anything still true into `coach_notes`, and mark it migrated.
 
@@ -54,7 +54,7 @@ Apply these in order. The first rule that fires decides the day.
 4. **Yesterday's session was skipped:** don't stack sessions. Choose yesterday's session, today's, or a scaled version of both, and say which.
 5. **Repeated pattern** (for example, gym days keep getting skipped while park days happen): say what you're seeing, and rebuild the week around what the athlete actually does. Update `coach_notes`.
 6. **Otherwise,** take today's session from the weekly template in coach notes, then adjust it with the engine:
-   - **Check every exercise against muscle recovery before you keep it.** Look up its primary and secondary muscles (`search_exercises` returns them). Then compare each muscle's `recovery_pct` and `ready_at` in `get_training_state`, projected to `preferred_training_time`.
+   - **Check every exercise against muscle recovery before you keep it.** Look up its primary and secondary muscles (`search_exercises` returns them). Then compare each muscle's `recovery_pct` and `ready_at` in `get_training_state`, projected to the session's start time (the time the coach notes give for this weekday, else `preferred_training_time`).
      - **Primary muscle below 85%:** swap to a variation that loads a recovered muscle, move the exercise later in the week, or drop it. For example, biceps at 70% after yesterday's pull-ups means no curls today.
      - **Only a secondary muscle below 85%:** keep the exercise but trim a set.
      - **Accessories go first;** keep the main lifts if you can.
@@ -75,10 +75,11 @@ Apply these in order. The first rule that fires decides the day.
    - a short name;
    - the equipment profile (`equipment_profile_today`, or the location the coach notes give for this weekday);
    - the doc;
+   - `start_time` (local HH:MM) when the coach notes or the athlete give a time for this weekday, and `remind_before_min` when the coach notes record a reminder preference (for example "remind 30 min before"); omit both otherwise. Never guess a time: without `start_time` the app sends no reminder and does not hold GTG prompts before the session. If the athlete wants reminders but no preference is recorded, ask once and record it in `coach_notes`;
    - a rationale of **at most 2 short sentences**, citing only the key numbers. It shows on the app's Today screen, so no lists and no exercise-by-exercise commentary; put per-exercise cues in that item's `notes` (one short line each).
 
    Use only exercise ids returned by `search_exercises`, `list_routines` or `get_workout_history`. Set `rir_target` only when `preferences.track_rir` is true (the athlete finds RIR targets clutter); otherwise leave it out and, where effort matters, say it in notes ("stop 1-2 short of failure").
-3. **Read the warnings the tool returns.** For `under_recovered`, `over_weekly_max`, `equipment_missing`, `straight_arm_spacing`, `skill_step_jump` and `interference`, change the plan and update it, or explain in the rationale why you accept the warning.
+3. **Read the warnings the tool returns.** For `under_recovered`, `over_weekly_max`, `equipment_missing`, `straight_arm_spacing`, `skill_step_jump` and `interference`, change the plan and update it, or explain in the rationale why you accept the warning. For `gtg_fatigue` on a plan with a `start_time`, you may accept it: with `notifications.gtg.pause_before_sessions` on, the app holds that GTG program's prompts before the session itself. Otherwise pause the program until after the session with `update_gtg_program(paused_until)`.
 4. **Rest days:** create no workout, unless the coach notes ask for a mobility session. In that case, plan a guided mobility routine.
 5. **Weekly template changes:** edit the routines with `update_routine` or `create_routine`, and record the change in `coach_notes`.
 
