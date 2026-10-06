@@ -15,6 +15,9 @@ final class GTGProgram {
     var active: Bool
     var currentMax: Int?
     var maxTestedAt: Date?
+    /// Notifications §9.4: a manual pause ("Pause until tomorrow", or Claude's update_gtg_program). Prompts before it
+    /// are skipped; a past instant behaves like nil.
+    var pausedUntil: Date?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -64,6 +67,7 @@ extension GTGProgram: SyncRecord {
         row["active"] = .bool(active)
         row["current_max"] = .from(currentMax)
         row["max_tested_at"] = .from(maxTestedAt)
+        row["paused_until"] = .from(pausedUntil)
         return row
     }
 
@@ -88,6 +92,7 @@ extension GTGProgram: SyncRecord {
         target.active = row.bool("active") ?? target.active
         target.currentMax = RowField.int(row, "current_max")
         target.maxTestedAt = row.date("max_tested_at")
+        target.pausedUntil = row.date("paused_until")
         target.applySyncColumns(row)
     }
 

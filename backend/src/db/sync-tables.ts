@@ -143,12 +143,7 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * leaves the server value unchanged (contracts §12.5). Remove an entry here, then run `pnpm sync-tables:export`, in the
  * same change that adds the column to the iOS model.
  */
-export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
-  user_settings: ['notifications'],
-  planned_workouts: ['start_time', 'remind_before_min'],
-  gtg_programs: ['paused_until'],
-  gtg_sets: ['prompt_at'],
-};
+export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {};
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */
 export function iosSyncContract(): Record<string, { columns: readonly string[]; json: readonly string[]; bool: readonly string[] }> {

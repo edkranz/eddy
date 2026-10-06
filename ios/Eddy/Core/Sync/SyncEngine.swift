@@ -150,6 +150,13 @@ final class SyncEngine {
             let unchanged = p.record.updatedAt == p.updatedAt
             if let rejection = rejections[key] {
                 guard unchanged else { continue }   // edited in flight: the new version is sent next time
+                if Self.dropsLocalCopy(table: p.change.table, reason: rejection.reason) {
+                    // Notifications §9.3: another device already answered this GTG prompt. Its row arrives on the
+                    // next pull, so this copy goes instead of becoming a RejectedChange.
+                    context.delete(p.record)
+                    if let entry = earlier.removeValue(forKey: key) { context.delete(entry) }
+                    continue
+                }
                 p.record.needsSync = false
                 if let entry = earlier[key] {
                     entry.reason = rejection.reason
@@ -165,6 +172,11 @@ final class SyncEngine {
             }
         }
         try context.save()
+    }
+
+    /// A `duplicate:` rejection of a GTG set means the same prompt was answered elsewhere.
+    static func dropsLocalCopy(table: String, reason: String) -> Bool {
+        table == GTGSet.tableName && reason.hasPrefix("duplicate:")
     }
 
     // MARK: - Pull

@@ -20,7 +20,8 @@ struct PlanWarning: Codable, Hashable, Sendable {
 }
 
 /// Table `planned_workouts` (0004_claude.sql). Claude writes plans on the server; the app shows them on Today and
-/// only changes `status` (started, done, skipped). The doc and warnings are stored as JSON bytes so they round-trip.
+/// changes `status` (started, done, skipped) and, from "Time and reminder…", `startTime` and `remindBeforeMin`.
+/// The doc and warnings are stored as JSON bytes so they round-trip.
 @Model
 final class PlannedWorkout {
     @Attribute(.unique) var id: UUID
@@ -36,6 +37,11 @@ final class PlannedWorkout {
     var docData: Data
     /// [PlanWarning] JSON, exactly as synced.
     var engineWarningsData: Data
+    /// Notifications §6.1 (0014_plan_start_time.sql): local "HH:MM" in the settings time zone, or nil (untimed: no
+    /// reminder and no GTG hold).
+    var startTime: String?
+    /// Minutes before `startTime` for the reminder (0...1440), or nil. Requires `startTime`.
+    var remindBeforeMin: Int?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -100,6 +106,8 @@ extension PlannedWorkout: SyncRecord {
         row["variant_group"] = .from(variantGroup)
         row["doc"] = (try? JSONDecoder().decode(JSONValue.self, from: docData)) ?? .null
         row["engine_warnings"] = (try? JSONDecoder().decode(JSONValue.self, from: engineWarningsData)) ?? .array([])
+        row["start_time"] = .from(startTime)
+        row["remind_before_min"] = .from(remindBeforeMin)
         return row
     }
 
@@ -125,6 +133,9 @@ extension PlannedWorkout: SyncRecord {
         if let docData { p.docData = docData }
         p.engineWarningsData = row.json("engine_warnings", as: JSONValue.self).flatMap { try? JSONEncoder().encode($0) }
             ?? Data("[]".utf8)
+        // A row from a server without these columns leaves them alone.
+        if let v = row["start_time"] { p.startTime = v.stringValue }
+        if let v = row["remind_before_min"] { p.remindBeforeMin = v.intValue }
         p.applySyncColumns(row)
     }
 

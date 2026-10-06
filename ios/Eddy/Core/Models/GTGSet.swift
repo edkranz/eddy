@@ -15,6 +15,9 @@ final class GTGSet {
     var reps: Int
     var status: String               // GTGSetStatus raw value
     var at: Date
+    /// Notifications §9.3: the scheduled instant of the prompt this set answers; nil for sets logged from Today, the
+    /// GTG Live Activity, MCP or a retry. The server keeps one row per (program, prompt) across devices.
+    var promptAt: Date?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -22,13 +25,14 @@ final class GTGSet {
     var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), programId: UUID, exerciseId: String, reps: Int,
-         status: GTGSetStatus, at: Date, now: Date = .now) {
+         status: GTGSetStatus, at: Date, promptAt: Date? = nil, now: Date = .now) {
         self.id = id
         self.programId = programId
         self.exerciseId = exerciseId
         self.reps = reps
         self.status = status.rawValue
         self.at = at
+        self.promptAt = promptAt
         self.createdAt = now
         self.updatedAt = now
         self.deletedAt = nil
@@ -56,6 +60,7 @@ extension GTGSet: SyncRecord {
         row["reps"] = .from(reps)
         row["status"] = .string(status)
         row["at"] = .from(at)
+        row["prompt_at"] = .from(promptAt)
         return row
     }
 
@@ -76,6 +81,7 @@ extension GTGSet: SyncRecord {
         target.reps = RowField.int(row, "reps") ?? target.reps
         target.status = row.string("status") ?? target.status
         target.at = at
+        target.promptAt = row.date("prompt_at")
         target.applySyncColumns(row)
     }
 
