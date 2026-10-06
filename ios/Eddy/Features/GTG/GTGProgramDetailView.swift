@@ -34,7 +34,7 @@ struct GTGProgramDetailView: View {
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
             Section("Program") {
-                Text(GTGProgramListView.summary(program))
+                Text(GTGProgramSummary.detail(program.snapshot(exerciseName: name)))
                 Button("Edit") { editing = true }
             }
             Section("Max") {

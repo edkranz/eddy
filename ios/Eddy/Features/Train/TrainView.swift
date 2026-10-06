@@ -2,19 +2,21 @@ import SwiftData
 import SwiftUI
 
 enum TrainSegment: String, CaseIterable, Identifiable {
-    case routines, skills, mobility, exercises
+    case routines, skills, mobility, gtg, library
     var id: String { rawValue }
     var title: String {
         switch self {
         case .routines: "Routines"
         case .skills: "Skills"
         case .mobility: "Mobility"
-        case .exercises: "Exercises"
+        case .gtg: "GTG"
+        case .library: "Library"
         }
     }
 }
 
-/// Train tab: Routines (by folder, plus "start empty workout"), Skills (M5), Mobility (M7) and the exercise library.
+/// Train tab: Routines (by folder, plus "start empty workout"), Skills (M5), Mobility (M7), grease-the-groove programs
+/// (M8) and the exercise library.
 struct TrainView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -27,6 +29,7 @@ struct TrainView: View {
     @State private var folderPrompt: FolderPrompt?
     @State private var folderName = ""
     @State private var segment: TrainSegment = .routines
+    @State private var addingGTG = false
 
     struct EditTarget: Identifiable {
         let id = UUID()
@@ -56,7 +59,8 @@ struct TrainView: View {
                     case .routines: routinesList
                     case .skills: SkillsView()
                     case .mobility: MobilityLibraryView()
-                    case .exercises: ExerciseListContent(onSelect: nil)
+                    case .gtg: GTGProgramListView()
+                    case .library: ExerciseListContent(onSelect: nil)
                     }
                 }
                 // Segment content sits close under the picker, the same on every segment.
@@ -77,10 +81,19 @@ struct TrainView: View {
                         .accessibilityIdentifier("trainAddMenu")
                     }
                 }
+                if segment == .gtg {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Add GTG program", systemImage: "plus") { addingGTG = true }
+                            .accessibilityIdentifier("gtgAdd")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) { SettingsToolbarButton() }
             }
             .sheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
+            }
+            .sheet(isPresented: $addingGTG) {
+                NavigationStack { GTGProgramEditorView(program: nil) }
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
                    isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {

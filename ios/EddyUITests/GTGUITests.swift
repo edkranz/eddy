@@ -1,0 +1,56 @@
+import XCTest
+
+/// Grease the groove lives in Train → GTG: add a program with "+", pause it, then delete it from the long-press menu.
+/// Settings no longer links to it. Runs with `-eddy-ui-testing` (in-memory store, no network).
+@MainActor
+final class GTGUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    func testAddPauseAndDeleteAProgramFromTrain() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+
+        // Settings no longer has a GTG entry
+        XCTAssertTrue(app.buttons["openSettings"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["openSettings"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["syncNow"].firstMatch.waitForExistence(timeout: 5)
+                      || app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Grease the groove"].exists)
+        app.buttons["Done"].firstMatch.tap()
+
+        // Train → GTG starts empty
+        app.tabBars.buttons["Train"].tap()
+        app.buttons["GTG"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["No GTG programs"].waitForExistence(timeout: 5))
+
+        // "+" opens the editor; choose an exercise and save
+        app.buttons["gtgAdd"].firstMatch.tap()
+        let exercise = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Exercise'")).firstMatch
+        XCTAssertTrue(exercise.waitForExistence(timeout: 5))
+        exercise.tap()
+        let pushUp = app.buttons["Push-up (UI Test)"].firstMatch
+        XCTAssertTrue(pushUp.waitForExistence(timeout: 5))
+        pushUp.tap()
+        app.buttons["Save"].firstMatch.tap()
+
+        // The row shows the schedule and today's count, with an active toggle
+        let row = app.buttons["gtg-program-Push-up (UI Test)"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("5 reps · 09:00–17:00"), row.label)
+        XCTAssertTrue(row.label.contains("0 sets · 0 reps today"), row.label)
+        let toggle = app.switches["gtg-active-Push-up (UI Test)"].firstMatch
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+
+        // Long-press → Delete empties the list again
+        row.press(forDuration: 1.2)
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["No GTG programs"].waitForExistence(timeout: 5))
+    }
+}
