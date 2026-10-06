@@ -13,6 +13,6 @@ planRoutes.post('/validate', async (c) => {
   const body = await readJson(c, ValidatePlanRequest);
   const userId = c.get('userId');
   const profile = body.equipment_profile_id ? await resolveEquipmentProfile(c.env.DB, userId, body.equipment_profile_id) : null;
-  const { warnings } = await validatePlanForUser(c.env.DB, userId, { date: body.date, doc: body.doc, profile }, Date.now());
+  const { warnings } = await validatePlanForUser(c.env.DB, userId, { date: body.date, doc: body.doc, profile, startTime: body.start_time ?? null }, Date.now());
   return c.json({ warnings });
 });

@@ -4,6 +4,8 @@ import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
 import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { toIso } from '../lib/time';
+import { isHhMm } from '../lib/zoned';
+import { validNotificationsColumn } from '../settings/notifications';
 import { TemplateDoc } from '../shared/template-doc';
 import { findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
@@ -11,10 +13,32 @@ import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
 const validDoc = (row: Record<string, unknown>) =>
   !('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc';
+/** A column the row leaves out is fine (the server keeps its value); one that is present must be null or an ISO instant. */
+const validIso = (row: Record<string, unknown>, col: string) => !(col in row) || row[col] === null || toIso(row[col]) !== null;
+/**
+ * Notifications §6.3: start_time is null or 'HH:MM'; remind_before_min is null or 0..1440 and needs start_time. An app
+ * that sends remind_before_min always sends start_time with it, so a non-null reminder without a start time in the
+ * same row is rejected (older builds send neither, which keeps both stored values).
+ */
+function validPlanTime(row: Record<string, unknown>): string | null {
+  if ('start_time' in row && row.start_time !== null && !(typeof row.start_time === 'string' && isHhMm(row.start_time))) {
+    return 'invalid_start_time';
+  }
+  if (!('remind_before_min' in row) || row.remind_before_min === null) return null;
+  const m = row.remind_before_min;
+  if (typeof m !== 'number' || !Number.isInteger(m) || m < 0 || m > 1440) return 'invalid_reminder';
+  return typeof row.start_time === 'string' ? null : 'invalid_reminder';
+}
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
   routines: validDoc,
-  planned_workouts: validDoc,
+  planned_workouts: (row) => validDoc(row) ?? validPlanTime(row),
+  user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
+  gtg_programs: (row) => validIso(row, 'paused_until') ? null : 'invalid_paused_until',
+  gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
 };
+
+/** ISO-instant columns stored in one canonical form, so natural keys (gtg_sets.prompt_at) compare equal across devices. */
+const ISO_COLUMNS: Record<string, readonly string[]> = { gtg_programs: ['paused_until'], gtg_sets: ['prompt_at'] };
 
 interface Candidate {
   table: string;
@@ -59,7 +83,8 @@ function encode(userId: string, change: SyncChange): Encoded {
   const values = new Map<string, unknown>();
   for (const col of def.columns) {
     if (!Object.hasOwn(row, col)) continue;
-    const enc = encodeValue(def, col, row[col]);
+    const raw = ISO_COLUMNS[change.table]?.includes(col) && row[col] !== null ? toIso(row[col]) : row[col];
+    const enc = encodeValue(def, col, raw);
     if (!enc.ok) return { ok: false, reason: `invalid_value:${col}` };
     values.set(col, enc.value);
   }

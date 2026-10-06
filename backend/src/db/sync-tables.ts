@@ -20,8 +20,10 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'today_profile',
       // v1.1: kg between dumbbells, per dumbbell (migration 0012); dumbbell weights are logged as totals.
       'dumbbell_increment_kg',
+      // Notifications: JSON NotificationPrefs (settings/notifications.ts) or null = defaults (migration 0013).
+      'notifications',
     ],
-    json: ['plates', 'bands', 'preferences', 'today_profile'],
+    json: ['plates', 'bands', 'preferences', 'today_profile', 'notifications'],
     bool: [],
   },
   equipment_profiles: {
@@ -68,7 +70,11 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
   },
   // M4
   planned_workouts: {
-    columns: ['id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings'],
+    columns: [
+      'id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings',
+      // Notifications: local 'HH:MM' start and minutes-before reminder (migration 0014).
+      'start_time', 'remind_before_min',
+    ],
     json: ['doc', 'engine_warnings'],
     bool: [],
   },
@@ -98,11 +104,20 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'exercise_id', 'reps_per_set', 'window_start', 'window_end', 'interval_min', 'weekdays', 'active',
       'current_max', 'max_tested_at',
+      // Notifications: ISO instant a manual pause ends (migration 0013).
+      'paused_until',
     ],
     json: ['weekdays'],
     bool: ['active'],
   },
-  gtg_sets: { columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at'], json: [], bool: [] },
+  // prompt_at (migration 0013): the instant of the notification prompt a set answers, so two devices answering the
+  // same prompt keep one row. Null for sets logged from Today, MCP or a retry, which are never compared.
+  gtg_sets: {
+    columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at', 'prompt_at'],
+    json: [],
+    bool: [],
+    naturalKey: ['program_id', 'prompt_at'],
+  },
   // M9 protein. Custom foods only: `source` and `ref_version` are deliberately NOT listed, so the column
   // defaults ('custom' / NULL) always apply and a client can never forge an AFCD/OFF/USDA row. Global rows
   // (user_id NULL) are never pulled, and a push onto one is rejected as `forbidden`.
@@ -128,7 +143,12 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * leaves the server value unchanged (contracts §12.5). Remove an entry here, then run `pnpm sync-tables:export`, in the
  * same change that adds the column to the iOS model.
  */
-export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {};
+export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
+  user_settings: ['notifications'],
+  planned_workouts: ['start_time', 'remind_before_min'],
+  gtg_programs: ['paused_until'],
+  gtg_sets: ['prompt_at'],
+};
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */
 export function iosSyncContract(): Record<string, { columns: readonly string[]; json: readonly string[]; bool: readonly string[] }> {

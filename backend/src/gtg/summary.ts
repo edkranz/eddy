@@ -9,6 +9,8 @@ export interface GtgProgramSummary {
   program_id: string; exercise_id: string; exercise_name: string; reps_per_set: number;
   window_start: string; window_end: string; interval_min: number; weekdays: number[]; active: boolean;
   current_max: number | null; max_tested_at: string | null;
+  /** Notifications §9.4: when a manual pause ends (ISO), or null. A past instant reads as null. */
+  paused_until: string | null;
   latest_max_test: GtgMaxTest | null; suggested_reps_per_set: number | null;
   today: GtgDay; days: GtgDay[];
 }
@@ -54,6 +56,7 @@ export function buildGtgSummary(input: GtgSummaryInput): { timezone: string; pro
       reps_per_set: p.reps_per_set, window_start: p.window_start, window_end: p.window_end,
       interval_min: p.interval_min, weekdays: p.weekdays, active: p.active,
       current_max: p.current_max, max_tested_at: p.max_tested_at,
+      paused_until: p.paused_until !== null && Date.parse(p.paused_until) > input.now ? p.paused_until : null,
       latest_max_test: latest,
       suggested_reps_per_set: latest ? suggestRepsPerSet(latest.reps) : null,
       today: days.at(-1) ?? dayTotals(today, own),

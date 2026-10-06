@@ -8,8 +8,9 @@ import { getGtgProgram, listGtgPrograms, listGtgSets, listMaxTests, type GtgProg
 import { buildGtgSummary } from '../../gtg/summary';
 import { ApiError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { parseHhmm } from '../../lib/zoned';
+import { addDays, localDateOf, parseHhmm, planStartEpoch } from '../../lib/zoned';
 import { loadPlanSettings } from '../../plans/settings';
+import { loadNotificationPrefs } from '../../settings/service';
 import type { ToolContext } from '../context';
 import { run } from '../result';
 
@@ -32,6 +33,22 @@ export function validateWindow(start: string, end: string): string | null {
 const normaliseWeekdays = (days: number[]) => [...new Set(days)].sort((a, b) => a - b);
 const bad = (message: string) => new ApiError(400, 'bad_request', message);
 
+const PAUSED_UNTIL = z.union([z.literal('tomorrow'), z.string().datetime({ offset: true })]).nullable().optional()
+  .describe('Skip prompts until this ISO instant, or "tomorrow" (next local midnight); null resumes. Does not change active');
+
+/** Notifications §9.4: "tomorrow" → the next local midnight in the user's timezone; an instant must be in the future. */
+async function resolvePausedUntil(ctx: ToolContext, value: string | null): Promise<string | null> {
+  if (value === null) return null;
+  const now = ctx.now();
+  if (value === 'tomorrow') {
+    const { timezone } = await loadPlanSettings(ctx.db, ctx.userId);
+    return new Date(planStartEpoch(addDays(localDateOf(now, timezone), 1), '00:00', timezone)).toISOString();
+  }
+  const at = Date.parse(value);
+  if (at <= now) throw bad('paused_until is in the past; pass null to resume');
+  return new Date(at).toISOString();
+}
+
 function wire(row: GtgProgramRow): Record<string, unknown> {
   return { ...row };
 }
@@ -50,14 +67,15 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         'Create a GTG (grease the groove) program: the app sends a prompt every interval_min minutes inside a daily local window ' +
         '(window_start..window_end, same day) on the given ISO weekdays, and the user logs each set from the notification. ' +
         'Keep reps at about 50% of max and never near failure. Each GTG set adds light fatigue (role x 0.15) but no weekly volume. ' +
-        'Provide reps_per_set, or current_max to use 50% of it. The app schedules prompts on its next open or background refresh.',
+        'Provide reps_per_set, or current_max to use 50% of it. An omitted window uses the user\'s new-program defaults ' +
+        '(get_settings.notifications.gtg.default_window, 09:00-17:00 every 60 min unless changed). The app schedules prompts on its next open or background refresh.',
       inputSchema: z.object({
         exercise_id: z.string().min(1).describe('Exercise id, e.g. "pullups" or "pushups". Use search_exercises to find ids.'),
         reps_per_set: REPS.optional(),
         current_max: MAX.optional().describe('Latest max reps; sets max_tested_at to now'),
-        window_start: HHMM.default('09:00'),
-        window_end: HHMM.default('17:00'),
-        interval_min: INTERVAL.default(60),
+        window_start: HHMM.optional(),
+        window_end: HHMM.optional(),
+        interval_min: INTERVAL.optional(),
         weekdays: WEEKDAYS.default([1, 2, 3, 4, 5]),
         active: z.boolean().default(true),
       }),
@@ -65,7 +83,13 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
     async (args) =>
       run(async () => {
         const exercise = requireExercise(args.exercise_id, await loadCatalog(ctx.db, ctx.userId));
-        const windowError = validateWindow(args.window_start, args.window_end);
+        const defaults = (await loadNotificationPrefs(ctx.db, ctx.userId)).gtg.default_window;
+        const window = {
+          start: args.window_start ?? defaults.start,
+          end: args.window_end ?? defaults.end,
+          interval: args.interval_min ?? defaults.interval_min,
+        };
+        const windowError = validateWindow(window.start, window.end);
         if (windowError) throw bad(windowError);
         if (args.reps_per_set === undefined && args.current_max === undefined) {
           throw bad('provide reps_per_set, or current_max so Eddy can use 50% of the max');
@@ -74,9 +98,9 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         const program = await save(ctx, {
           id: uuidv7(), exercise_id: exercise.id,
           reps_per_set: args.reps_per_set ?? suggestRepsPerSet(args.current_max as number),
-          window_start: args.window_start, window_end: args.window_end, interval_min: args.interval_min,
+          window_start: window.start, window_end: window.end, interval_min: window.interval,
           weekdays: normaliseWeekdays(args.weekdays), active: args.active,
-          current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null,
+          current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null, paused_until: null,
           created_at: now, updated_at: now, deleted_at: null,
         });
         return {
@@ -93,7 +117,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
       description:
         'Change a GTG program. Setting current_max records a max test (max_tested_at = now) and returns suggested_reps_per_set ' +
         '(50% of max) WITHOUT changing reps_per_set; confirm with the user, then call again with reps_per_set. ' +
-        'Set active=false to pause, deleted=true to remove.',
+        'Set paused_until to skip prompts for a while (an ISO instant, or "tomorrow" for the next local midnight; null resumes), ' +
+        'active=false to stop the program until it is turned back on, deleted=true to remove.',
       inputSchema: z.object({
         program_id: z.string().min(1),
         reps_per_set: REPS.optional(),
@@ -103,6 +128,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         interval_min: INTERVAL.optional(),
         weekdays: WEEKDAYS.optional(),
         active: z.boolean().optional(),
+        paused_until: PAUSED_UNTIL,
         deleted: z.boolean().optional(),
       }),
     },
@@ -123,6 +149,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           active: args.active ?? existing.active,
           current_max: args.current_max ?? existing.current_max,
           max_tested_at: args.current_max !== undefined ? now : existing.max_tested_at,
+          paused_until: args.paused_until === undefined ? existing.paused_until : await resolvePausedUntil(ctx, args.paused_until),
           deleted_at: args.deleted ? now : existing.deleted_at,
         };
         const windowError = validateWindow(next.window_start, next.window_end);
@@ -134,7 +161,9 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           suggested_reps_per_set: suggested,
           note: suggested !== null && args.reps_per_set === undefined
             ? `Max recorded. Suggest ${suggested} reps per set (currently ${program.reps_per_set}); confirm with the user before changing it.`
-            : args.deleted ? 'Deleted.' : 'Updated.',
+            : args.deleted ? 'Deleted.'
+              : program.paused_until && args.paused_until !== undefined ? `Paused until ${program.paused_until}; the app skips prompts before then.`
+                : 'Updated.',
         };
       }),
   );
@@ -144,7 +173,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Grease-the-groove summary',
       description:
-        "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), " +
+        "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), paused_until (a manual pause, or null), " +
         'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it).',
       inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
       annotations: { readOnlyHint: true },

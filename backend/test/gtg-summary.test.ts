@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-10-01T23:00:00.000Z'); // Fri 2 Oct 09:00 Sydney
 const program: GtgProgramRow = {
   id: 'p1', exercise_id: 'pullups', reps_per_set: 5, window_start: '09:00', window_end: '17:00',
   interval_min: 60, weekdays: [1, 2, 3, 4, 5], active: true, current_max: 10,
-  max_tested_at: '2026-09-20T00:00:00.000Z', created_at: '2026-09-01T00:00:00.000Z',
+  max_tested_at: '2026-09-20T00:00:00.000Z', paused_until: null, created_at: '2026-09-01T00:00:00.000Z',
   updated_at: '2026-09-20T00:00:00.000Z', deleted_at: null,
 };
 const set = (id: string, at: string, o: Partial<GtgSetRow> = {}): GtgSetRow =>

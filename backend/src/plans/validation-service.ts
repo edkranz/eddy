@@ -5,7 +5,7 @@ import { validatePlan, type PlanExercise, type PlanProfile, type ProjectedPlan }
 import { loadCatalog, type CatalogExercise } from '../exercises/catalog';
 import { assertKnownExercises, docExerciseIds } from '../exercises/resolve';
 import { localDate } from '../lib/time';
-import { zonedDateTimeToEpoch } from '../lib/zoned';
+import { isHhMm, planStartEpoch } from '../lib/zoned';
 import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { loadOtherPlanned } from './other-planned';
@@ -13,6 +13,8 @@ import { loadPlanSettings } from './settings';
 
 export interface ValidateArgs {
   date: string; doc: TemplateDoc; profile: PlanProfile | null; excludePlanId?: string;
+  /** Notifications §6.5: the plan's own local start time; null places it at preferred_training_time. */
+  startTime?: string | null;
   /** M6: the candidate's variant_group, so the interference rule skips its alternatives. */
   variantGroup?: string | null;
 }
@@ -35,11 +37,12 @@ function addDays(date: string, n: number): string {
 
 /**
  * Planned sessions from `fromDate` up to the day before `beforeDate`. Keeps one variant per variant_group per day.
- * A started or done plan is left out: its logged sets are already in the history.
+ * A started or done plan is left out: its logged sets are already in the history. Each is placed at its own
+ * start_time, else at `fallbackTime` (preferred_training_time).
  */
 async function earlierSessions(
   db: D1Database, userId: string, fromDate: string, beforeDate: string, excludeId: string | undefined,
-  time: string, timezone: string, now: number,
+  fallbackTime: string, timezone: string, now: number,
 ): Promise<ProjectedPlan[]> {
   if (beforeDate <= fromDate) return [];
   const { results } = await db
@@ -56,7 +59,8 @@ async function earlierSessions(
     const key = `${row.date as string}|${(row.variant_group as string | null) ?? id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ id, doc: row.doc as TemplateDoc, at: Math.max(zonedDateTimeToEpoch(row.date as string, time, timezone), now) });
+    const time = typeof row.start_time === 'string' && isHhMm(row.start_time) ? row.start_time : fallbackTime;
+    out.push({ id, doc: row.doc as TemplateDoc, at: Math.max(planStartEpoch(row.date as string, time, timezone), now) });
   }
   return out;
 }
@@ -65,7 +69,7 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
   const catalog = await loadCatalog(db, userId);
   assertKnownExercises(docExerciseIds(args.doc), catalog);
   const settings = await loadPlanSettings(db, userId);
-  const at = Math.max(zonedDateTimeToEpoch(args.date, settings.preferredTrainingTime, settings.timezone), now);
+  const at = Math.max(planStartEpoch(args.date, args.startTime ?? settings.preferredTrainingTime, settings.timezone), now);
   const today = localDate(new Date(now).toISOString(), settings.timezone);
   const earlierPlans = (
     await earlierSessions(db, userId, today, args.date, args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)

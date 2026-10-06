@@ -42,7 +42,8 @@ export function gtgEvents(input: EngineInput): FatigueEvent[] {
  * Prompt instants for `program` with fromMs < t < toMs, ascending.
  * Wall-clock grid: window_start, +interval … ≤ window_end on allowed ISO weekdays.
  * Windows that cross midnight (end ≤ start) produce nothing. Nonexistent DST wall
- * times are skipped; repeated ones fire once (first occurrence).
+ * times are skipped; repeated ones fire once (first occurrence). Prompts before the
+ * program's `pausedUntil` (a manual pause) are skipped.
  */
 export function gtgPromptTimes(program: EngineGtgProgram, fromMs: number, toMs: number, tz: string): number[] {
   const start = parseHhmm(program.windowStart);
@@ -55,7 +56,7 @@ export function gtgPromptTimes(program: EngineGtgProgram, fromMs: number, toMs: 
     if (!program.weekdays.includes(isoWeekday(date))) continue;
     for (let minute = start; minute <= end; minute += program.intervalMin) {
       const t = wallTimeToEpoch(date, minute, tz);
-      if (t !== null && t > fromMs && t < toMs) out.push(t);
+      if (t !== null && t > fromMs && t < toMs && !(program.pausedUntil != null && t < program.pausedUntil)) out.push(t);
     }
   }
   return out;

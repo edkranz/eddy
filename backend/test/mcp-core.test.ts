@@ -18,6 +18,10 @@ describe('Eddy MCP server', () => {
     expect(instructions).toContain('variant_group');
     expect(instructions).toContain('rationale');
     expect(instructions).toContain('eddy://docs/training-science');
+    // Notifications §6.6: plan times and the app's GTG hold.
+    expect(instructions).toContain('set start_time (local HH:MM)');
+    expect(instructions).toContain('Never guess a time');
+    expect(instructions).toContain('update_gtg_program(paused_until)');
     await client.close();
   });
 

@@ -85,11 +85,13 @@ export interface EngineGtgProgram {
   intervalMin: number;
   weekdays: number[];       // ISO 1 = Monday … 7 = Sunday
   active: boolean;
+  /** Notifications §9.4: epoch ms a manual pause ends (prompts before it are skipped); null or absent = not paused. */
+  pausedUntil?: number | null;
 }
 
 export interface EnginePlannedSession {
   id: string;
-  at: number;               // epoch ms of the planned start (date + preferred_training_time)
+  at: number;               // epoch ms of the planned start (date + start_time, else preferred_training_time)
   mainExerciseIds: string[];
 }
 

@@ -1,0 +1,12 @@
+[
+  { "date": "2026-10-01", "start_time": "07:00", "timezone": "Australia/Sydney", "starts_at": "2026-09-30T21:00:00.000Z", "note": "AEST +10" },
+  { "date": "2026-10-05", "start_time": "17:30", "timezone": "Australia/Sydney", "starts_at": "2026-10-05T06:30:00.000Z", "note": "AEDT +11" },
+  { "date": "2026-10-04", "start_time": "02:00", "timezone": "Australia/Sydney", "starts_at": "2026-10-03T16:00:00.000Z", "note": "DST gap start: moves to 03:00" },
+  { "date": "2026-10-04", "start_time": "02:30", "timezone": "Australia/Sydney", "starts_at": "2026-10-03T16:30:00.000Z", "note": "DST gap: moves one hour later" },
+  { "date": "2026-10-04", "start_time": "03:00", "timezone": "Australia/Sydney", "starts_at": "2026-10-03T16:00:00.000Z", "note": "first time after the gap" },
+  { "date": "2027-04-04", "start_time": "02:30", "timezone": "Australia/Sydney", "starts_at": "2027-04-03T15:30:00.000Z", "note": "fall-back repeat: first occurrence (AEDT)" },
+  { "date": "2027-04-04", "start_time": "03:00", "timezone": "Australia/Sydney", "starts_at": "2027-04-03T17:00:00.000Z", "note": "after the repeat (AEST)" },
+  { "date": "2026-03-08", "start_time": "02:30", "timezone": "America/New_York", "starts_at": "2026-03-08T07:30:00.000Z", "note": "DST gap: moves one hour later" },
+  { "date": "2026-11-01", "start_time": "01:30", "timezone": "America/New_York", "starts_at": "2026-11-01T05:30:00.000Z", "note": "fall-back repeat: first occurrence (EDT)" },
+  { "date": "2026-10-06", "start_time": "00:00", "timezone": "UTC", "starts_at": "2026-10-06T00:00:00.000Z", "note": "UTC midnight" }
+]

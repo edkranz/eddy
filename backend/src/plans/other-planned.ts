@@ -1,13 +1,13 @@
 import type { PlannedSessionRef } from '../engine/interference';
 import { localDate } from '../lib/time';
-import { addDays, zonedDateTimeToEpoch } from '../lib/zoned';
+import { addDays, isHhMm, planStartEpoch } from '../lib/zoned';
 import { TemplateDoc } from '../shared/template-doc';
 import { loadPlanSettings } from './settings';
 
 /**
  * Planned sessions (status planned|started) on date−1..date+1 for the interference rule, excluding `excludeId` and
- * alternatives in the same variant group (only one variant of a day is ever done). Each `at` is its date at
- * preferred_training_time. With `now`, days before today are skipped and no session is placed before `now`
+ * alternatives in the same variant group (only one variant of a day is ever done). Each `at` is its date at its own
+ * start_time, else at preferred_training_time. With `now`, days before today are skipped and no session is placed before `now`
  * (like M4's projection of earlier plans).
  */
 export async function loadOtherPlanned(
@@ -24,14 +24,14 @@ export async function loadOtherPlanned(
   }
   const { results } = await db
     .prepare(
-      `SELECT id, date, doc FROM planned_workouts
+      `SELECT id, date, start_time, doc FROM planned_workouts
         WHERE user_id = ? AND deleted_at IS NULL AND status IN ('planned', 'started')
           AND date >= ? AND date <= ? AND id <> ?
           AND (? IS NULL OR variant_group IS NULL OR variant_group <> ?)
         ORDER BY date, created_at`,
     )
     .bind(userId, from, addDays(date, 1), opts.excludeId ?? '', opts.variantGroup, opts.variantGroup)
-    .all<{ id: string; date: string; doc: string }>();
+    .all<{ id: string; date: string; start_time: string | null; doc: string }>();
   const out: PlannedSessionRef[] = [];
   for (const r of results) {
     let raw: unknown = null;
@@ -42,7 +42,7 @@ export async function loadOtherPlanned(
     }
     const doc = TemplateDoc.safeParse(raw);
     if (!doc.success) continue;
-    const at = zonedDateTimeToEpoch(r.date, settings.preferredTrainingTime, settings.timezone);
+    const at = planStartEpoch(r.date, r.start_time && isHhMm(r.start_time) ? r.start_time : settings.preferredTrainingTime, settings.timezone);
     out.push({ id: r.id, at: opts.now === undefined ? at : Math.max(at, opts.now), doc: doc.data });
   }
   return out;

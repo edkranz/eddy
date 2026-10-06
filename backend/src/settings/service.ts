@@ -6,6 +6,7 @@ import { ApiError } from '../lib/errors';
 import { isHhMm, isLocalDate, localDateOf } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
 import { listEquipmentProfiles, resolveEquipmentProfile } from '../profiles/service';
+import { applyNotificationPatch, NotificationPrefsPatch, resolveNotificationPrefs, type NotificationPrefs } from './notifications';
 
 /** Same range as the app's Settings → Protein stepper (contracts §16). */
 export const PROTEIN_G_PER_KG = { min: 1.2, max: 2.2 } as const;
@@ -32,6 +33,8 @@ export const UpdateSettingsInput = z.object({
   default_rest_s: z.number().int().min(0).max(900).optional().describe('Default rest timer in seconds (0-900)'),
   preferences: z.record(z.string(), z.unknown()).optional()
     .describe('Merged into the saved preferences (goals, days_per_week, session_minutes, notes, ...); a null value removes that key'),
+  notifications: NotificationPrefsPatch.optional()
+    .describe('Notification settings patch, deep-merged into get_settings.notifications; a null leaf resets that key to its default. Confirm with the user first'),
 });
 export type UpdateSettingsInput = z.infer<typeof UpdateSettingsInput>;
 
@@ -39,6 +42,10 @@ const SETTINGS_FIELDS = [
   'units', 'timezone', 'sex', 'birth_year', 'training_status', 'preferred_training_time', 'hr_rest', 'hr_max', 'protein_g_per_kg',
   'bar_kg', 'dumbbell_increment_kg', 'plates', 'bands', 'default_rest_s', 'preferences', 'today_profile',
 ] as const;
+
+/** Shown next to the prefs: the server stores them, but whether a notification arrives is up to the phone. */
+export const NOTIFICATIONS_NOTE =
+  "Delivery also depends on iOS permission and Focus on the user's iPhone, which Eddy's server cannot see.";
 
 export async function requireSettingsRow(db: D1Database, userId: string): Promise<WireRow> {
   const row = await readSyncedRow(db, userId, 'user_settings', userId);
@@ -65,6 +72,8 @@ export async function settingsView(db: D1Database, userId: string, row: WireRow,
   const out: Record<string, unknown> = {};
   for (const f of SETTINGS_FIELDS) out[f] = row[f] ?? null;
   out.preferences = objectOr(row.preferences);
+  out.notifications = resolveNotificationPrefs(row.notifications);
+  out.notifications_note = NOTIFICATIONS_NOTE;
   return {
     ...out,
     equipment_profile_today: today && profile ? { id: profile.id, name: profile.name, source: today.source } : null,
@@ -86,7 +95,8 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
   }
   const row = await requireSettingsRow(db, userId);
   const next: WireRow = { ...row };
-  for (const [k, v] of Object.entries(changes)) if (k !== 'preferences') next[k] = v;
+  for (const [k, v] of Object.entries(changes)) if (k !== 'preferences' && k !== 'notifications') next[k] = v;
+  if (changes.notifications) next.notifications = applyNotificationPatch(row.notifications, changes.notifications);
   if (changes.preferences) {
     const prefs = { ...objectOr(row.preferences) };
     for (const [k, v] of Object.entries(changes.preferences)) {
@@ -102,6 +112,12 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
   }
   const saved = await writeSyncedRow(db, userId, 'user_settings', next);
   return settingsView(db, userId, saved, now);
+}
+
+/** The user's notification prefs with defaults applied; all defaults when the settings row has not synced yet. */
+export async function loadNotificationPrefs(db: D1Database, userId: string): Promise<NotificationPrefs> {
+  const row = await readSyncedRow(db, userId, 'user_settings', userId);
+  return resolveNotificationPrefs(row && !row.deleted_at ? row.notifications : null);
 }
 
 export const SetTodayProfileInput = z.object({

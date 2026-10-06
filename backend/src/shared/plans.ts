@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isLocalDate } from '../lib/zoned';
+import { isHhMm, isLocalDate } from '../lib/zoned';
 import { TemplateDoc } from './template-doc';
 
 export const WarningCode = z.enum([
@@ -22,10 +22,19 @@ export const LocalDate = z
   .refine(isLocalDate, { message: 'must be a real local date in YYYY-MM-DD form' })
   .describe('Local date in the user timezone, YYYY-MM-DD');
 
+/** Notifications §6.3: a plan's local start time. */
+export const START_TIME_MESSAGE = "start_time must be a 24-hour local time HH:MM, e.g. 17:30 (in the user's timezone from get_settings)";
+export const REMINDER_MESSAGE = 'remind_before_min must be 0-1440 minutes before start_time';
+export const REMINDER_NEEDS_START_MESSAGE = 'remind_before_min needs start_time; set start_time too, or pass remind_before_min: null';
+export const StartTime = z.string().refine(isHhMm, { message: START_TIME_MESSAGE });
+export const RemindBeforeMin = z.number({ error: REMINDER_MESSAGE }).int(REMINDER_MESSAGE).min(0, REMINDER_MESSAGE).max(1440, REMINDER_MESSAGE);
+
 export const ValidatePlanRequest = z.object({
   date: LocalDate,
   doc: TemplateDoc,
   equipment_profile_id: z.string().min(1).optional(),
+  /** Notifications §6.4: validate at this local time instead of preferred_training_time. */
+  start_time: StartTime.optional(),
 });
 
 export interface PlannedWorkoutDto {
@@ -39,6 +48,14 @@ export interface PlannedWorkoutDto {
   variant_group: string | null;
   doc: TemplateDoc;
   engine_warnings: Warning[];
+  /** Notifications §6.1: local 'HH:MM' in user_settings.timezone, or null (untimed: no reminder, no GTG hold). */
+  start_time: string | null;
+  /** Minutes before start_time for the app's reminder (0..1440), or null; requires start_time. */
+  remind_before_min: number | null;
+  /** Derived on each response, never stored: the start as an ISO instant, or null. */
+  starts_at: string | null;
+  /** Derived: when the app's reminder fires (starts_at minus remind_before_min), or null. */
+  remind_at: string | null;
   created_at: string;
   updated_at: string;
 }
