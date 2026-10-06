@@ -25,7 +25,7 @@ export const CreatePlanInput = z.object({
   start_time: StartTime.optional()
     .describe("Local start time HH:MM in the user's timezone (get_settings.timezone), e.g. \"17:30\". Omit when the time is unknown: the app then sends no reminder and does not hold GTG prompts for this plan."),
   remind_before_min: RemindBeforeMin.optional()
-    .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = the day before). Needs start_time. Omit for no reminder.'),
+    .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = 24 hours before). Needs start_time. Omit for no reminder.'),
 });
 export type CreatePlanInput = z.infer<typeof CreatePlanInput>;
 
@@ -41,7 +41,7 @@ export const UpdatePlanInput = z.object({
   start_time: StartTime.nullable().optional()
     .describe("Local start time HH:MM in the user's timezone, e.g. \"17:30\"; null makes the plan untimed and also clears remind_before_min"),
   remind_before_min: RemindBeforeMin.nullable().optional()
-    .describe('Minutes before start_time for the app reminder (0 = at the start, 1440 = the day before); needs start_time; null removes the reminder'),
+    .describe('Minutes before start_time for the app reminder (0 = at the start, 1440 = 24 hours before); needs start_time; null removes the reminder'),
 });
 export type UpdatePlanInput = z.infer<typeof UpdatePlanInput>;
 

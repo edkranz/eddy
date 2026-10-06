@@ -46,7 +46,7 @@ describe('planned workout start_time and remind_before_min (MCP)', () => {
     const listed = await callJson<{ planned_workouts: Plan[] }>(client, 'get_planned_workouts', { from: date, to: date });
     expect(listed.planned_workouts[0]).toMatchObject({ start_time: '17:30', remind_before_min: 30, remind_at: '2030-10-07T06:00:00.000Z' });
 
-    // 1440 = the day before at the same time; untimed plans derive nothing.
+    // 1440 = 24 hours before the start; untimed plans derive nothing.
     const dayBefore = await callJson<Written>(client, 'update_planned_workout', { id: r.planned_workout.id, remind_before_min: 1440 });
     expect(dayBefore.planned_workout.remind_at).toBe('2030-10-06T06:30:00.000Z');
     const untimed = await callJson<Written>(client, 'create_planned_workout', { date, name: 'Pull', doc: planDoc(ex.bench, 2), rationale: 'r' });

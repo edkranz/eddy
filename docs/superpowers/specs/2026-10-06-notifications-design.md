@@ -230,7 +230,6 @@ This spec adds four things:
 | GTG held | A hold before a session starts | iOS, calendar | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
 | Workout reminder | `start_time − remind_before_min` (§6) | iOS, calendar | `plan.remind.<plan id or variant group>` | `.active` | `workout_reminders.enabled` |
 | Plan ready | Sync pulls a new or changed Claude plan for today or tomorrow | iOS, immediate | `plan.ready.<plan id>` | `.passive` | `plan_ready.enabled` |
-| Muscle ready (opt-in) | The next timed plan's primary muscles reach 90% | iOS, calendar | `recovery.<plan id>` | `.passive` | `recovery.enabled` |
 
 All identifiers move into one `NotificationIdentifiers` enum, so the prefix checks and the sign-out sweep cover every
 category.
@@ -295,14 +294,16 @@ precedent.
 pending requests (`NotificationBudget`), the 0.5 s Live Activity update throttle, the reminder look-ahead (3 days) and
 the 15-minute plan-ready/reminder overlap.
 
-The `recovery` (muscle-ready) section was dropped with the feature (§8.4).
+There is no `recovery` (muscle-ready) section: that feature was dropped.
 
 **Server (zod).** A new file, `backend/src/settings/notifications.ts`, exports:
 
 - `NotificationPrefs`: every field has `.default(...)`; `.loose()` keeps unknown keys; HH:MM fields use
   `isHhMm` from `backend/src/lib/zoned.ts`.
 - `resolveNotificationPrefs(raw)`: the prefs with defaults applied; an invalid stored leaf falls back to its default.
-- `NotificationPrefsPatch`: a deep-partial, `.strict()` schema for MCP input.
+- `NotificationPrefsPatch`: a deep-partial, `.strict()` schema for MCP input. It accepts `v: 1`, so
+  `get_settings.notifications` can be sent back whole with one change, and it is merged over the resolved prefs (an
+  invalid stored leaf falls back to its default).
 
 The server only validates, stores and returns these prefs. Nothing on the server acts on them.
 
@@ -335,7 +336,8 @@ GTG columns start null.
 ALTER TABLE user_settings ADD COLUMN notifications TEXT;          -- JSON NotificationPrefs, NULL = defaults
 ALTER TABLE gtg_programs ADD COLUMN paused_until TEXT;            -- ISO instant; prompts before it are skipped
 ALTER TABLE gtg_sets ADD COLUMN prompt_at TEXT;                   -- ISO instant of the answered prompt
-CREATE INDEX idx_gtg_sets_prompt ON gtg_sets(user_id, program_id, prompt_at) WHERE prompt_at IS NOT NULL;
+-- UNIQUE: the sync lookup rejects a second answer as `duplicate:`; the index also stops two concurrent pushes.
+CREATE UNIQUE INDEX idx_gtg_sets_prompt ON gtg_sets(user_id, program_id, prompt_at) WHERE prompt_at IS NOT NULL;
 ```
 
 The plan fields have their own migration (§6.2).
@@ -466,7 +468,8 @@ Example: `"17:30"`.
        agree.
 
 **`remind_before_min`** is an integer number of minutes before `start_time`, from 0 to 1440. `0` means "at the start
-time". `1440` means "the day before, at the same time".
+time". `1440` means 24 hours before the start (both sides compute `start − remind_before_min` minutes as an
+instant, so across a DST change it is not always the same wall time the day before).
 
 - **Why minutes-before, and not an absolute `notify_at`:**
   1. The reminder moves with the session. When Claude or the user moves the date or the start time, nothing goes
@@ -540,7 +543,7 @@ The same rules apply in zod (MCP), in the sync validator (app writes) and in the
   start_time: z.string().refine(isHhMm, …).optional()
     .describe("Local start time HH:MM in the user's timezone (get_settings.timezone), e.g. \"17:30\". Omit when the time is unknown: the app then sends no reminder and does not hold GTG prompts for this plan."),
   remind_before_min: z.number().int().min(0).max(1440).optional()
-    .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = the day before). Needs start_time. Omit for no reminder.'),
+    .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = 24 hours before). Needs start_time. Omit for no reminder.'),
   ```
 - `UpdatePlanInput`: the same two fields, `.nullable().optional()`. Null clears a field (§6.3).
 - `ValidatePlanRequest` (`backend/src/shared/plans.ts`, `POST /v1/plans/validate`) gains an optional `start_time`.
@@ -653,9 +656,7 @@ the reminder picker is disabled without a time.
 
 Every notification is computed on the device from synced data:
 
-- programs, GTG sets, plans (with `start_time` and `remind_before_min`) and settings, from SwiftData;
-- recovery projections only for the optional muscle-ready alert, from the `TrainingState` the app already caches
-  (`ios/Eddy/Core/Training/TrainingStateStore.swift`).
+- programs, GTG sets, plans (with `start_time` and `remind_before_min`) and settings, from SwiftData.
 
 The backend stores and returns rows. It never sends, schedules or computes a notification.
 
@@ -673,7 +674,7 @@ ios/Eddy/Core/Notifications/
   NotificationBudget.swift             pure: splits the 64-request cap across categories (§7.4)
   NotificationCoordinator.swift        @MainActor; serialised rescheduleAll() → each scheduler; one tail Task
   EddyNotificationDelegate.swift       replaces GTGNotificationDelegate; routes by category
-  PlanTime.swift                       pure: (date, HH:MM, tz) → instant, DST rule = server's zonedDateTimeToEpoch
+  PlanTime.swift                       pure: (date, HH:MM, tz) → instant, DST rule = server's planStartEpoch
   WorkoutReminderScheduler.swift       pure: plans + prefs + tz → [ReminderRequest]   (§6.7)
   PlanReadyDetector.swift              pure: (before, after) plan snapshots → plan-ready events
 ios/Eddy/Core/GTG/                     (existing; extended)
@@ -708,7 +709,6 @@ ios/EddyWidgets/
 | A GTG program changes | GTG | GTG, and the GTG day activity |
 | Today's GTG sets change (lock screen, Today card or sync) | — | GTG (progress body), and the GTG day activity |
 | `planned_workouts` change (status, date, `start_time`, `remind_before_min` or doc; local or by sync) | — | Reminders, plan-ready, GTG holds |
-| `TrainingState` refresh | — | Muscle-ready alerts only |
 | `user_settings` change (`notifications`, `timezone`) | — (a time-zone change waits for the next open; the M8 deferred minor) | All categories |
 | `NSSystemTimeZoneDidChange`, `UIApplication.significantTimeChangeNotification` | — | All categories |
 | A workout or guided session starts or finishes | GTG suppress and restore | Plus the workout Live Activity start and end, and hiding or showing the GTG day activity |
@@ -727,8 +727,7 @@ categories in priority order:
 2. GTG snooze and reminder snooze (1 each).
 3. Workout reminders (up to 6).
 4. GTG hold notes (up to 3).
-5. Muscle-ready alerts (up to 3).
-6. GTG prompts get the rest, up to 56. This replaces `NotificationScheduler.budget(otherPending:)`.
+5. GTG prompts get the rest, up to 56. This replaces `NotificationScheduler.budget(otherPending:)`.
 
 ### 7.5 Time zone
 
@@ -851,7 +850,7 @@ launches the app in the background when needed, so no App Group store is require
 - **Lead:** `live_workout.rest_alert_lead_s` (default 0) fires the alert that many seconds before the rest ends.
 - **Guided cues** (`GuidedBackgroundCues`) respect `rest_alert` and the master switch.
 
-### 8.4 Plan ready and muscle-ready alerts
+### 8.4 Plan ready
 
 **Plan ready** (`PlanReadyDetector`, pure).
 
@@ -869,13 +868,6 @@ launches the app in the background when needed, so no App Group store is require
 | Today, timed, with reminder | Today's plan is ready | Pull + core at 17:30, reminder 30 min before. Lats 92% recovered. |
 | Today, untimed | Today's plan is ready | Pull + core. Lats 92% recovered. |
 | Tomorrow | Tomorrow's plan is ready | Pull + core at 07:00. |
-
-**Muscle-ready** (opt-in, optional phase 3.3).
-
-- For the next **timed** plan, find each primary muscle whose `ready_at` (from the cached `TrainingState`) falls
-  between now and `starts_at`. Send one passive note at the latest of those times: **Ready for Legs** · "Quads and
-  glutes reach 90% at 16:00."
-- Untimed plans get none.
 
 ## 9. Grease-the-groove notifications
 
@@ -937,13 +929,17 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
   a `RejectedChange`. The winning row arrives on the next pull.
 - `GTGLogStore` also refuses a second `(programId, promptAt)` that is already stored locally, for example from the
   Watch and the phone.
-- Sets logged from Today, from MCP, or from retries keep `prompt_at = null` and are never deduplicated.
+- A snooze (§9.2) and an "Other reps…" retry carry the original prompt's `prompt_at`, so answering them still keeps
+  one row across devices.
+- Sets logged from Today, from MCP, or from the GTG Live Activity button keep `prompt_at = null` and are never
+  deduplicated.
 
 ### 9.4 Manual pause
 
 `gtg_programs.paused_until` is a persisted user choice.
 
-- **GTG detail screen and GTG Live Activity:** **Pause until tomorrow** (next local midnight) and **Resume**.
+- **GTG detail screen:** **Pause until tomorrow** (next local midnight) and **Resume**. The GTG Live Activity has
+  no pause button (its only action is `LogGTGSetIntent`).
 - **MCP:** `update_gtg_program` takes `paused_until: ISO | "tomorrow" | null` (§11).
 - **Effect on prompts:**
   - `NotificationScheduler.prompts` drops prompts before `paused_until`.
@@ -1065,8 +1061,8 @@ prompt changes.
 
 - Lock-screen actions and intents launch the app in the background.
 - Background refresh stays the only periodic wake-up. Its handler calls `rescheduleAll` and `PlanReadyDetector`.
-- `RootView` already asks for background refresh when Health is connected or a GTG program is active. Add one more
-  case: a `planned` plan from today to +3 days exists and reminders or plan-ready are on.
+- `RootView` already asks for background refresh when Health is connected or a GTG program is active. It also asks
+  whenever workout reminders or plan-ready are on, so a plan Claude writes later is still noticed.
 
 ### 10.4 Device spikes
 
@@ -1134,10 +1130,10 @@ All of these store, validate and return data. None adds server-initiated work.
 | Intent for a finished or discarded workout, or a double tap | Does nothing, then `reconcile()`. |
 | Plan without `start_time` | No reminder and no GTG hold. Plan-ready still fires, untimed. |
 | `remind_before_min` without `start_time` | Rejected by MCP, sync and the app editor (§6.3). |
-| `start_time` inside a DST gap (Sydney 02:00–03:00 on the spring-forward day) | It moves one hour later, on both the server (`zonedDateTimeToEpoch`) and the device (`PlanTime`). A test checks they agree. |
+| `start_time` inside a DST gap (Sydney 02:00–03:00 on the spring-forward day) | It moves one hour later, on both the server (`planStartEpoch`) and the device (`PlanTime`). A test checks they agree. |
 | `start_time` repeated at fall-back | The first occurrence is used. |
 | Reminder time already past when the plan arrives | No reminder. Plan-ready, if on, names the start time. |
-| A reminder that falls the day before (`1440`) or crosses midnight | It is an absolute instant, so it works. The copy says "Tomorrow". |
+| A reminder 24 hours before (`1440`) or one that crosses midnight | It is an absolute instant, so it works. The copy says "Tomorrow". |
 | Plan moved to another date or time | The stable identifier replaces the old reminder and the hold is recomputed. |
 | Variants with different times or reminders | One reminder at the earliest reminder time. A hold for each timed variant. |
 | Plan started, done, skipped or deleted on another device | Its reminder and hold go away after this device's next sync and reschedule. Until then, at worst a stale reminder fires (the reminder's Start action then refuses with `notStartable`). |
@@ -1152,7 +1148,7 @@ All of these store, validate and return data. None adds server-initiated work.
 | Background refresh never runs | The 72-hour horizon covers it, and every app open refills. Plan-ready may only arrive when the app is next opened. |
 | Sign-out or account switch | `notifications.removeAll()`, all activities ended, and the stored plan-ready snapshot and skipped-set keys cleared. |
 | An old build syncing `user_settings` or `planned_workouts` | It leaves out the new columns, and the server keeps the stored values. |
-| Unknown prefs keys from a newer client | Kept (raw-JSON merge on iOS, `.passthrough()` on the server). |
+| Unknown prefs keys from a newer client | Kept (raw-JSON merge on iOS, `.loose()` on the server). |
 | UI-test mode | Every system call goes through fakes, and nothing is scheduled. |
 
 ## 13. Contract changes (update `00-contracts.md` in the PR that makes each)
@@ -1173,14 +1169,12 @@ All of these store, validate and return data. None adds server-initiated work.
    - `AppModel.shared` is added;
    - the GTG hold is computed on the device (`GTGHoldPlanner`).
 
-## 14. Phased rollout
+## 14. Task list
 
-> Built as one branch instead (user decision): the table below served as the task list.
+Built in one branch (user decision). Every task comes with its tests, and the branch keeps `pnpm test`,
+`pnpm typecheck` and the iOS `xcodebuild test` green.
 
-Each task is one PR, with its tests. Each leaves `pnpm test`, `pnpm typecheck` and the iOS `xcodebuild test` green.
-Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS tasks.
-
-### Phase 0: foundation (iOS refactor, no visible change)
+### Foundation (iOS refactor, no visible change)
 
 | # | Task | Files | Tests |
 |---|---|---|---|
@@ -1189,7 +1183,7 @@ Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS
 | 0.3 | `EddyNotificationDelegate` (rename and routing) and `AppRoute`. | `Core/Notifications/EddyNotificationDelegate.swift`, `AppModel+GTG.swift`, `RootView.swift` | Existing delegate tests, plus routing tests |
 | 0.4 | `NotificationBudget`; `NotificationCoordinator`; `NotificationLifecycleModifier`; `notifications.removeAll()` on sign-out. | `Core/Notifications/*`, `Features/GTG/GTGLifecycleModifier.swift`, `AppModel.swift` | `NotificationBudgetTests`, `AccountResetTests` |
 
-### Phase 1: settings
+### Settings
 
 | # | Task | Files | Tests |
 |---|---|---|---|
@@ -1199,7 +1193,7 @@ Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS
 | 1.4 (iOS) | `NotificationSettingsView` and the Settings row. | `Features/Settings/NotificationSettingsView.swift`, `SettingsView.swift` | UI test with a fake permission state; screenshots (light and dark) |
 | 1.5 (iOS) | Apply the prefs: master and category switches gate GTG, rest-over and guided cues; "Deliver on this iPhone"; reschedule on settings changes, time-zone changes and significant time changes. | `NotificationScheduler.swift`, `RestTimerController.swift`, `GuidedBackgroundCues.swift`, `NotificationLifecycleModifier` | `NotificationSchedulerTests`, `GTGScheduleInputTests` |
 
-### Phase 2: plan start time and reminders
+### Plan start time and reminders
 
 | # | Task | Files | Tests |
 |---|---|---|---|
@@ -1210,7 +1204,7 @@ Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS
 | 2.5 (iOS) | `WorkoutReminderScheduler`, the `PLAN_REMINDER` category and its actions; the Today plan card "Time and reminder…" sheet. | `Core/Notifications/WorkoutReminderScheduler.swift`, the delegate, `TodayActions.swift`, `Features/Today/PlanCardView.swift` | `WorkoutReminderSchedulerTests` (untimed, variants, statuses, past fire time, 1440), `TodayActionsTests` |
 | 2.6 (iOS) | `PlanReadyDetector` after sync and background refresh; the `RootView` background-refresh condition. | `Core/Notifications/PlanReadyDetector.swift`, `AppModel+GTG.swift`, `RootView.swift` | `PlanReadyDetectorTests` |
 
-### Phase 3: live workout
+### Live workout
 
 | # | Task | Files | Tests |
 |---|---|---|---|
@@ -1219,16 +1213,15 @@ Phases ship in order. Inside a phase, backend tasks can run in parallel with iOS
 | 3.3 | `WorkoutActivityAttributes`, its state builder, the widget and `WorkoutActivityController` (including reconcile and the old-activity cleanup). | `Shared/`, `EddyWidgets/`, `Core/LiveWorkout/`, `AppModel.swift` | `WorkoutActivityStateTests`, `ActivityReconcilerTests` |
 | 3.4 | Intents, `LiveWorkoutCommandHandler`, `AppModel.shared`. | `Shared/LiveWorkoutIntents.swift`, `App/EddyApp.swift`, `App/AppModel.swift` | `LiveWorkoutIntentTests` |
 | 3.5 | Rest-over upgrades; the time-sensitive entitlement; `check-signing.sh`. | `RestTimerController.swift`, `Eddy.entitlements`, `scripts/check-signing.sh` | `RestTimerTests`; device checklist |
-| 3.6 (optional) | Muscle-ready alerts (timed plans only). | `Core/Notifications/RecoveryAlertScheduler.swift` | Unit tests |
 
-### Phase 4: GTG
+### GTG
 
 | # | Task | Files | Tests |
 |---|---|---|---|
 | 4.1 | Dynamic categories, Snooze, the progress body, `prompt_at` in `userInfo`. | `GTGNotificationContent.swift`, the delegate, `GTGNotificationService.swift` | `GTGNotificationContentTests`, `GTGSnoozeTests` |
 | 4.2 | `prompt_at` de-duplication: `GTGSet.promptAt`, the local `GTGLogStore` check, and `SyncEngine` dropping duplicates. | `Core/Models/GTGSet.swift`, `GTGLogStore.swift`, `Core/Sync/SyncEngine.swift` | `gtg-prompt-dedupe.test.ts` (backend), `GTGLogStoreTests`, `SyncEngineTests` |
 | 4.3 | `paused_until`: model, the iOS scheduler, the engine projection, `update_gtg_program`, and Pause/Resume on the detail screen. | `GTGProgram.swift`, `NotificationScheduler.swift`, `engine/gtg.ts`, `gtg/repo.ts`, `mcp/tools/gtg.ts`, `Features/GTG/GTGProgramDetailView.swift` | `engine-gtg-events.test.ts`, `mcp-gtg.test.ts`, `NotificationSchedulerTests` |
-| 4.4 (iOS) | `GTGHoldPlanner`, wired into the scheduler; Today card copy; the optional hold note. Needs phase 2. | `Core/GTG/GTGHoldPlanner.swift`, `NotificationScheduler.swift`, `GTGTodayCard.swift` | `GTGHoldPlannerTests` (overlap and none, the `gtg_fatigue` all-day rule, untimed plans, variants, late start, a DST day, merged prompts) |
+| 4.4 (iOS) | `GTGHoldPlanner`, wired into the scheduler; Today card copy; the optional hold note. Needs 2.4 (plan start times). | `Core/GTG/GTGHoldPlanner.swift`, `NotificationScheduler.swift`, `GTGTodayCard.swift` | `GTGHoldPlannerTests` (overlap and none, the `gtg_fatigue` all-day rule, untimed plans, variants, late start, a DST day, merged prompts) |
 | 4.5 (iOS) | GTG day Live Activity and `LogGTGSetIntent`. | `Shared/GTGDayAttributes.swift`, `EddyWidgets/GTGDayLiveActivity.swift`, `Core/LiveWorkout/GTGDayActivityController.swift` | `GTGDayActivityTests` |
 
 ## 15. Testing plan
@@ -1314,7 +1307,7 @@ Still open:
 5. **GTG hold tuning.** Is the default `pause_lead_h = 4`, resuming 2 h after the start, right? Should a
    `gtg_fatigue` warning widen the hold to the whole day (proposed), and should prompts also be held after a heavy
    session on the same muscles?
-6. **Muscle-ready alerts.** Are they wanted at all, or should phase 3.6 be dropped?
+6. **Muscle-ready alerts.** Are they wanted at all? (Resolved: dropped.)
 7. **Free signing.** Can a Personal Team sign the Time Sensitive entitlement? If not, free builds use `.active`.
 8. **Scope.** Is the GTG day Live Activity wanted, given it starts only when the app is opened inside the window?
    Is the in-app "Time and reminder…" editor on the Today plan card wanted (proposed: yes, so the user can fix a
