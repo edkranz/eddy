@@ -11,6 +11,7 @@ struct TodayView: View {
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
     @State private var guidedSession: GuidedSession?
+    @State private var timeTarget: PlannedWorkout?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
@@ -68,7 +69,8 @@ struct TodayView: View {
                         onSelectProfile: { app.pickTodaysProfile($0) },
                         onStart: perform { try start($0) },
                         onSkip: perform { try actions.skip($0) },
-                        onRestore: perform { actions.restore($0) }
+                        onRestore: perform { actions.restore($0) },
+                        onEditTime: { timeTarget = $0 }
                     )
                 }
                 if let suggestion = mobilitySuggestion {
@@ -112,6 +114,9 @@ struct TodayView: View {
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
             .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
+            .sheet(item: $timeTarget) { plan in
+                PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
+            }
             .alert("Couldn't update the plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {

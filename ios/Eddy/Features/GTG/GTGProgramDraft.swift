@@ -11,6 +11,13 @@ struct GTGProgramDraft: Equatable {
 
     init() {}
 
+    /// A new program prefilled with the user's defaults (`notifications.gtg.default_window`).
+    init(window: NotificationPrefs.Window) {
+        windowStartMinutes = NotificationScheduler.minutes(fromHHMM: window.start) ?? windowStartMinutes
+        windowEndMinutes = NotificationScheduler.minutes(fromHHMM: window.end) ?? windowEndMinutes
+        intervalMin = window.intervalMin
+    }
+
     init(program: GTGProgram) {
         exerciseId = program.exerciseId
         repsPerSet = program.repsPerSet
@@ -37,9 +44,12 @@ struct GTGProgramDraft: Equatable {
         return (windowEndMinutes - windowStartMinutes) / intervalMin + 1
     }
 
-    /// iOS keeps 64 pending notifications; Eddy schedules at most 56 GTG prompts over 72h.
-    var capacityWarning: String? {
-        let perDayBudget = NotificationScheduler.maxGTGRequests / 3
+    /// iOS keeps 64 pending notifications; Eddy schedules at most 56 GTG prompts over the scheduling horizon (72 h
+    /// by default).
+    var capacityWarning: String? { capacityWarning(horizonHours: 72) }
+
+    func capacityWarning(horizonHours: Int) -> String? {
+        let perDayBudget = NotificationScheduler.maxGTGRequests * 24 / max(24, horizonHours)
         guard promptsPerDay > perDayBudget else { return nil }
         return "Only \(perDayBudget) of \(promptsPerDay) daily prompts can be scheduled ahead. The rest are added when you open Eddy."
     }

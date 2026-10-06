@@ -4,9 +4,12 @@ import Testing
 import UserNotifications
 @testable import Eddy
 
+/// A fake `NotificationCenterClient` (M8's name kept: every scheduler's tests use it).
 @MainActor
-final class FakeGTGCenter: GTGNotificationCenter {
+final class FakeGTGCenter: NotificationCenterClient {
     var status: UNAuthorizationStatus = .authorized
+    var lockScreen = true
+    var timeSensitive = false
     var pending: [UNNotificationRequest] = []
     var delivered: [String] = []
     var categorySet: Set<UNNotificationCategory> = []
@@ -15,6 +18,10 @@ final class FakeGTGCenter: GTGNotificationCenter {
     var authorizationRequests = 0
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
+    func settingsSnapshot() async -> NotificationSettingsSnapshot {
+        NotificationSettingsSnapshot(status: status, alert: status == .authorized, sound: status == .authorized,
+                                     lockScreen: lockScreen, timeSensitive: timeSensitive, timeSensitiveSupported: timeSensitive)
+    }
     func requestAuthorization() async -> Bool { authorizationRequests += 1; status = .authorized; return true }
     func pendingRequests() async -> [UNNotificationRequest] { pending }
     func deliveredIdentifiers() async -> [String] { delivered }
@@ -131,7 +138,8 @@ final class FakeGTGCenter: GTGNotificationCenter {
         let center = FakeGTGCenter()
         center.categorySet = [UNNotificationCategory(identifier: "OTHER", actions: [], intentIdentifiers: [])]
         await GTGNotificationService(container: context.container, center: center).registerCategory()
-        #expect(Set(center.categorySet.map(\.identifier)) == ["OTHER", GTGNotificationContent.categoryID])
+        #expect(Set(center.categorySet.map(\.identifier))
+                == ["OTHER", GTGNotificationContent.categoryID, GTGNotificationContent.multiCategoryID])
     }
 
     @Test func aLoggedSetIsVisibleToTheSyncOutboxOnTheMainContext() async throws {
@@ -170,21 +178,27 @@ final class FakeGTGCenter: GTGNotificationCenter {
     }
 
     /// A program Claude created over MCP reaches the app by sync; the user never opened the editor, so opening the
-    /// app must ask for notification permission once instead of silently scheduling nothing.
+    /// app must offer notification permission (the explanation screen first) instead of silently scheduling nothing.
     @Test func foregroundRescheduleAsksForPermissionWhenAProgramExists() async throws {
         let context = try GTGTestSupport.container().mainContext
         let center = FakeGTGCenter()
         center.status = .notDetermined
-        let service = GTGNotificationService(container: context.container, center: center)
+        let permissions = NotificationPermissionService(center: center, defaults: makeDefaults(), readsActivities: false)
+        let service = GTGNotificationService(container: context.container, center: center, defaults: makeDefaults())
+        service.permissions = permissions
         await service.reschedule(now: .now, requestPermissionIfNeeded: true)
-        #expect(center.authorizationRequests == 0) // no program yet: never ask at launch
+        #expect(permissions.pendingExplanation == nil) // no program yet: never ask at launch
 
         context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, weekdays: [1, 2, 3, 4, 5, 6, 7]))
         try context.save()
         await service.reschedule(now: .now)
-        #expect(center.authorizationRequests == 0) // background paths never prompt
+        #expect(permissions.pendingExplanation == nil) // background paths never prompt
         await service.reschedule(now: .now, requestPermissionIfNeeded: true)
+        #expect(permissions.pendingExplanation == .gtgProgram)
+        #expect(center.authorizationRequests == 0)      // iOS is only asked after "Turn on"
+        await permissions.request()
         #expect(center.authorizationRequests == 1)
+        await service.reschedule(now: .now)
         #expect(!center.gtgIDs.isEmpty)
     }
 }

@@ -1,12 +1,11 @@
-import ActivityKit
 import AudioToolbox
 import Foundation
 import Observation
 import UIKit
 import UserNotifications
 
-/// Side effects of the rest timer (Live Activity + local notification), behind a protocol
-/// so RestTimerController is testable.
+/// The rest-over notification, behind a protocol so RestTimerController is testable. The Live Activity is
+/// `WorkoutActivityController`'s job (notifications spec §8.1); it follows the timer through `onChange`.
 @MainActor
 protocol RestAlertPresenting: AnyObject {
     func show(endsAt: Date, workoutName: String, detail: String)
@@ -29,6 +28,8 @@ final class RestTimerController {
     private let endAlert: (any RestEndAlerting)?
     private let clock: () -> Date
     @ObservationIgnored private var endTask: Task<Void, Never>?
+    /// Called after every change (start, adjust, pause, resume, skip, end), so the workout Live Activity follows.
+    @ObservationIgnored var onChange: (@MainActor () -> Void)?
     var workoutName = "Workout"
 
     /// An end noticed later than this (the app was in the background) gets no in-app alert: the notification played.
@@ -49,23 +50,50 @@ final class RestTimerController {
             presenter.cancel()
         }
         scheduleEndCheck()
+        onChange?()
     }
 
     func adjust(by seconds: Int) {
         state.adjust(by: TimeInterval(seconds), now: clock())
-        if let endsAt = state.endsAt, state.isRunning(at: clock()) {
+        if state.isPaused {
+            // Still paused: nothing to alert until it resumes.
+        } else if let endsAt = state.endsAt, state.isRunning(at: clock()) {
             presenter.show(endsAt: endsAt, workoutName: workoutName, detail: detail)
         } else {
             presenter.cancel()
         }
         scheduleEndCheck()
+        onChange?()
+    }
+
+    /// Pause removes the pending rest-over alert; resume schedules it again (spec §8.3).
+    func pause() {
+        guard state.isRunning(at: clock()) else { return }
+        state.pause(now: clock())
+        presenter.cancel()
+        scheduleEndCheck()
+        onChange?()
+    }
+
+    func resume() {
+        guard state.isPaused else { return }
+        state.resume(now: clock())
+        if let endsAt = state.endsAt { presenter.show(endsAt: endsAt, workoutName: workoutName, detail: detail) }
+        scheduleEndCheck()
+        onChange?()
+    }
+
+    func togglePause() {
+        if state.isPaused { resume() } else { pause() }
     }
 
     func skip() {
+        let wasActive = state != .idle
         state.skip()
         presenter.cancel()
         endTask?.cancel()
         endTask = nil
+        if wasActive { onChange?() }
     }
 
     /// Called when the rest should be over: alerts once (if the end is fresh) and clears the timer.
@@ -89,63 +117,54 @@ final class RestTimerController {
     }
 
     var isRunning: Bool { state.isRunning(at: clock()) }
+    /// Running or paused.
+    var isActive: Bool { state.isActive(at: clock()) }
 }
 
-/// Production presenter: a Live Activity on the lock screen / Dynamic Island plus a
-/// local notification when the rest ends.
+/// How the rest-over alert should be delivered right now (notification settings, permission, this device).
+struct RestAlertConfig: Equatable, Sendable {
+    var schedules = true
+    var silent = false
+    var timeSensitive = false
+    /// Seconds before the rest ends that the alert fires.
+    var leadSeconds = 0
+}
+
+/// Production presenter: the `eddy.rest-timer` "Rest over" notification (spec §8.3). Time Sensitive when the build
+/// has the entitlement, the setting is on and iOS allows it; otherwise `.active`.
 @MainActor
 final class SystemRestAlertPresenter: RestAlertPresenting {
-    nonisolated static let notificationId = "eddy.rest-timer"
-    /// Only the ID is kept: an `Activity` isn't Sendable, so it can't be captured into a Task (Xcode 27 rejects that).
-    /// Each Task looks the activity up again.
-    private var activityId: String?
+    nonisolated static let notificationId = NotificationIdentifiers.restTimer
+    /// Read on every change; `AppModel` points it at the notification settings and permission.
+    var config: @MainActor () -> RestAlertConfig
 
-    /// Nonisolated, so the looked-up Activity stays local to this function and is never sent across isolation domains.
-    private nonisolated static func update(_ id: String, _ content: ActivityContent<RestTimerAttributes.ContentState>) async {
-        guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == id }) else { return }
-        await activity.update(content)
-    }
-
-    private nonisolated static func end(_ id: String) async {
-        guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == id }) else { return }
-        await activity.end(nil, dismissalPolicy: .immediate)
-    }
-
-    func requestNotificationPermission() async {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+    init(config: @escaping @MainActor () -> RestAlertConfig = { RestAlertConfig() }) {
+        self.config = config
     }
 
     func show(endsAt: Date, workoutName: String, detail: String) {
-        scheduleNotification(endsAt: endsAt, detail: detail)
-        let content = ActivityContent(state: RestTimerAttributes.ContentState(endsAt: endsAt, detail: detail),
-                                      staleDate: endsAt.addingTimeInterval(60))
-        if let id = activityId {
-            Task { await Self.update(id, content) }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            activityId = try? Activity.request(attributes: RestTimerAttributes(workoutName: workoutName),
-                                               content: content, pushType: nil).id
-        }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
+        let config = config()
+        guard config.schedules else { return }
+        let interval = endsAt.timeIntervalSinceNow - Double(config.leadSeconds)
+        guard interval > 0.5 else { return }
+        center.add(UNNotificationRequest(identifier: Self.notificationId, content: Self.content(detail: detail, config: config),
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
     }
 
     func cancel() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
-        if let id = activityId {
-            activityId = nil
-            Task { await Self.end(id) }
-        }
     }
 
-    private func scheduleNotification(endsAt: Date, detail: String) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
-        let interval = endsAt.timeIntervalSinceNow
-        guard interval > 0.5 else { return }
+    static func content(detail: String, config: RestAlertConfig) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Rest over"
         content.body = detail.isEmpty ? "Time for your next set." : detail
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-        center.add(UNNotificationRequest(identifier: Self.notificationId, content: content, trigger: trigger))
+        content.sound = config.silent ? nil : .default
+        content.threadIdentifier = "workout"
+        content.interruptionLevel = config.timeSensitive ? .timeSensitive : .active
+        return content
     }
 }
 

@@ -11,9 +11,11 @@ struct GTGProgramEditorView: View {
     private static let dayLabels: [(iso: Int, label: String)] =
         [(1, "M"), (2, "T"), (3, "W"), (4, "T"), (5, "F"), (6, "S"), (7, "S")]
 
-    init(program: GTGProgram?) {
+    /// `defaultWindow`: the user's new-program window (Settings › Notifications), for a new program.
+    init(program: GTGProgram?, defaultWindow: NotificationPrefs.Window? = nil) {
         self.program = program
-        _draft = State(initialValue: program.map(GTGProgramDraft.init(program:)) ?? GTGProgramDraft())
+        _draft = State(initialValue: program.map(GTGProgramDraft.init(program:))
+            ?? defaultWindow.map(GTGProgramDraft.init(window:)) ?? GTGProgramDraft())
     }
 
     var body: some View {
@@ -44,12 +46,13 @@ struct GTGProgramEditorView: View {
             } header: {
                 Text("Window")
             } footer: {
-                Text("\(draft.promptsPerDay) prompts a day. Prompts pause during a workout.")
+                Text("\(draft.promptsPerDay) prompts a day. Prompts pause during a workout"
+                     + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
             }
             Section {
                 Toggle("Active", isOn: $draft.active)
             }
-            if let message = draft.validationMessage ?? draft.capacityWarning {
+            if let message = draft.validationMessage ?? draft.capacityWarning(horizonHours: model.notificationPrefs.gtgHorizonH) {
                 Section { Text(message).foregroundStyle(draft.validationMessage == nil ? Color.secondary : Color.red) }
             }
         }
@@ -85,7 +88,7 @@ struct GTGProgramEditorView: View {
         }
         try? context.save()
         Task {
-            _ = await model.gtg.requestAuthorization()
+            await model.permissions.requestIfUndetermined(reason: .gtgProgram)
             await model.gtg.reschedule()
             await model.syncAfterGTGLog()
         }

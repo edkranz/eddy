@@ -74,7 +74,10 @@ struct LiveWorkoutView: View {
                 WorkoutStatsBar(startedAt: session.workout.startedAt, volumeKg: volumeKg(exercises),
                                 sets: completedCount(exercises), formatter: app.formatter)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { RestTimerBar(timer: app.restTimer) }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                RestTimerBar(timer: app.restTimer, step: app.notificationPrefs.restAdjustS)
+            }
+            .notificationPrimer(hostsWorkout: true)
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") { summary = app.finishActiveWorkout() }
@@ -163,9 +166,8 @@ struct LiveWorkoutView: View {
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
                            supersetLabel: wex.superset, showRIR: app.tracksRIR) {
-                    if let rest = session.restSeconds(after: wex, defaultRestS: app.settings?.defaultRestS ?? 120) {
-                        app.restTimer.start(seconds: rest, detail: "\(exercise?.name ?? "") · set \(setIndex + 1) of \(sets.count)")
-                    }
+                    // The rest-over alert names the next set by the Live Activity's cursor (notifications §8.3).
+                    app.startRest(after: wex, in: session)
                 }
                 .swipeActions {
                     Button("Delete", role: .destructive) { try? session.removeSet(set) }
@@ -212,9 +214,12 @@ struct LiveWorkoutView: View {
 
     private func loadPrevious(_ exercises: [WorkoutExercise]) {
         for wex in exercises where previous[wex.exerciseId] == nil {
-            previous[wex.exerciseId] = (try? PreviousPerformance.lastSets(
+            let sets = (try? PreviousPerformance.lastSets(
                 exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id, in: session.context)) ?? []
+            previous[wex.exerciseId] = sets
+            app.activityPrevious[wex.exerciseId] = sets   // the Live Activity's "Last:" line
         }
+        app.refreshWorkoutActivity()
     }
 
     private func completedCount(_ exercises: [WorkoutExercise]) -> Int {
@@ -274,20 +279,31 @@ struct WorkoutStatsBar: View {
     }
 }
 
-/// Bottom bar with the running rest countdown.
+/// Bottom bar with the rest countdown (running or paused). Pause pauses only the rest, not the workout clock.
 struct RestTimerBar: View {
     let timer: RestTimerController
+    /// The +/− step (`notifications.live_workout.rest_adjust_s`, also used by the Live Activity).
+    var step = 15
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            if timer.state.isRunning(at: context.date) {
+            if timer.state.isActive(at: context.date) {
                 HStack(spacing: 12) {
                     Text(UnitFormatter.duration(timer.state.remaining(at: context.date)))
                         .font(.title2.bold()).monospacedDigit()
+                        .foregroundStyle(timer.state.isPaused ? .secondary : .primary)
                         .accessibilityIdentifier("restRemaining")
                     Spacer()
-                    Button("−15") { timer.adjust(by: -15) }.buttonStyle(.bordered)
-                    Button("+15") { timer.adjust(by: 15) }.buttonStyle(.bordered)
+                    Button("−\(step)") { timer.adjust(by: -step) }.buttonStyle(.bordered)
+                    Button("+\(step)") { timer.adjust(by: step) }.buttonStyle(.bordered)
+                    Button {
+                        timer.togglePause()
+                    } label: {
+                        Image(systemName: timer.state.isPaused ? "play.fill" : "pause.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(timer.state.isPaused ? "Resume rest" : "Pause rest")
+                    .accessibilityIdentifier("pauseRest")
                     Button("Skip") { timer.skip() }.buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("skipRest")
                 }

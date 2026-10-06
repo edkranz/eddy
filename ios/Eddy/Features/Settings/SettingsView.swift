@@ -85,6 +85,15 @@ struct SettingsView: View {
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }
+            Section {
+                NavigationLink {
+                    NotificationSettingsView()
+                } label: {
+                    LabeledContent("Notifications", value: NotificationSettingsView.summary(
+                        prefs: s.notificationPrefs, permission: app.permissions.snapshot))
+                }
+                .accessibilityIdentifier("notificationSettings")
+            }
             ProteinSettingsSection(gPerKg: s.proteinGPerKg, bodyweightKg: weights.first?.value) { value in
                 try? store.setProteinGPerKg(value)
                 app.requestSync()

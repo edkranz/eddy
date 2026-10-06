@@ -93,7 +93,7 @@ struct TrainView: View {
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
             }
             .sheet(isPresented: $addingGTG) {
-                NavigationStack { GTGProgramEditorView(program: nil) }
+                NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
                    isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {

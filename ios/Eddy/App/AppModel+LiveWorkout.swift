@@ -1,0 +1,182 @@
+import Foundation
+import SwiftData
+import UIKit
+
+/// The live workout's lock-screen side (notifications spec §8): the workout Live Activity, the rest that follows a
+/// completed set, and the Live Activity buttons (`LiveWorkoutCommandHandling`).
+extension AppModel {
+    /// The synced notification settings (defaults before the settings row exists).
+    var notificationPrefs: NotificationPrefs { settings?.notificationPrefs ?? NotificationPrefs() }
+
+    func restAlertConfig() -> RestAlertConfig {
+        let prefs = notificationPrefs
+        let snapshot = permissions.snapshot
+        return RestAlertConfig(
+            schedules: prefs.schedulesRestAlert && snapshot.status != .denied && NotificationDeviceSettings.deliversOnThisDevice(defaults),
+            silent: prefs.restAlert == .silent,
+            timeSensitive: prefs.timeSensitive && snapshot.timeSensitive,
+            leadSeconds: prefs.restAlertLeadS)
+    }
+
+    /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
+    func attach(_ session: WorkoutSession) {
+        session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        refreshWorkoutActivity()
+    }
+
+    /// Starts or updates the workout Live Activity from the live session and the rest timer.
+    func refreshWorkoutActivity() {
+        guard let session = activeSession, session.workout.endedAt == nil else { return }
+        let prefs = notificationPrefs
+        guard prefs.showsWorkoutActivity, permissions.liveActivitiesEnabled else {
+            workoutActivity.endAll()
+            return
+        }
+        let state = WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
+                                              restAdjustS: prefs.restAdjustS, previous: activityPrevious)
+        let attributes = WorkoutActivityAttributes(workoutId: session.workout.id.wireString, workoutName: session.workout.name,
+                                                   startedAt: session.workout.startedAt)
+        workoutActivity.startOrUpdate(attributes, state: state)
+    }
+
+    /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min`.
+    func finishWorkoutActivity(_ session: WorkoutSession, summary: WorkoutSummary?) {
+        guard workoutActivity.activityId != nil else { return }
+        var state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
+                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious)
+        state.phase = .finished
+        state.summary = summary.map { WorkoutActivityState.finishedSummary($0, formatter: formatter) }
+        workoutActivity.finish(state, dismissAfter: Double(notificationPrefs.finishedDismissMin) * 60)
+        activityPrevious = [:]
+    }
+
+    /// After a set of `wex` is completed (in the app or from the lock screen): the rest timer, if the exercise rests,
+    /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert.
+    func startRest(after wex: WorkoutExercise, in session: WorkoutSession) {
+        guard let rest = session.restSeconds(after: wex, defaultRestS: settings?.defaultRestS ?? 120) else {
+            refreshWorkoutActivity()
+            return
+        }
+        restTimer.start(seconds: rest, detail: nextSetDetail(in: session))
+    }
+
+    /// The rest-over body: the next set by the cursor, or "" (the alert then says "Time for your next set.").
+    func nextSetDetail(in session: WorkoutSession) -> String {
+        let state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
+                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious)
+        guard state.nextSetId != nil else { return "" }
+        return "Next: " + [state.exerciseName, state.setLabel.lowercased(), state.target].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    // MARK: Plan reminders (notification actions)
+
+    /// Reminder "Start": a single plan starts like Today's Start button; a variant group opens Today to pick.
+    func startPlanFromReminder(_ ids: [UUID], isVariantGroup: Bool) async {
+        guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context) else {
+            open(.today)
+            return
+        }
+        do {
+            try TodayActions(host: self).start(plan)
+            try? context.save()
+        } catch {
+            open(.today)   // not startable (already started elsewhere, or a workout is open): Today explains
+        }
+    }
+
+    /// Reminder "Skip today": the plan, or each planned variant.
+    func skipPlansFromReminder(_ ids: [UUID]) async {
+        let actions = TodayActions(host: self)
+        for id in ids {
+            guard let plan = try? PlannedWorkout.find(id: id, in: context), plan.statusValue == .planned else { continue }
+            try? actions.skip(plan)
+        }
+        try? context.save()
+        await notifications.rescheduleAll(reason: "reminder skipped")
+    }
+
+    func open(_ route: AppRoute) {
+        pendingRoute = route
+    }
+
+    /// Permission or Live Activity enablement changed (spec §5.3): reschedule, and stop activities iOS turned off.
+    func notificationPermissionChanged() {
+        if !permissions.liveActivitiesEnabled {
+            workoutActivity.endAll()
+            gtgDayActivity.endAll()
+        }
+        guard !isUITesting, auth.userId != nil else { return }
+        Task { await notifications.rescheduleAll(reason: "permission") }
+    }
+
+    /// Settings changed (notifications or time zone): every schedule and both activities follow.
+    func notificationSettingsChanged() {
+        requestSync()
+        refreshWorkoutActivity()
+        guard !isUITesting else { return }
+        Task { await notifications.rescheduleAll(reason: "settings") }
+    }
+}
+
+// MARK: - Live Activity buttons
+
+extension AppModel: LiveWorkoutCommandHandling {
+    /// The live session for an intent: the open one, or the one on disk after a cold background launch. Nil for a
+    /// stale or mismatched workout id (a finished or discarded workout, or a double tap), after reconciling.
+    private func sessionForIntent(_ workoutId: String) -> WorkoutSession? {
+        if activeSession == nil, let resumed = try? WorkoutSession.resume(in: context) {
+            activeSession = resumed
+            restTimer.workoutName = resumed.workout.name
+            attach(resumed)
+        }
+        guard let session = activeSession, session.workout.id.wireString == workoutId, session.workout.endedAt == nil else {
+            workoutActivity.reconcile(liveWorkoutId: activeSession?.workout.id.wireString)
+            return nil
+        }
+        return session
+    }
+
+    func completeSet(workoutId: String, setId: String) async {
+        guard let session = sessionForIntent(workoutId), let id = UUID(uuidString: setId) else { return }
+        for wex in session.exercises {
+            let sets = session.sets(for: wex)
+            guard let set = sets.first(where: { $0.id == id }) else { continue }
+            guard !set.isCompleted else { refreshWorkoutActivity(); return }
+            let previous = activityPrevious[wex.exerciseId]
+                ?? ((try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id,
+                                                       in: context)) ?? [])
+            activityPrevious[wex.exerciseId] = previous
+            let match = PreviousPerformance.match(previous: previous, type: set.setType,
+                                                  index: LiveWorkoutView.typeIndex(of: set, in: sets))
+            try? session.complete(set, fallback: match)
+            startRest(after: wex, in: session)
+            return
+        }
+        refreshWorkoutActivity()
+    }
+
+    func skip(workoutId: String, setId: String?) async {
+        guard let session = sessionForIntent(workoutId) else { return }
+        if restTimer.isActive {
+            restTimer.skip()
+        } else if let setId, let id = UUID(uuidString: setId) {
+            session.skipSet(id)
+        }
+        refreshWorkoutActivity()
+    }
+
+    func adjustRest(workoutId: String, seconds: Int) async {
+        guard sessionForIntent(workoutId) != nil else { return }
+        restTimer.adjust(by: seconds)
+    }
+
+    func toggleRestPause(workoutId: String) async {
+        guard sessionForIntent(workoutId) != nil else { return }
+        restTimer.togglePause()
+    }
+
+    func logGTGSet(programId: String) async {
+        guard let id = UUID(uuidString: programId) else { return }
+        await logGTGSetNow(programId: id)
+    }
+}

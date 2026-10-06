@@ -10,6 +10,9 @@ struct GTGTodayCard: View {
     private var programs: [GTGProgram]
     @Query private var recent: [GTGSet]
     @Query private var settings: [UserSettings]
+    @Query private var muscles: [Muscle]
+    /// Plans drive holds (§9.5): re-render when they change.
+    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }) private var plans: [PlannedWorkout]
 
     init() {
         let since = Date.now.addingTimeInterval(-36 * 3600)
@@ -31,6 +34,10 @@ struct GTGTodayCard: View {
                         Text("Next \(next.formatted(date: .omitted, time: .shortened))").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                if model.permissions.snapshot.status == .denied {
+                    Text("Notifications are off: log from here.").font(.caption).foregroundStyle(.secondary)
+                }
+                let holds = (try? GTGScheduleInput.load(from: context))?.holds(now: .now) ?? []
                 ForEach(programs, id: \.id) { program in
                     let today = GTGStats.today(snapshots, programId: program.id, now: .now, timeZone: timeZone)
                     VStack(alignment: .leading, spacing: 6) {
@@ -48,6 +55,13 @@ struct GTGTodayCard: View {
                                 .buttonStyle(.borderedProminent)
                                 .accessibilityLabel("Log \(program.repsPerSet) \(names[program.id] ?? "")")
                         }
+                        if let until = program.activePause() {
+                            Label("Paused until \(until.formatted(date: .omitted, time: .shortened))", systemImage: "pause.circle")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
+                            Label(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone), systemImage: "hand.raised")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         if let warning = warnings[program.id.wireString] {
                             Label(warning, systemImage: "exclamationmark.triangle")
                                 .font(.caption).foregroundStyle(.orange)
@@ -57,6 +71,10 @@ struct GTGTodayCard: View {
                 }
             }
         }
+    }
+
+    private var muscleNames: [String: String] {
+        Dictionary(muscles.map { ($0.id, $0.name.lowercased()) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The engine's pre-session warning per program (`TrainingState.gtg[].warning`, M8).

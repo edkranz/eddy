@@ -1,0 +1,165 @@
+import Foundation
+import SwiftData
+import UserNotifications
+
+/// One entry point for every scheduled notification (notifications spec §7). `rescheduleAll` runs one recompute at
+/// a time and each scheduler replaces only its own identifier prefix: workout reminders first, then GTG (prompts and
+/// hold notes), which gets what is left of the 64-request budget. Everything is computed on the device from synced
+/// data; the server schedules nothing.
+@MainActor
+final class NotificationCoordinator {
+    private let container: ModelContainer
+    private let center: any NotificationCenterClient
+    private let defaults: UserDefaults
+    let gtg: GTGNotificationService
+    private let permissions: NotificationPermissionService
+    /// True while the app is in the foreground ("plan ready" then stays silent: Today already shows the plan).
+    var isAppActive: @MainActor () -> Bool = { false }
+    /// Called after each reschedule, so the GTG day Live Activity can follow (holds, next prompt).
+    var onRescheduled: (@MainActor () -> Void)?
+    private var tail: Task<Void, Never>?
+
+    init(container: ModelContainer, center: any NotificationCenterClient, defaults: UserDefaults,
+         gtg: GTGNotificationService, permissions: NotificationPermissionService) {
+        self.container = container
+        self.center = center
+        self.defaults = defaults
+        self.gtg = gtg
+        self.permissions = permissions
+    }
+
+    private var context: ModelContext { container.mainContext }
+
+    private func serialized(_ work: @escaping @MainActor () async -> Void) async {
+        let previous = tail
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        tail = task
+        await task.value
+    }
+
+    /// The settings row's prefs and time zone (defaults when no row has synced yet).
+    private func settings() -> (prefs: NotificationPrefs, timeZone: TimeZone) {
+        let row = try? context.fetch(FetchDescriptor<UserSettings>(predicate: #Predicate { $0.deletedAt == nil })).first
+        return (row?.notificationPrefs ?? NotificationPrefs(), row.flatMap { TimeZone(identifier: $0.timezone) } ?? .current)
+    }
+
+    /// Live plans dated `from`...`to` (local dates compare as strings).
+    private func liveRows(from: String, to: String) -> [PlannedWorkout] {
+        let rows = (try? context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        return rows.filter { $0.date >= from && $0.date <= to }
+    }
+
+    private func reminderPlans(from: String, to: String) -> [ReminderPlan] {
+        let plans = liveRows(from: from, to: to)
+        let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
+        let names = Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        return plans.sorted { ($0.date, $0.createdAt) < ($1.date, $1.createdAt) }
+            .map { $0.reminderPlan(profileName: $0.equipmentProfileId.flatMap { names[$0] }) }
+    }
+
+    /// Recomputes every category. `requestPermissionIfNeeded` only for foreground triggers (app open): it may show
+    /// the explanation screen when a GTG program or a reminder exists and permission is undecided.
+    func rescheduleAll(reason: String = "", now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
+        await serialized { await self.performReminders(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded) }
+        await gtg.reschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded)
+        onRescheduled?()
+    }
+
+    private func performReminders(now: Date, requestPermissionIfNeeded: Bool) async {
+        let (prefs, timeZone) = settings()
+        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let wanted = WorkoutReminderScheduler.requests(
+            plans: reminderPlans(from: today, to: TodayPlanner.addDays(today, WorkoutReminderScheduler.lookaheadDays)),
+            now: now, timeZone: timeZone)
+        let status = await center.authorizationStatus()
+        if status == .notDetermined, requestPermissionIfNeeded, !wanted.isEmpty, prefs.schedulesReminders {
+            await permissions.requestIfUndetermined(reason: .reminder)
+        }
+
+        var categories = await center.categories()
+        categories = categories.filter { $0.identifier != NotificationIdentifiers.planReminderCategory }
+        categories.insert(WorkoutReminderScheduler.category(snoozeMin: prefs.reminderSnoozeMin))
+        center.setCategories(categories)
+
+        let pending = await center.pendingRequests().map(\.identifier)
+        let ours = pending.filter(Self.isScheduledReminder)
+        guard status == .authorized || status == .provisional, prefs.schedulesReminders,
+              NotificationDeviceSettings.deliversOnThisDevice(defaults) else {
+            center.removePending(ours)
+            return
+        }
+        // GTG prompts and hold notes are replaced right after this, so they do not count against the reminders.
+        let outside = pending.filter { !Self.isScheduledReminder($0) && !GTGNotificationService.isReplacedOnReschedule($0) }
+        let budget = NotificationBudget.allocate(pendingOutsideScheduler: outside.count, wantedReminders: wanted.count,
+                                                 wantedHoldNotes: 0)
+        let chosen = Array(wanted.prefix(budget.reminders))
+        let keep = Set(chosen.map(\.identifier))
+        center.removePending(ours.filter { !keep.contains($0) })
+        for request in chosen {
+            await center.add(WorkoutReminderScheduler.notificationRequest(for: request, timeZone: timeZone))
+        }
+    }
+
+    /// Scheduled reminders (their one-off snoozes stay until they fire).
+    static func isScheduledReminder(_ identifier: String) -> Bool {
+        identifier.hasPrefix(NotificationIdentifiers.planReminder)
+            && !identifier.hasSuffix(NotificationIdentifiers.planReminderSnoozeSuffix)
+    }
+
+    // MARK: Plan ready
+
+    /// After every sync pull (foreground or background refresh): announces Claude plans for today or tomorrow that are
+    /// new or changed (spec §8.4), unless the app is open. Always stores the new snapshot.
+    func detectPlanReady(now: Date = .now) async {
+        let (prefs, timeZone) = settings()
+        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let tomorrow = TodayPlanner.addDays(today, 1)
+        let rows = liveRows(from: today, to: tomorrow)
+        let plans = reminderPlans(from: today, to: tomorrow)
+        let after = PlanReadyDetector.snapshot(
+            of: plans,
+            updatedAt: Dictionary(rows.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { first, _ in first }),
+            createdBy: Dictionary(rows.map { ($0.id, $0.createdBy) }, uniquingKeysWith: { first, _ in first }))
+        let events = PlanReadyDetector.events(before: PlanReadyDetector.load(defaults), after: after, plans: plans,
+                                              now: now, timeZone: timeZone)
+        PlanReadyDetector.store(after, in: defaults)
+        guard !events.isEmpty, !isAppActive(), prefs.sendsPlanReady,
+              NotificationDeviceSettings.deliversOnThisDevice(defaults), await center.settingsSnapshot().canSchedule else { return }
+        for event in events { await center.add(PlanReadyDetector.request(for: event)) }
+    }
+
+    /// The user changed a plan in the app: remember it, so the sync echo does not announce it as "ready".
+    func acknowledgeLocalEdit(_ plan: PlannedWorkout) {
+        guard var snapshot = PlanReadyDetector.load(defaults) else { return }
+        snapshot[plan.id.wireString] = PlanReadyEntry(updatedAt: plan.updatedAt, createdBy: plan.createdBy,
+                                                      status: plan.status, startTime: plan.startTime)
+        PlanReadyDetector.store(snapshot, in: defaults)
+    }
+
+    /// Settings › "Send a test notification": arrives in 5 s (lock the phone to see it on the lock screen).
+    func sendTestNotification() async {
+        let content = UNMutableNotificationContent()
+        content.title = "Eddy"
+        content.body = "Notifications work on this iPhone."
+        content.sound = .default
+        await center.add(UNNotificationRequest(identifier: NotificationIdentifiers.test + UUID().uuidString, content: content,
+                                               trigger: UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)))
+    }
+
+    // MARK: Sign-out
+
+    /// Sign-out or account switch: every Eddy notification, pending or delivered, and the plan-ready memory.
+    func removeAll() async {
+        await serialized {
+            let pending = await self.center.pendingRequests().map(\.identifier).filter(NotificationIdentifiers.isEddy)
+            self.center.removePending(pending)
+            let delivered = await self.center.deliveredIdentifiers().filter(NotificationIdentifiers.isEddy)
+            self.center.removeDelivered(delivered)
+            self.defaults.removeObject(forKey: PlanReadyDetector.snapshotKey)
+        }
+        await gtg.removeAll()
+    }
+}

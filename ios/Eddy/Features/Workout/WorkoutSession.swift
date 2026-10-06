@@ -15,12 +15,37 @@ final class WorkoutSession {
     let workout: Workout
     /// Bumped on every mutation so SwiftUI views re-read the fetched rows.
     private(set) var revision = 0
+    /// Notifications §8.1: sets skipped from the lock screen ("Skip"). The Live Activity's cursor passes over them.
+    /// Kept in UserDefaults (`eddy.liveWorkout.skipped.<workoutId>`) so they survive the app being killed; never synced.
+    private(set) var skippedSetIds: Set<UUID>
+    /// Called after every saved change, so the workout Live Activity follows the session.
+    @ObservationIgnored var onChange: (@MainActor () -> Void)?
+    @ObservationIgnored private let defaults: UserDefaults
     private let clock: () -> Date
 
-    init(workout: Workout, context: ModelContext, clock: @escaping () -> Date = { .now }) {
+    init(workout: Workout, context: ModelContext, defaults: UserDefaults = .standard, clock: @escaping () -> Date = { .now }) {
         self.workout = workout
         self.context = context
+        self.defaults = defaults
         self.clock = clock
+        let stored = defaults.stringArray(forKey: Self.skippedKey(workout.id)) ?? []
+        skippedSetIds = Set(stored.compactMap(UUID.init(uuidString:)))
+    }
+
+    static func skippedKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.skipped.\(workoutId.wireString)" }
+
+    /// "Skip" on the Live Activity: the cursor moves past the set; the set itself stays (and is dropped at finish if
+    /// still unticked).
+    func skipSet(_ id: UUID) {
+        guard !skippedSetIds.contains(id) else { return }
+        skippedSetIds.insert(id)
+        defaults.set(skippedSetIds.map(\.wireString), forKey: Self.skippedKey(workout.id))
+        revision += 1
+        onChange?()
+    }
+
+    private func forgetSkipped() {
+        defaults.removeObject(forKey: Self.skippedKey(workout.id))
     }
 
     // MARK: - Start / resume
@@ -283,6 +308,7 @@ final class WorkoutSession {
         try renumberExercises()
         workout.endedAt = now
         workout.touch(at: now)
+        forgetSkipped()
         try commit()
         // M6: the Health coordinator writes the session to Apple Health. Posted after the save, so the sets are stored.
         NotificationCenter.default.post(name: .eddyWorkoutFinished, object: nil, userInfo: ["workout_id": workout.id])
@@ -296,6 +322,7 @@ final class WorkoutSession {
             for s in sets(for: wex) { context.delete(s) }
             context.delete(wex)
         }
+        forgetSkipped()
         context.delete(workout)
         try context.save()
         revision += 1
@@ -328,5 +355,6 @@ final class WorkoutSession {
         workout.updatedAt = clock()
         try context.save()
         revision += 1
+        onChange?()
     }
 }

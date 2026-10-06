@@ -4,6 +4,8 @@ import Foundation
 struct RestTimerState: Equatable, Sendable {
     private(set) var endsAt: Date?
     private(set) var totalSeconds: TimeInterval = 0
+    /// Notifications §8.2: set while paused (the countdown is frozen at this many seconds); `endsAt` is then nil.
+    private(set) var pausedRemaining: TimeInterval?
 
     static let idle = RestTimerState()
 
@@ -13,8 +15,15 @@ struct RestTimerState: Equatable, Sendable {
         endsAt = now.addingTimeInterval(seconds)
     }
 
-    /// +/− adjustment. Adjusting to zero or below stops the timer.
+    /// +/− adjustment. Adjusting to zero or below stops the timer. Works while paused too.
     mutating func adjust(by seconds: TimeInterval, now: Date) {
+        if let paused = pausedRemaining {
+            if paused + seconds <= 0 { self = .idle } else {
+                pausedRemaining = paused + seconds
+                totalSeconds = max(1, totalSeconds + seconds)
+            }
+            return
+        }
         guard let endsAt, endsAt > now else { return }
         let newEnd = endsAt.addingTimeInterval(seconds)
         if newEnd <= now {
@@ -27,16 +36,35 @@ struct RestTimerState: Equatable, Sendable {
 
     mutating func skip() { self = .idle }
 
+    /// Freezes a running rest (Pause on the rest bar or the Live Activity). The workout clock keeps running.
+    mutating func pause(now: Date) {
+        guard let endsAt, endsAt > now else { return }
+        pausedRemaining = endsAt.timeIntervalSince(now)
+        self.endsAt = nil
+    }
+
+    mutating func resume(now: Date) {
+        guard let paused = pausedRemaining else { return }
+        pausedRemaining = nil
+        endsAt = now.addingTimeInterval(paused)
+    }
+
+    var isPaused: Bool { pausedRemaining != nil }
+
+    /// Running or paused: the rest bar and the Live Activity show it.
+    func isActive(at now: Date) -> Bool { isPaused || isRunning(at: now) }
+
     func isRunning(at now: Date) -> Bool { (endsAt ?? .distantPast) > now }
 
     func remaining(at now: Date) -> TimeInterval {
+        if let pausedRemaining { return pausedRemaining }
         guard let endsAt else { return 0 }
         return max(0, endsAt.timeIntervalSince(now))
     }
 
     /// 0 → 1 as the rest elapses.
     func progress(at now: Date) -> Double {
-        guard totalSeconds > 0, endsAt != nil else { return 0 }
+        guard totalSeconds > 0, endsAt != nil || pausedRemaining != nil else { return 0 }
         return min(1, max(0, 1 - remaining(at: now) / totalSeconds))
     }
 }

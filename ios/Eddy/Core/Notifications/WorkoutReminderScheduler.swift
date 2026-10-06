@@ -1,0 +1,177 @@
+import Foundation
+import UserNotifications
+
+/// A planned workout as the reminder scheduler sees it (value type, so the scheduler stays pure).
+struct ReminderPlan: Equatable, Sendable {
+    let id: UUID
+    let name: String
+    /// Local date, YYYY-MM-DD.
+    let date: String
+    let status: PlannedWorkoutStatus
+    let startTime: String?
+    let remindBeforeMin: Int?
+    let variantGroup: String?
+    let rationale: String?
+    let exerciseCount: Int
+    let setCount: Int
+    let profileName: String?
+}
+
+extension PlannedWorkout {
+    func reminderPlan(profileName: String?) -> ReminderPlan {
+        let items = templateDoc?.allItems ?? []
+        return ReminderPlan(id: id, name: name, date: date, status: statusValue, startTime: startTime,
+                            remindBeforeMin: remindBeforeMin, variantGroup: variantGroup, rationale: rationale,
+                            exerciseCount: items.count, setCount: items.reduce(0) { $0 + $1.sets.count },
+                            profileName: profileName)
+    }
+}
+
+/// One workout reminder to schedule.
+struct ReminderRequest: Equatable, Sendable {
+    let identifier: String
+    let fireDate: Date
+    let startsAt: Date
+    let title: String
+    let body: String
+    /// The plan, or every planned variant of the group (Skip today skips them all; Start opens Today to pick).
+    let planIds: [UUID]
+    let isVariantGroup: Bool
+}
+
+/// Workout reminders from each plan's own `start_time` and `remind_before_min` (notifications spec §6.7). Pure.
+/// No time or no reminder means no notification: there is no fallback training time.
+enum WorkoutReminderScheduler {
+    /// Plans from today to today + this many days are considered.
+    static let lookaheadDays = 3
+
+    static func requests(plans: [ReminderPlan], now: Date, timeZone: TimeZone) -> [ReminderRequest] {
+        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let last = TodayPlanner.addDays(today, lookaheadDays)
+        let live = plans.filter { $0.status == .planned && $0.date >= today && $0.date <= last }
+
+        // Variant groups: every planned plan of the same date and group shares one reminder.
+        var groups: [String: [ReminderPlan]] = [:]
+        var singles: [ReminderPlan] = []
+        for plan in live {
+            if let group = plan.variantGroup { groups["\(plan.date)|\(group)", default: []].append(plan) } else { singles.append(plan) }
+        }
+        for (key, members) in groups where members.count == 1 {
+            singles.append(members[0])
+            groups[key] = nil
+        }
+
+        var out: [ReminderRequest] = []
+        for plan in singles {
+            guard let timing = timing(of: plan, timeZone: timeZone), timing.fire > now else { continue }
+            out.append(ReminderRequest(
+                identifier: NotificationIdentifiers.planReminder + plan.id.wireString,
+                fireDate: timing.fire, startsAt: timing.start,
+                title: title(name: plan.name, plan: plan, fire: timing.fire, timeZone: timeZone),
+                body: body(for: plan), planIds: [plan.id], isVariantGroup: false))
+        }
+        for members in groups.values {
+            let timed = members.compactMap { plan in timing(of: plan, timeZone: timeZone).map { (plan, $0) } }
+            guard let first = timed.min(by: { $0.1.fire < $1.1.fire }), first.1.fire > now,
+                  let group = first.0.variantGroup else { continue }
+            let options = members.map { plan in plan.profileName.map { "\(plan.name) (\($0))" } ?? plan.name }
+            let isTomorrow = isDayBefore(first.1.fire, date: first.0.date, timeZone: timeZone)
+            let time = PlanTime.display(first.0.startTime ?? "")
+            out.append(ReminderRequest(
+                identifier: NotificationIdentifiers.planReminder + group,
+                fireDate: first.1.fire, startsAt: first.1.start,
+                title: isTomorrow ? "Tomorrow's session at \(time)" : "Today's session at \(time)",
+                body: "\(orList(options)): open Eddy to pick.",
+                planIds: members.map(\.id), isVariantGroup: true))
+        }
+        return out.sorted { $0.fireDate < $1.fireDate }
+    }
+
+    /// Start and reminder instants, or nil when the plan has no time or no reminder.
+    static func timing(of plan: ReminderPlan, timeZone: TimeZone) -> (start: Date, fire: Date)? {
+        guard let startTime = plan.startTime, let minutes = plan.remindBeforeMin,
+              let start = PlanTime.instant(date: plan.date, startTime: startTime, timeZone: timeZone) else { return nil }
+        return (start, start.addingTimeInterval(-Double(minutes) * 60))
+    }
+
+    static func title(name: String, plan: ReminderPlan, fire: Date, timeZone: TimeZone) -> String {
+        let time = PlanTime.display(plan.startTime ?? "")
+        if plan.remindBeforeMin == 0 { return "\(name) starts now" }
+        if isDayBefore(fire, date: plan.date, timeZone: timeZone) { return "Tomorrow: \(name) at \(time)" }
+        return "\(name) at \(time)"
+    }
+
+    /// The plan's rationale, else "6 exercises · 18 sets".
+    static func body(for plan: ReminderPlan) -> String {
+        if let rationale = plan.rationale?.trimmingCharacters(in: .whitespacesAndNewlines), !rationale.isEmpty { return rationale }
+        let exercises = plan.exerciseCount == 1 ? "1 exercise" : "\(plan.exerciseCount) exercises"
+        let sets = plan.setCount == 1 ? "1 set" : "\(plan.setCount) sets"
+        return "\(exercises) · \(sets)"
+    }
+
+    /// "A or B", "A, B or C".
+    static func orList(_ items: [String]) -> String {
+        guard items.count > 2, let last = items.last else { return items.joined(separator: " or ") }
+        return items.dropLast().joined(separator: ", ") + " or " + last
+    }
+
+    private static func isDayBefore(_ fire: Date, date: String, timeZone: TimeZone) -> Bool {
+        TodayPlanner.localDateString(fire, timeZone: timeZone) < date
+    }
+
+    // MARK: Notification content
+
+    static let startActionID = "PLAN_START"
+    static let snoozeActionID = "PLAN_SNOOZE"
+    static let skipActionID = "PLAN_SKIP"
+    static let planIdsKey = "plan_ids"
+    static let variantKey = "is_variant_group"
+
+    static func category(snoozeMin: Int) -> UNNotificationCategory {
+        let start = UNNotificationAction(identifier: startActionID, title: "Start", options: [.foreground],
+                                         icon: UNNotificationActionIcon(systemImageName: "play.fill"))
+        let snooze = UNNotificationAction(identifier: snoozeActionID, title: "In \(snoozeMin) min", options: [],
+                                          icon: UNNotificationActionIcon(systemImageName: "clock"))
+        let skip = UNNotificationAction(identifier: skipActionID, title: "Skip today", options: [.destructive],
+                                        icon: UNNotificationActionIcon(systemImageName: "forward"))
+        return UNNotificationCategory(identifier: NotificationIdentifiers.planReminderCategory, actions: [start, snooze, skip],
+                                      intentIdentifiers: [], options: [])
+    }
+
+    static func content(for request: ReminderRequest) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = request.title
+        content.body = request.body
+        content.sound = .default
+        content.categoryIdentifier = NotificationIdentifiers.planReminderCategory
+        content.threadIdentifier = "plan"
+        content.interruptionLevel = .active
+        content.userInfo = [planIdsKey: request.planIds.map(\.wireString), variantKey: request.isVariantGroup]
+        return content
+    }
+
+    static func notificationRequest(for request: ReminderRequest, timeZone: TimeZone) -> UNNotificationRequest {
+        UNNotificationRequest(identifier: request.identifier, content: content(for: request),
+                              trigger: calendarTrigger(at: request.fireDate, timeZone: timeZone))
+    }
+
+    /// "In N min": a one-off copy of the reminder.
+    static func snoozeRequest(from content: UNNotificationContent, identifier: String, minutes: Int) -> UNNotificationRequest {
+        let copy = (content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+        let base = identifier.hasSuffix(NotificationIdentifiers.planReminderSnoozeSuffix)
+            ? identifier : identifier + NotificationIdentifiers.planReminderSnoozeSuffix
+        return UNNotificationRequest(identifier: base, content: copy,
+                                     trigger: UNTimeIntervalNotificationTrigger(timeInterval: Double(minutes) * 60, repeats: false))
+    }
+
+    static func planIds(from userInfo: [AnyHashable: Any]) -> [UUID] {
+        ((userInfo[planIdsKey] as? [String]) ?? []).compactMap(UUID.init(uuidString:))
+    }
+
+    static func calendarTrigger(at date: Date, timeZone: TimeZone) -> UNCalendarNotificationTrigger {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let components = calendar.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute, .second], from: date)
+        return UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+    }
+}

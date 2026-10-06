@@ -9,6 +9,8 @@ struct GTGProgramSnapshot: Sendable, Equatable, Identifiable {
     let windowEnd: String        // "HH:MM" local
     let intervalMin: Int
     let weekdays: Set<Int>       // ISO 1 = Monday … 7 = Sunday
+    /// Notifications §9.4: prompts before this instant are skipped (manual pause).
+    var pausedUntil: Date? = nil
 }
 
 struct GTGPrompt: Sendable, Equatable {
@@ -18,12 +20,13 @@ struct GTGPrompt: Sendable, Equatable {
 
 /// Pure GTG schedule computation. No UserNotifications, no SwiftData.
 enum NotificationScheduler {
-    /// Rolling window refilled on app open and background refresh (spec §10: 2–3 days).
+    /// Default rolling window refilled on app open and background refresh (spec §10: 2–3 days); the user's
+    /// `notifications.gtg.horizon_h` overrides it.
     static let horizon: TimeInterval = 72 * 3600
-    /// Hard cap for GTG requests; iOS keeps only the 64 soonest pending requests.
-    static let maxGTGRequests = 56
-    /// Total pending requests we allow ourselves (rest timer + GTG), leaving 4 spare.
-    static let maxPendingTotal = 60
+    /// Hard cap for GTG requests; iOS keeps only the 64 soonest pending requests (`NotificationBudget`).
+    static let maxGTGRequests = NotificationBudget.maxGTGPrompts
+    /// Total pending requests we allow ourselves, leaving 4 spare.
+    static let maxPendingTotal = NotificationBudget.maxPendingTotal
     /// An "active" workout older than this is treated as abandoned and does not suppress prompts.
     static let staleWorkoutAfter: TimeInterval = 4 * 3600
 
@@ -44,8 +47,9 @@ enum NotificationScheduler {
         ((calendarWeekday + 5) % 7) + 1
     }
 
+    /// GTG's share when nothing else is scheduled this run (`NotificationBudget` splits it with reminders and notes).
     static func budget(otherPending: Int) -> Int {
-        max(0, min(maxGTGRequests, maxPendingTotal - otherPending))
+        NotificationBudget.allocate(pendingOutsideScheduler: otherPending, wantedReminders: 0, wantedHoldNotes: 0).gtgPrompts
     }
 
     /// While a (non-stale) workout is active, suppress prompts until the next local midnight.
@@ -75,7 +79,8 @@ enum NotificationScheduler {
         timeZone: TimeZone,
         horizon: TimeInterval = NotificationScheduler.horizon,
         limit: Int = NotificationScheduler.maxGTGRequests,
-        suppressUntil: Date? = nil
+        suppressUntil: Date? = nil,
+        holds: [UUID: [DateInterval]] = [:]
     ) -> [GTGPrompt] {
         guard limit > 0 else { return [] }
         var calendar = Calendar(identifier: .gregorian)
@@ -94,7 +99,8 @@ enum NotificationScheduler {
                 while minute <= stop {
                     if let fire = wallClock(minute, on: day, calendar: calendar),
                        fire > now, fire < end,
-                       suppressUntil.map({ fire >= $0 }) ?? true {
+                       suppressUntil.map({ fire >= $0 }) ?? true,
+                       !isHeld(program, at: fire, holds: holds) {
                         byDate[fire, default: []].insert(program.id)
                     }
                     minute += program.intervalMin
@@ -110,15 +116,51 @@ enum NotificationScheduler {
     }
 }
 
+extension NotificationScheduler {
+    /// A manual pause or a hold before a planned session (§9.4, §9.5) covers `date` for `program`. Holds drop only
+    /// the held program's share of a merged prompt.
+    static func isHeld(_ program: GTGProgramSnapshot, at date: Date, holds: [UUID: [DateInterval]]) -> Bool {
+        if let paused = program.pausedUntil, date < paused { return true }
+        return holds[program.id]?.contains { $0.start <= date && date < $0.end } ?? false
+    }
+
+    /// Notifications §9.2: when a snooze of `programs` tapped at `now` should fire, or nil when it would add
+    /// nothing: a regular prompt for one of them comes within `snoozeMin + 5` minutes, the snooze lands in a hold or
+    /// a pause, or it lands after every program's window end plus half its interval.
+    static func snoozeFireDate(for programs: [GTGProgramSnapshot], now: Date, snoozeMin: Int, timeZone: TimeZone,
+                               holds: [UUID: [DateInterval]] = [:]) -> Date? {
+        guard !programs.isEmpty, snoozeMin > 0 else { return nil }
+        let fire = now.addingTimeInterval(Double(snoozeMin) * 60)
+        let soon = prompts(for: programs, from: now, timeZone: timeZone, horizon: Double(snoozeMin + 5) * 60, limit: 1, holds: holds)
+        guard soon.isEmpty else { return nil }
+        guard !programs.contains(where: { isHeld($0, at: fire, holds: holds) }) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let day = calendar.startOfDay(for: fire)
+        let stillInWindow = programs.contains { program in
+            guard let end = minutes(fromHHMM: program.windowEnd), let close = wallClock(end, on: day, calendar: calendar)
+            else { return false }
+            return fire <= close.addingTimeInterval(Double(program.intervalMin) * 30)
+        }
+        return stillInWindow ? fire : nil
+    }
+}
+
 extension GTGProgram {
     func snapshot(exerciseName: String) -> GTGProgramSnapshot {
         GTGProgramSnapshot(id: id, exerciseId: exerciseId, exerciseName: exerciseName, repsPerSet: repsPerSet,
                            windowStart: windowStart, windowEnd: windowEnd, intervalMin: intervalMin,
-                           weekdays: Set(weekdays))
+                           weekdays: Set(weekdays), pausedUntil: pausedUntil)
     }
 
     /// Changes whenever anything that affects scheduling changes (used by `.onChange`).
     var scheduleSignature: String {
-        "\(id.uuidString)|\(updatedAt.timeIntervalSince1970)|\(active)|\(deletedAt != nil)"
+        "\(id.uuidString)|\(updatedAt.timeIntervalSince1970)|\(active)|\(deletedAt != nil)|\(pausedUntil?.timeIntervalSince1970 ?? 0)"
+    }
+
+    /// The manual pause, when it has not ended yet.
+    func activePause(now: Date = .now) -> Date? {
+        guard let pausedUntil, pausedUntil > now else { return nil }
+        return pausedUntil
     }
 }
