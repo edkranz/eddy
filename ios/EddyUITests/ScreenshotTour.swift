@@ -96,7 +96,9 @@ final class ScreenshotTour: XCTestCase {
         snap("train-skills")
         open(app.buttons["Mobility"].firstMatch)
         snap("mobility")
-        open(app.buttons["Exercises"].firstMatch)
+        open(app.buttons["GTG"].firstMatch)
+        snap("train-gtg")
+        open(app.buttons["Library"].firstMatch)
         snap("exercise-library")
         open(app.buttons["Routines"].firstMatch)
         open(app.buttons["routine-Push Day"].firstMatch)
@@ -149,7 +151,7 @@ final class ScreenshotTour: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
 
         tab("Train")
-        open(app.buttons["Exercises"].firstMatch)
+        open(app.buttons["Library"].firstMatch)
         for (name, file) in [("Dumbbell Bicep Curl", "exercise-gif"), ("Band Shoulder Dislocate", "exercise-youtube")] {
             let search = app.searchFields.firstMatch
             open(search)
@@ -192,6 +194,27 @@ final class ScreenshotTour: XCTestCase {
             app.swipeUp()
         }
         snap("settings-dumbbell")
+    }
+
+    /// Train → GTG: the program list, a row's long-press menu and the editor from "+".
+    func testGTGScreens() {
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        tab("Train")
+        snap("train-picker")
+        open(app.buttons["GTG"].firstMatch)
+        snap("train-gtg")
+        if open(app.buttons["gtgAdd"].firstMatch) {
+            snap("train-gtg-new")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+        let row = app.buttons["gtg-program-Pullups"].firstMatch
+        if row.waitForExistence(timeout: 5) {
+            row.press(forDuration: 1.2)
+            snap("train-gtg-menu")
+        } else {
+            XCTFail("Missing GTG program")
+        }
     }
 
     /// UX overhaul: Today's plan, exercise cards and pages, the live workout, supersets, swap, Train → Skills.

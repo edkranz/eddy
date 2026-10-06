@@ -58,6 +58,15 @@ extension UITestSeeder {
         ])]), needsSync: false))
         // A skill goal for Train → Skills.
         _ = try? SkillGoalActions.addGoal(skillId: "handstand", context: context, now: now)
+        // Train → GTG: an active program with a few sets in the last hour and a half, and a paused one.
+        let pullups = GTGProgram(exerciseId: "pullups", repsPerSet: 4, windowStart: "07:00", windowEnd: "21:00",
+                                 intervalMin: 60, weekdays: Array(1...7), currentMax: 12, now: now - 7 * day)
+        context.insert(pullups)
+        for minutes in [90.0, 60.0, 30.0] {
+            context.insert(GTGSet(programId: pullups.id, exerciseId: "pullups", reps: 4, status: .done,
+                                  at: now - minutes * 60))
+        }
+        context.insert(GTGProgram(exerciseId: "pushups", repsPerSet: 10, active: false, now: now - 6 * day))
         let today = TodayPlanner.localDateString(now, timeZone: .current)
         context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
                                       rationale: "Chest is recovered and under its weekly target, so today leads with a heavy press.\n\nLegs are still recovering from Saturday's run: no squats or lunges.\nKeep the push-ups crisp and stop two reps short of failure.",
