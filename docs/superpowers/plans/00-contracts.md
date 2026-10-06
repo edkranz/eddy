@@ -673,7 +673,10 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   projection, `EngineGtgProgram.pausedUntil`; validator `invalid_paused_until`). `gtg_sets.prompt_at TEXT` (ISO of the
   answered prompt; `SYNC_TABLES.gtg_sets.naturalKey = ['program_id', 'prompt_at']`, rows with a null key are never
   compared; validator `invalid_prompt_at`; backed by the partial UNIQUE index `idx_gtg_sets_prompt`, and a unique-index
-  failure on a natural-key table is reported as the same `duplicate:` rejection). Both ISO columns are normalised on
+  failure on a natural-key table is reported as the same `duplicate:` rejection). The key is live-only
+  (`SyncTableDef.naturalKeyLiveOnly`): tombstones neither block nor claim it, and the index is
+  `WHERE prompt_at IS NOT NULL AND deleted_at IS NULL`. `activities.hk_uuid` still counts tombstones (a deleted
+  HealthKit workout stays deleted when re-imported under a new id). Both ISO columns are normalised on
   push, so the key compares across devices.
 - **Migration `0014_plan_start_time.sql`:** `planned_workouts.start_time TEXT` ('HH:MM' local in
   `user_settings.timezone`) and `remind_before_min INTEGER` (0–1440, requires `start_time`). Sync reasons
@@ -691,8 +694,14 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   midnight, null; a past instant is rejected). `create_gtg_program` uses `notifications.gtg.default_window` when the
   window is omitted. `get_gtg_summary` returns `paused_until`.
 - **iOS:** `UserSettings.notifications` (raw JSON bytes, empty = null), `PlannedWorkout.startTime`/`remindBeforeMin`,
-  `GTGProgram.pausedUntil`, `GTGSet.promptAt`. A `duplicate:` rejection of a `gtg_sets` row deletes the local copy
-  instead of recording a `RejectedChange`. `GTGNotificationDelegate` is now `EddyNotificationDelegate` (typealias
+  `GTGProgram.pausedUntil`, `GTGSet.promptAt`. A `duplicate:` rejection of a `gtg_sets` row that has a `promptAt`
+  deletes the local copy instead of recording a `RejectedChange` (other sets keep the `RejectedChange`).
+  **Upgrade re-pull:** `SyncEngine.contractVersion` (UserDefaults `eddy.sync.contractVersion`, now 2) names the
+  synced columns the build reads. When the stored value differs, the next sync pulls every row again from cursor 0
+  before pushing (local rows with newer unsynced edits are kept), then records the version; a fresh store only
+  records it. Bump it whenever a build starts reading columns the server already had. Remaining gap: a row edited
+  offline in the old build and first pushed by the new one still sends nulls for the new columns.
+  Reminder ids are `plan.remind.<plan id>`, or `plan.remind.<date>.<variant_group>` for two or more planned variants. `GTGNotificationDelegate` is now `EddyNotificationDelegate` (typealias
   kept), `GTGNotificationCenter` is `NotificationCenterClient` (typealias kept), `RestTimerAttributes` is replaced by
   `WorkoutActivityAttributes` (the old type stays only to end leftover activities), `AppModel.shared` exists, and the
   GTG hold before planned sessions is computed on the device (`GTGHoldPlanner`). Notification identifiers live in

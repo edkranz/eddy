@@ -228,7 +228,7 @@ This spec adds four things:
 | GTG retry | Bad "Other reps…" reply | iOS, after 1 s | `gtgretry.<uuid>` (unchanged) | `.active` | `gtg.enabled` |
 | GTG day | GTG window | ActivityKit | activity `GTGDayAttributes` | n/a | `gtg.live_activity` |
 | GTG held | A hold before a session starts | iOS, calendar | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
-| Workout reminder | `start_time − remind_before_min` (§6) | iOS, calendar | `plan.remind.<plan id or variant group>` | `.active` | `workout_reminders.enabled` |
+| Workout reminder | `start_time − remind_before_min` (§6) | iOS, calendar | `plan.remind.<plan id>`, or `plan.remind.<date>.<variant_group>` for a group | `.active` | `workout_reminders.enabled` |
 | Plan ready | Sync pulls a new or changed Claude plan for today or tomorrow | iOS, immediate | `plan.ready.<plan id>` | `.passive` | `plan_ready.enabled` |
 
 All identifiers move into one `NotificationIdentifiers` enum, so the prefix checks and the sign-out sweep cover every
@@ -336,8 +336,9 @@ GTG columns start null.
 ALTER TABLE user_settings ADD COLUMN notifications TEXT;          -- JSON NotificationPrefs, NULL = defaults
 ALTER TABLE gtg_programs ADD COLUMN paused_until TEXT;            -- ISO instant; prompts before it are skipped
 ALTER TABLE gtg_sets ADD COLUMN prompt_at TEXT;                   -- ISO instant of the answered prompt
--- UNIQUE: the sync lookup rejects a second answer as `duplicate:`; the index also stops two concurrent pushes.
-CREATE UNIQUE INDEX idx_gtg_sets_prompt ON gtg_sets(user_id, program_id, prompt_at) WHERE prompt_at IS NOT NULL;
+-- UNIQUE among live rows: the sync lookup rejects a second answer as `duplicate:`, and the index also stops two
+-- concurrent pushes. A deleted set (tombstone) frees its prompt for another device's answer.
+CREATE UNIQUE INDEX idx_gtg_sets_prompt ON gtg_sets(user_id, program_id, prompt_at) WHERE prompt_at IS NOT NULL AND deleted_at IS NULL;
 ```
 
 The plan fields have their own migration (§6.2).
@@ -605,18 +606,22 @@ start_time and remind_before_min when the coach notes or preferences give them, 
 reschedule (§7.3).
 
 **Input.** Planned workouts with `status == planned`, `startTime != nil`, `remindBeforeMin != nil` and a date from
-today to +3 days, plus the settings time zone and prefs.
+today to +3 days, plus the settings time zone and prefs. If any plan of a date and `variant_group` is `started` or
+`done`, the session is happening: the group's other variants get no reminder (and hold no GTG prompts, §9.5).
 
 **Fire time.** `PlanTime.instant(date, startTime, tz) − remindBeforeMin × 60`. A fire time already in the past gets
 nothing. Plan-ready (§8.4) covers a plan that arrives too late for its reminder.
 
-**Variant groups.** Plans that share a `variant_group` on the same date produce one reminder:
+**Variant groups.** Two or more planned plans that share a `variant_group` on the same date produce one reminder:
 
 - at the **earliest** reminder instant among them;
-- identifier `plan.remind.<variant_group>`;
+- identifier `plan.remind.<date>.<variant_group>` (the date keeps a group label reused on another day from replacing
+  it);
 - copy that names the options.
 
-Every other plan gets its own reminder, `plan.remind.<plan id>`. Two separate sessions on one day (a morning run and
+Every other plan, including the only planned member left in a group, gets its own reminder, `plan.remind.<plan id>`.
+Editing a time in the app ("Time and reminder…") writes it to every planned variant of that date and group, since
+they share one reminder. Two separate sessions on one day (a morning run and
 an evening lift) therefore remind separately.
 
 **When a reminder is removed.**
@@ -624,6 +629,7 @@ an evening lift) therefore remind separately.
 - On the next reschedule after the plan becomes `started`, `done` or `skipped`, is deleted, or loses its time or
   reminder. This applies whether the change happened locally or arrived by sync.
 - Stable identifiers mean a moved plan replaces its reminder instead of duplicating it.
+- A pending reminder snooze (`….snooze`) is removed once none of its plans is still `planned`.
 
 **Category `PLAN_REMINDER`.** Actions:
 
@@ -644,7 +650,7 @@ an evening lift) therefore remind separately.
 reminder…**, shown only while the plan is `planned`. It opens a sheet with:
 
 - a time picker plus a "No set time" option;
-- a reminder picker: None, At start, 15 min, 30 min, 1 h, 2 h, The day before. Turning a time on for an untimed plan
+- a reminder picker: None, At start, 15 min, 30 min, 1 h, 2 h, 24 h before. Turning a time on for an untimed plan
   pre-fills `workout_reminders.default_remind_before_min`; a plan's own reminder (or its absence) always wins.
 
 The sheet writes `startTime` and `remindBeforeMin` on the plan, touches it, and syncs. The same §6.3 rules apply, and
@@ -828,7 +834,9 @@ launches the app in the background when needed, so no App Group store is require
 - Each intent's `perform()` hops to the main actor and finds the live session through a `LiveWorkoutCommandHandler`
   registered with `AppDependencyManager.shared` in `EddyApp.init`.
   - `AppModel` moves to a process-wide `AppModel.shared`, so a cold background launch can reach it.
-  - When no session is open, the handler calls `WorkoutSession.resume(in:)`.
+  - When no session is open, the handler calls `WorkoutSession.resume(in:)`. After a cold launch (the app was
+    swiped away), the rest the Live Activity shows is taken back into the rest timer, so Pause, +N s and Skip rest
+    still work.
 - **Stale or mismatched ids do nothing.** The intent calls `reconcile()` instead. This also makes double taps safe.
 - **After a change.** The handler updates the activity and reschedules `eddy.rest-timer`. The workout is saved to
   SwiftData on every change (`WorkoutSession.commit`).
@@ -849,16 +857,19 @@ launches the app in the background when needed, so no App Group store is require
 - **Pause and resume:** pausing removes the pending notification, and resuming schedules it again.
 - **Lead:** `live_workout.rest_alert_lead_s` (default 0) fires the alert that many seconds before the rest ends.
 - **Guided cues** (`GuidedBackgroundCues`) respect `rest_alert` and the master switch.
+- **Settings changes** re-apply a pending rest-over alert: turning the master switch off, or setting `rest_alert`
+  to `"off"`, removes it, and `"silent"`, `time_sensitive` and the lead apply at once.
 
 ### 8.4 Plan ready
 
 **Plan ready** (`PlanReadyDetector`, pure).
 
 - After every sync pull (in the foreground or during background refresh), it compares today's and tomorrow's
-  `planned_workouts` snapshot (`id → updatedAt, createdBy, status, startTime`) with the last one, stored in
-  UserDefaults.
-- A Claude plan that is new or materially changed, with status `planned`, produces **one** notification
-  (`plan.ready.<plan id>`; sending it again replaces it).
+  `planned_workouts` snapshot (`id → updatedAt, createdBy, status, startTime, content`) with the last one, stored
+  in UserDefaults. `content` is a SHA-256 fingerprint of the plan's name and doc (keys sorted).
+- A Claude plan with status `planned` that is new, or whose content changed, produces **one** notification
+  (`plan.ready.<plan id>`; sending it again replaces it). A time, reminder or status edit alone (often the user's own,
+  from another device) is not news and sends nothing; neither does a snapshot stored by an earlier build.
 - Nothing is sent when the plan's own reminder fires within 15 minutes, or when the app is in the foreground.
 - Delivery depends on when iOS runs background refresh. That is opportunistic, roughly hourly
   (`BackgroundRefresh.schedule`). This limit is accepted under decision 1.
@@ -926,7 +937,10 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
 - The server's `naturalKey ['program_id', 'prompt_at']` rejects a second row with `duplicate: …` (the sync service's
   existing behaviour).
 - The iOS `SyncEngine` handles a `duplicate:` rejection for `gtg_sets` by **deleting the local row**, not by storing
-  a `RejectedChange`. The winning row arrives on the next pull.
+  a `RejectedChange`, but only when that set has a `prompt_at` (any other set is kept as a `RejectedChange`). The
+  winning row arrives on the next pull.
+- A deleted set (tombstone) holds no key: the server's lookup skips deleted rows and the unique index covers only
+  live ones, so deleting an answer on one device never turns another device's answer into a duplicate.
 - `GTGLogStore` also refuses a second `(programId, promptAt)` that is already stored locally, for example from the
   Watch and the phone.
 - A snooze (§9.2) and an "Other reps…" retry carry the original prompt's `prompt_at`, so answering them still keeps
@@ -954,7 +968,10 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
 **Inputs**, all from synced or local data:
 
 - active `GTGProgram`s;
-- `PlannedWorkout`s with `status == planned`, a `startTime`, and a date from today to +2 days;
+- `PlannedWorkout`s with `status == planned` and a `startTime`, dated from yesterday (a late session's resume can
+  cross midnight) to today + ⌈`horizon_h` / 24⌉ + 1 days (the prompt horizon, plus a session early the next day that
+  holds from the evening before), excluding every variant of a date and `variant_group` that has a `started` or
+  `done` member;
 - each `Exercise.primaryMuscleIds` (`ios/Eddy/Core/Models/Exercise.swift`);
 - the plan's `TemplateDoc` main blocks, using the server rule's filter: items with only warm-up sets do not count;
 - the plan's stored `warnings` (`PlannedWorkout.warnings`);
@@ -1148,6 +1165,7 @@ All of these store, validate and return data. None adds server-initiated work.
 | Background refresh never runs | The 72-hour horizon covers it, and every app open refills. Plan-ready may only arrive when the app is next opened. |
 | Sign-out or account switch | `notifications.removeAll()`, all activities ended, and the stored plan-ready snapshot and skipped-set keys cleared. |
 | An old build syncing `user_settings` or `planned_workouts` | It leaves out the new columns, and the server keeps the stored values. |
+| Upgrading from an old build | Rows the old build pulled lack the new columns locally. `SyncEngine` keeps `eddy.sync.contractVersion` (now 2); when it changes, one full re-pull from cursor 0 runs before anything is pushed, so the next local edit does not write nulls over `start_time`, `remind_before_min`, `notifications` or `paused_until`. Remaining gap: a row edited offline in the old build and first pushed by the new one (its local edit is newer, so the re-pull keeps it) still pushes nulls for the new columns. |
 | Unknown prefs keys from a newer client | Kept (raw-JSON merge on iOS, `.loose()` on the server). |
 | UI-test mode | Every system call goes through fakes, and nothing is scheduled. |
 
