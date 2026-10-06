@@ -9,6 +9,9 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var showTrainingStatusInfo = false
     @State private var appleLink: AppleLinkModel?
+    /// Device-local (UserDefaults, never synced), on by default.
+    @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
+    @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
     @Query private var rejected: [RejectedChange]
     @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
            sort: \BodyMeasurement.at, order: .reverse)
@@ -93,6 +96,22 @@ struct SettingsView: View {
                         prefs: s.notificationPrefs, permission: app.permissions.snapshot))
                 }
                 .accessibilityIdentifier("notificationSettings")
+            }
+            Section {
+                Toggle("Sounds", isOn: Binding(get: { soundsOn }, set: { on in
+                    soundsOn = on
+                    SoundEffects.shared.isEnabled = on
+                    app.feedbackSettingsChanged()   // pending rest-over and GTG prompts switch sound
+                    if on { SoundEffects.shared.play(.setLogged) }
+                }))
+                .accessibilityIdentifier("soundsToggle")
+                Toggle("Haptics", isOn: $hapticsOn)
+                    .accessibilityIdentifier("hapticsToggle")
+            } header: {
+                Text("Sounds and haptics")
+            } footer: {
+                Text("On this iPhone only. Sounds play when you log a set, when rest is over and when you finish, follow "
+                     + "the silent switch and mix with your music. Off, notifications use the iOS sound.")
             }
             ProteinSettingsSection(gPerKg: s.proteinGPerKg, bodyweightKg: weights.first?.value) { value in
                 try? store.setProteinGPerKg(value)

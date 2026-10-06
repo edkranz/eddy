@@ -32,7 +32,7 @@ import Testing
                                               restAdjustS: 15)
         #expect(state.phase == .ready)
         #expect(state.exerciseName == "Bench Press")
-        #expect(state.setLabel == "Warm-up 1")
+        #expect(state.setLabel == "Warm-up 1/1")
         #expect(state.target == "40 kg × 5")
         #expect(state.nextUp == "Next: Bench Press · 80 kg × 6–8")
         #expect(state.completedSets == 0)
@@ -47,7 +47,7 @@ import Testing
         s.skipSet(bench[1].id)
         let state = WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: UnitFormatter(system: .metric),
                                               restAdjustS: 15)
-        #expect(state.setLabel == "Set 2 of 2")
+        #expect(state.setLabel == "Set 2/2")
         #expect(state.completedSets == 1)
         #expect(state.nextUp == "Next: Barbell Row · 60 kg × 8")
         // Skips survive a relaunch.
@@ -57,8 +57,57 @@ import Testing
     @Test func perSideSetsSayTheSide() throws {
         let s = try session()
         let split = s.sets(for: s.exercises[2])
-        #expect(WorkoutActivityState.setLabel(split[0], in: split) == "Set 1 of 1 · Left")
-        #expect(WorkoutActivityState.setLabel(split[1], in: split) == "Set 1 of 1 · Right")
+        #expect(WorkoutActivityState.setLabel(split[0], in: split) == "Set 1/1 · Left")
+        #expect(WorkoutActivityState.setLabel(split[1], in: split) == "Set 1/1 · Right")
+    }
+
+    @Test func targetsSayRepsAndThePrescribedEffortWhenRIRIsOn() throws {
+        let s = try session()
+        let bench = s.sets(for: s.exercises[0])
+        bench[1].targetRir = 2
+        bench[0].targetRir = 3
+        let kg = UnitFormatter(system: .metric)
+        #expect(WorkoutActivityState.target(bench[1], tracking: .weightReps, previous: nil, formatter: kg, showRIR: true)
+                == "80 kg × 6–8 @ RIR 2")
+        #expect(WorkoutActivityState.target(bench[1], tracking: .weightReps, previous: nil, formatter: kg) == "80 kg × 6–8")
+        // Warm-ups never carry an effort target.
+        #expect(WorkoutActivityState.target(bench[0], tracking: .weightReps, previous: nil, formatter: kg, showRIR: true)
+                == "40 kg × 5")
+        // Bodyweight reads as reps; added load keeps the load.
+        let split = s.sets(for: s.exercises[2])
+        #expect(WorkoutActivityState.target(split[0], tracking: .bodyweightReps, previous: nil, formatter: kg) == "10–12 reps")
+        #expect(WorkoutActivityState.target(split[0], tracking: .bodyweightReps, previous: SetSnapshot(addedKg: 10, reps: 8),
+                                            formatter: kg) == "+10 kg × 10–12")
+    }
+
+    @Test func theFirstSetOfANewExerciseIsMarked() throws {
+        let s = try session()
+        let kg = UnitFormatter(system: .metric)
+        #expect(WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: kg, restAdjustS: 15).startsExercise == true)
+        let bench = s.sets(for: s.exercises[0])
+        try s.complete(bench[0])
+        #expect(WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: kg, restAdjustS: 15).startsExercise == false)
+        try s.complete(bench[1])
+        try s.complete(bench[2])
+        let next = WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: kg, restAdjustS: 15)
+        #expect(next.exerciseName == "Barbell Row")
+        #expect(next.startsExercise == true)
+        #expect(WorkoutActivityNow.make(next, isStale: false).eyebrow == "NEXT EXERCISE · SET 1/1")
+    }
+
+    /// The lock screen's tick logs the set as prescribed: the plan's reps beat last time's, the plan's load stays.
+    @Test func theTickLogsTheSetAsPrescribed() throws {
+        let s = try session()
+        let set = s.sets(for: s.exercises[0])[1]
+        try s.completeAsPrescribed(set, fallback: SetSnapshot(weightKg: 70, reps: 5))
+        #expect(set.isCompleted)
+        #expect(set.reps == 8)
+        #expect(set.weightKg == 80)
+        // Reps the user already typed are kept.
+        let typed = s.sets(for: s.exercises[0])[2]
+        try s.update(typed) { $0.reps = 7 }
+        try s.completeAsPrescribed(typed, fallback: SetSnapshot(weightKg: 70, reps: 5))
+        #expect(typed.reps == 7)
     }
 
     @Test func restingAndPausedPhases() throws {

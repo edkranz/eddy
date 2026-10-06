@@ -276,6 +276,7 @@ final class AppModel {
         restTimer.workoutName = activeSession?.workout.name ?? "Workout"
         guard let session = activeSession else { return }
         attach(session)
+        SoundEffects.shared.preload()   // the first logged set gets its sound without a load
         if !isUITesting { Task { await permissions.requestIfUndetermined(reason: .workout) } }
         gtgDayActivity.endAll()
     }

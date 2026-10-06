@@ -30,14 +30,17 @@ final class GTGDayActivityController {
 
     static func state(input: GTGScheduleInput, now: Date) -> GTGDayAttributes.ContentState {
         let holds = input.holds(now: now)
-        let windows = GTGHoldPlanner.windows(holds)
-        let programs = input.programs.prefix(maxPrograms).map { program in
+        // Today's programs first (the ones the Today card shows), so the 3 slots go to programs that prompt today.
+        let due = Set(GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone).map(\.id))
+        let ordered = input.programs.filter { due.contains($0.id) } + input.programs.filter { !due.contains($0.id) }
+        let programs = ordered.prefix(maxPrograms).map { program in
             let today = GTGStats.today(input.recentSets, programId: program.id, now: now, timeZone: input.timeZone)
+            let target = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             return GTGDayAttributes.Program(id: program.id.wireString, name: program.exerciseName, repsPerSet: program.repsPerSet,
-                                            setsToday: today.sets, repsToday: today.reps)
+                                            setsToday: today.sets, repsToday: today.reps,
+                                            targetSets: target > 0 ? target : nil)
         }
-        let next = NotificationScheduler.prompts(for: input.programs, from: now, timeZone: input.timeZone, limit: 1,
-                                                 holds: windows).first?.fireDate
+        let next = input.nextPrompt(now: now)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: input.timeZone)
         return GTGDayAttributes.ContentState(
@@ -65,12 +68,14 @@ final class GTGDayActivityController {
             Task { await Self.end(id, content) }
             return
         }
+        // Stale when the hold ends or the next prompt is due, so the widget redraws: the countdown starts, or turns
+        // into "Prompt due" until the next update.
+        let content = ActivityContent(state: state, staleDate: state.heldUntil ?? state.nextPromptAt)
         if let id = activityId {
-            let content = ActivityContent(state: state, staleDate: nil)
             Task { await Self.update(id, content) }
         } else if canStart, now >= window.start, isEnabled() {
             activityId = try? Activity.request(attributes: GTGDayAttributes(date: today, timezone: input.timeZone.identifier),
-                                               content: ActivityContent(state: state, staleDate: nil), pushType: nil).id
+                                               content: content, pushType: nil).id
             date = activityId == nil ? nil : today
         }
     }

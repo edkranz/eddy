@@ -20,6 +20,11 @@ struct TodayView: View {
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
     private var actions: TodayActions { TodayActions(host: app) }
 
+    /// An active program runs today and is not paused for the rest of it (`GTGStats.dueToday`).
+    private var hasGTGToday: Bool {
+        !GTGStats.dueToday(gtgPrograms.map { $0.snapshot(exerciseName: $0.exerciseId) }, now: .now, timeZone: app.timeZone).isEmpty
+    }
+
     /// M7: suggest a bundled guided routine when a flexibility-goal muscle is under 10 stretch minutes this week.
     private var mobilitySuggestion: MobilitySuggestion? {
         guard mobilityDismissedOn != today else { return nil }
@@ -44,10 +49,12 @@ struct TodayView: View {
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
             List {
-                Section { MiniHeatmapCard() }
-                if !gtgPrograms.isEmpty {
+                // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
+                if hasGTGToday {
                     Section { GTGTodayCard() }
+                        .onAppear { SoundEffects.shared.preload() }
                 }
+                Section { MiniHeatmapCard() }
                 Section("Protein") {
                     ProteinRingCard(size: 110)
                 }

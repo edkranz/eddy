@@ -14,6 +14,8 @@ struct GTGDayAttributes: ActivityAttributes {
         var repsPerSet: Int
         var setsToday: Int
         var repsToday: Int
+        /// Today's prompts by the program's window (its implicit daily target), or nil.
+        var targetSets: Int? = nil
     }
 
     struct ContentState: Codable, Hashable {

@@ -1,0 +1,166 @@
+import Foundation
+
+/// "What to do now" on the workout Live Activity, and what its one tick does. Pure, so the lock screen, the Dynamic
+/// Island and the tests agree. Compiled into both the app and the widget extension.
+///
+/// | State | Shows | Tick | Secondary |
+/// |---|---|---|---|
+/// | A set is next | SET 3/4 · Pull-up · 8 reps @ RIR 2 | log it as prescribed, then rest (`CompleteSetIntent`) | Skip set |
+/// | Resting | REST · countdown · Next: Pull-up · Set 3/4 · … | end the rest now (`SkipIntent`, no set) | +N s · Pause |
+/// | Rest paused | REST PAUSED · remaining · Next: … | end the rest now | Resume |
+/// | Rest over (stale) | GO · SET 3/4 · Pull-up · … | log the set as prescribed | Skip set |
+/// | Every set ticked | ALL SETS DONE · Finish in Eddy | none | none |
+/// | Finished | DONE · Workout done · 52 min · 18 sets | none (a static check) | none |
+struct WorkoutActivityNow: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case set, rest, restPaused, go, allDone, finished
+    }
+
+    enum Tick: Equatable, Sendable {
+        /// Log the set with its targets (`CompleteSetIntent`): the rest starts as after a tick in the app.
+        case completeSet(setId: String)
+        /// The rest is over early: go to the next set (`SkipIntent` without a set).
+        case endRest
+    }
+
+    enum Secondary: Equatable, Sendable {
+        case skipSet(setId: String)
+        case addRest(seconds: Int)
+        case pauseRest
+        case resumeRest
+    }
+
+    var kind: Kind
+    /// Small caps line: "SET 3/4", "NEXT EXERCISE · SET 1/3", "WARM-UP 1/2", "REST", "GO · SET 3/4", "DONE".
+    var eyebrow: String
+    /// "Pull-up", "Rest", "Workout done".
+    var title: String
+    /// "8 reps @ RIR 2"; while resting "Next: Pull-up · Set 3/4 · 8 reps @ RIR 2"; finished: the summary.
+    var detail: String?
+    /// "Last: 80 kg × 8" when a set is next, else what follows ("Next: Row · 60 kg × 8").
+    var footnote: String?
+    /// The countdown (`.rest`).
+    var restEndsAt: Date?
+    /// The frozen remaining time (`.restPaused`).
+    var restRemainingS: Int?
+    /// Dynamic Island compact text: "3/4", "W1/2", "3/4 L".
+    var compact: String
+    var tick: Tick?
+    var secondary: [Secondary]
+
+    /// The tick's accessibility label.
+    var tickLabel: String {
+        switch tick {
+        case .completeSet?: "Done set"
+        case .endRest?: "End rest"
+        case nil: ""
+        }
+    }
+
+    static func make(_ state: WorkoutActivityAttributes.ContentState, isStale: Bool) -> WorkoutActivityNow {
+        let nextLine: String? = state.nextSetId == nil
+            ? nil
+            : "Next: " + [state.exerciseName, state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
+        switch state.phase {
+        case .finished:
+            return WorkoutActivityNow(kind: .finished, eyebrow: "DONE", title: "Workout done", detail: state.summary,
+                                      footnote: nil, restEndsAt: nil, restRemainingS: nil, compact: "Done", tick: nil,
+                                      secondary: [])
+        case .restPaused:
+            return WorkoutActivityNow(kind: .restPaused, eyebrow: "REST PAUSED", title: "Rest", detail: nextLine,
+                                      footnote: nil, restEndsAt: nil, restRemainingS: state.restRemainingS,
+                                      compact: clock(state.restRemainingS ?? 0), tick: .endRest, secondary: [.resumeRest])
+        case .resting where !isStale && state.restEndsAt != nil:
+            return WorkoutActivityNow(kind: .rest, eyebrow: "REST", title: "Rest", detail: nextLine, footnote: nil,
+                                      restEndsAt: state.restEndsAt, restRemainingS: nil, compact: "",
+                                      tick: .endRest, secondary: [.addRest(seconds: state.restAdjustS), .pauseRest])
+        case .resting, .ready:
+            let go = state.phase == .resting
+            guard let setId = state.nextSetId else {
+                return WorkoutActivityNow(kind: .allDone, eyebrow: "ALL SETS DONE", title: state.exerciseName,
+                                          detail: "Finish in Eddy", footnote: nil, restEndsAt: nil, restRemainingS: nil,
+                                          compact: "\(state.completedSets)/\(state.totalSets)", tick: nil, secondary: [])
+            }
+            var eyebrow = state.setLabel.uppercased()
+            if state.startsExercise == true, state.completedSets > 0 { eyebrow = "NEXT EXERCISE · " + eyebrow }
+            if go { eyebrow = "GO · " + eyebrow }
+            return WorkoutActivityNow(kind: go ? .go : .set, eyebrow: eyebrow, title: state.exerciseName,
+                                      detail: state.target, footnote: state.previous ?? state.nextUp,
+                                      restEndsAt: nil, restRemainingS: nil, compact: compactLabel(state.setLabel),
+                                      tick: .completeSet(setId: setId), secondary: [.skipSet(setId: setId)])
+        }
+    }
+
+    /// "Set 3/4" → "3/4", "Warm-up 1/2" → "W1/2", "Set 2/3 · Left" → "2/3 L".
+    static func compactLabel(_ setLabel: String) -> String {
+        var label = setLabel
+        if label.hasPrefix("Set ") { label.removeFirst(4) }
+        if label.hasPrefix("Warm-up ") { label = "W" + String(label.dropFirst(8)) }
+        return label.replacingOccurrences(of: " · Left", with: " L").replacingOccurrences(of: " · Right", with: " R")
+    }
+
+    /// "1:42".
+    static func clock(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The GTG day Live Activity's rows and status line. Pure, shared by the lock screen, the Dynamic Island and tests.
+struct GTGDayActivityNow: Equatable, Sendable {
+    struct Row: Equatable, Sendable, Identifiable {
+        var id: String
+        var name: String
+        /// "4/9 sets · 20 reps", or "4 sets · 20 reps" without a target.
+        var progress: String
+        /// The tick's label and the reps it logs: "+5".
+        var tickLabel: String
+    }
+
+    enum Status: Equatable, Sendable {
+        /// Counting down to the next prompt.
+        case next(Date)
+        /// The next prompt time has passed and the app has not updated the activity since.
+        case due
+        case held(until: Date, reason: String?)
+        case finished(String)
+        case none
+    }
+
+    var rows: [Row]
+    var status: Status
+
+    /// The next prompt while counting down to it.
+    var countdownTo: Date? {
+        guard case .next(let date) = status else { return nil }
+        return date
+    }
+    /// The tick logs one set per program; nil when the day is over.
+    var showsTicks: Bool
+
+    static func make(_ state: GTGDayAttributes.ContentState, isStale: Bool, now: Date = .now) -> GTGDayActivityNow {
+        let rows = state.programs.map { program in
+            Row(id: program.id, name: program.name, progress: progress(program), tickLabel: "+\(program.repsPerSet)")
+        }
+        if let summary = state.finishedSummary {
+            return GTGDayActivityNow(rows: rows, status: .finished(summary), showsTicks: false)
+        }
+        let status: Status
+        if let until = state.heldUntil, until > now {
+            status = .held(until: until, reason: state.holdReason)
+        } else if let next = state.nextPromptAt {
+            // The activity goes stale at the next prompt (or when a hold ends, and then the prompt is still ahead).
+            status = next <= now || (isStale && state.heldUntil == nil) ? .due : .next(next)
+        } else {
+            status = .none
+        }
+        return GTGDayActivityNow(rows: rows, status: status, showsTicks: true)
+    }
+
+    /// "4/9 sets · 20 reps".
+    static func progress(_ program: GTGDayAttributes.Program) -> String {
+        let sets = program.targetSets.map { "\(program.setsToday)/\($0) sets" }
+            ?? "\(program.setsToday) \(program.setsToday == 1 ? "set" : "sets")"
+        return "\(sets) · \(program.repsToday) \(program.repsToday == 1 ? "rep" : "reps")"
+    }
+}

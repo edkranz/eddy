@@ -1,4 +1,3 @@
-import AudioToolbox
 import Foundation
 import Observation
 import UIKit
@@ -148,6 +147,8 @@ struct RestAlertConfig: Equatable, Sendable {
     var timeSensitive = false
     /// Seconds before the rest ends that the alert fires.
     var leadSeconds = 0
+    /// Settings → Sounds (this iPhone): Eddy's rest-done sound; off, the system sound.
+    var eddySound = true
 }
 
 /// Production presenter: the `eddy.rest-timer` "Rest over" notification (spec §8.3). Time Sensitive when the build
@@ -181,24 +182,20 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
         let content = UNMutableNotificationContent()
         content.title = "Rest over"
         content.body = detail.isEmpty ? "Time for your next set." : detail
-        content.sound = config.silent ? nil : .default
+        content.sound = config.silent ? nil : (config.eddySound ? EddySound.restDone.notificationSound : .default)
         content.threadIdentifier = "workout"
         content.interruptionLevel = config.timeSensitive ? .timeSensitive : .active
         return content
     }
 }
 
-/// A short system sound and a success haptic, only while the app is in the foreground
-/// (in the background the rest notification plays its own sound).
+/// Eddy's rest-done sound and a success haptic, only while the app is in the foreground (in the background the
+/// rest notification plays the same sound). Both follow Settings → Sounds and Haptics; the sound follows the silent
+/// switch.
 @MainActor
 final class SystemRestEndAlert: RestEndAlerting {
-    /// "Tri-tone", short and audible over gym music.
-    static let soundId: SystemSoundID = 1007
-
     func restEnded() {
-        guard UIApplication.shared.applicationState == .active else { return }
-        AudioServicesPlaySystemSound(Self.soundId)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Feedback.restDone()
     }
 }
 

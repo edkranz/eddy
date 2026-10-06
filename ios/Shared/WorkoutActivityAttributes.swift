@@ -17,8 +17,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
 
         var phase: Phase
         var exerciseName: String          // "Bench Press"
-        var setLabel: String              // "Set 3 of 4" / "Set 2 of 3 · Left" / "Warm-up 1"
-        var target: String?               // "80 kg × 6–8" / "Hold 30 s" / "BW × 8–12"
+        var setLabel: String              // "Set 3/4" / "Set 2/3 · Left" / "Warm-up 1/2"
+        var target: String?               // "80 kg × 6–8 @ RIR 2" / "Hold 30s" / "8–12 reps"
         var previous: String?             // "Last: 80 kg × 8"
         var nextUp: String?               // "Next: Barbell Row · 60 kg × 8"
         /// The set Done would complete; nil when every set is ticked.
@@ -32,6 +32,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var restAdjustS: Int
         /// The finished summary ("52 min · 18 sets · 6,420 kg"); .finished only.
         var summary: String?
+        /// The next set is the first of its exercise to be done, so the lock screen says "Next exercise".
+        var startsExercise: Bool? = nil
     }
 }
 

@@ -5,8 +5,10 @@ import Foundation
 /// the rest timer. Kept small: ActivityKit allows 4 KB, `WorkoutActivityStateTests` keeps it under 2 KB.
 @MainActor
 enum WorkoutActivityState {
+    /// `showRIR`: Settings → "Log effort (RIR)"; on, the target says "@ RIR 2" when the plan prescribes one.
     static func make(session: WorkoutSession, timer: RestTimerState, now: Date, formatter: UnitFormatter,
-                     restAdjustS: Int, previous: [String: [SetSnapshot]] = [:]) -> WorkoutActivityAttributes.ContentState {
+                     restAdjustS: Int, previous: [String: [SetSnapshot]] = [:],
+                     showRIR: Bool = false) -> WorkoutActivityAttributes.ContentState {
         let exercises = session.exercises
         let setsByExercise = exercises.map { session.sets(for: $0) }
         let cursorInput = zip(exercises, setsByExercise).map { wex, sets in
@@ -34,7 +36,7 @@ enum WorkoutActivityState {
             let typeIndex = LiveWorkoutView.typeIndex(of: set, in: sets)
             let last = PreviousPerformance.match(previous: previous[wex.exerciseId] ?? [], type: set.setType, index: typeIndex)
             return (exercise?.name ?? wex.exerciseId, setLabel(set, in: sets),
-                    target(set, tracking: tracking, previous: last, formatter: formatter),
+                    target(set, tracking: tracking, previous: last, formatter: formatter, showRIR: showRIR),
                     last.map { "Last: " + PreviousPerformance.describe($0, tracking: tracking, formatter: formatter, showRIR: false) },
                     set)
         }
@@ -45,6 +47,7 @@ enum WorkoutActivityState {
             state.target = info.target
             state.previous = info.last
             state.nextSetId = info.set.id.wireString
+            state.startsExercise = !setsByExercise[next.exerciseIndex].contains(where: \.isCompleted)
         } else {
             state.exerciseName = session.workout.name
             state.setLabel = "All sets done"
@@ -55,15 +58,15 @@ enum WorkoutActivityState {
         return state
     }
 
-    /// "Set 3 of 4", "Set 2 of 3 · Left", "Warm-up 1".
+    /// "Set 3/4", "Set 2/3 · Left", "Warm-up 1/2".
     static func setLabel(_ set: WorkoutSet, in sets: [WorkoutSet]) -> String {
         if set.setType == .warmup {
             let warmups = sets.filter { $0.setType == .warmup && $0.setSide == set.setSide }
-            return "Warm-up \((warmups.firstIndex { $0.id == set.id } ?? 0) + 1)" + sideSuffix(set.setSide)
+            return "Warm-up \((warmups.firstIndex { $0.id == set.id } ?? 0) + 1)/\(warmups.count)" + sideSuffix(set.setSide)
         }
         let working = sets.filter { $0.setType != .warmup && $0.setSide == set.setSide }
         let n = (working.firstIndex { $0.id == set.id } ?? 0) + 1
-        return "Set \(n) of \(working.count)" + sideSuffix(set.setSide)
+        return "Set \(n)/\(working.count)" + sideSuffix(set.setSide)
     }
 
     private static func sideSuffix(_ side: SetSide?) -> String {
@@ -74,8 +77,11 @@ enum WorkoutActivityState {
         }
     }
 
-    /// "80 kg × 6–8", "BW × 8–12", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else last time's.
-    static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter) -> String? {
+    /// "80 kg × 6–8", "8–12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else last time's. With
+    /// `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
+    static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter,
+                       showRIR: Bool = false) -> String? {
+        let rir = showRIR && set.setType != .warmup ? set.targetRir.map { " @ RIR \($0)" } ?? "" : ""
         let reps: String? = switch (set.targetRepsMin, set.targetRepsMax) {
         case (let low?, let high?) where low != high: "\(low)–\(high)"
         case (let low?, _): "\(low)"
@@ -86,13 +92,12 @@ enum WorkoutActivityState {
         case .weightReps:
             let weight = (set.weightKg ?? previous?.weightKg).map(formatter.format(kg:))
             if weight == nil && reps == nil { return nil }
-            return "\(weight ?? "–") × \(reps ?? "–")"
+            return "\(weight ?? "–") × \(reps ?? "–")" + rir
         case .bodyweightReps, .repsPerSide:
-            let load: String
-            if let added = set.addedKg ?? previous?.addedKg, added > 0 { load = "+\(formatter.format(kg: added))" }
-            else if let assist = set.assistKg ?? previous?.assistKg, assist > 0 { load = "−\(formatter.format(kg: assist))" }
-            else { load = "BW" }
-            return reps.map { "\(load) × \($0)" }
+            guard let reps else { return nil }
+            if let added = set.addedKg ?? previous?.addedKg, added > 0 { return "+\(formatter.format(kg: added)) × \(reps)" + rir }
+            if let assist = set.assistKg ?? previous?.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
+            return "\(reps) \(reps == "1" ? "rep" : "reps")" + rir
         case .hold, .holdPerSide:
             return (set.holdS ?? previous?.holdS).map { "Hold \(UnitFormatter.duration($0))" }
         case .duration:

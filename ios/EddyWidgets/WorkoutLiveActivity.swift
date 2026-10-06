@@ -3,92 +3,103 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Lock screen and Dynamic Island for the live workout (notifications spec §8.1): the next set with Done set and Skip,
-/// the rest countdown with Pause, +/− and Skip rest, "Go" once the rest is over (the content is stale), and a summary
-/// when the workout is finished. Buttons run `LiveActivityIntent`s in the app's process.
+/// Lock screen and Dynamic Island for the live workout (notifications spec §8.1): always the one thing to do now
+/// (`WorkoutActivityNow`: the next set and its target, the rest countdown, "Go" once the rest is over, all sets done,
+/// or the finished summary) and one big tick that does it: log the set as prescribed and start the rest, or end the
+/// rest. Secondary fine-line buttons: Skip set; +N s and Pause or Resume while resting. Buttons run
+/// `LiveActivityIntent`s in the app's process.
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             WorkoutLockScreenView(context: context)
-                .padding()
-                .activityBackgroundTint(Color.black.opacity(0.6))
-                .activitySystemActionForegroundColor(.white)
+                .padding(16)
         } dynamicIsland: { context in
-            let state = context.state
-            let stale = context.isStale
+            let now = WorkoutActivityNow.make(context.state, isStale: context.isStale)
+            let workoutId = context.attributes.workoutId
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(Self.headline(state, stale: stale), systemImage: Self.symbol(state, stale: stale))
-                        .font(.headline)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ActivityEyebrow(now.eyebrow)
+                        Text(now.title).font(.headline).lineLimit(1)
+                    }
+                    .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if state.phase == .resting, !stale, let end = state.restEndsAt {
-                        Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
-                            .monospacedDigit().font(.title2.bold()).frame(maxWidth: 90, alignment: .trailing)
-                    } else if state.phase == .restPaused, let remaining = state.restRemainingS {
-                        Text(Self.clock(remaining)).monospacedDigit().font(.title2.bold())
-                    } else {
-                        Text("\(state.completedSets)/\(state.totalSets)").monospacedDigit().font(.title3)
-                    }
+                    WorkoutClock(now: now, state: context.state)
+                        .font(.title2.monospacedDigit().weight(.semibold))
+                        .frame(maxWidth: 96, alignment: .trailing)
+                        .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(Self.detail(state)).font(.subheadline).lineLimit(1)
-                        WorkoutActivityButtons(attributes: context.attributes, state: state, stale: stale)
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let detail = now.detail {
+                                Text(detail).font(.subheadline.monospaced()).lineLimit(2)
+                            }
+                            if let footnote = now.footnote {
+                                Text(footnote).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        WorkoutSecondaryButtons(now: now, workoutId: workoutId, height: 40)
+                        WorkoutTickButton(now: now, workoutId: workoutId, side: 52)
                     }
+                    .padding(.horizontal, 4)
                 }
             } compactLeading: {
-                Image(systemName: Self.symbol(state, stale: stale))
+                Image(systemName: WorkoutLiveActivity.symbol(now.kind))
             } compactTrailing: {
-                if state.phase == .resting, !stale, let end = state.restEndsAt {
-                    Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
-                        .monospacedDigit().frame(maxWidth: 44)
-                } else if state.phase == .restPaused, let remaining = state.restRemainingS {
-                    Text(Self.clock(remaining)).monospacedDigit()
-                } else if state.phase == .finished {
-                    Image(systemName: "checkmark")
-                } else {
-                    Text(state.target ?? state.setLabel).lineLimit(1).frame(maxWidth: 64)
-                }
+                WorkoutCompactText(now: now, state: context.state)
             } minimal: {
-                Image(systemName: Self.symbol(state, stale: stale))
+                if now.kind == .rest {
+                    WorkoutClock(now: now, state: context.state).font(.caption2.monospacedDigit()).frame(maxWidth: 36)
+                } else {
+                    Image(systemName: WorkoutLiveActivity.symbol(now.kind))
+                }
             }
         }
     }
 
-    static func symbol(_ state: WorkoutActivityAttributes.ContentState, stale: Bool) -> String {
-        switch state.phase {
-        case .resting: stale ? "play.fill" : "timer"
-        case .restPaused: "pause.fill"
-        case .finished: "checkmark.circle.fill"
-        case .ready: "dumbbell.fill"
+    static func symbol(_ kind: WorkoutActivityNow.Kind) -> String {
+        switch kind {
+        case .set: "dumbbell"
+        case .rest: "timer"
+        case .restPaused: "pause"
+        case .go: "play"
+        case .allDone, .finished: "checkmark"
         }
     }
+}
 
-    static func headline(_ state: WorkoutActivityAttributes.ContentState, stale: Bool) -> String {
-        switch state.phase {
-        case .resting: stale ? "Go" : "Rest"
-        case .restPaused: "Rest paused"
-        case .finished: "Workout done"
-        case .ready: state.exerciseName
+/// The compact island's trailing text: the countdown while resting, else "3/4", "W1/2" or the paused time.
+private struct WorkoutCompactText: View {
+    let now: WorkoutActivityNow
+    let state: WorkoutActivityAttributes.ContentState
+
+    var body: some View {
+        if now.kind == .rest {
+            WorkoutClock(now: now, state: state).monospacedDigit().frame(maxWidth: 44)
+        } else if now.kind == .finished {
+            Image(systemName: "checkmark")
+        } else {
+            Text(now.compact).monospacedDigit().lineLimit(1).frame(maxWidth: 56)
         }
     }
+}
 
-    /// The line under the headline: the next set while resting, the target when ready.
-    static func detail(_ state: WorkoutActivityAttributes.ContentState) -> String {
-        switch state.phase {
-        case .finished:
-            return state.summary ?? ""
-        case .ready:
-            return [state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
-        case .resting, .restPaused:
-            return "Next: " + [state.exerciseName, state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
+/// The rest countdown, the paused remaining time, or "11/18" sets.
+private struct WorkoutClock: View {
+    let now: WorkoutActivityNow
+    let state: WorkoutActivityAttributes.ContentState
+
+    var body: some View {
+        if now.kind == .rest, let end = now.restEndsAt {
+            Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
+        } else if now.kind == .restPaused {
+            Text(WorkoutActivityNow.clock(now.restRemainingS ?? 0))
+        } else {
+            Text("\(state.completedSets)/\(state.totalSets)")
         }
-    }
-
-    static func clock(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 }
 
@@ -97,81 +108,119 @@ private struct WorkoutLockScreenView: View {
 
     var body: some View {
         let state = context.state
-        let stale = context.isStale
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Label(WorkoutLiveActivity.headline(state, stale: stale),
-                      systemImage: WorkoutLiveActivity.symbol(state, stale: stale))
-                    .font(.headline)
-                    .lineLimit(1)
+        let now = WorkoutActivityNow.make(state, isStale: context.isStale)
+        let workoutId = context.attributes.workoutId
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                ActivityEyebrow(context.attributes.workoutName.uppercased())
                 Spacer()
-                if state.phase == .resting, !stale, let end = state.restEndsAt {
-                    Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
-                        .monospacedDigit().font(.title.bold()).frame(maxWidth: 110, alignment: .trailing)
-                } else if state.phase == .restPaused, let remaining = state.restRemainingS {
-                    Text(WorkoutLiveActivity.clock(remaining)).monospacedDigit().font(.title.bold())
+                if now.kind != .finished {
+                    Text("\(state.completedSets)/\(state.totalSets) sets ·")
+                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(context.attributes.startedAt, style: .timer)
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .frame(maxWidth: 64, alignment: .trailing)
                 }
             }
-            if state.phase == .resting, !stale, let end = state.restEndsAt, let total = state.restTotalS, total > 0 {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ActivityEyebrow(now.eyebrow)
+                    if now.kind == .rest || now.kind == .restPaused {
+                        WorkoutClock(now: now, state: state).font(.largeTitle.monospacedDigit().weight(.semibold))
+                    } else {
+                        Text(now.title).font(.title3.weight(.semibold)).lineLimit(1)
+                    }
+                    if let detail = now.detail {
+                        Text(detail).font(.subheadline.monospaced()).lineLimit(2)
+                    }
+                    if let footnote = now.footnote {
+                        Text(footnote).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                WorkoutTickButton(now: now, workoutId: workoutId, side: 64)
+            }
+            if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
                 ProgressView(timerInterval: end.addingTimeInterval(-Double(total))...end, countsDown: true) {
                     EmptyView()
                 } currentValueLabel: {
                     EmptyView()
                 }
-                .tint(.white)
+                .tint(.primary)
             }
-            Text(WorkoutLiveActivity.detail(state)).font(.subheadline).lineLimit(2)
-            if state.phase == .ready, let previous = state.previous {
-                Text(previous).font(.caption).foregroundStyle(.secondary)
-            }
-            if state.phase != .finished {
-                HStack {
-                    Text("\(state.completedSets) of \(state.totalSets) sets")
-                    Text(context.attributes.startedAt, style: .timer).monospacedDigit()
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                if state.phase == .ready, let nextUp = state.nextUp {
-                    Text(nextUp).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if !now.secondary.isEmpty {
+                HStack(spacing: 8) {
+                    WorkoutSecondaryButtons(now: now, workoutId: workoutId, height: 32)
+                    Spacer()
                 }
             }
-            WorkoutActivityButtons(attributes: context.attributes, state: state, stale: stale)
         }
     }
 }
 
-/// Ready (or rest over): Done set · Skip. Resting: Pause · +N s · Skip rest. Paused: Resume · Skip rest.
-private struct WorkoutActivityButtons: View {
-    let attributes: WorkoutActivityAttributes
-    let state: WorkoutActivityAttributes.ContentState
-    let stale: Bool
+/// The one big tick: `CompleteSetIntent` for the set the activity shows, or `SkipIntent` (no set) to end the rest.
+/// Finished shows an outlined check that does nothing; with every set ticked there is none (finish in the app).
+private struct WorkoutTickButton: View {
+    let now: WorkoutActivityNow
+    let workoutId: String
+    let side: CGFloat
 
     var body: some View {
-        let workoutId = attributes.workoutId
-        HStack(spacing: 8) {
-            switch state.phase {
-            case .resting where !stale:
-                Button(intent: ToggleRestPauseIntent(workoutId: workoutId)) { Label("Pause", systemImage: "pause.fill") }
-                Button(intent: AdjustRestIntent(workoutId: workoutId, seconds: state.restAdjustS)) {
-                    Text("+\(state.restAdjustS) s")
-                }
-                Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { Label("Skip rest", systemImage: "forward.fill") }
-            case .restPaused:
-                Button(intent: ToggleRestPauseIntent(workoutId: workoutId)) { Label("Resume", systemImage: "play.fill") }
-                Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { Label("Skip rest", systemImage: "forward.fill") }
-            case .finished:
-                EmptyView()
-            default:
-                if let setId = state.nextSetId {
-                    Button(intent: CompleteSetIntent(workoutId: workoutId, setId: setId)) {
-                        Label("Done set", systemImage: "checkmark")
-                    }
-                    Button(intent: SkipIntent(workoutId: workoutId, setId: setId)) { Label("Skip", systemImage: "forward") }
-                }
+        switch now.tick {
+        case .completeSet(let setId)?:
+            Button(intent: CompleteSetIntent(workoutId: workoutId, setId: setId)) { TickBlock(side: side) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(now.tickLabel)
+        case .endRest?:
+            Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { TickBlock(side: side) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(now.tickLabel)
+        case nil:
+            if now.kind == .finished {
+                TickBlock(side: side, filled: false).accessibilityHidden(true)
             }
         }
-        .buttonStyle(.bordered)
-        .font(.subheadline.weight(.semibold))
-        .tint(.white)
+    }
+}
+
+/// Skip set; +N s and Pause or Resume while resting.
+private struct WorkoutSecondaryButtons: View {
+    let now: WorkoutActivityNow
+    let workoutId: String
+    let height: CGFloat
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(now.secondary.enumerated()), id: \.offset) { _, action in
+                button(action)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func button(_ action: WorkoutActivityNow.Secondary) -> some View {
+        switch action {
+        case .skipSet(let setId):
+            Button(intent: SkipIntent(workoutId: workoutId, setId: setId)) {
+                OutlineBlock(height: height) { Image(systemName: "forward") }
+            }
+            .accessibilityLabel("Skip set")
+        case .addRest(let seconds):
+            Button(intent: AdjustRestIntent(workoutId: workoutId, seconds: seconds)) {
+                OutlineBlock(height: height) { Text("+\(seconds)s") }
+            }
+            .accessibilityLabel("Add \(seconds) seconds")
+        case .pauseRest:
+            Button(intent: ToggleRestPauseIntent(workoutId: workoutId)) {
+                OutlineBlock(height: height) { Image(systemName: "pause") }
+            }
+            .accessibilityLabel("Pause rest")
+        case .resumeRest:
+            Button(intent: ToggleRestPauseIntent(workoutId: workoutId)) {
+                OutlineBlock(height: height) { Image(systemName: "play") }
+            }
+            .accessibilityLabel("Resume rest")
+        }
     }
 }

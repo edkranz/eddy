@@ -19,6 +19,8 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
     struct Handlers: Sendable {
         /// A GTG set was written (push it now).
         var afterLog: @Sendable () async -> Void = {}
+        /// Reps were logged (not a skip): the app plays its "logged" feedback when it is in front.
+        var loggedReps: @Sendable () async -> Void = {}
         var snoozeGTG: @Sendable (_ programs: [GTGPromptProgram], _ promptAt: Date?) async -> Void = { _, _ in }
         /// Reminder "Start": starts the plan, or opens Today for a variant group so the user can pick.
         var startPlan: @Sendable (_ planIds: [UUID], _ isVariantGroup: Bool) async -> Void = { _, _ in }
@@ -118,7 +120,9 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
         }
         do {
             let written = try await GTGLogStore(modelContainer: container).log(entries, at: .now, promptAt: promptAt)
-            if written > 0 { await handlers.afterLog() }
+            guard written > 0 else { return }
+            if entries.contains(where: { $0.status == .done && $0.reps > 0 }) { await handlers.loggedReps() }
+            await handlers.afterLog()
         } catch {
             return
         }

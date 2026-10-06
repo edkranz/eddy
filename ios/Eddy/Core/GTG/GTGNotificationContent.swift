@@ -78,13 +78,19 @@ enum GTGNotificationContent {
         return "\(today.sets) \(today.sets == 1 ? "set" : "sets") (\(today.reps) reps) today"
     }
 
+    /// Eddy's GTG prompt sound, or the iOS sound when Settings → Sounds is off on this iPhone. iOS's own notification
+    /// sound switch for Eddy still decides whether either plays.
+    static func promptSound(_ defaults: UserDefaults = .standard) -> UNNotificationSound {
+        FeedbackSettings.soundsEnabled(defaults) ? EddySound.gtgPrompt.notificationSound : .default
+    }
+
     static func content(for items: [GTGPromptProgram], progress: String? = nil, promptAt: Date? = nil) -> UNMutableNotificationContent? {
         guard !items.isEmpty, let data = try? JSONEncoder().encode(items),
               let json = String(data: data, encoding: .utf8) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = "Grease the groove"
         content.body = [body(for: items), progress].compactMap { $0 }.joined(separator: " · ")
-        content.sound = .default
+        content.sound = promptSound()
         content.categoryIdentifier = categoryID(for: items)
         // The thread groups the stack of prompts (iOS 15+ ignores `summaryArgument`).
         content.threadIdentifier = threadID

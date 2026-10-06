@@ -30,11 +30,15 @@ struct LiveWorkoutView: View {
     }
 
     var body: some View {
-        if let summary {
-            WorkoutSummaryView(summary: summary, formatter: app.formatter, workoutId: session.workout.id) { app.closeFinishedWorkout() }
-        } else {
-            workoutBody
+        Group {
+            if let summary {
+                WorkoutSummaryView(summary: summary, formatter: app.formatter, workoutId: session.workout.id) { app.closeFinishedWorkout() }
+            } else {
+                workoutBody
+            }
         }
+        // Finished: the success haptic (Settings → Haptics); the finish sound plays with the Finish button.
+        .successHaptic(trigger: summary != nil) { old, new in !old && new }
     }
 
     private var workoutBody: some View {
@@ -80,7 +84,10 @@ struct LiveWorkoutView: View {
             .notificationPrimer()
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             .alert("Finish workout?", isPresented: $confirmFinish) {
-                Button("Finish") { summary = app.finishActiveWorkout() }
+                Button("Finish") {
+                    summary = app.finishActiveWorkout()
+                    if summary != nil { SoundEffects.shared.play(.workoutDone) }
+                }
                     .accessibilityIdentifier("confirmFinish")
                 Button("Cancel", role: .cancel) {}
             } message: {

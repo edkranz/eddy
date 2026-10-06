@@ -8,6 +8,8 @@ extension AppModel {
     func installNotificationDelegate() {
         let delegate = EddyNotificationDelegate(container: container, handlers: .init(
             afterLog: { [weak self] in await self?.syncAfterGTGLog() },
+            // A Done or Other reps answer while Eddy is open: the same sound and haptic as the Today card.
+            loggedReps: { await Feedback.gtgLogged() },
             snoozeGTG: { [weak self] programs, promptAt in await self?.gtg.snooze(programs, promptAt: promptAt) },
             startPlan: { [weak self] ids, isVariant in await self?.startPlanFromReminder(ids, isVariantGroup: isVariant) },
             skipPlans: { [weak self] ids in await self?.skipPlansFromReminder(ids) },
@@ -54,12 +56,18 @@ extension AppModel {
         return prefs.schedulesReminders || prefs.sendsPlanReady
     }
 
-    /// GTG "+N" from the GTG day Live Activity or Today: one set at the program's reps, no `prompt_at`.
-    func logGTGSetNow(programId: UUID) async {
+    /// GTG "+N" from the GTG day Live Activity's tick or the Today card: one set at the program's reps, no `prompt_at`
+    /// (spec §9.3: these are never deduplicated). The activity shows the new count at once, before the sync.
+    /// `playFeedback`: the Live Activity path plays the sound and haptic itself (only while the app is in front);
+    /// the Today card uses `.sensoryFeedback` and plays its own sound.
+    func logGTGSetNow(programId: UUID, playFeedback: Bool = false) async {
         guard let program = try? GTGProgram.find(id: programId, in: context), program.deletedAt == nil else { return }
         context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: program.repsPerSet,
                               status: .done, at: .now))
         try? context.save()
+        if playFeedback { Feedback.gtgLogged() }
+        // From Today (in front) the tick may also start the day's activity if it is not running yet.
+        refreshGTGDayActivity(canStart: Feedback.appIsActive)
         await syncAfterGTGLog()
     }
 

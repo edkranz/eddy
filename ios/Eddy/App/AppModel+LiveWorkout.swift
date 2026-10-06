@@ -15,7 +15,8 @@ extension AppModel {
             schedules: prefs.schedulesRestAlert && snapshot.status != .denied && NotificationDeviceSettings.deliversOnThisDevice(defaults),
             silent: prefs.restAlert == .silent,
             timeSensitive: prefs.timeSensitive && snapshot.timeSensitive,
-            leadSeconds: prefs.restAlertLeadS)
+            leadSeconds: prefs.restAlertLeadS,
+            eddySound: FeedbackSettings.soundsEnabled())
     }
 
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
@@ -49,7 +50,8 @@ extension AppModel {
             return
         }
         let state = WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
-                                              restAdjustS: prefs.restAdjustS, previous: activityPrevious)
+                                              restAdjustS: prefs.restAdjustS, previous: activityPrevious,
+                                              showRIR: tracksRIR)
         let attributes = WorkoutActivityAttributes(workoutId: session.workout.id.wireString, workoutName: session.workout.name,
                                                    startedAt: session.workout.startedAt)
         workoutActivity.startOrUpdate(attributes, state: state)
@@ -59,7 +61,8 @@ extension AppModel {
     func finishWorkoutActivity(_ session: WorkoutSession, summary: WorkoutSummary?) {
         guard workoutActivity.activityId != nil else { return }
         var state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
-                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious)
+                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
+                                              showRIR: tracksRIR)
         state.phase = .finished
         state.summary = summary.map { WorkoutActivityState.finishedSummary($0, formatter: formatter) }
         workoutActivity.finish(state, dismissAfter: Double(notificationPrefs.finishedDismissMin) * 60)
@@ -79,7 +82,8 @@ extension AppModel {
     /// The rest-over body: the next set by the cursor, or "" (the alert then says "Time for your next set.").
     func nextSetDetail(in session: WorkoutSession) -> String {
         let state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
-                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious)
+                                              restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
+                                              showRIR: tracksRIR)
         guard state.nextSetId != nil else { return "" }
         return "Next: " + [state.exerciseName, state.setLabel.lowercased(), state.target].compactMap { $0 }.joined(separator: " · ")
     }
@@ -125,6 +129,13 @@ extension AppModel {
         Task { await notifications.rescheduleAll(reason: "permission") }
     }
 
+    /// Settings → Sounds changed: pending notifications take Eddy's sounds or the system sound (spec §8.3, §9.1).
+    func feedbackSettingsChanged() {
+        restTimer.refreshAlert()
+        guard !isUITesting, auth.userId != nil else { return }
+        Task { await notifications.rescheduleAll(reason: "sounds") }
+    }
+
     /// Settings changed (notifications or time zone): every schedule and both activities follow.
     func notificationSettingsChanged() {
         requestSync()
@@ -164,7 +175,9 @@ extension AppModel: LiveWorkoutCommandHandling {
             activityPrevious[wex.exerciseId] = previous
             let match = PreviousPerformance.match(previous: previous, type: set.setType,
                                                   index: LiveWorkoutView.typeIndex(of: set, in: sets))
-            try? session.complete(set, fallback: match)
+            // The tick logs the set as prescribed: the plan's reps and load, else last time's.
+            try? session.completeAsPrescribed(set, fallback: match)
+            Feedback.setLogged()
             startRest(after: wex, in: session)
             return
         }
@@ -193,6 +206,6 @@ extension AppModel: LiveWorkoutCommandHandling {
 
     func logGTGSet(programId: String) async {
         guard let id = UUID(uuidString: programId) else { return }
-        await logGTGSetNow(programId: id)
+        await logGTGSetNow(programId: id, playFeedback: true)
     }
 }

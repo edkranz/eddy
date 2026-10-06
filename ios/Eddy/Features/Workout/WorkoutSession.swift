@@ -248,6 +248,13 @@ final class WorkoutSession {
         try commit()
     }
 
+    /// The Live Activity's tick (notifications spec §8.1): the set as prescribed. The plan's reps (the top of a range,
+    /// as `complete` uses) win over last time's; a load the plan left empty takes last time's.
+    func completeAsPrescribed(_ set: WorkoutSet, fallback: SetSnapshot? = nil) throws {
+        if set.reps == nil, let target = set.targetRepsMax ?? set.targetRepsMin { set.reps = target }
+        try complete(set, fallback: fallback)
+    }
+
     func uncomplete(_ set: WorkoutSet) throws {
         set.completedAt = nil
         set.touch(at: clock())

@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+import UserNotifications
+@testable import Eddy
+
+/// The Today GTG card's numbers: a countdown that honours holds, pauses and an open workout, today's target, which
+/// programs show, and the feedback switches.
+@Suite struct GTGTodayCardTests {
+    let tz = GTGTestSupport.sydney
+    let id = UUID()
+    /// Fri 2026-10-02 10:30 in Sydney (AEST, +10).
+    let now = GTGTestSupport.utc("2026-10-02T00:30:00Z")
+
+    func program(pausedUntil: Date? = nil, weekdays: Set<Int> = Set(1...7)) -> GTGProgramSnapshot {
+        GTGProgramSnapshot(id: id, exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 5, windowStart: "09:00",
+                           windowEnd: "17:00", intervalMin: 60, weekdays: weekdays, pausedUntil: pausedUntil)
+    }
+
+    @Test func nextPromptHonoursHoldsPausesAndAnOpenWorkout() {
+        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        // Held 10:45–13:30: the 11:00, 12:00 and 13:00 prompts are skipped.
+        let hold = DateInterval(start: GTGTestSupport.utc("2026-10-02T00:45:00Z"), end: GTGTestSupport.utc("2026-10-02T03:30:00Z"))
+        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz, holds: [id: [hold]])
+                == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+        // Paused until 15:30.
+        #expect(GTGStats.nextPrompt(for: [program(pausedUntil: GTGTestSupport.utc("2026-10-02T05:30:00Z"))], now: now, timeZone: tz)
+                == GTGTestSupport.utc("2026-10-02T06:00:00Z"))
+        // A workout suppresses prompts until midnight: the next is tomorrow 09:00.
+        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz,
+                                    suppressUntil: GTGTestSupport.utc("2026-10-02T14:00:00Z"))
+                == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
+    }
+
+    /// The fix for "Next ignores holds": the schedule input's next prompt comes after a hold before a planned session.
+    @Test func scheduleInputNextPromptSkipsAHoldBeforeAPlannedSession() {
+        let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",
+                               mainExerciseIds: ["pullups"], fatigueExerciseIds: [])
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, holdPlans: [plan],
+                                     primaryMuscles: ["pullups": ["lats"]])
+        // 13:10: held from 13:30 (4 h before 17:30) to 19:30, so 14:00–17:00 are skipped: next is tomorrow 09:00.
+        let afternoon = GTGTestSupport.utc("2026-10-02T03:10:00Z")
+        #expect(input.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
+        #expect(input.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        #expect(input.nextPrompt(now: afternoon, programIds: []) == nil)
+        var off = input
+        off.prefs.gtgPauseBeforeSessions = false
+        #expect(off.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+    }
+
+    /// The GTG day Live Activity shows the same target and the same hold-aware next prompt as the Today card.
+    @MainActor @Test func dayActivityStateCarriesTheTargetAndTheHeldNextPrompt() {
+        let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",
+                               mainExerciseIds: ["pullups"], fatigueExerciseIds: [])
+        let sets = [GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-01T23:30:00Z"))]
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, holdPlans: [plan],
+                                     primaryMuscles: ["pullups": ["lats"]], recentSets: sets)
+        let state = GTGDayActivityController.state(input: input, now: GTGTestSupport.utc("2026-10-02T03:40:00Z"))
+        #expect(state.programs.first?.targetSets == 9)
+        #expect(state.programs.first?.setsToday == 1)
+        #expect(state.heldUntil == GTGTestSupport.utc("2026-10-02T09:30:00Z"))
+        #expect(state.nextPromptAt == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
+        #expect(GTGDayActivityNow.progress(state.programs[0]) == "1/9 sets · 5 reps")
+    }
+
+    @Test func dailyTargetCountsTodaysWindowPrompts() {
+        #expect(GTGStats.dailyTarget(program(), now: now, timeZone: tz) == 9)
+        #expect(GTGStats.dailyTarget(program(weekdays: [1, 2, 3, 4]), now: now, timeZone: tz) == 0)   // Friday is 5
+    }
+
+    @Test func dueTodaySkipsOffDaysAndPausesThatLastPastTheWindow() {
+        #expect(GTGStats.dueToday([program()], now: now, timeZone: tz).count == 1)
+        #expect(GTGStats.dueToday([program(weekdays: [6, 7])], now: now, timeZone: tz).isEmpty)
+        // "Pause until tomorrow" (next local midnight) hides it for today.
+        #expect(GTGStats.dueToday([program(pausedUntil: GTGTestSupport.utc("2026-10-02T14:00:00Z"))], now: now, timeZone: tz).isEmpty)
+        // A pause that ends inside today's window keeps it.
+        #expect(GTGStats.dueToday([program(pausedUntil: GTGTestSupport.utc("2026-10-02T02:00:00Z"))], now: now, timeZone: tz).count == 1)
+        // A pause in the past is no pause.
+        #expect(GTGStats.dueToday([program(pausedUntil: GTGTestSupport.utc("2026-10-01T02:00:00Z"))], now: now, timeZone: tz).count == 1)
+    }
+
+    @Test func countdownText() {
+        #expect(GTGStats.countdown(to: now.addingTimeInterval(42 * 60 + 5), now: now) == "42:05")
+        #expect(GTGStats.countdown(to: now.addingTimeInterval(3_725), now: now) == "1:02:05")
+        #expect(GTGStats.countdown(to: now.addingTimeInterval(-5), now: now) == "0:00")
+    }
+
+    @MainActor @Test func cardProgressReadsAgainstTheTarget() {
+        let day = GTGDaySummary(date: "2026-10-02", sets: 4, reps: 20, skipped: 0)
+        #expect(GTGTodayCard.progress(day, target: 9, repsPerSet: 5) == "4/9 sets · 20/45 reps today")
+        #expect(GTGTodayCard.progress(day, target: 0, repsPerSet: 5) == "4 sets · 20 reps today")
+        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: tz)
+        let later = GTGTestSupport.utc("2026-10-02T04:00:00Z")
+        #expect(GTGTodayCard.when(later, now: now, timeZone: tz) == later.formatted(style))
+        // Another day names the weekday first.
+        let tomorrow = GTGTestSupport.utc("2026-10-02T23:00:00Z")
+        #expect(GTGTodayCard.when(tomorrow, now: now, timeZone: tz).hasSuffix(" " + tomorrow.formatted(style)))
+    }
+
+    // MARK: Sounds and haptics (this iPhone)
+
+    @MainActor @Test func soundsKeyIsTheSoundPlayersKey() {
+        #expect(FeedbackSettings.soundsKey == SoundEffects.enabledKey)
+    }
+
+    @Test func feedbackSwitchesDefaultOnAndFollowTheStoredValue() throws {
+        let defaults = try #require(UserDefaults(suiteName: "eddy.tests.feedback.\(UUID().uuidString)"))
+        #expect(FeedbackSettings.soundsEnabled(defaults))
+        #expect(FeedbackSettings.hapticsEnabled(defaults))
+        defaults.set(false, forKey: FeedbackSettings.soundsKey)
+        defaults.set(false, forKey: FeedbackSettings.hapticsKey)
+        #expect(!FeedbackSettings.soundsEnabled(defaults))
+        #expect(!FeedbackSettings.hapticsEnabled(defaults))
+    }
+
+    @MainActor @Test func restOverSoundFollowsTheAlertSetting() {
+        #expect(SystemRestAlertPresenter.content(detail: "", config: RestAlertConfig(silent: true)).sound == nil)
+        #expect(SystemRestAlertPresenter.content(detail: "", config: RestAlertConfig(eddySound: true)).sound != nil)
+        #expect(SystemRestAlertPresenter.content(detail: "", config: RestAlertConfig(eddySound: false)).sound != nil)
+    }
+}
