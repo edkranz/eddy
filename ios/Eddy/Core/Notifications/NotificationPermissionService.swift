@@ -26,8 +26,17 @@ enum NotificationPermissionReason: String, Sendable, Identifiable {
 final class NotificationPermissionService {
     private(set) var snapshot = NotificationSettingsSnapshot()
     private(set) var liveActivitiesEnabled = true
-    /// Set when the explanation screen should show; the root view presents it.
+    /// Set when the explanation screen should show; the top primer host presents it.
     var pendingExplanation: NotificationPermissionReason?
+
+    /// A screen that can show (or hold back) the explanation (`NotificationPrimerModifier`).
+    struct PrimerHost: Equatable, Sendable {
+        let id: UUID
+        let presents: Bool
+    }
+
+    /// Hosts on screen, the most recently shown last. Only the last one may present the explanation.
+    private(set) var primerHosts: [PrimerHost] = []
 
     @ObservationIgnored private let center: any NotificationCenterClient
     @ObservationIgnored private let defaults: UserDefaults
@@ -84,6 +93,21 @@ final class NotificationPermissionService {
         guard snapshot.status == .notDetermined, pendingExplanation == nil else { return }
         if let until = defaults.object(forKey: Self.notNowUntilKey) as? Date, until > clock() { return }
         pendingExplanation = reason
+    }
+
+    func pushPrimerHost(_ id: UUID, presents: Bool) {
+        primerHosts.removeAll { $0.id == id }
+        primerHosts.append(PrimerHost(id: id, presents: presents))
+    }
+
+    func popPrimerHost(_ id: UUID) {
+        primerHosts.removeAll { $0.id == id }
+    }
+
+    /// `id` is the top host and shows the explanation (not a blocker).
+    func presentsPrimer(_ id: UUID) -> Bool {
+        guard let top = primerHosts.last else { return false }
+        return top.id == id && top.presents
     }
 
     func notNow() {

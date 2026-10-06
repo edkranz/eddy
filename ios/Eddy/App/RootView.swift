@@ -22,7 +22,10 @@ struct RootView: View {
                         showHealthOnboarding = app.health.isAvailable && !app.health.hasRequestedAuthorization
                             && !healthOnboardingDismissed
                     }
-                    .sheet(isPresented: $showHealthOnboarding) { HealthOnboardingView().environment(app) }
+                    .sheet(isPresented: $showHealthOnboarding) {
+                        // The notification explanation waits until Health onboarding is done.
+                        HealthOnboardingView().notificationPrimer(presents: false).environment(app)
+                    }
                     .fullScreenCover(isPresented: Binding(get: { app.activeSession != nil }, set: { _ in })) {
                         if let session = app.activeSession {
                             LiveWorkoutView(session: session)
@@ -30,10 +33,10 @@ struct RootView: View {
                         }
                     }
                     .sheet(item: $routedProgram) { program in
-                        NavigationStack { GTGProgramDetailView(program: program) }
+                        NavigationStack { GTGProgramDetailView(program: program) }.notificationPrimer()
                     }
                     .sheet(isPresented: $showNotificationSettings) {
-                        NavigationStack { NotificationSettingsView() }
+                        NavigationStack { NotificationSettingsView() }.notificationPrimer()
                     }
                     .onChange(of: app.pendingRoute, initial: true) { _, route in
                         guard let route else { return }
@@ -56,7 +59,7 @@ struct RootView: View {
                     if app.auth.userId != nil { await app.health.importAndSync() }
                 }
             case .background:
-                if app.health.hasRequestedAuthorization || app.hasActiveGTGPrograms || app.hasUpcomingPlansToWatch {
+                if app.health.hasRequestedAuthorization || app.hasActiveGTGPrograms || app.watchesForPlans {
                     BackgroundRefresh.schedule()
                 }
             default:

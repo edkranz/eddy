@@ -24,6 +24,22 @@ extension AppModel {
         refreshWorkoutActivity()
     }
 
+    /// A workout found on disk (at launch, or by a Live Activity button after a cold background launch): the rest
+    /// timer's name, the activity adopted again instead of a second one, the rest that activity still counts down
+    /// (the timer lived in memory, so Pause, +N s and Skip rest act on it), and the session hooked to the activity.
+    func resumeLiveWorkout(_ session: WorkoutSession) {
+        restTimer.workoutName = session.workout.name
+        workoutActivity.reconcile(liveWorkoutId: session.workout.id.wireString)
+        if let shown = workoutActivity.adoptedState() {
+            let restored = RestTimerState.restored(
+                endsAt: shown.phase == .resting ? shown.restEndsAt : nil,
+                pausedRemaining: shown.phase == .restPaused ? shown.restRemainingS.map({ TimeInterval($0) }) : nil,
+                totalSeconds: TimeInterval(shown.restTotalS ?? 0), now: .now)
+            restTimer.restore(restored, detail: nextSetDetail(in: session))
+        }
+        attach(session)
+    }
+
     /// Starts or updates the workout Live Activity from the live session and the rest timer.
     func refreshWorkoutActivity() {
         guard let session = activeSession, session.workout.endedAt == nil else { return }
@@ -113,6 +129,7 @@ extension AppModel {
     func notificationSettingsChanged() {
         requestSync()
         refreshWorkoutActivity()
+        restTimer.refreshAlert()   // spec §12: switching notifications off mid-workout removes the pending rest-over
         guard !isUITesting else { return }
         Task { await notifications.rescheduleAll(reason: "settings") }
     }
@@ -126,8 +143,7 @@ extension AppModel: LiveWorkoutCommandHandling {
     private func sessionForIntent(_ workoutId: String) -> WorkoutSession? {
         if activeSession == nil, let resumed = try? WorkoutSession.resume(in: context) {
             activeSession = resumed
-            restTimer.workoutName = resumed.workout.name
-            attach(resumed)
+            resumeLiveWorkout(resumed)
         }
         guard let session = activeSession, session.workout.id.wireString == workoutId, session.workout.endedAt == nil else {
             workoutActivity.reconcile(liveWorkoutId: activeSession?.workout.id.wireString)

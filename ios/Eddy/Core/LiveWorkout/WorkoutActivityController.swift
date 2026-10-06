@@ -77,9 +77,9 @@ enum WorkoutActivityState {
     /// "80 kg × 6–8", "BW × 8–12", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else last time's.
     static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter) -> String? {
         let reps: String? = switch (set.targetRepsMin, set.targetRepsMax) {
-        case let (min?, max?) where min != max: "\(min)–\(max)"
-        case let (min?, _): "\(min)"
-        case let (nil, max?): "\(max)"
+        case (let low?, let high?) where low != high: "\(low)–\(high)"
+        case (let low?, _): "\(low)"
+        case (nil, let high?): "\(high)"
         default: (set.reps ?? previous?.reps).map(String.init)
         }
         switch tracking {
@@ -207,6 +207,12 @@ final class WorkoutActivityController {
         }
     }
 
+    /// What the adopted activity shows now, e.g. so a relaunched app takes back the rest it counts down.
+    func adoptedState() -> WorkoutActivityAttributes.ContentState? {
+        guard let id = activityId else { return nil }
+        return Self.contentState(of: id)
+    }
+
     private func clear() {
         throttle?.cancel()
         throttle = nil
@@ -224,6 +230,10 @@ final class WorkoutActivityController {
 
     private nonisolated static func currentActivities() -> [(id: String, workoutId: String)] {
         Activity<WorkoutActivityAttributes>.activities.map { (id: $0.id, workoutId: $0.attributes.workoutId) }
+    }
+
+    private nonisolated static func contentState(of id: String) -> WorkoutActivityAttributes.ContentState? {
+        Activity<WorkoutActivityAttributes>.activities.first { $0.id == id }?.content.state
     }
 
     private nonisolated static func update(_ id: String, _ content: ActivityContent<WorkoutActivityAttributes.ContentState>) async {

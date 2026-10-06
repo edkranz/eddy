@@ -92,6 +92,8 @@ struct PlanTimeSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        // Save asks for permission and closes this sheet: the explanation waits until it is gone.
+        .notificationPrimer(presents: false)
     }
 
     private var timeBinding: Binding<Date> {

@@ -9,6 +9,21 @@ struct RestTimerState: Equatable, Sendable {
 
     static let idle = RestTimerState()
 
+    /// A rest read back from the workout Live Activity after the app was killed (notifications §8.1): running until
+    /// `endsAt`, or paused with `pausedRemaining` left. Idle when neither is still meaningful at `now`.
+    static func restored(endsAt: Date?, pausedRemaining: TimeInterval?, totalSeconds: TimeInterval, now: Date) -> RestTimerState {
+        var state = RestTimerState()
+        if let pausedRemaining, pausedRemaining > 0 {
+            state.pausedRemaining = pausedRemaining
+        } else if let endsAt, endsAt > now {
+            state.endsAt = endsAt
+        } else {
+            return .idle
+        }
+        state.totalSeconds = max(totalSeconds, state.remaining(at: now), 1)
+        return state
+    }
+
     mutating func start(seconds: TimeInterval, now: Date) {
         guard seconds > 0 else { self = .idle; return }
         totalSeconds = seconds

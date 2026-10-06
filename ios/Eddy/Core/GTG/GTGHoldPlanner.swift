@@ -43,33 +43,43 @@ struct GTGHold: Equatable, Sendable {
 /// Holds GTG prompts before timed planned sessions that train the same muscles (notifications spec §9.5). Pure; runs
 /// inside the GTG reschedule on the device. The server computes no hold windows.
 enum GTGHoldPlanner {
+    /// Every timing comes from the synced notification settings (`notifications.gtg`); the defaults are theirs.
     struct Settings: Equatable, Sendable {
         var leadHours: Int
         var resumeAfterHours: Int
         var fatigueHoldsAllDay: Bool
+        /// How far ahead prompts are scheduled (`horizon_h`): plans that far out can already hold one.
+        var horizonHours: Int
 
-        init(leadHours: Int = 4, resumeAfterHours: Int = 2, fatigueHoldsAllDay: Bool = true) {
+        init(leadHours: Int = NotificationPrefs.defaults.gtgPauseLeadH,
+             resumeAfterHours: Int = NotificationPrefs.defaults.gtgResumeAfterH,
+             fatigueHoldsAllDay: Bool = NotificationPrefs.defaults.gtgFatigueHoldAllDay,
+             horizonHours: Int = NotificationPrefs.defaults.gtgHorizonH) {
             self.leadHours = leadHours
             self.resumeAfterHours = resumeAfterHours
             self.fatigueHoldsAllDay = fatigueHoldsAllDay
+            self.horizonHours = horizonHours
         }
 
         init(_ prefs: NotificationPrefs) {
             self.init(leadHours: prefs.gtgPauseLeadH, resumeAfterHours: prefs.gtgResumeAfterH,
-                      fatigueHoldsAllDay: prefs.gtgFatigueHoldAllDay)
+                      fatigueHoldsAllDay: prefs.gtgFatigueHoldAllDay, horizonHours: prefs.gtgHorizonH)
         }
-    }
 
-    /// Plans from today to today + this many days can hold prompts (prompts are scheduled 72 h ahead at most).
-    static let lookaheadDays = 2
+        /// Plans from yesterday (a late session's resume can cross midnight) to today + this many days can hold
+        /// prompts: the prompt horizon reaches local day ⌈horizon / 24⌉, and a session early the day after can hold
+        /// from the evening before.
+        var lookaheadDays: Int { (max(0, horizonHours) + 23) / 24 + 1 }
+    }
 
     /// `primaryMuscles`: exercise id → its primary muscle ids (`Exercise.primaryMuscleIds`).
     static func holds(plans: [GTGHoldPlan], programs: [GTGProgramSnapshot], primaryMuscles: [String: Set<String>],
                       settings: Settings, now: Date, timeZone: TimeZone) -> [GTGHold] {
         let today = TodayPlanner.localDateString(now, timeZone: timeZone)
-        let last = TodayPlanner.addDays(today, lookaheadDays)
+        let first = TodayPlanner.addDays(today, -1)
+        let last = TodayPlanner.addDays(today, settings.lookaheadDays)
         var out: [GTGHold] = []
-        for plan in plans where plan.date >= today && plan.date <= last {
+        for plan in plans where plan.date >= first && plan.date <= last {
             guard let start = PlanTime.instant(date: plan.date, startTime: plan.startTime, timeZone: timeZone) else { continue }
             let sessionMuscles = plan.mainExerciseIds.reduce(into: Set<String>()) { $0.formUnion(primaryMuscles[$1] ?? []) }
             guard !sessionMuscles.isEmpty else { continue }

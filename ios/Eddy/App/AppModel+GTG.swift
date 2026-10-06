@@ -11,7 +11,9 @@ extension AppModel {
             snoozeGTG: { [weak self] programs, promptAt in await self?.gtg.snooze(programs, promptAt: promptAt) },
             startPlan: { [weak self] ids, isVariant in await self?.startPlanFromReminder(ids, isVariantGroup: isVariant) },
             skipPlans: { [weak self] ids in await self?.skipPlansFromReminder(ids) },
-            reminderSnoozeMinutes: { [weak self] in await self?.notificationPrefs.reminderSnoozeMin ?? 15 },
+            reminderSnoozeMinutes: { [weak self] in
+                await self?.notificationPrefs.reminderSnoozeMin ?? NotificationPrefs.defaults.reminderSnoozeMin
+            },
             route: { [weak self] route in await self?.open(route) }))
         notificationDelegate = delegate
         UNUserNotificationCenter.current().delegate = delegate
@@ -43,17 +45,13 @@ extension AppModel {
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? 0) > 0
     }
 
-    /// Spec §10.3: a `planned` plan from today to +3 days exists while reminders or plan-ready are on, so background
-    /// refresh keeps reminders current and can announce new plans.
-    var hasUpcomingPlansToWatch: Bool {
+    /// Spec §10.3: while workout reminders or plan-ready notes are on, background refresh keeps running even with no
+    /// plan on the device yet, so a plan Claude writes overnight is pulled, announced and reminded without the user
+    /// opening the app.
+    var watchesForPlans: Bool {
+        guard auth.userId != nil else { return false }
         let prefs = notificationPrefs
-        guard prefs.schedulesReminders || prefs.sendsPlanReady else { return false }
-        let today = TodayPlanner.localDateString(.now, timeZone: timeZone)
-        let last = TodayPlanner.addDays(today, WorkoutReminderScheduler.lookaheadDays)
-        let planned = PlannedWorkoutStatus.planned.rawValue
-        let plans = (try? context.fetch(FetchDescriptor<PlannedWorkout>(
-            predicate: #Predicate { $0.deletedAt == nil && $0.status == planned }))) ?? []
-        return plans.contains { $0.date >= today && $0.date <= last }
+        return prefs.schedulesReminders || prefs.sendsPlanReady
     }
 
     /// GTG "+N" from the GTG day Live Activity or Today: one set at the program's reps, no `prompt_at`.

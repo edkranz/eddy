@@ -165,10 +165,13 @@ extension UserSettings: SyncRecord {
         s.defaultRestS = row.int("default_rest_s") ?? 120
         let prefs = row.json("preferences", as: JSONValue.self) ?? .object([:])
         s.preferences = (try? JSONEncoder().encode(prefs)) ?? Data("{}".utf8)
-        if case .object(let notifications)? = row["notifications"] {
-            s.notifications = (try? JSONEncoder().encode(JSONValue.object(notifications))) ?? Data()
-        } else if row["notifications"] != nil {
-            s.notifications = Data()
+        // A JSON object (or one sent as a JSON string, like D1 TEXT); null clears it; a missing key leaves it alone.
+        if row["notifications"] != nil {
+            if let object = row.json("notifications", as: JSONValue.self)?.objectValue {
+                s.notifications = (try? JSONEncoder().encode(JSONValue.object(object))) ?? Data()
+            } else {
+                s.notifications = Data()
+            }
         }
         s.applySyncColumns(row)
     }

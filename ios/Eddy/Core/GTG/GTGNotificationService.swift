@@ -32,7 +32,15 @@ struct GTGScheduleInput {
         let planned = PlannedWorkoutStatus.planned.rawValue
         let plans = try context.fetch(FetchDescriptor<PlannedWorkout>(
             predicate: #Predicate { $0.deletedAt == nil && $0.status == planned && $0.startTime != nil }))
-        let holdPlans = plans.compactMap(\.holdPlan)
+        // A variant group whose session was started or done holds nothing through its other variants.
+        let started = PlannedWorkoutStatus.started.rawValue
+        let done = PlannedWorkoutStatus.done.rawValue
+        let settledRows = try context.fetch(FetchDescriptor<PlannedWorkout>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.variantGroup != nil && ($0.status == started || $0.status == done) }))
+        let settled = PlanVariantGroups.settledKeys(settledRows.map { ($0.date, $0.variantGroup, $0.statusValue) })
+        let holdPlans = plans
+            .filter { !settled.contains(PlanVariantGroups.key(date: $0.date, group: $0.variantGroup) ?? "") }
+            .compactMap(\.holdPlan)
 
         let ids = Array(Set(programs.map(\.exerciseId) + holdPlans.flatMap(\.mainExerciseIds)))
         let exercises = try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { ids.contains($0.id) }))

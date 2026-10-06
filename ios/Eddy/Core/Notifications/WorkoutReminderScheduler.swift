@@ -27,6 +27,20 @@ extension PlannedWorkout {
     }
 }
 
+/// Plans that share a `variant_group` on one date are one session in several versions (one per equipment profile).
+enum PlanVariantGroups {
+    /// "date|group", or nil for a plan outside any group.
+    static func key(date: String, group: String?) -> String? {
+        group.map { "\(date)|\($0)" }
+    }
+
+    /// Groups in which a variant was started or done: the session is happening, so the remaining variants get no
+    /// reminder and hold no GTG prompts.
+    static func settledKeys(_ plans: [(date: String, group: String?, status: PlannedWorkoutStatus)]) -> Set<String> {
+        Set(plans.filter { $0.status == .started || $0.status == .done }.compactMap { key(date: $0.date, group: $0.group) })
+    }
+}
+
 /// One workout reminder to schedule.
 struct ReminderRequest: Equatable, Sendable {
     let identifier: String
@@ -48,13 +62,22 @@ enum WorkoutReminderScheduler {
     static func requests(plans: [ReminderPlan], now: Date, timeZone: TimeZone) -> [ReminderRequest] {
         let today = TodayPlanner.localDateString(now, timeZone: timeZone)
         let last = TodayPlanner.addDays(today, lookaheadDays)
-        let live = plans.filter { $0.status == .planned && $0.date >= today && $0.date <= last }
+        // Once one variant of a group is started or done, the session is happening: the other variants remind nothing.
+        let settled = PlanVariantGroups.settledKeys(plans.map { ($0.date, $0.variantGroup, $0.status) })
+        let live = plans.filter {
+            $0.status == .planned && $0.date >= today && $0.date <= last
+                && !settled.contains(PlanVariantGroups.key(date: $0.date, group: $0.variantGroup) ?? "")
+        }
 
         // Variant groups: every planned plan of the same date and group shares one reminder.
         var groups: [String: [ReminderPlan]] = [:]
         var singles: [ReminderPlan] = []
         for plan in live {
-            if let group = plan.variantGroup { groups["\(plan.date)|\(group)", default: []].append(plan) } else { singles.append(plan) }
+            if let key = PlanVariantGroups.key(date: plan.date, group: plan.variantGroup) {
+                groups[key, default: []].append(plan)
+            } else {
+                singles.append(plan)
+            }
         }
         for (key, members) in groups where members.count == 1 {
             singles.append(members[0])
@@ -78,7 +101,8 @@ enum WorkoutReminderScheduler {
             let isTomorrow = isDayBefore(first.1.fire, date: first.0.date, timeZone: timeZone)
             let time = PlanTime.display(first.0.startTime ?? "")
             out.append(ReminderRequest(
-                identifier: NotificationIdentifiers.planReminder + group,
+                // The date keeps a group label reused on another day from replacing this reminder.
+                identifier: NotificationIdentifiers.planReminder + "\(first.0.date).\(group)",
                 fireDate: first.1.fire, startsAt: first.1.start,
                 title: isTomorrow ? "Tomorrow's session at \(time)" : "Today's session at \(time)",
                 body: "\(orList(options)): open Eddy to pick.",

@@ -77,7 +77,7 @@ struct LiveWorkoutView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 RestTimerBar(timer: app.restTimer, step: app.notificationPrefs.restAdjustS)
             }
-            .notificationPrimer(hostsWorkout: true)
+            .notificationPrimer()
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") { summary = app.finishActiveWorkout() }

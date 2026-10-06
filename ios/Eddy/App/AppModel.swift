@@ -166,7 +166,7 @@ final class AppModel {
             workoutActivity.isEnabled = { false }
             gtgDayActivity.isEnabled = { false }
         }
-        if let activeSession { attach(activeSession) }
+        if let activeSession { resumeLiveWorkout(activeSession) }
     }
 
     // MARK: - Lifecycle

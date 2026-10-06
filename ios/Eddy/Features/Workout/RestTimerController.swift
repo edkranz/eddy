@@ -87,6 +87,26 @@ final class RestTimerController {
         if state.isPaused { resume() } else { pause() }
     }
 
+    /// After a relaunch: takes back the rest the Live Activity still shows (the timer itself lives in memory). The
+    /// rest-over notification of a running rest is still pending, so nothing is scheduled; only an idle timer adopts.
+    func restore(_ restored: RestTimerState, detail: String) {
+        guard state == .idle, restored != .idle else { return }
+        state = restored
+        self.detail = detail
+        scheduleEndCheck()
+        onChange?()
+    }
+
+    /// The notification settings changed: the pending rest-over alert follows them (the master switch or "Off"
+    /// removes it, spec §12; silent, Time Sensitive and the lead apply at once).
+    func refreshAlert() {
+        if !state.isPaused, let endsAt = state.endsAt, state.isRunning(at: clock()) {
+            presenter.show(endsAt: endsAt, workoutName: workoutName, detail: detail)
+        } else {
+            presenter.cancel()
+        }
+    }
+
     func skip() {
         let wasActive = state != .idle
         state.skip()

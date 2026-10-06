@@ -22,6 +22,8 @@ struct GuidedPlayerScreen: View {
         .task {
             if model == nil { model = makeModel() }
         }
+        // Lock-screen cues ask for permission here, over the full-screen player (spec §5.3).
+        .notificationPrimer()
     }
 
     private func makeModel() -> GuidedPlayerModel {

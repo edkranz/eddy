@@ -4,6 +4,9 @@ import Foundation
 /// Same rule as the server's `planStartEpoch` (backend/src/lib/zoned.ts): a time inside a DST gap moves later by the
 /// gap, a repeated time takes its first occurrence. `PlanTimeTests` checks both against shared fixtures.
 enum PlanTime {
+    /// `remind_before_min` bounds (server §6.3): 0 = at the start, 1440 = the day before.
+    static let remindBeforeRange = 0...1440
+
     static func instant(date: String, startTime: String, timeZone: TimeZone) -> Date? {
         guard let minutes = NotificationScheduler.minutes(fromHHMM: startTime), let day = localDay(date, timeZone: timeZone)
         else { return nil }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import UserNotifications
 
@@ -7,6 +8,8 @@ struct PlanReadyEntry: Codable, Equatable, Sendable {
     let createdBy: String
     let status: String
     let startTime: String?
+    /// `fingerprint(name:doc:)` of the plan: what the session is. Nil in snapshots stored by earlier builds.
+    var content: String? = nil
 }
 
 struct PlanReadyEvent: Equatable, Sendable {
@@ -22,14 +25,26 @@ enum PlanReadyDetector {
     static let reminderOverlap: TimeInterval = 15 * 60
     nonisolated static let snapshotKey = "notifications.planReady.snapshot"
 
-    static func snapshot(of plans: [ReminderPlan], updatedAt: [UUID: Date], createdBy: [UUID: String]) -> [String: PlanReadyEntry] {
+    static func snapshot(of plans: [ReminderPlan], updatedAt: [UUID: Date], createdBy: [UUID: String],
+                         content: [UUID: String] = [:]) -> [String: PlanReadyEntry] {
         Dictionary(plans.map { plan in
             (plan.id.wireString, PlanReadyEntry(updatedAt: updatedAt[plan.id] ?? .distantPast, createdBy: createdBy[plan.id] ?? "user",
-                                                status: plan.status.rawValue, startTime: plan.startTime))
+                                                status: plan.status.rawValue, startTime: plan.startTime,
+                                                content: content[plan.id]))
         }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// Events for Claude plans dated today or tomorrow that are `planned` and new or changed since `before`.
+    /// A stable digest of the plan's name and doc (keys sorted, so re-encoding the same doc gives the same digest).
+    static func fingerprint(name: String, doc: Data) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let canonical = (try? JSONDecoder().decode(JSONValue.self, from: doc)).flatMap { try? encoder.encode($0) } ?? doc
+        let digest = SHA256.hash(data: Data(name.utf8) + Data([0]) + canonical)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Events for Claude plans dated today or tomorrow that are `planned` and new, or whose content changed, since
+    /// `before`.
     /// `before == nil` (first run, or after sign-out) only records a baseline.
     static func events(before: [String: PlanReadyEntry]?, after: [String: PlanReadyEntry], plans: [ReminderPlan],
                        now: Date, timeZone: TimeZone) -> [PlanReadyEvent] {
@@ -41,8 +56,11 @@ enum PlanReadyDetector {
         for plan in plans where plan.status == .planned && (plan.date == today || plan.date == tomorrow) {
             let key = plan.id.wireString
             guard let entry = after[key], entry.createdBy == "claude" else { continue }
-            if let old = before[key], old.updatedAt == entry.updatedAt, old.status == entry.status,
-               old.startTime == entry.startTime { continue }
+            if let old = before[key] {
+                // Only a change to the session itself (name, exercises, sets) is news. A time, reminder or status
+                // edit, often the user's own on another device, is not; neither is a snapshot from an earlier build.
+                guard let oldContent = old.content, let newContent = entry.content, oldContent != newContent else { continue }
+            }
             if let group = plan.variantGroup {
                 guard seenGroups.insert("\(plan.date)|\(group)").inserted else { continue }
             }

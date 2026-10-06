@@ -59,12 +59,41 @@ import UserNotifications
         let requests = WorkoutReminderScheduler.requests(plans: [gym, home], now: now, timeZone: tz)
         let r = try #require(requests.first)
         #expect(requests.count == 1)
-        #expect(r.identifier == "plan.remind.2026-10-05")
+        #expect(r.identifier == "plan.remind.2026-10-05.2026-10-05")   // date, then group
         #expect(r.fireDate == GTGTestSupport.utc("2026-10-05T06:00:00Z"))   // both 17:00
         #expect(r.isVariantGroup)
         #expect(Set(r.planIds) == [gym.id, home.id])
         #expect(r.body == "Pull (Gym) or Pull (Home): open Eddy to pick.")
         #expect(r.title.hasPrefix("Today's session at "))
+    }
+
+    @Test(arguments: [PlannedWorkoutStatus.started, .done])
+    func aStartedOrDoneVariantSilencesTheRestOfItsGroup(status: PlannedWorkoutStatus) {
+        let gym = plan("Pull", start: "17:30", remind: 30, status: status, group: "2026-10-05", profile: "Gym")
+        let home = plan("Pull", start: "18:00", remind: 60, group: "2026-10-05", profile: "Home")
+        #expect(WorkoutReminderScheduler.requests(plans: [gym, home], now: now, timeZone: tz).isEmpty)
+        // A skipped variant does not: the other one may still happen, and reminds on its own.
+        let skipped = plan("Pull", start: "17:30", remind: 30, status: .skipped, group: "2026-10-05", profile: "Gym")
+        #expect(WorkoutReminderScheduler.requests(plans: [skipped, home], now: now, timeZone: tz).map(\.planIds) == [[home.id]])
+    }
+
+    @Test func aGroupLabelReusedOnAnotherDayKeepsItsOwnReminder() {
+        let plans = [plan("A", date: "2026-10-05", group: "pull"), plan("B", date: "2026-10-05", group: "pull"),
+                     plan("C", date: "2026-10-06", group: "pull"), plan("D", date: "2026-10-06", group: "pull")]
+        let ids = WorkoutReminderScheduler.requests(plans: plans, now: now, timeZone: tz).map(\.identifier)
+        #expect(Set(ids) == ["plan.remind.2026-10-05.pull", "plan.remind.2026-10-06.pull"])
+    }
+
+    @Test func snoozesOfPlansNoLongerPlannedAreRemoved() {
+        let live = UUID()
+        let gone = UUID()
+        let pending: [(identifier: String, planIds: [UUID])] = [
+            ("plan.remind.a.snooze", [gone]),
+            ("plan.remind.b.snooze", [live, gone]),   // a variant group with one variant still planned
+            ("plan.remind.c", [gone]),                 // scheduled reminders are replaced by the reschedule itself
+            ("gtgsnooze.1", []),
+        ]
+        #expect(NotificationCoordinator.staleReminderSnoozes(pending, planned: [live]) == ["plan.remind.a.snooze"])
     }
 
     @Test func twoSeparateSessionsOnOneDayRemindSeparately() {
@@ -107,9 +136,10 @@ import UserNotifications
                      variantGroup: nil, rationale: "Lats 92% recovered.", exerciseCount: 4, setCount: 12, profileName: nil)
     }
 
-    func snapshot(_ plans: [ReminderPlan], updated: Date = t0, by: String = "claude") -> [String: PlanReadyEntry] {
+    func snapshot(_ plans: [ReminderPlan], updated: Date = t0, by: String = "claude", content: String = "v1") -> [String: PlanReadyEntry] {
         PlanReadyDetector.snapshot(of: plans, updatedAt: Dictionary(uniqueKeysWithValues: plans.map { ($0.id, updated) }),
-                                   createdBy: Dictionary(uniqueKeysWithValues: plans.map { ($0.id, by) }))
+                                   createdBy: Dictionary(uniqueKeysWithValues: plans.map { ($0.id, by) }),
+                                   content: Dictionary(uniqueKeysWithValues: plans.map { ($0.id, content) }))
     }
 
     @Test func firstRunOnlyRecordsABaseline() {
@@ -148,11 +178,33 @@ import UserNotifications
         #expect(PlanReadyDetector.events(before: [:], after: snapshot([later]), plans: [later], now: now, timeZone: tz).isEmpty)
     }
 
-    @Test func aChangedPlanIsAnnouncedAgain() {
+    @Test func aPlanWhoseSessionChangedIsAnnouncedAgain() {
         let p = plan()
-        let events = PlanReadyDetector.events(before: snapshot([p]), after: snapshot([p], updated: t0.addingTimeInterval(60)),
+        let events = PlanReadyDetector.events(before: snapshot([p]),
+                                              after: snapshot([p], updated: t0.addingTimeInterval(60), content: "v2"),
                                               plans: [p], now: now, timeZone: tz)
         #expect(events.count == 1)
+    }
+
+    @Test func aTimeReminderOrStatusOnlyEditIsSilent() {
+        // e.g. the user's own "Time and reminder…" edit on another device, synced here.
+        let before = plan()
+        let after = plan(before.id, start: "17:30", remind: 30)
+        #expect(PlanReadyDetector.events(before: snapshot([before]), after: snapshot([after], updated: t0.addingTimeInterval(60)),
+                                         plans: [after], now: now, timeZone: tz).isEmpty)
+        // A snapshot stored by an earlier build (no content) only becomes the new baseline.
+        let legacy = [before.id.wireString: PlanReadyEntry(updatedAt: t0, createdBy: "claude", status: "planned", startTime: nil)]
+        #expect(PlanReadyDetector.events(before: legacy, after: snapshot([before], content: "v2"), plans: [before],
+                                         now: now, timeZone: tz).isEmpty)
+    }
+
+    @Test func theFingerprintIgnoresKeyOrderButNotContent() {
+        let a = Data(#"{"v":1,"blocks":[{"kind":"main","items":[]}]}"#.utf8)
+        let b = Data(#"{"blocks":[{"items":[],"kind":"main"}],"v":1}"#.utf8)
+        let c = Data(#"{"v":1,"blocks":[{"kind":"cooldown","items":[]}]}"#.utf8)
+        #expect(PlanReadyDetector.fingerprint(name: "Pull", doc: a) == PlanReadyDetector.fingerprint(name: "Pull", doc: b))
+        #expect(PlanReadyDetector.fingerprint(name: "Pull", doc: a) != PlanReadyDetector.fingerprint(name: "Pull", doc: c))
+        #expect(PlanReadyDetector.fingerprint(name: "Pull", doc: a) != PlanReadyDetector.fingerprint(name: "Push", doc: a))
     }
 
     @Test func noPlanReadyWhenTheReminderFiresWithin15Minutes() {

@@ -25,8 +25,11 @@ struct NotificationLifecycleModifier: ViewModifier {
     /// Changes with anything a plan's reminder, plan-ready or GTG hold depends on.
     private var planSignature: [String] {
         let today = TodayPlanner.localDateString(.now, timeZone: app.timeZone)
-        let last = TodayPlanner.addDays(today, WorkoutReminderScheduler.lookaheadDays)
-        return plans.filter { $0.date >= today && $0.date <= last }.map {
+        // Reminders look 3 days ahead; GTG holds from yesterday to as far as the longest prompt horizon reaches.
+        let first = TodayPlanner.addDays(today, -1)
+        let holdDays = GTGHoldPlanner.Settings(horizonHours: NotificationPrefs.Range.horizonH.upperBound).lookaheadDays
+        let last = TodayPlanner.addDays(today, max(WorkoutReminderScheduler.lookaheadDays, holdDays))
+        return plans.filter { $0.date >= first && $0.date <= last }.map {
             "\($0.id.wireString)|\($0.date)|\($0.status)|\($0.startTime ?? "-")|\($0.remindBeforeMin ?? -1)|\($0.updatedAt.timeIntervalSince1970)"
         }
     }

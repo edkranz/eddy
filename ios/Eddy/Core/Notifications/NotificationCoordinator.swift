@@ -84,7 +84,13 @@ final class NotificationCoordinator {
         categories.insert(WorkoutReminderScheduler.category(snoozeMin: prefs.reminderSnoozeMin))
         center.setCategories(categories)
 
-        let pending = await center.pendingRequests().map(\.identifier)
+        let pendingRequests = await center.pendingRequests()
+        // A reminder's "In N min" copy goes too once its plan is started, done, skipped or deleted.
+        let staleSnoozes = Self.staleReminderSnoozes(
+            pendingRequests.map { ($0.identifier, WorkoutReminderScheduler.planIds(from: $0.content.userInfo)) },
+            planned: plannedIds(Set(pendingRequests.flatMap { WorkoutReminderScheduler.planIds(from: $0.content.userInfo) })))
+        center.removePending(staleSnoozes)
+        let pending = pendingRequests.map(\.identifier).filter { !staleSnoozes.contains($0) }
         let ours = pending.filter(Self.isScheduledReminder)
         guard status == .authorized || status == .provisional, prefs.schedulesReminders,
               NotificationDeviceSettings.deliversOnThisDevice(defaults) else {
@@ -103,7 +109,25 @@ final class NotificationCoordinator {
         }
     }
 
-    /// Scheduled reminders (their one-off snoozes stay until they fire).
+    /// The ids among `ids` of live plans that are still `planned`.
+    private func plannedIds(_ ids: Set<UUID>) -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        let planned = PlannedWorkoutStatus.planned.rawValue
+        let rows = (try? context.fetch(FetchDescriptor<PlannedWorkout>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.status == planned }))) ?? []
+        return Set(rows.map(\.id)).intersection(ids)
+    }
+
+    /// Pending reminder snoozes (`plan.remind.….snooze`) none of whose plans is still planned.
+    static func staleReminderSnoozes(_ pending: [(identifier: String, planIds: [UUID])], planned: Set<UUID>) -> [String] {
+        pending.filter { item in
+            item.identifier.hasPrefix(NotificationIdentifiers.planReminder)
+                && item.identifier.hasSuffix(NotificationIdentifiers.planReminderSnoozeSuffix)
+                && !item.planIds.contains { planned.contains($0) }
+        }.map(\.identifier)
+    }
+
+    /// Scheduled reminders (their one-off snoozes stay until they fire, or until their plan is no longer planned).
     static func isScheduledReminder(_ identifier: String) -> Bool {
         identifier.hasPrefix(NotificationIdentifiers.planReminder)
             && !identifier.hasSuffix(NotificationIdentifiers.planReminderSnoozeSuffix)
@@ -122,7 +146,9 @@ final class NotificationCoordinator {
         let after = PlanReadyDetector.snapshot(
             of: plans,
             updatedAt: Dictionary(rows.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { first, _ in first }),
-            createdBy: Dictionary(rows.map { ($0.id, $0.createdBy) }, uniquingKeysWith: { first, _ in first }))
+            createdBy: Dictionary(rows.map { ($0.id, $0.createdBy) }, uniquingKeysWith: { first, _ in first }),
+            content: Dictionary(rows.map { ($0.id, PlanReadyDetector.fingerprint(name: $0.name, doc: $0.docData)) },
+                                uniquingKeysWith: { first, _ in first }))
         let events = PlanReadyDetector.events(before: PlanReadyDetector.load(defaults), after: after, plans: plans,
                                               now: now, timeZone: timeZone)
         PlanReadyDetector.store(after, in: defaults)
@@ -135,7 +161,8 @@ final class NotificationCoordinator {
     func acknowledgeLocalEdit(_ plan: PlannedWorkout) {
         guard var snapshot = PlanReadyDetector.load(defaults) else { return }
         snapshot[plan.id.wireString] = PlanReadyEntry(updatedAt: plan.updatedAt, createdBy: plan.createdBy,
-                                                      status: plan.status, startTime: plan.startTime)
+                                                      status: plan.status, startTime: plan.startTime,
+                                                      content: PlanReadyDetector.fingerprint(name: plan.name, doc: plan.docData))
         PlanReadyDetector.store(snapshot, in: defaults)
     }
 

@@ -57,6 +57,8 @@ struct GTGProgramEditorView: View {
             }
         }
         .navigationTitle(program == nil ? "New GTG program" : "Edit GTG program")
+        // Save asks for permission and closes this screen: the explanation waits until it is gone.
+        .notificationPrimer(presents: false)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save).disabled(draft.validationMessage != nil)

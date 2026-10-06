@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// What the Today tab needs from the app shell. AppModel conforms in AppModel+Today.swift; tests use a fake.
 @MainActor
@@ -52,17 +53,35 @@ struct TodayActions {
     }
 
     /// "Time and reminder…" (notifications §6.7): same rules as the server (§6.3). Only a `planned` plan changes; no
-    /// time means no reminder.
+    /// time means no reminder. The planned variants of the same session (same date and `variant_group`) change with
+    /// it: they share one reminder, so they must share one time.
     func setTime(_ plan: PlannedWorkout, startTime: String?, remindBeforeMin: Int?) throws {
         guard plan.statusValue == .planned else { throw TodayActionError.notStartable(plan.statusValue) }
         if let startTime, NotificationScheduler.minutes(fromHHMM: startTime) == nil { throw TodayActionError.invalidTime }
         if remindBeforeMin != nil, startTime == nil { throw TodayActionError.reminderNeedsTime }
-        if let minutes = remindBeforeMin, !(0...1440).contains(minutes) { throw TodayActionError.invalidTime }
-        guard plan.startTime != startTime || plan.remindBeforeMin != remindBeforeMin else { return }
-        plan.startTime = startTime
-        plan.remindBeforeMin = remindBeforeMin
-        plan.touch()
-        host.syncSoon()
+        if let minutes = remindBeforeMin, !PlanTime.remindBeforeRange.contains(minutes) { throw TodayActionError.invalidTime }
+        var changed = false
+        for target in [plan] + Self.plannedVariants(of: plan)
+        where target.startTime != startTime || target.remindBeforeMin != remindBeforeMin {
+            target.startTime = startTime
+            target.remindBeforeMin = remindBeforeMin
+            target.touch()
+            changed = true
+        }
+        if changed { host.syncSoon() }
+    }
+
+    /// The other live, `planned` plans of `plan`'s variant group on its date (empty outside a group).
+    static func plannedVariants(of plan: PlannedWorkout) -> [PlannedWorkout] {
+        guard plan.variantGroup != nil, let context = plan.modelContext else { return [] }
+        let group: String? = plan.variantGroup
+        let date = plan.date
+        let id = plan.id
+        let planned = PlannedWorkoutStatus.planned.rawValue
+        let rows = (try? context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.date == date && $0.variantGroup == group && $0.status == planned && $0.id != id
+        }))) ?? []
+        return rows
     }
 
     func restore(_ plan: PlannedWorkout) {
