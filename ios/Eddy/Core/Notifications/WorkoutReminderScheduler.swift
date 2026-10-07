@@ -51,6 +51,8 @@ struct ReminderRequest: Equatable, Sendable {
     /// The plan, or every planned variant of the group (Skip today skips them all; Start opens Today to pick).
     let planIds: [UUID]
     let isVariantGroup: Bool
+    /// Fires on an earlier local date than the plan's, so it offers no Start.
+    var isDayBefore = false
 }
 
 /// Workout reminders from each plan's own `start_time` and `remind_before_min` (notifications spec §6.7). Pure.
@@ -91,7 +93,8 @@ enum WorkoutReminderScheduler {
                 identifier: NotificationIdentifiers.planReminder + plan.id.wireString,
                 fireDate: timing.fire, startsAt: timing.start,
                 title: title(name: plan.name, plan: plan, fire: timing.fire, timeZone: timeZone),
-                body: body(for: plan), planIds: [plan.id], isVariantGroup: false))
+                body: body(for: plan), planIds: [plan.id], isVariantGroup: false,
+                isDayBefore: isDayBefore(timing.fire, date: plan.date, timeZone: timeZone)))
         }
         for members in groups.values {
             let timed = members.compactMap { plan in timing(of: plan, timeZone: timeZone).map { (plan, $0) } }
@@ -106,7 +109,7 @@ enum WorkoutReminderScheduler {
                 fireDate: first.1.fire, startsAt: first.1.start,
                 title: isTomorrow ? "Tomorrow's session at \(time)" : "Today's session at \(time)",
                 body: "\(orList(options)): open Eddy to pick.",
-                planIds: members.map(\.id), isVariantGroup: true))
+                planIds: members.map(\.id), isVariantGroup: true, isDayBefore: isTomorrow))
         }
         return out.sorted { $0.fireDate < $1.fireDate }
     }
@@ -151,15 +154,33 @@ enum WorkoutReminderScheduler {
     static let planIdsKey = "plan_ids"
     static let variantKey = "is_variant_group"
 
+    /// Both reminder categories: the same day's (Start, In N min, Skip today) and the day before's.
+    static func categories(snoozeMin: Int) -> Set<UNNotificationCategory> {
+        [category(snoozeMin: snoozeMin), dayBeforeCategory(snoozeMin: snoozeMin)]
+    }
+
     static func category(snoozeMin: Int) -> UNNotificationCategory {
         let start = UNNotificationAction(identifier: startActionID, title: "Start", options: [.foreground],
                                          icon: UNNotificationActionIcon(systemImageName: "play.fill"))
-        let snooze = UNNotificationAction(identifier: snoozeActionID, title: "In \(snoozeMin) min", options: [],
-                                          icon: UNNotificationActionIcon(systemImageName: "clock"))
-        let skip = UNNotificationAction(identifier: skipActionID, title: "Skip today", options: [.destructive],
-                                        icon: UNNotificationActionIcon(systemImageName: "forward"))
-        return UNNotificationCategory(identifier: NotificationIdentifiers.planReminderCategory, actions: [start, snooze, skip],
+        return UNNotificationCategory(identifier: NotificationIdentifiers.planReminderCategory,
+                                      actions: [start, snoozeAction(snoozeMin), skipAction(title: "Skip today")],
                                       intentIdentifiers: [], options: [])
+    }
+
+    /// A reminder the day before its plan: Start would start tomorrow's session now, so it only snoozes or skips.
+    static func dayBeforeCategory(snoozeMin: Int) -> UNNotificationCategory {
+        UNNotificationCategory(identifier: NotificationIdentifiers.planReminderDayBeforeCategory,
+                               actions: [snoozeAction(snoozeMin), skipAction(title: "Skip")], intentIdentifiers: [], options: [])
+    }
+
+    private static func snoozeAction(_ snoozeMin: Int) -> UNNotificationAction {
+        UNNotificationAction(identifier: snoozeActionID, title: "In \(snoozeMin) min", options: [],
+                             icon: UNNotificationActionIcon(systemImageName: "clock"))
+    }
+
+    private static func skipAction(title: String) -> UNNotificationAction {
+        UNNotificationAction(identifier: skipActionID, title: title, options: [.destructive],
+                             icon: UNNotificationActionIcon(systemImageName: "forward"))
     }
 
     static func content(for request: ReminderRequest) -> UNMutableNotificationContent {
@@ -167,7 +188,8 @@ enum WorkoutReminderScheduler {
         content.title = request.title
         content.body = request.body
         content.sound = .default
-        content.categoryIdentifier = NotificationIdentifiers.planReminderCategory
+        content.categoryIdentifier = request.isDayBefore
+            ? NotificationIdentifiers.planReminderDayBeforeCategory : NotificationIdentifiers.planReminderCategory
         content.threadIdentifier = "plan"
         content.interruptionLevel = .active
         content.userInfo = [planIdsKey: request.planIds.map(\.wireString), variantKey: request.isVariantGroup]

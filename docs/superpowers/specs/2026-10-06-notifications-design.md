@@ -657,10 +657,13 @@ an evening lift) therefore remind separately.
 **Category `PLAN_REMINDER`.** Actions:
 
 - **Start** (`.foreground`): opens Today and starts the plan through `TodayActions.start`. For a variant group it
-  opens Today without starting, so the user can pick.
+  opens Today without starting, so the user can pick; for a plan dated another day (in the settings time zone) too.
 - **In N min** (`workout_reminders.snooze_min`, default 15): a one-off `plan.remind.<id>.snooze` notification.
 - **Skip today** (`.destructive`, runs in the background): `TodayActions.skip` for the plan or each variant, then
   `requestSync()`.
+
+**Category `PLAN_REMINDER.day_before`.** A reminder that fires on an earlier local date than its plan (e.g.
+`remind_before_min` 1440) uses it: **In N min** and **Skip**, no Start, which would start tomorrow's session now.
 
 | Case | Title | Body |
 |---|---|---|
@@ -1240,7 +1243,7 @@ rows pulled by an older build get the columns. Older builds keep their fixed gri
 
 - **`didReceive`** routes by category prefix:
   - `GTG_PROMPT*` → the GTG flow, plus Snooze;
-  - `PLAN_REMINDER` → Start, In 15 min, or Skip today;
+  - `PLAN_REMINDER` → Start, In 15 min, or Skip today (`PLAN_REMINDER.day_before`: In 15 min or Skip);
   - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`.
 - **`willPresent`**, in the foreground:
   - GTG prompts show a banner with sound;

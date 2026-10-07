@@ -91,7 +91,7 @@ final class EddyNotificationDelegate: NSObject, @preconcurrency UNUserNotificati
         let category = request.content.categoryIdentifier
         if NotificationIdentifiers.isGTGCategory(category) {
             await handleGTG(response, center: center)
-        } else if category == NotificationIdentifiers.planReminderCategory {
+        } else if NotificationIdentifiers.isPlanReminderCategory(category) {
             await handleReminder(response, center: center)
         } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
                   let route = Self.route(identifier: request.identifier, category: category, programs: nil) {

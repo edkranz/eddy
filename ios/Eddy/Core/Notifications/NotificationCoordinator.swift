@@ -78,9 +78,9 @@ final class NotificationCoordinator {
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? []
         var categories = await center.categories()
         categories = categories.filter {
-            $0.identifier != NotificationIdentifiers.planReminderCategory && !NotificationIdentifiers.isGTGCategory($0.identifier)
+            !NotificationIdentifiers.isPlanReminderCategory($0.identifier) && !NotificationIdentifiers.isGTGCategory($0.identifier)
         }
-        categories.insert(WorkoutReminderScheduler.category(snoozeMin: prefs.reminderSnoozeMin))
+        categories.formUnion(WorkoutReminderScheduler.categories(snoozeMin: prefs.reminderSnoozeMin))
         categories.formUnion(GTGNotificationContent.categories(repCounts: Set(programs.map(\.repsPerSet)),
                                                                snoozeMin: prefs.gtgSnoozeMin))
         center.setCategories(categories)

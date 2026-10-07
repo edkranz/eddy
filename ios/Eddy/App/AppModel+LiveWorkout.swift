@@ -90,9 +90,11 @@ extension AppModel {
 
     // MARK: Plan reminders (notification actions)
 
-    /// Reminder "Start": a single plan starts like Today's Start button; a variant group opens Today to pick.
+    /// Reminder "Start": a single plan starts like Today's Start button; a variant group opens Today to pick. So does
+    /// a plan for another day (a day-before reminder from an older build, or its snooze, has Start too).
     func startPlanFromReminder(_ ids: [UUID], isVariantGroup: Bool) async {
-        guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context) else {
+        guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context),
+              plan.date == TodayPlanner.localDateString(.now, timeZone: timeZone) else {
             open(.today)
             return
         }
