@@ -9,6 +9,12 @@ import UserNotifications
 protocol RestAlertPresenting: AnyObject {
     func show(endsAt: Date, workoutName: String, detail: String)
     func cancel()
+    /// Waits until the changes asked for so far have reached iOS.
+    func settle() async
+}
+
+extension RestAlertPresenting {
+    func settle() async {}
 }
 
 /// The in-app end-of-rest alert (sound and haptic) while the app is open.
@@ -135,6 +141,12 @@ final class RestTimerController {
         }
     }
 
+    /// Waits until the rest-over notification matches the timer (a Live Activity button awaits it before its intent
+    /// returns, since iOS may suspend the app right after).
+    func alertSettled() async {
+        await presenter.settle()
+    }
+
     var isRunning: Bool { state.isRunning(at: clock()) }
     /// Running or paused.
     var isActive: Bool { state.isActive(at: clock()) }
@@ -158,24 +170,52 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
     nonisolated static let notificationId = NotificationIdentifiers.restTimer
     /// Read on every change; `AppModel` points it at the notification settings and permission.
     var config: @MainActor () -> RestAlertConfig
+    private let center: any NotificationCenterClient
+    /// The last queued change. Each waits for the one before, so a cancel is never overtaken by an earlier show's add.
+    private var queue: Task<Void, Never>?
 
-    init(config: @escaping @MainActor () -> RestAlertConfig = { RestAlertConfig() }) {
+    init(center: any NotificationCenterClient = SystemNotificationCenterClient(),
+         config: @escaping @MainActor () -> RestAlertConfig = { RestAlertConfig() }) {
+        self.center = center
         self.config = config
     }
 
+    /// Seconds until the alert fires: `leadSeconds` before the rest ends, but at least 1 s, so a rest shorter than
+    /// the lead still alerts. Nil once the rest is within a second of its end.
+    static func fireInterval(remaining: TimeInterval, leadSeconds: Int) -> TimeInterval? {
+        guard remaining > 1 else { return nil }
+        return max(1, remaining - Double(leadSeconds))
+    }
+
     func show(endsAt: Date, workoutName: String, detail: String) {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
         let config = config()
-        guard config.schedules else { return }
-        let interval = endsAt.timeIntervalSinceNow - Double(config.leadSeconds)
-        guard interval > 0.5 else { return }
-        center.add(UNNotificationRequest(identifier: Self.notificationId, content: Self.content(detail: detail, config: config),
-                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)))
+        let request = config.schedules
+            ? Self.fireInterval(remaining: endsAt.timeIntervalSinceNow, leadSeconds: config.leadSeconds).map {
+                UNNotificationRequest(identifier: Self.notificationId, content: Self.content(detail: detail, config: config),
+                                      trigger: UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false))
+            }
+            : nil
+        enqueue { center in
+            center.removePending([Self.notificationId])
+            if let request { await center.add(request) }
+        }
     }
 
     func cancel() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.notificationId])
+        enqueue { center in center.removePending([Self.notificationId]) }
+    }
+
+    func settle() async {
+        await queue?.value
+    }
+
+    private func enqueue(_ work: @escaping @MainActor (any NotificationCenterClient) async -> Void) {
+        let previous = queue
+        let center = self.center
+        queue = Task { @MainActor in
+            await previous?.value
+            await work(center)
+        }
     }
 
     static func content(detail: String, config: RestAlertConfig) -> UNMutableNotificationContent {

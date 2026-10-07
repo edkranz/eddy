@@ -164,7 +164,13 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func completeSet(workoutId: String, setId: String) async {
-        guard let session = sessionForIntent(workoutId), let id = UUID(uuidString: setId) else { return }
+        if let session = sessionForIntent(workoutId), let id = UUID(uuidString: setId) {
+            complete(id, in: session)
+        }
+        await settleIntent()
+    }
+
+    private func complete(_ id: UUID, in session: WorkoutSession) {
         for wex in session.exercises {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
@@ -185,23 +191,32 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func skip(workoutId: String, setId: String?) async {
-        guard let session = sessionForIntent(workoutId) else { return }
-        if restTimer.isActive {
-            restTimer.skip()
-        } else if let setId, let id = UUID(uuidString: setId) {
-            session.skipSet(id)
+        if let session = sessionForIntent(workoutId) {
+            if restTimer.isActive {
+                restTimer.skip()
+            } else if let setId, let id = UUID(uuidString: setId) {
+                session.skipSet(id)
+            }
+            refreshWorkoutActivity()
         }
-        refreshWorkoutActivity()
+        await settleIntent()
     }
 
     func adjustRest(workoutId: String, seconds: Int) async {
-        guard sessionForIntent(workoutId) != nil else { return }
-        restTimer.adjust(by: seconds)
+        if sessionForIntent(workoutId) != nil { restTimer.adjust(by: seconds) }
+        await settleIntent()
     }
 
     func toggleRestPause(workoutId: String) async {
-        guard sessionForIntent(workoutId) != nil else { return }
-        restTimer.togglePause()
+        if sessionForIntent(workoutId) != nil { restTimer.togglePause() }
+        await settleIntent()
+    }
+
+    /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
+    /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
+    private func settleIntent() async {
+        await workoutActivity.flushNow()
+        await restTimer.alertSettled()
     }
 
     func logGTGSet(programId: String) async {
