@@ -37,6 +37,8 @@ patterns=(
   # Icons size through Font.eddyIcon (Shared/Design), not Font.system.
   'Font\.system\('
   'UIFont\.systemFont'
+  # Only upright JetBrains Mono faces are bundled: no synthesised italics.
+  '\.italic\('
   # Eddy draws no radius, cards or materials.
   'cornerRadius'
   'RoundedRectangle'

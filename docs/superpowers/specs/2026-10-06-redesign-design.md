@@ -149,7 +149,8 @@ ExtraBold 800.
 - Static files avoid relying on variable-font instance names. If the variable TTF turns out to resolve its weights
   through `Font.custom(…).weight(…)` on iOS 26, it can replace them.
 
-Every role is `Font.custom(face, size:, relativeTo:)`, so Dynamic Type scales it. Labels use `.textCase(.uppercase)` and
+Every role is `Font.custom(face, size:, relativeTo:)`, so Dynamic Type scales it. No italic face is bundled, so
+nothing is set in italics (notes are `caption` `ink2`). Labels use `.textCase(.uppercase)` and
 `.tracking`, never uppercase strings.
 
 | Role (`EddyTextStyle`) | Replaces | Weight | Size / leading (pt) | Tracking | Use |

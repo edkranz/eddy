@@ -200,7 +200,8 @@ struct PlanExerciseRow: View {
                         Text(line).eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let notes = item.notes, !notes.isEmpty {
-                        Text(notes).eddyText(.caption).foregroundStyle(.ink2).italic()
+                        // No italic: JetBrains Mono ships upright faces only (spec §5); the note is caption ink2.
+                        Text(notes).eddyText(.caption).foregroundStyle(.ink2)
                     }
                 }
                 Spacer(minLength: 8)
