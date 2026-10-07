@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { refreshDuplicatesFor } from '../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
@@ -15,8 +16,14 @@ import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
 const validDoc = (row: Record<string, unknown>) =>
   !('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc';
+/**
+ * A full ISO-8601 instant: a real date, a time with seconds, and Z or a ±HH:MM offset (what the app sends, and what
+ * update_gtg_program accepts). Date() alone would also read '1', a bare date or a local time with no offset.
+ */
+const IsoInstant = z.string().datetime({ offset: true });
 /** A column the row leaves out is fine (the server keeps its value); one that is present must be null or an ISO instant. */
-const validIso = (row: Record<string, unknown>, col: string) => !(col in row) || row[col] === null || toIso(row[col]) !== null;
+const validIso = (row: Record<string, unknown>, col: string) =>
+  !(col in row) || row[col] === null || (IsoInstant.safeParse(row[col]).success && toIso(row[col]) !== null);
 /**
  * Notifications §6.3: start_time is null or 'HH:MM'; remind_before_min is null or 0..1440 and needs start_time. An app
  * that sends remind_before_min always sends start_time with it, so a non-null reminder without a start time in the

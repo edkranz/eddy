@@ -1263,13 +1263,14 @@ All of these store, validate and return data. None adds server-initiated work.
 - `user_settings`:
   - add `notifications` to the columns, as JSON;
   - validator: null or `NotificationPrefs`, with lenient unknown keys; failure reason `invalid_notifications`.
-- `gtg_programs`: add `paused_until`. Validator: null or an ISO instant.
+- `gtg_programs`: add `paused_until`. Validator: null or a full ISO-8601 instant (date, time with seconds, and `Z`
+  or a `±HH:MM` offset; a bare date, a local time or a number is rejected), stored normalised to UTC.
 - `gtg_programs` (§9.8, migration `0015_gtg_schedule_mode.sql`): add `schedule_mode` (`'rest'` | `'fit_window'`,
   NOT NULL DEFAULT `'rest'`; reason `invalid_schedule_mode`) and `min_spacing_min` (integer 10–240, NOT NULL DEFAULT
   30; reason `invalid_min_spacing`). A row that omits them keeps the stored values.
 - `gtg_sets`:
   - add `prompt_at`, and set `naturalKey: ['program_id', 'prompt_at']`;
-  - validator: null or an ISO instant;
+  - validator: null or a full ISO-8601 instant, as for `paused_until`;
   - a new answer to a prompt another live set already answered is rejected as `duplicate: prompt already answered by
     <id>` (§9.3, `sync/gtg-prompts.ts`).
 - `planned_workouts`: add `start_time` and `remind_before_min`. Validator per §6.3.
