@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Free signing (EDDY_FREE_SIGNING = YES, Config/Base.xcconfig): no App Group. Nothing reads the group container. -->
+<!-- Free signing (EDDY_FREE_SIGNING = YES, Config/Base.xcconfig): no App Group. The Live Activities find no group
+     container (EddySharedAppearance.groupDefaults() is nil) and follow the lock screen's light or dark look. -->
 <plist version="1.0">
 <dict/>
 </plist>

@@ -300,7 +300,7 @@ private struct EddyCheckboxStyle: ButtonStyle {
     }
 }
 
-/// The drawn box (also used by the Live Activities' finished state, without the button).
+/// The drawn box, without the button. (The Live Activities draw their own `CheckedBox`: this file is app-only.)
 struct EddyCheckboxBox: View {
     let isOn: Bool
     var isPressed = false

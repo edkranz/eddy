@@ -41,7 +41,7 @@ struct WorkoutLiveActivity: Widget {
                                 Text(detail).font(.eddy(.body)).lineLimit(2)
                             }
                             if let footnote = now.footnote {
-                                Text(footnote).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
+                                Text(footnote).font(.eddy(.caption)).activitySecondary().lineLimit(1)
                             }
                         }
                         Spacer(minLength: 4)
@@ -124,9 +124,9 @@ private struct WorkoutLockScreenView: View {
                 Spacer()
                 if now.kind != .finished {
                     Text("\(state.completedSets)/\(state.totalSets) sets ·")
-                        .font(.eddy(.caption)).foregroundStyle(.ink2)
+                        .font(.eddy(.caption)).activitySecondary()
                     Text(context.attributes.startedAt, style: .timer)
-                        .font(.eddy(.caption)).foregroundStyle(.ink2)
+                        .font(.eddy(.caption)).activitySecondary()
                         .frame(maxWidth: 64, alignment: .trailing)
                 }
             }
@@ -142,7 +142,7 @@ private struct WorkoutLockScreenView: View {
                         Text(detail).font(.eddy(.body)).lineLimit(2)
                     }
                     if let footnote = now.footnote {
-                        Text(footnote).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
+                        Text(footnote).font(.eddy(.caption)).activitySecondary().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)

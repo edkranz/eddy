@@ -10,11 +10,13 @@ import WidgetKit
 /// buttons to match.
 struct LiveActivityLockScreen<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @ViewBuilder var content: Content
 
     var body: some View {
         let shared = EddySharedAppearance.read(from: EddySharedAppearance.groupDefaults())
         let palette = EddySharedAppearance.liveActivityPalette(shared: shared, lockScreen: colorScheme)
+            .withIncreasedContrast(contrast == .increased)
         content
             .environment(\.eddyPalette, palette)
             .foregroundStyle(palette.ink)
@@ -35,6 +37,24 @@ extension View {
     }
 }
 
+/// Secondary text in the Live Activities: the injected palette's `ink2` as a plain `Color`. The widget extension's
+/// views are archived and drawn by the system, so they stick to concrete colours rather than the app's environment-
+/// resolved `EddyToken` style.
+struct ActivitySecondaryStyle: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(palette.ink2)
+    }
+}
+
+extension View {
+    /// `ink2` from the palette the lock screen or island injected.
+    func activitySecondary() -> some View {
+        modifier(ActivitySecondaryStyle())
+    }
+}
+
 /// The small uppercase eyebrow in `micro` `ink2`.
 struct ActivityEyebrow: View {
     let text: String
@@ -46,7 +66,7 @@ struct ActivityEyebrow: View {
     var body: some View {
         Text(text)
             .eddyText(.micro)
-            .foregroundStyle(.ink2)
+            .activitySecondary()
             .lineLimit(1)
     }
 }

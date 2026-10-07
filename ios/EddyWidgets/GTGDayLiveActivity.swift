@@ -112,7 +112,7 @@ private struct GTGRows: View {
                 HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.name).font(.eddy(.headline)).lineLimit(1)
-                        Text(row.progress).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
+                        Text(row.progress).font(.eddy(.caption)).activitySecondary().lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if now.showsTicks {
