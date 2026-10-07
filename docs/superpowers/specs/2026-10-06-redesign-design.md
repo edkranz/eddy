@@ -61,7 +61,9 @@ this iPhone's widget extension through the App Group, so the Live Activities dra
   Swift: `EddyPalette.light`, `.dark` and `.book`.
 - The root view resolves the palette and injects it with `.environment(\.eddyPalette, palette)`. `System` resolves
   from `@Environment(\.colorScheme)`.
-- The root also applies `.preferredColorScheme(...)` from the table above and `.tint(palette.ink)`.
+- The root also applies `.preferredColorScheme(...)` from the table above and `.tint(palette.ink)`, and sets every
+  window's `overrideUserInterfaceStyle` to match (`.unspecified` for System), so leaving a forced Book or Dark for
+  System always clears the override.
 - `AccentColor.colorset` is set to Book's ink (Any) and Dark's ink (Dark) as a fallback for anything outside the environment.
 - UIKit appearances (navigation bar titles, bar buttons, toolbars and the segmented control) are re-applied whenever
   the palette or the Dynamic Type size changes, to new bars and to the bars already on screen. Their fonts scale with

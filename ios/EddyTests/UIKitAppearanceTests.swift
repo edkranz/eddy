@@ -44,3 +44,23 @@ struct UIKitAppearanceTests {
         #expect(after > before)
     }
 }
+
+/// Settings → Appearance also sets the windows' interface style, so going back to System clears a forced one.
+@MainActor
+struct InterfaceStyleTests {
+    @Test func appearancesMapToInterfaceStyles() {
+        #expect(EddyAppearance.book.interfaceStyle == .light)
+        #expect(EddyAppearance.light.interfaceStyle == .light)
+        #expect(EddyAppearance.dark.interfaceStyle == .dark)
+        #expect(EddyAppearance.system.interfaceStyle == .unspecified)
+    }
+
+    @Test func applyingSetsAndClearsAWindowsOverride() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        EddyUIKitAppearance.applyInterfaceStyle(.dark, to: [window])
+        #expect(window.overrideUserInterfaceStyle == .dark)
+        EddyUIKitAppearance.applyInterfaceStyle(.system, to: [window])
+        #expect(window.overrideUserInterfaceStyle == .unspecified)
+    }
+}

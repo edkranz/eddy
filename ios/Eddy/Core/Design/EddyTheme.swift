@@ -27,6 +27,8 @@ struct EddyThemeRoot: ViewModifier {
                 EddyUIKitAppearance.apply(new.palette, typeSize: new.typeSize)
             }
             .onChange(of: appearance, initial: true) { old, new in
+                // preferredColorScheme alone may leave a forced Book or Dark on the window when going back to System.
+                EddyUIKitAppearance.applyInterfaceStyle(new)
                 let changed = Self.share(new, to: EddySharedAppearance.groupDefaults(), uiTesting: AppConfig.isUITesting)
                 // A Live Activity reads the paper only when it is drawn: update the running ones so they redraw.
                 if changed && old != new { onShare() }
@@ -152,6 +154,15 @@ enum EddyUIKitAppearance {
         refreshVisibleViews(palette, typeSize: typeSize)
     }
 
+    /// Sets every window's interface style to the choice (System clears the override), alongside SwiftUI's
+    /// `preferredColorScheme`.
+    static func applyInterfaceStyle(_ appearance: EddyAppearance, to windows: [UIWindow]? = nil) {
+        let all = windows ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for window in all where window.overrideUserInterfaceStyle != appearance.interfaceStyle {
+            window.overrideUserInterfaceStyle = appearance.interfaceStyle
+        }
+    }
+
     private static func font(_ style: EddyTextStyle, weight: EddyWeight? = nil, cap: CGFloat,
                              _ typeSize: DynamicTypeSize) -> UIFont {
         UIFont.eddy(style, weight: weight, maximumPointSize: cap, typeSize: typeSize)
@@ -239,6 +250,17 @@ enum EddyUIKitAppearance {
         }
         for subview in view.subviews {
             visit(subview, palette, typeSize)
+        }
+    }
+}
+
+extension EddyAppearance {
+    /// The UIKit counterpart of `preferredColorScheme`: Book and Light are light, Dark is dark, System sets nothing.
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch preferredColorScheme {
+        case .light?: .light
+        case .dark?: .dark
+        default: .unspecified
         }
     }
 }
