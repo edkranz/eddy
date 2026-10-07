@@ -1,38 +1,38 @@
 import SwiftUI
 
-/// Superset colours: each label gets its own, shared by the label text and the side bracket.
-enum SupersetStyle {
-    static let palette: [Color] = [.blue, .orange, .purple, .green, .pink, .teal]
-
-    static func color(for label: String) -> Color {
-        let index = label.unicodeScalars.first.map { Int($0.value) } ?? 0
-        return palette[index % palette.count]
-    }
-}
-
-/// A List row background with the superset's side bracket on the leading edge.
+/// A List row background on paper (Grey Ledger: no hue): a superset's members carry a 2 pt ink bracket on the leading
+/// edge; `fill` paints the row (the current set's inverse block); `topRule` draws the full-bleed section rule above an
+/// exercise.
 struct SupersetRowBackground: View {
     let label: String?
     var fill: Color?
+    var topRule = false
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         ZStack(alignment: .leading) {
-            Color(.secondarySystemGroupedBackground)
+            palette.paper
             if let fill { fill }
-            if let label { SupersetStyle.color(for: label).frame(width: 4) }
+            if label != nil { palette.ink.frame(width: 2) }
+        }
+        .overlay(alignment: .top) {
+            if topRule { EddyRule(.rule) }
         }
     }
 }
 
-/// "Superset A" in the superset's colour, for section headers.
+/// "SUPERSET A": the letter with a bracket glyph, for section headers.
 struct SupersetLabel: View {
     let label: String
 
     var body: some View {
-        Label("Superset \(label)", systemImage: "link")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(SupersetStyle.color(for: label))
-            .textCase(nil)
+        HStack(spacing: 6) {
+            Text("┌").eddyText(.label).accessibilityHidden(true)
+            Text("Superset \(label)").eddyText(.label)
+        }
+        .foregroundStyle(.ink)
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -58,26 +58,26 @@ struct SupersetPickerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                EddyListSection {
                     ForEach(candidates) { c in
                         Button {
                             if selected.contains(c.id) { selected.remove(c.id) } else { selected.insert(c.id) }
                         } label: {
                             HStack {
-                                Text(c.name).foregroundStyle(.primary)
+                                Text(c.name).foregroundStyle(.ink)
                                 Spacer()
                                 if selected.contains(c.id) {
-                                    Image(systemName: "checkmark").foregroundStyle(Color.accentColor).fontWeight(.semibold)
+                                    Image(systemName: "checkmark").foregroundStyle(.ink).fontWeight(.semibold)
                                 }
                             }
                         }
-                        .tint(.primary)
                         .accessibilityIdentifier("supersetPick-\(c.name)")
                     }
                 } footer: {
                     Text("Done back to back. Rest after the last one.")
                 }
             }
+            .eddyList()
             .navigationTitle("Superset")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

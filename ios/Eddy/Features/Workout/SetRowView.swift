@@ -1,6 +1,51 @@
 import SwiftUI
 
-/// One set: type menu, previous performance, inputs by tracking type, RIR, done tick.
+/// The set table's columns (Grey Ledger §7.8): Set, Previous (flex), the inputs, RIR, Done.
+enum SetTable {
+    static let set: CGFloat = 32
+    static let previous: CGFloat = 64
+    static let field: CGFloat = 56
+    static let rir: CGFloat = 34
+    static let done: CGFloat = 44
+    static let spacing: CGFloat = 6
+
+    /// The input columns' headers for a tracking type ("KG", "REPS"…), in row order.
+    static func inputHeaders(_ tracking: TrackingType, weightUnit: String, distanceUnit: String) -> [String] {
+        switch tracking {
+        case .weightReps, .repsPerSide: [weightUnit, "Reps"]
+        case .bodyweightReps: ["Load", "Reps"]
+        case .hold, .holdPerSide, .duration: ["Sec"]
+        case .distanceDuration: [distanceUnit, "Sec"]
+        }
+    }
+}
+
+/// The set table's header row: SET  PREVIOUS  KG  REPS  RIR, in `micro` `ink2`.
+struct SetTableHeader: View {
+    let tracking: TrackingType
+    let formatter: UnitFormatter
+    var showRIR = false
+
+    var body: some View {
+        HStack(spacing: SetTable.spacing) {
+            Text("Set").frame(width: SetTable.set, alignment: .leading)
+            Text("Previous").frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
+            ForEach(SetTable.inputHeaders(tracking, weightUnit: formatter.weightUnit,
+                                          distanceUnit: formatter.system == .metric ? "km" : "mi"), id: \.self) { title in
+                Text(title).frame(width: SetTable.field)
+            }
+            if showRIR { Text("RIR").frame(width: SetTable.rir) }
+            Text("Done").frame(width: SetTable.done)
+        }
+        .eddyText(.micro)
+        .foregroundStyle(.ink2)
+        .lineLimit(1)
+        .accessibilityHidden(true)
+    }
+}
+
+/// One set: type menu, previous performance, inputs by tracking type, RIR, and the done checkbox. The current set (the
+/// next to do) is an inverse row.
 struct SetRowView: View {
     let set: WorkoutSet
     let label: String
@@ -17,7 +62,10 @@ struct SetRowView: View {
     var supersetLabel: String?
     /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
     var showRIR = false
+    /// The next set to do: the whole row is inverse (Grey Ledger §7.8).
+    var isCurrent = false
     let onCompleted: () -> Void
+    @Environment(\.eddyPalette) private var palette
 
     /// Same rule as the engine's load grid (backend/src/engine/progression.ts loadGrid): barbell wins.
     static func isDumbbellTotal(equipment: [String]?) -> Bool {
@@ -31,16 +79,17 @@ struct SetRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: SetTable.spacing) {
             typeMenu
             previousText
             inputs
             if showRIR { rirMenu }
-            Spacer(minLength: 0)
             doneButton
         }
-        .font(.subheadline)
-        .listRowBackground(SupersetRowBackground(label: supersetLabel, fill: set.isCompleted ? Color.green.opacity(0.15) : nil))
+        .eddyText(.data)
+        .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
+        .environment(\.eddyOnInverse, isCurrent)
+        .listRowBackground(SupersetRowBackground(label: supersetLabel, fill: isCurrent ? palette.inverseBg : nil))
     }
 
     // MARK: Pieces
@@ -58,10 +107,12 @@ struct SetRowView: View {
             Toggle("Max test", isOn: Binding(get: { set.isMaxTest }, set: { v in edit { $0.isMaxTest = v } }))
         } label: {
             Text(label + (set.setSide.map { $0 == .left ? "L" : "R" } ?? ""))
-                .font(.subheadline.bold())
-                .frame(width: 30, height: 30)
-                .background(.quaternary, in: .rect(cornerRadius: 6))
+                .eddyText(.data)
+                .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
+                .frame(width: SetTable.set, height: EddyLayout.minTap, alignment: .leading)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("Set \(label), \(set.setType.title)")
         .accessibilityIdentifier("setType-\(idSuffix)")
     }
 
@@ -74,11 +125,11 @@ struct SetRowView: View {
             }
         } label: {
             Text(previous.map { PreviousPerformance.describe($0, tracking: tracking, formatter: formatter, showRIR: showRIR) } ?? "–")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .eddyText(.caption)
+                .foregroundStyle(isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-                .frame(width: 76, alignment: .leading)
+                .frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("previous-\(idSuffix)")
@@ -88,25 +139,26 @@ struct SetRowView: View {
     private var inputs: some View {
         switch tracking {
         case .weightReps:
-            weightInput(\.weightKg, id: "weight")
-            repsInput
+            weightInput(\.weightKg, id: "weight").frame(width: SetTable.field)
+            repsInput.frame(width: SetTable.field)
         case .bodyweightReps:
-            bodyweightLoad
-            repsInput
+            bodyweightLoad.frame(width: set.addedKg != nil || set.assistKg != nil ? SetTable.field + 24 : SetTable.field)
+            repsInput.frame(width: SetTable.field)
         case .repsPerSide:
-            weightInput(\.weightKg, id: "weight")
-            repsInput
+            weightInput(\.weightKg, id: "weight").frame(width: SetTable.field)
+            repsInput.frame(width: SetTable.field)
         case .hold, .holdPerSide:
-            secondsInput(\.holdS, id: "hold", placeholder: "sec")
+            secondsInput(\.holdS, id: "hold", placeholder: "sec").frame(width: SetTable.field)
         case .duration:
-            secondsInput(\.durationS, id: "duration", placeholder: "sec")
+            secondsInput(\.durationS, id: "duration", placeholder: "sec").frame(width: SetTable.field)
         case .distanceDuration:
             NumericField(placeholder: formatter.system == .metric ? "km" : "mi",
                          initial: set.distanceM.map { UnitFormatter.trim($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
                 edit { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
             }
+            .frame(width: SetTable.field)
             .accessibilityIdentifier("distance-\(idSuffix)")
-            secondsInput(\.durationS, id: "duration", placeholder: "sec")
+            secondsInput(\.durationS, id: "duration", placeholder: "sec").frame(width: SetTable.field)
         }
     }
 
@@ -139,8 +191,18 @@ struct SetRowView: View {
     }
 
     /// Bodyweight, +added weight, or −assist (band picker from Settings).
-    @ViewBuilder
     private var bodyweightLoad: some View {
+        HStack(spacing: 2) {
+            bodyweightMenu
+            if set.addedKg != nil {
+                weightInput(\.addedKg, id: "added")
+            } else if set.assistKg != nil {
+                weightInput(\.assistKg, id: "assist")
+            }
+        }
+    }
+
+    private var bodyweightMenu: some View {
         Menu {
             Button("Bodyweight") { edit { $0.addedKg = nil; $0.assistKg = nil } }
             Button("Added weight") { edit { $0.addedKg = $0.addedKg ?? 0; $0.assistKg = nil } }
@@ -154,15 +216,13 @@ struct SetRowView: View {
             }
         } label: {
             Text(set.addedKg != nil ? "+" : set.assistKg != nil ? "−" : "BW")
-                .frame(width: 28, height: 30)
-                .background(.quaternary, in: .rect(cornerRadius: 6))
+                .eddyText(.caption, weight: .bold)
+                .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
+                .frame(minWidth: 22, minHeight: EddyLayout.minTap)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel(set.addedKg != nil ? "Added weight" : set.assistKg != nil ? "Assisted" : "Bodyweight")
         .accessibilityIdentifier("bwLoad-\(idSuffix)")
-        if set.addedKg != nil {
-            weightInput(\.addedKg, id: "added")
-        } else if set.assistKg != nil {
-            weightInput(\.assistKg, id: "assist")
-        }
     }
 
     private var rirMenu: some View {
@@ -172,16 +232,26 @@ struct SetRowView: View {
                 Button(r == 5 ? "5+" : "\(r)") { edit { $0.rir = r } }
             }
         } label: {
-            Text(set.rir.map { $0 >= 5 ? "5+" : "\($0)" } ?? (set.targetRir.map { "@\($0)" } ?? "RIR"))
-                .foregroundStyle(set.rir == nil ? .secondary : .primary)
-                .frame(width: 36, height: 30)
-                .background(.quaternary, in: .rect(cornerRadius: 6))
+            // RIR stays ink (Grey Ledger decision 2): a target is a placeholder, a logged value is data.
+            Text(set.rir.map { $0 >= 5 ? "5+" : "\($0)" } ?? (set.targetRir.map { "@\($0)" } ?? "–"))
+                .eddyText(set.rir == nil ? .caption : .data)
+                .foregroundStyle(rirColor)
+                .frame(width: SetTable.rir, height: EddyLayout.minTap)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("RIR")
+        .accessibilityValue(set.rir.map { "\($0)" } ?? "not set")
         .accessibilityIdentifier("rir-\(idSuffix)")
     }
 
+    private var rirColor: Color {
+        if set.rir != nil { return isCurrent ? palette.inverseFg : palette.ink }
+        return isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2
+    }
+
+    /// The green checkbox (Grey Ledger §7.3): ticking logs the set with the sound and haptic; unticking is silent.
     private var doneButton: some View {
-        Button {
+        EddyCheckbox(isOn: set.isCompleted, onInverse: isCurrent, label: "Set \(label)") {
             if set.isCompleted {
                 try? session.uncomplete(set)
             } else {
@@ -189,12 +259,8 @@ struct SetRowView: View {
                 SoundEffects.shared.play(.setLogged)
                 onCompleted()
             }
-        } label: {
-            Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
-                .foregroundStyle(set.isCompleted ? .green : .secondary)
         }
-        .buttonStyle(.plain)
+        .frame(width: SetTable.done)
         // A crisp tap when the set is ticked (Settings → Haptics); unticking stays quiet.
         .loggedHaptic(trigger: set.isCompleted) { old, new in !old && new }
         .accessibilityIdentifier("complete-\(idSuffix)")

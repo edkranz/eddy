@@ -44,11 +44,12 @@ struct SkillStepBadgeView: View {
 
     var body: some View {
         if let info = SkillStepBadgeResolver.badge(forExercise: exerciseId, goals: goals, steps: steps, skills: skills) {
-            Label(info.text, systemImage: "figure.gymnastics")
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color.accentColor.opacity(0.15), in: Capsule())
+            Text(info.text)
+                .eddyText(.micro)
+                .foregroundStyle(.ink)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .overlay { Rectangle().strokeBorder(.ink, lineWidth: EddyStroke.frame) }
                 .accessibilityIdentifier("skill-step-badge")
         }
     }

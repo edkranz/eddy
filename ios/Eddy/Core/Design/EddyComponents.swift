@@ -2,6 +2,11 @@ import SwiftUI
 
 // Grey Ledger components (spec §7). Ink on paper: no shadows, no radius, rules and whitespace do the grouping.
 
+extension EnvironmentValues {
+    /// True inside an inverse block (the live workout's current set): inputs and glyphs draw in `inverseFg`.
+    @Entry var eddyOnInverse: Bool = false
+}
+
 // MARK: - Rules
 
 /// A line: `rule` (section hairline), `hairline` (row hairline), `dotted` (summary grid dividers) or `frame` (1 pt ink,

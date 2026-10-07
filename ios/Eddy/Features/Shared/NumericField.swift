@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Text field bound to an optional number. Keeps its own text while typing so partial input
+/// Text field bound to an optional number, drawn as a Grey Ledger input: `data` type over a 1 pt underline. Keeps its own text while typing so partial input
 /// like "62." is not reformatted, and writes the parsed value on every change.
 struct NumericField: View {
     let placeholder: String
@@ -17,12 +17,25 @@ struct NumericField: View {
         _text = State(initialValue: initial)
     }
 
+    @Environment(\.eddyPalette) private var palette
+    /// On the live workout's current set (an inverse row): paper text and underline.
+    @Environment(\.eddyOnInverse) private var onInverse
+
     var body: some View {
-        TextField(placeholder, text: $text)
+        let fg = onInverse ? palette.inverseFg : palette.ink
+        TextField(text: $text, prompt: Text(placeholder).foregroundStyle(onInverse ? palette.inverseFg.opacity(0.7) : palette.ink2)) {
+            Text(placeholder)
+        }
             .keyboardType(keyboard)
             .multilineTextAlignment(.center)
-            .textFieldStyle(.roundedBorder)
-            .frame(minWidth: 52, maxWidth: 80)
+            .textFieldStyle(.plain)
+            .font(.eddy(.data))
+            .foregroundStyle(fg)
+            .padding(.vertical, 6)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(onInverse ? palette.inverseFg.opacity(0.6) : palette.ink2).frame(height: 1)
+            }
+            .frame(minWidth: 52, maxWidth: 80, minHeight: EddyLayout.minTap)
             .onChange(of: text) { _, new in onChange(new) }
             .onChange(of: initial) { _, new in
                 if Self.parse(new) != Self.parse(text) { text = new }

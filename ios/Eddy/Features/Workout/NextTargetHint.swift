@@ -10,14 +10,10 @@ struct NextTargetHint: View {
         if let next = app.trainingState.next(for: exerciseId) {
             VStack(alignment: .leading, spacing: 2) {
                 if let target = next.nextTarget, let text = NextTargetFormatter.text(target, units: units, showRIR: app.tracksRIR) {
-                    Label(text, systemImage: "arrow.up.forward.circle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(text).eddyText(.caption).foregroundStyle(.ink2)
                 }
                 if next.deloadFlag != nil {
-                    Label("Deload suggested", systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    EddyWarning("Deload suggested", style: .caption)
                 }
             }
             .textCase(nil)
