@@ -12,6 +12,8 @@ final class FakeGTGCenter: NotificationCenterClient {
     var timeSensitive = false
     var pending: [UNNotificationRequest] = []
     var delivered: [String] = []
+    /// Delivered requests with content (`deliveredRequests`), for the stale-prompt cleanup (§9.8).
+    var deliveredRequestList: [UNNotificationRequest] = []
     var categorySet: Set<UNNotificationCategory> = []
     /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
     var yieldOnAdd = false
@@ -25,13 +27,17 @@ final class FakeGTGCenter: NotificationCenterClient {
     func requestAuthorization() async -> Bool { authorizationRequests += 1; status = .authorized; return true }
     func pendingRequests() async -> [UNNotificationRequest] { pending }
     func deliveredIdentifiers() async -> [String] { delivered }
+    func deliveredRequests() async -> [UNNotificationRequest] { deliveredRequestList }
     func add(_ request: UNNotificationRequest) async {
         if yieldOnAdd { await Task.yield() }
         pending.removeAll { $0.identifier == request.identifier }
         pending.append(request)
     }
     func removePending(_ ids: [String]) { pending.removeAll { ids.contains($0.identifier) } }
-    func removeDelivered(_ ids: [String]) { delivered.removeAll { ids.contains($0) } }
+    func removeDelivered(_ ids: [String]) {
+        delivered.removeAll { ids.contains($0) }
+        deliveredRequestList.removeAll { ids.contains($0.identifier) }
+    }
     func categories() async -> Set<UNNotificationCategory> { categorySet }
     func setCategories(_ categories: Set<UNNotificationCategory>) { categorySet = categories }
 

@@ -50,7 +50,14 @@ struct GTGProgramDetailView: View {
                 }
             }
             Section("Program") {
-                Text(GTGProgramSummary.detail(program.snapshot(exerciseName: name)))
+                let snapshot = program.snapshot(exerciseName: name)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(GTGProgramSummary.detail(snapshot))
+                    Text(GTGProgramSummary.mode(snapshot, setsPerDay: GTGProgramSummary.promptsPerDay(snapshot)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("gtgScheduleMode")
+                }
                 Button("Edit") { editing = true }
             }
             Section("Max") {

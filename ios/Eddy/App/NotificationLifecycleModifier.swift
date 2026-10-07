@@ -63,7 +63,9 @@ struct NotificationLifecycleModifier: ViewModifier {
             .onChange(of: programs.map(\.scheduleSignature)) {
                 reschedule("programs")
             }
-            .onChange(of: recentSets.map { "\($0.id.wireString)|\($0.deletedAt != nil)" }) {
+            // Any set logged, edited, deleted or pulled by sync moves the adaptive schedule (§9.8): reschedule the
+            // prompts, clear stale ones and refresh the GTG day activity.
+            .onChange(of: recentSets.map { "\($0.id.wireString)|\($0.deletedAt != nil)|\($0.at.timeIntervalSince1970)|\($0.status)" }) {
                 reschedule("gtg sets")
             }
             .onChange(of: planSignature) {

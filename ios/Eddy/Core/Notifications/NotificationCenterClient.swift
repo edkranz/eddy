@@ -26,11 +26,18 @@ protocol NotificationCenterClient: AnyObject {
     func requestAuthorization() async -> Bool
     func pendingRequests() async -> [UNNotificationRequest]
     func deliveredIdentifiers() async -> [String]
+    /// Delivered requests with their content (GTG reads `prompt_at` to clear prompts a later set made stale, §9.8).
+    func deliveredRequests() async -> [UNNotificationRequest]
     func add(_ request: UNNotificationRequest) async
     func removePending(_ ids: [String])
     func removeDelivered(_ ids: [String])
     func categories() async -> Set<UNNotificationCategory>
     func setCategories(_ categories: Set<UNNotificationCategory>)
+}
+
+extension NotificationCenterClient {
+    /// Clients that cannot read delivered content report none, so nothing is cleared.
+    func deliveredRequests() async -> [UNNotificationRequest] { [] }
 }
 
 typealias GTGNotificationCenter = NotificationCenterClient
@@ -57,6 +64,7 @@ final class SystemNotificationCenterClient: NotificationCenterClient {
     }
     func pendingRequests() async -> [UNNotificationRequest] { await center.pendingNotificationRequests() }
     func deliveredIdentifiers() async -> [String] { await center.deliveredNotifications().map(\.request.identifier) }
+    func deliveredRequests() async -> [UNNotificationRequest] { await center.deliveredNotifications().map(\.request) }
     func add(_ request: UNNotificationRequest) async { try? await center.add(request) }
     func removePending(_ ids: [String]) { center.removePendingNotificationRequests(withIdentifiers: ids) }
     func removeDelivered(_ ids: [String]) { center.removeDeliveredNotifications(withIdentifiers: ids) }

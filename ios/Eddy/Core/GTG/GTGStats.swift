@@ -50,13 +50,14 @@ enum GTGStats {
     /// a single weekday, still shows when it prompts next.
     static let nextPromptLookahead: TimeInterval = 8 * 86_400
 
-    /// The next prompt the schedule would actually send: a manual pause (`pausedUntil`), holds before planned sessions
-    /// (`holds`, from `GTGHoldPlanner.windows`) and a live workout's suppression (`suppressUntil`) all count, as in
-    /// `NotificationScheduler.prompts`.
+    /// The next prompt the schedule would actually send: the adaptive schedule from the sets logged so far (`sets`,
+    /// §9.8), a manual pause (`pausedUntil`), holds before planned sessions (`holds`, from `GTGHoldPlanner.windows`) and
+    /// a live workout's suppression (`suppressUntil`) all count, as in `NotificationScheduler.prompts`.
     static func nextPrompt(for programs: [GTGProgramSnapshot], now: Date, timeZone: TimeZone,
-                           holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil) -> Date? {
+                           holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil,
+                           sets: [GTGSetSnapshot] = []) -> Date? {
         NotificationScheduler.prompts(for: programs, from: now, timeZone: timeZone, horizon: nextPromptLookahead, limit: 1,
-                                      suppressUntil: suppressUntil, holds: holds).first?.fireDate
+                                      suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
     }
 
     /// Today's prompts by the program's window: its implicit daily target (0 on a day it does not run). Holds and
@@ -64,13 +65,17 @@ enum GTGStats {
     static func dailyTarget(_ program: GTGProgramSnapshot, now: Date, timeZone: TimeZone) -> Int {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let day = calendar.startOfDay(for: now)
-        guard program.weekdays.contains(NotificationScheduler.isoWeekday(calendar.component(.weekday, from: day))),
-              let start = NotificationScheduler.minutes(fromHHMM: program.windowStart),
-              let end = NotificationScheduler.minutes(fromHHMM: program.windowEnd),
-              end > start, program.intervalMin > 0 else { return 0 }
-        return stride(from: start, through: end, by: program.intervalMin)
-            .filter { NotificationScheduler.wallClock($0, on: day, calendar: calendar) != nil }.count
+        return GTGSchedule.grid(program, day: calendar.startOfDay(for: now), calendar: calendar).count
+    }
+
+    /// Today's adaptive schedule for one program (§9.8) from its sets logged today (`sets` may hold other programs and
+    /// days): the prompts, the target, the sets done and, for fit_window, the sets that no longer fit.
+    static func daySchedule(_ program: GTGProgramSnapshot, sets: [GTGSetSnapshot], now: Date, timeZone: TimeZone) -> GTGDaySchedule {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = localDateString(now, calendar: calendar)
+        let answers = sets.filter { $0.programId == program.id && localDateString($0.at, calendar: calendar) == today }
+        return GTGSchedule.day(program, day: calendar.startOfDay(for: now), calendar: calendar, answers: answers)
     }
 
     /// Notifications §9.7: the programs the Today card shows: those that run today and are not paused past the end of
@@ -99,13 +104,14 @@ enum GTGStats {
 }
 
 extension GTGScheduleInput {
-    /// The next prompt for `programIds` (all programs when nil) honouring pauses, holds and an open workout, so the
-    /// Today card and the GTG screens show the time the schedule really uses.
+    /// The next prompt for `programIds` (all programs when nil) from the adaptive schedule (§9.8: today's logged sets),
+    /// honouring pauses, holds and an open workout, so the Today card, the GTG Live Activity and the GTG screens show
+    /// the time the pending notifications really use.
     func nextPrompt(now: Date, programIds: Set<UUID>? = nil) -> Date? {
         let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
                                                            timeZone: timeZone)
         return GTGStats.nextPrompt(for: chosen, now: now, timeZone: timeZone,
-                                   holds: GTGHoldPlanner.windows(holds(now: now)), suppressUntil: suppress)
+                                   holds: GTGHoldPlanner.windows(holds(now: now)), suppressUntil: suppress, sets: recentSets)
     }
 }

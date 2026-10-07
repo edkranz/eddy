@@ -5,9 +5,15 @@ struct GTGProgramDraft: Equatable {
     var repsPerSet = 5
     var windowStartMinutes = 9 * 60
     var windowEndMinutes = 17 * 60
-    var intervalMin = 60
+    var intervalMin = 60 {
+        // fit_window's minimum never exceeds the interval (the schedule would use the interval anyway).
+        didSet { minSpacingMin = minSpacingBounds.clamp(minSpacingMin) }
+    }
     var weekdays: Set<Int> = [1, 2, 3, 4, 5]
     var active = true
+    /// Notifications §9.8: rest-based by default.
+    var scheduleMode: GTGScheduleMode = .rest
+    var minSpacingMin = GTGSchedule.defaultMinSpacingMin
 
     init() {}
 
@@ -16,6 +22,7 @@ struct GTGProgramDraft: Equatable {
         windowStartMinutes = NotificationScheduler.minutes(fromHHMM: window.start) ?? windowStartMinutes
         windowEndMinutes = NotificationScheduler.minutes(fromHHMM: window.end) ?? windowEndMinutes
         intervalMin = window.intervalMin
+        minSpacingMin = minSpacingBounds.clamp(minSpacingMin)
     }
 
     init(program: GTGProgram) {
@@ -26,6 +33,8 @@ struct GTGProgramDraft: Equatable {
         intervalMin = program.intervalMin
         weekdays = Set(program.weekdays)
         active = program.active
+        scheduleMode = program.scheduleModeValue
+        minSpacingMin = minSpacingBounds.clamp(GTGSchedule.clampedMinSpacing(program.minSpacingMin))
     }
 
     var validationMessage: String? {
@@ -36,7 +45,29 @@ struct GTGProgramDraft: Equatable {
         }
         if !(15...480).contains(intervalMin) { return "Interval must be 15–480 minutes." }
         if weekdays.isEmpty { return "Pick at least one day." }
+        if !GTGSchedule.minSpacingRange.contains(minSpacingMin) { return "Minimum spacing must be 10–240 minutes." }
         return nil
+    }
+
+    /// The fit-the-window minimum the schedule uses: never more than the interval.
+    var effectiveMinSpacing: Int { min(minSpacingMin, intervalMin) }
+
+    /// The stepper's range: 10 minutes up to the interval.
+    var minSpacingBounds: ClosedRange<Int> {
+        GTGSchedule.minSpacingRange.lowerBound...max(GTGSchedule.minSpacingRange.lowerBound,
+                                                       min(intervalMin, GTGSchedule.minSpacingRange.upperBound))
+    }
+
+    /// The Schedule section's footer for the chosen mode.
+    var scheduleExplainer: String {
+        switch scheduleMode {
+        case .rest:
+            return "Log a set late or early and the next prompt still comes \(intervalMin) min after it. "
+                + "The first prompt of the day is at the window start."
+        case .fitWindow:
+            return "After each set, the \(promptsPerDay) sets of the day are re-spaced evenly to the window end, "
+                + "never closer than \(effectiveMinSpacing) min. If they no longer fit, you get fewer."
+        }
     }
 
     var promptsPerDay: Int {
@@ -63,6 +94,8 @@ struct GTGProgramDraft: Equatable {
         program.intervalMin = intervalMin
         program.weekdays = weekdays.sorted()
         program.active = active
+        program.scheduleMode = scheduleMode.rawValue
+        program.minSpacingMin = minSpacingMin
         program.touch()
     }
 
@@ -71,6 +104,11 @@ struct GTGProgramDraft: Equatable {
         return GTGProgram(exerciseId: exerciseId, repsPerSet: repsPerSet,
                           windowStart: NotificationScheduler.hhmm(fromMinutes: windowStartMinutes),
                           windowEnd: NotificationScheduler.hhmm(fromMinutes: windowEndMinutes),
-                          intervalMin: intervalMin, weekdays: weekdays.sorted(), active: active)
+                          intervalMin: intervalMin, weekdays: weekdays.sorted(), active: active,
+                          scheduleMode: scheduleMode, minSpacingMin: minSpacingMin)
     }
+}
+
+private extension ClosedRange where Bound == Int {
+    func clamp(_ value: Int) -> Int { Swift.min(Swift.max(value, lowerBound), upperBound) }
 }

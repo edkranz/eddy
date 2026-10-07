@@ -1,8 +1,9 @@
 import SwiftData
 import SwiftUI
 
-/// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to the next prompt (pauses,
-/// holds before planned sessions and an open workout count, so it is the time the schedule really uses), then a row
+/// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to the next prompt (the
+/// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
+/// time the pending notification really uses), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first List section while `GTGStats.dueToday` is not empty; each piece
@@ -125,6 +126,9 @@ struct GTGTodayCard: View {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
                             .font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
+                    if let note = shortNote(snapshot, sets: sets) {
+                        Text(note).font(.caption).foregroundStyle(.secondary)
+                    }
                     if let warning = warnings[program.id.wireString] {
                         Label(warning, systemImage: "exclamationmark.triangle")
                             .font(.caption).foregroundStyle(.secondary)
@@ -134,6 +138,17 @@ struct GTGTodayCard: View {
             tick(program, name: name)
         }
         .padding(.vertical, 4)
+    }
+
+    /// Fit the window (§9.8): while today's window is open, how many of the day's sets no longer fit at the minimum
+    /// spacing.
+    private func shortNote(_ snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot]) -> String? {
+        guard let snapshot, snapshot.scheduleMode == .fitWindow,
+              let close = PlanTime.instant(date: TodayPlanner.localDateString(.now, timeZone: timeZone),
+                                           startTime: snapshot.windowEnd, timeZone: timeZone),
+              Date.now < close else { return nil }
+        return GTGProgramSummary.shortNote(snapshot, schedule: GTGStats.daySchedule(snapshot, sets: sets, now: .now,
+                                                                                      timeZone: timeZone))
     }
 
     /// "4/9 sets · 20/45 reps today"; without a target "4 sets · 20 reps today".

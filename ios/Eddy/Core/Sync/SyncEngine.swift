@@ -19,7 +19,8 @@ final class SyncEngine {
     /// edit would clear them on the server. A changed version re-pulls everything once (see `repullIfContractChanged`).
     /// 2: notifications (user_settings.notifications, planned_workouts.start_time/remind_before_min,
     /// gtg_programs.paused_until, gtg_sets.prompt_at).
-    static let contractVersion = 2
+    /// 3: adaptive GTG schedules (gtg_programs.schedule_mode, min_spacing_min).
+    static let contractVersion = 3
     nonisolated static let contractVersionKey = "eddy.sync.contractVersion"
     static let pushBatchSize = 500
 

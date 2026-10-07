@@ -108,7 +108,8 @@ final class GTGNotificationService {
         center.setCategories(categories)
     }
 
-    /// Replaces all pending GTG prompts and hold notes with the next `horizon_h` hours of prompts. Requests other
+    /// Replaces all pending GTG prompts and hold notes with the next `horizon_h` hours of prompts, from the adaptive
+    /// schedule (§9.8: today's logged sets move them), and clears prompts a later set made stale. Requests other
     /// schedulers keep pending (rest over, guided cues, reminders, snoozes) are counted first, so the total stays
     /// under iOS's 64 pending requests (`NotificationBudget`).
     /// `requestPermissionIfNeeded` is for foreground triggers only (app open): a program created by Claude over MCP
@@ -133,7 +134,17 @@ final class GTGNotificationService {
         if status == .notDetermined, requestPermissionIfNeeded, !input.programs.isEmpty, input.prefs.schedulesGTG {
             await permissions?.requestIfUndetermined(reason: .gtgProgram)
         }
-        let pending = await center.pendingRequests()
+        var pending = await center.pendingRequests()
+        // §9.8: every logged set restarts the adaptive schedule, so an earlier prompt still on the lock screen, or a
+        // snooze of one, is stale once a set (from any device) was logged after it. Answering it would log twice.
+        let staleSnoozes = GTGSchedule.staleIdentifiers(
+            pending.filter { $0.identifier.hasPrefix(NotificationIdentifiers.gtgSnooze) }, sets: input.recentSets)
+        if !staleSnoozes.isEmpty {
+            center.removePending(staleSnoozes)
+            pending.removeAll { staleSnoozes.contains($0.identifier) }
+        }
+        let staleDelivered = GTGSchedule.staleIdentifiers(await center.deliveredRequests(), sets: input.recentSets)
+        if !staleDelivered.isEmpty { center.removeDelivered(staleDelivered) }
         let ours = pending.map(\.identifier).filter(Self.isReplacedOnReschedule)
         guard status == .authorized || status == .provisional,
               input.prefs.schedulesGTG, NotificationDeviceSettings.deliversOnThisDevice(defaults) else {
@@ -154,7 +165,8 @@ final class GTGNotificationService {
                                                            now: now, timeZone: input.timeZone)
         let prompts = NotificationScheduler.prompts(for: input.programs, from: now, timeZone: input.timeZone,
                                                     horizon: Double(input.prefs.gtgHorizonH) * 3600,
-                                                    limit: max(0, budget.gtgPrompts), suppressUntil: suppress, holds: windows)
+                                                    limit: max(0, budget.gtgPrompts), suppressUntil: suppress, holds: windows,
+                                                    sets: input.recentSets)
         let byID = Dictionary(uniqueKeysWithValues: input.programs.map { ($0.id, $0) })
         let progress = input.prefs.gtgShowProgress ? todaysProgress(input, now: now) : [:]
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
@@ -191,7 +203,7 @@ final class GTGNotificationService {
         let previous = await center.pendingRequests().map(\.identifier).filter { $0.hasPrefix(NotificationIdentifiers.gtgSnooze) }
         center.removePending(previous)
         guard let fire = NotificationScheduler.snoozeFireDate(for: programs, now: now, snoozeMin: input.prefs.gtgSnoozeMin,
-                                                              timeZone: input.timeZone, holds: windows),
+                                                              timeZone: input.timeZone, holds: windows, sets: input.recentSets),
               let request = GTGNotificationContent.snoozeRequest(programs: items, promptAt: promptAt, fireDate: fire, now: now)
         else { return }
         await center.add(request)

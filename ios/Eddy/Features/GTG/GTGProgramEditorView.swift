@@ -50,6 +50,31 @@ struct GTGProgramEditorView: View {
                      + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
             }
             Section {
+                Picker("Schedule", selection: $draft.scheduleMode) {
+                    ForEach(GTGScheduleMode.allCases, id: \.self) { mode in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(GTGProgramSummary.modeTitle(mode))
+                            Text(GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .tag(mode)
+                        .accessibilityIdentifier("gtgSchedule-\(mode.rawValue)")
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                if draft.scheduleMode == .fitWindow {
+                    Stepper("At least \(draft.minSpacingMin) min apart", value: $draft.minSpacingMin,
+                            in: draft.minSpacingBounds, step: 5)
+                        .accessibilityIdentifier("gtgMinSpacing")
+                }
+            } header: {
+                Text("Schedule")
+            } footer: {
+                Text(draft.scheduleExplainer)
+            }
+            Section {
                 Toggle("Active", isOn: $draft.active)
             }
             if let message = draft.validationMessage ?? draft.capacityWarning(horizonHours: model.notificationPrefs.gtgHorizonH) {
