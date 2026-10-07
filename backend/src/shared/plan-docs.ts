@@ -60,17 +60,20 @@ function checkRun(d: RunFieldsValue, ctx: z.RefinementCtx): void {
 /** MCP `run` input: RunDoc's fields with the same rules, `v` optional. */
 export const RunInput = RunFields.superRefine(checkRun);
 
-/** §3.2 the stored doc of a run plan. */
-export const RunDoc = RunFields.extend({ v: z.literal(1) }).superRefine(checkRun);
+/**
+ * §3.2 the stored doc of a run plan. Strict, like RestDoc: a doc with other keys (a TemplateDoc's blocks, from a build
+ * that does not know the plan's kind) is not a RunDoc.
+ */
+export const RunDoc = RunFields.extend({ v: z.literal(1) }).strict().superRefine(checkRun);
 export type RunDoc = z.infer<typeof RunDoc>;
 
-/** §3.3 the stored doc of a rest plan. */
+/** §3.3 the stored doc of a rest plan. Strict: every key of RestFields is optional, so without it a TemplateDoc would pass. */
 export const RestFields = z.object({
   v: z.literal(1).optional(),
   note: z.string().trim().min(1).max(300, 'note must be at most 300 characters').optional()
     .describe('Optional line shown on the rest card, e.g. "Walk 30 min, mobility optional"; max 300 chars'),
 });
-export const RestDoc = RestFields.extend({ v: z.literal(1) });
+export const RestDoc = RestFields.extend({ v: z.literal(1) }).strict();
 export type RestDoc = z.infer<typeof RestDoc>;
 
 export type PlanDoc = TemplateDoc | RunDoc | RestDoc;

@@ -12,7 +12,7 @@ syncRoutes.use('*', requireUser);
 syncRoutes.post('/', async (c) => {
   const req = await readJson(c, SyncRequest);
   const userId = c.var.userId;
-  const { rejected } = await applyChanges(c.env.DB, userId, req.changes);
+  const { rejected } = await applyChanges(c.env.DB, userId, req.changes, { contract: req.contract });
   const deletedPhotoIds = req.changes
     .filter((ch) => ch.table === 'progress_photos' && ch.row.deleted_at != null && typeof ch.row.id === 'string')
     .map((ch) => ch.row.id as string)

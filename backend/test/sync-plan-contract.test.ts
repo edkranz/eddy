@@ -15,7 +15,8 @@ const docs = {
 
 function planRow(id: string, kind: keyof typeof docs) {
   return {
-    id, date: '2026-10-01', name: kind, status: 'planned', created_by: 'claude', doc: docs[kind], engine_warnings: [], kind,
+    // A rest day must be the only plan on its date (spec 3.4), so it gets a date of its own.
+    id, date: kind === 'rest' ? '2026-10-02' : '2026-10-01', name: kind, status: 'planned', created_by: 'claude', doc: docs[kind], engine_warnings: [], kind,
     created_at: '2026-09-30T21:00:00.000Z', updated_at: '2026-09-30T21:00:00.000Z',
   };
 }
@@ -35,8 +36,7 @@ describe('sync contract version (spec 3.1)', () => {
   it('leaves run and rest plans out of pulls for clients below contract 4, and moves their cursor past them', async () => {
     const { accessToken } = await createTestUser(env);
     const ids = { strength: uuidv7(), run: uuidv7(), rest: uuidv7() };
-    // Written by a contract-4 client (or Claude); a rest plan shares its date with nothing in real use, but sync does
-    // not enforce rest exclusivity.
+    // Written by a contract-4 client (or Claude).
     await sync(accessToken, {
       cursor: 0, contract: 4,
       changes: (['strength', 'run', 'rest'] as const).map((k) => ({ table: 'planned_workouts', row: planRow(ids[k], k) })),

@@ -1,4 +1,4 @@
-// Sync rules for rest days and planned runs (docs/superpowers/specs/2026-10-08-rest-and-run-plans-design.md §3.5, §6).
+// Sync rules for rest days and planned runs (docs/superpowers/specs/2026-10-08-rest-and-run-plans-design.md §3.4, §3.5, §6).
 import { localDate } from '../lib/time';
 import { datesForActivities, datesForRunPlans, reconcileRunMatches } from '../plans/run-matching';
 import { loadPlanSettings } from '../plans/settings';
@@ -10,11 +10,24 @@ export const PLAN_KIND_CONTRACT = 4;
 /** A pushed row as the sync service encoded it: column → D1 value (JSON columns as text). */
 export interface PushedRow { table: string; id: string; values: Map<string, unknown> }
 
-interface StoredPlan { id: string; user_id: string; kind: string; doc: string; date: string; variant_group: string | null; activity_id: string | null }
-interface StoredActivity { id: string; user_id: string; type: string; started_at: string; deleted_at: string | null }
+/** What else checkPlannedRows needs from the push. */
+export interface PlanCheckContext {
+  /** The client's sync contract version (absent = 3). */
+  contract: number;
+  /** activities rows of the same push that passed their own checks and will be written (§6: a plan may link to one). */
+  activities: readonly PushedRow[];
+}
+
+interface StoredPlan {
+  id: string; user_id: string; kind: string; doc: string; date: string; variant_group: string | null; activity_id: string | null;
+  status: string; deleted_at: string | null; updated_at: string;
+}
+interface StoredActivity { id: string; user_id: string; type: string | undefined; started_at: string | undefined; deleted_at: string | null }
 
 const CHUNK = 90;
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+/** A plan that counts for rest exclusivity (§3.4): not deleted, not skipped. */
+const isLive = (status: unknown, deletedAt: unknown) => status !== 'skipped' && (deletedAt === null || deletedAt === undefined);
 
 function parseJson(v: unknown): unknown {
   if (typeof v !== 'string') return v;
@@ -34,36 +47,56 @@ async function loadByIds<T>(db: D1Database, sql: (ph: string) => string, ids: st
   return out;
 }
 
+/** The value a column will have after the write: the pushed one when present, else the stored one. */
+function after(v: Map<string, unknown>, col: string, stored: unknown): unknown {
+  return v.has(col) ? v.get(col) : stored;
+}
+
+const isTombstone = (r: PushedRow) => typeof r.values.get('deleted_at') === 'string';
+
 /**
- * Checks pushed planned_workouts rows against the stored row they update (§6). Returns id → rejection reason:
- * - `invalid_doc`: a doc pushed without kind does not fit the stored kind, or a kind change without a doc leaves the
- *   stored doc of the wrong shape;
+ * Checks pushed planned_workouts rows against the stored row they update (§3.4, §6). Returns id → rejection reason:
+ * - `invalid_kind`: a client below contract 4 (which never pulls run or rest plans) changes or deletes a stored run or
+ *   rest plan, e.g. from a stale strength copy of a plan Claude turned into a run;
+ * - `invalid_doc`: a doc pushed without kind (or by a client below contract 4) does not fit the stored kind, or a kind
+ *   change without a doc leaves the stored doc of the wrong shape;
  * - `invalid_variant_group`: run and rest plans cannot be in a variant group (§3.4);
  * - `invalid_activity`: activity_id on a plan that is not a run, or a newly set activity_id that is not the user's
- *   live run on the plan's local date.
- * Tombstones and rows of other users (rejected as forbidden by the caller) are not checked.
+ *   live run on the plan's local date (stored, or an activities row of the same push);
+ * - `rest_conflict`: the row becomes live (new, restored from skipped, undeleted, or moved to another date or kind) on a
+ *   date with another live plan, and one of the two is a rest day. Edits to a plan that was already live on that date
+ *   are accepted, so the phone's offline changes are never stranded.
+ * Rows of other users (rejected as forbidden by the caller) and rows that lose last-writer-wins are not checked.
  */
-export async function checkPlannedRows(db: D1Database, userId: string, rows: PushedRow[]): Promise<Map<string, string>> {
+export async function checkPlannedRows(
+  db: D1Database, userId: string, rows: PushedRow[], ctx: PlanCheckContext = { contract: PLAN_KIND_CONTRACT, activities: [] },
+): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const live = rows.filter((r) => typeof r.values.get('deleted_at') !== 'string');
-  if (live.length === 0) return out;
+  if (rows.length === 0) return out;
   const stored = new Map((await loadByIds<StoredPlan>(db,
-    (ph) => `SELECT id, user_id, kind, doc, date, variant_group, activity_id FROM planned_workouts WHERE id IN (${ph})`,
-    live.map((r) => r.id))).map((p) => [p.id, p]));
-
-  const linked = live.filter((r) => {
-    const v = r.values.get('activity_id');
-    return typeof v === 'string' && v !== stored.get(r.id)?.activity_id;
+    (ph) => `SELECT id, user_id, kind, doc, date, variant_group, activity_id, status, deleted_at, updated_at FROM planned_workouts WHERE id IN (${ph})`,
+    rows.map((r) => r.id))).map((p) => [p.id, p]));
+  // The rows the write applies: the user's own, and not older than the stored copy (older ones are skipped silently).
+  const applied = rows.filter((r) => {
+    const cur = stored.get(r.id);
+    return !cur || (cur.user_id === userId && String(r.values.get('updated_at')) >= cur.updated_at);
   });
-  const activities = new Map((await loadByIds<StoredActivity>(db,
-    (ph) => `SELECT id, user_id, type, started_at, deleted_at FROM activities WHERE id IN (${ph})`,
-    [...new Set(linked.map((r) => r.values.get('activity_id') as string))])).map((a) => [a.id, a]));
+
+  const linked = applied.filter((r) => {
+    const v = r.values.get('activity_id');
+    return !isTombstone(r) && typeof v === 'string' && v !== stored.get(r.id)?.activity_id;
+  });
+  const activities = await linkableActivities(db, userId, [...new Set(linked.map((r) => r.values.get('activity_id') as string))], ctx.activities);
   const timezone = linked.length > 0 ? (await loadPlanSettings(db, userId)).timezone : '';
 
-  for (const r of live) {
+  for (const r of applied) {
     const cur = stored.get(r.id);
-    if (cur && cur.user_id !== userId) continue;
     const v = r.values;
+    if (ctx.contract < PLAN_KIND_CONTRACT && cur && cur.kind !== 'strength') {
+      out.set(r.id, v.has('doc') && !isValidPlanDoc(cur.kind as PlanKind, parseJson(v.get('doc'))) ? 'invalid_doc' : 'invalid_kind');
+      continue;
+    }
+    if (isTombstone(r)) continue;
     const kind = ((v.get('kind') as string | undefined) ?? cur?.kind ?? 'strength') as PlanKind;
     if (v.has('doc') && !v.has('kind') && !isValidPlanDoc(kind, parseJson(v.get('doc')))) {
       out.set(r.id, 'invalid_doc');
@@ -88,10 +121,76 @@ export async function checkPlannedRows(db: D1Database, userId: string, rows: Pus
     const a = activities.get(activityId);
     const date = (v.get('date') as string | undefined) ?? cur?.date;
     const ok = a !== undefined && a.user_id === userId && a.deleted_at === null && a.type === 'run'
-      && Number.isFinite(Date.parse(a.started_at)) && localDate(a.started_at, timezone) === date;
+      && typeof a.started_at === 'string' && Number.isFinite(Date.parse(a.started_at)) && localDate(a.started_at, timezone) === date;
     if (!ok) out.set(r.id, 'invalid_activity');
   }
+
+  for (const id of await restConflicts(db, userId, applied.filter((r) => !out.has(r.id)), stored)) out.set(id, 'rest_conflict');
   return out;
+}
+
+/**
+ * The activities a plan may link to, by id: the stored rows, with this push's own accepted activities rows applied on
+ * top, so a new run and the plan linked to it can arrive in one push. The caller never accepts a pushed row over
+ * another user's activity, and such a stored row is kept as it is (and fails the user check).
+ */
+async function linkableActivities(
+  db: D1Database, userId: string, ids: string[], pushed: readonly PushedRow[],
+): Promise<Map<string, StoredActivity>> {
+  const out = new Map((await loadByIds<StoredActivity>(db,
+    (ph) => `SELECT id, user_id, type, started_at, deleted_at FROM activities WHERE id IN (${ph})`, ids)).map((a) => [a.id, a]));
+  const wanted = new Set(ids);
+  for (const p of pushed) {
+    if (!wanted.has(p.id)) continue;
+    const cur = out.get(p.id);
+    if (cur && cur.user_id !== userId) continue;
+    const v = p.values;
+    out.set(p.id, {
+      id: p.id,
+      user_id: userId,
+      type: after(v, 'type', cur?.type) as string | undefined,
+      started_at: after(v, 'started_at', cur?.started_at) as string | undefined,
+      deleted_at: (after(v, 'deleted_at', cur?.deleted_at ?? null) as string | null) ?? null,
+    });
+  }
+  return out;
+}
+
+/**
+ * §3.4 exclusive rest on sync: the ids of rows that become live where they were not (new, restored, undeleted, or
+ * moved to another date or kind) on a date with another live plan, when either is a rest day. The other plans are the
+ * stored ones as this push leaves them (its rows applied, including deletes and skips in the same push).
+ */
+async function restConflicts(db: D1Database, userId: string, rows: PushedRow[], stored: Map<string, StoredPlan>): Promise<string[]> {
+  const next = rows.map((r) => {
+    const cur = stored.get(r.id);
+    const v = r.values;
+    const date = after(v, 'date', cur?.date) as string;
+    const kind = String(after(v, 'kind', cur?.kind) ?? 'strength');
+    const live = isLive(after(v, 'status', cur?.status ?? 'planned'), after(v, 'deleted_at', cur?.deleted_at ?? null));
+    const wasLive = cur !== undefined && isLive(cur.status, cur.deleted_at) && cur.date === date && cur.kind === kind;
+    return { id: r.id, date, kind, live, joins: live && !wasLive };
+  });
+  const joining = next.filter((n) => n.joins);
+  if (joining.length === 0) return [];
+
+  // Live plans on those dates as the push leaves them: id → date and kind.
+  const { results } = await db
+    .prepare(`SELECT id, date, kind FROM planned_workouts
+               WHERE user_id = ? AND deleted_at IS NULL AND status <> 'skipped' AND date IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify([...new Set(joining.map((n) => n.date))]))
+    .all<{ id: string; date: string; kind: string }>();
+  const live = new Map(results.map((p) => [p.id, { date: p.date, kind: p.kind }]));
+  for (const n of next) {
+    if (n.live) live.set(n.id, { date: n.date, kind: n.kind });
+    else live.delete(n.id);
+  }
+  return joining
+    .filter((n) => {
+      const others = [...live].filter(([id, p]) => id !== n.id && p.date === n.date).map(([, p]) => p);
+      return others.length > 0 && (n.kind === 'rest' || others.some((p) => p.kind === 'rest'));
+    })
+    .map((n) => n.id);
 }
 
 /**

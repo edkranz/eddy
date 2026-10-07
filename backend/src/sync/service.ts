@@ -186,11 +186,13 @@ function writeStatement(db: D1Database, c: Candidate, exists: boolean, userId: s
 /**
  * Applies pushed rows with last-writer-wins on updated_at (contracts §5 rules 1–5).
  * Rows that lose LWW are skipped silently; rows that break a rule are returned in `rejected`.
+ * `contract` is the client's sync contract version (SyncRequest.contract, absent = 3).
  */
 export async function applyChanges(
   db: D1Database,
   userId: string,
   changes: SyncChange[],
+  opts: { contract?: number } = {},
 ): Promise<{ applied: number; rejected: Rejection[] }> {
   const rejected: Rejection[] = [];
   // Last occurrence of the same (table, id) in one request wins, unless an earlier one is newer.
@@ -209,7 +211,9 @@ export async function applyChanges(
   const accepted: { c: Candidate; exists: boolean }[] = [];
   const byTable = new Map<string, Candidate[]>();
   for (const c of byKey.values()) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
-  for (const [table, list] of byTable) {
+  // Plans go last: a plan may link to an activity pushed with it (rest days and planned runs §6).
+  const tables = [...byTable].sort(([a], [b]) => Number(a === 'planned_workouts') - Number(b === 'planned_workouts'));
+  for (const [table, list] of tables) {
     const existing = await loadExisting(db, table, list.map((c) => c.id));
     // Tombstones in this push that win LWW release their row's key and prompt: a set the user deleted offline must not
     // block the set logged in its place. They are written before the other rows (below), so the unique index agrees.
@@ -221,8 +225,14 @@ export async function applyChanges(
     const def = list[0]!.def;
     const keyed = def.naturalKey ? list.map((c) => ({ ...Object.fromEntries(c.values), id: c.id })) : [];
     const stored = await findNaturalKeyConflicts(db, table, def, userId, keyed, released);
-    // Rest days and planned runs §6: kind, doc, variant_group and activity_id checked against the stored row.
-    const planIssues = table === 'planned_workouts' ? await checkPlannedRows(db, userId, list) : new Map<string, string>();
+    // Rest days and planned runs §3.4, §6: kind, doc, variant_group, activity_id and rest exclusivity, checked against
+    // the stored rows and the activities this push writes.
+    const planIssues = table === 'planned_workouts'
+      ? await checkPlannedRows(db, userId, list, {
+        contract: opts.contract ?? 3,
+        activities: accepted.filter((a) => a.c.table === 'activities').map((a) => a.c),
+      })
+      : new Map<string, string>();
     const claimed = new Map<string, string>();
     for (const c of list) {
       const cur = existing.get(c.id);
