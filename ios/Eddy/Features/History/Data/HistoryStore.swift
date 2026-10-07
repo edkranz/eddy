@@ -2,8 +2,8 @@ import Foundation
 import SwiftData
 
 /// Read access to M1 workout models for History. This file and HistoryStore+Stats.swift are the only History
-/// code that names M1 model properties (plan assumption B4).
-@MainActor
+/// code that names M1 model properties (plan assumption B4). Not tied to the main actor: it reads whichever context it
+/// is given (Today's done-plan PR line reads on a background context).
 struct HistoryStore {
     let context: ModelContext
 
@@ -50,7 +50,7 @@ struct HistoryStore {
     }
 
     /// Off the main actor too (the live workout's PR history loads on a background context).
-    nonisolated static func bodyweights(in context: ModelContext) throws -> [BodyweightPoint] {
+    static func bodyweights(in context: ModelContext) throws -> [BodyweightPoint] {
         let kind = "weight"
         return try context.fetch(FetchDescriptor<BodyMeasurement>(
             predicate: #Predicate { $0.kind == kind && $0.deletedAt == nil },
@@ -64,7 +64,7 @@ struct HistoryStore {
     }
 
     /// `progressSets(exerciseId:)` on any context, so the live workout's PR history can load off the main actor.
-    nonisolated static func progressSets(exerciseId: String, in context: ModelContext) throws -> [ProgressSetInput] {
+    static func progressSets(exerciseId: String, in context: ModelContext) throws -> [ProgressSetInput] {
         let wexes = try context.fetch(FetchDescriptor<WorkoutExercise>(
             predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil }))
         guard !wexes.isEmpty else { return [] }
