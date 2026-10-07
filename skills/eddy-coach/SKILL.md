@@ -25,7 +25,7 @@ Call these in roughly this order and keep the results in mind:
   - also `skills`, `activities_7d`, `protein` and `gtg`;
   - `upcoming`: the next 7 days of plans with their `kind` (strength, run or rest).
 - `get_workout_history` for the last 14 days, and the last 28 days on Mondays.
-- `get_planned_workouts` from 7 days ago to 7 days ahead. Compare plans against what was logged to see what was done, moved or skipped. Each plan has a `kind`. A run plan the app matched to an Apple Health run has status `done` and `actual` (`distance_km`, `duration_min`, `pace_min_per_km`, `hr_avg`): compare last week's planned runs with their actual figures. A run plan still `planned` after its date was not run (or not synced).
+- `get_planned_workouts` from 7 days ago to 7 days ahead. Compare plans against what was logged to see what was done, moved or skipped. Each plan has a `kind`. A run plan the app matched to an Apple Health run has status `done` and `actual` (`distance_km`, `duration_min`, `pace` as "m:ss" per km, `hr_avg`): compare last week's planned runs with their actual figures. A run plan still `planned` after its date was not run (or not synced).
 - `get_activities` for the last 14 days, for runs and other cardio. Duplicates are already hidden.
 - `get_exercise_progress` for the main lifts you are about to programme.
 - `get_skill_progress` when the athlete has skill goals.
