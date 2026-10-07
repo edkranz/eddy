@@ -17,12 +17,17 @@ final class PhotoUploader {
         self.store = store
     }
 
-    /// Saves a downscaled JPEG locally and inserts a pending `ProgressPhoto`. Works offline.
+    /// Saves a downscaled JPEG locally and inserts a pending `ProgressPhoto`. Works offline. The downscale and the
+    /// file write run off the main actor; only the insert runs on it.
     @discardableResult
-    func importPhoto(_ original: Data, pose: String, at: Date, in context: ModelContext) throws -> ProgressPhoto {
-        guard let jpeg = ImageDownscaler.jpeg(from: original) else { throw PhotoImportError.unreadableImage }
-        let photo = ProgressPhoto(id: UUIDv7.make(), r2Key: "", pose: pose, at: at)
-        try store.save(jpeg, id: photo.id)
+    func importPhoto(_ original: Data, pose: String, at: Date, in context: ModelContext) async throws -> ProgressPhoto {
+        let id = UUIDv7.make()
+        let store = self.store
+        try await Task.detached(priority: .userInitiated) {
+            guard let jpeg = ImageDownscaler.jpeg(from: original) else { throw PhotoImportError.unreadableImage }
+            try store.save(jpeg, id: id)
+        }.value
+        let photo = ProgressPhoto(id: id, r2Key: "", pose: pose, at: at)
         context.insert(photo)
         try context.save()
         return photo

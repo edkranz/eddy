@@ -15,6 +15,7 @@ struct AddSkillGoalSheet: View {
                 section("Strength", kind: "strength")
                 section("Flexibility", kind: "flexibility")
             }
+            .eddyList()
             .navigationTitle("Add skill goal")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -29,12 +30,12 @@ struct AddSkillGoalSheet: View {
 
     private func section(_ title: String, kind: String) -> some View {
         let taken = Set(activeGoals.map(\.skillId))
-        return Section(title) {
+        return EddyListSection(title) {
             ForEach(skills.filter { $0.kind == kind && !taken.contains($0.id) }) { skill in
                 Button { add(skill) } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(skill.name).foregroundStyle(.primary)
-                        Text(skill.skillDescription).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        Text(skill.name).foregroundStyle(.ink)
+                        Text(skill.skillDescription).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
                     }
                 }
                 .accessibilityIdentifier("add-skill-\(skill.id)")

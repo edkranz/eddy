@@ -4,6 +4,7 @@ import SwiftData
 /// Table `body_measurements` (spec §5). `value` is stored in `unit`: kg (weight), cm (lengths) or % (body_fat).
 @Model
 final class BodyMeasurement {
+    #Index<BodyMeasurement>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var kind: String
     var value: Double
@@ -14,7 +15,7 @@ final class BodyMeasurement {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), kind: String, value: Double, unit: String, source: String = "manual",
          at: Date, now: Date = .now) {
@@ -46,7 +47,7 @@ extension BodyMeasurement: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let m = existing ?? {
             let m = BodyMeasurement(id: id, kind: "", value: 0, unit: "", at: .distantPast)
@@ -63,5 +64,11 @@ extension BodyMeasurement: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [BodyMeasurement] {
         try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [BodyMeasurement] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<BodyMeasurement>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

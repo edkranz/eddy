@@ -7,7 +7,7 @@ struct ProteinSettingsSection: View {
     let onChange: (Double) -> Void
 
     var body: some View {
-        Section {
+        EddyListSection {
             Stepper(value: Binding(get: { gPerKg }, set: onChange), in: ProteinMath.gPerKgRange, step: 0.1) {
                 LabeledContent("Protein target", value: "\(DecimalInput.format(gPerKg)) g/kg")
             }
@@ -15,10 +15,10 @@ struct ProteinSettingsSection: View {
             if let target = ProteinMath.target(gPerKg: gPerKg, bodyweightKg: bodyweightKg) {
                 LabeledContent("Daily target", value: "\(Int(target.rounded())) g")
             } else {
-                Text("Log your weight for a daily target.").foregroundStyle(.secondary)
+                Text("Log your weight for a daily target.").foregroundStyle(.ink2)
             }
         } header: {
-            Text("Protein")
+            EddyListHeader("Protein")
         } footer: {
             Text("1.6 g/kg is the evidence-based default.")
         }

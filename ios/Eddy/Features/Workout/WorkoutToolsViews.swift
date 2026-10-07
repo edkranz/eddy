@@ -18,7 +18,7 @@ struct PlateCalculatorView: View {
         let plates = settings?.plates ?? UserSettings.defaultPlates
         NavigationStack {
             Form {
-                Section {
+                EddyListSection {
                     LabeledContent("Target (\(formatter.weightUnit))") {
                         WeightField(label: formatter.weightUnit, kg: $targetKg, formatter: formatter)
                             .accessibilityIdentifier("plateTarget")
@@ -27,13 +27,13 @@ struct PlateCalculatorView: View {
                 }
                 if let targetKg {
                     let load = PlateCalculator.load(targetKg: targetKg, barKg: bar, plates: plates)
-                    Section("Each side") {
+                    EddyListSection("Each side") {
                         if load.perSide.isEmpty {
-                            Text("Empty bar").foregroundStyle(.secondary)
+                            Text("Empty bar").foregroundStyle(.ink2)
                         } else {
                             Text(load.perSide.map { UnitFormatter.trim(formatter.displayWeight($0), maxFractionDigits: 2) }
                                 .joined(separator: " + "))
-                                .font(.title3.monospacedDigit())
+                                .eddyText(.data)
                                 .accessibilityIdentifier("platesPerSide")
                         }
                         LabeledContent("Total", value: formatter.format(kg: load.totalKg))
@@ -41,11 +41,14 @@ struct PlateCalculatorView: View {
                             Text(load.remainderKg > 0
                                  ? "\(formatter.format(kg: load.remainderKg)) short: not loadable with your plates."
                                  : "Target is below the bar.")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .eddyText(.caption)
+                                .padding(.leading, 22)
+                                .overlay(alignment: .topLeading) { EddyBang() }
                         }
                     }
                 }
             }
+            .eddyForm()
             .navigationTitle("Plate calculator")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -87,16 +90,19 @@ struct WarmupSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                LabeledContent("Working weight (\(formatter.weightUnit))") {
-                    WeightField(label: formatter.weightUnit, kg: $workingKg, formatter: formatter)
+                EddyListSection {
+                    LabeledContent("Working weight (\(formatter.weightUnit))") {
+                        WeightField(label: formatter.weightUnit, kg: $workingKg, formatter: formatter)
+                    }
                 }
-                Section("Warm-up") {
-                    if warmups.isEmpty { Text("Enter a working weight").foregroundStyle(.secondary) }
+                EddyListSection("Warm-up") {
+                    if warmups.isEmpty { Text("Enter a working weight").foregroundStyle(.ink2) }
                     ForEach(Array(warmups.enumerated()), id: \.offset) { _, w in
-                        Text("\(formatter.format(kg: w.weightKg)) × \(w.reps)")
+                        Text("\(formatter.format(kg: w.weightKg)) × \(w.reps)").eddyText(.data)
                     }
                 }
             }
+            .eddyForm()
             .navigationTitle("Warm-up sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -149,7 +155,7 @@ struct SwapExerciseView: View {
         NavigationStack {
             List {
                 if loading || !list.suggested.isEmpty {
-                    Section("Suggested") {
+                    EddyListSection("Suggested") {
                         if loading { ProgressView().frame(maxWidth: .infinity) }
                         ForEach(list.suggested, id: \.exerciseId) { s in
                             row(id: s.exerciseId, name: s.name, media: byId[s.exerciseId]?.media
@@ -157,15 +163,16 @@ struct SwapExerciseView: View {
                         }
                     }
                 }
-                Section(searching ? "Results" : "All exercises") {
+                EddyListSection(searching ? "Results" : "All exercises") {
                     ForEach(list.library, id: \.self) { id in
                         if let e = byId[id] { row(id: e.id, name: e.name, media: e.media) }
                     }
                     if list.library.isEmpty && list.suggested.isEmpty && !loading {
-                        Text("No matches").foregroundStyle(.secondary)
+                        Text("No matches").foregroundStyle(.ink2)
                     }
                 }
             }
+            .eddyList()
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .navigationTitle("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
@@ -186,10 +193,9 @@ struct SwapExerciseView: View {
         } label: {
             HStack(spacing: 12) {
                 ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36)
-                Text(name).foregroundStyle(.primary)
+                Text(name).foregroundStyle(.ink)
             }
         }
-        .tint(.primary)
         .accessibilityIdentifier("swap-\(id)")
     }
 }
@@ -205,13 +211,13 @@ struct WorkoutSummaryView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                EddyListSection("Workout") {
                     LabeledContent("Duration", value: UnitFormatter.duration(summary.durationS))
                     LabeledContent("Exercises", value: "\(summary.exerciseCount)")
                     HStack {
                         Text("Sets")
                         Spacer()
-                        Text("\(summary.completedSets)").foregroundStyle(.secondary).accessibilityIdentifier("summarySets")
+                        Text("\(summary.completedSets)").eddyText(.data).accessibilityIdentifier("summarySets")
                     }
                     LabeledContent("Volume", value: formatter.format(kg: summary.volumeKg))
                 }
@@ -219,6 +225,7 @@ struct WorkoutSummaryView: View {
                     WorkoutPRSection(workoutId: workoutId)
                 }
             }
+            .eddyList()
             .navigationTitle("Workout complete")
             .toolbar {
                 Button("Done", action: onDone).bold().accessibilityIdentifier("summaryDone")

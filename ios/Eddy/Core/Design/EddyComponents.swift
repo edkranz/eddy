@@ -1,0 +1,923 @@
+import Charts
+import SwiftUI
+
+// Grey Ledger components (spec §7). Ink on paper: no shadows, no radius, rules and whitespace do the grouping.
+
+extension EnvironmentValues {
+    /// True inside an inverse block (the live workout's current set): inputs and glyphs draw in `inverseFg`.
+    @Entry var eddyOnInverse: Bool = false
+}
+
+// MARK: - Rules
+
+/// A line: `rule` (section hairline), `hairline` (row hairline), `dotted` (summary grid dividers) or `frame` (1 pt ink,
+/// above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules solid.
+struct EddyRule: View {
+    enum Kind: Sendable {
+        case rule, hairline, dotted, frame
+    }
+
+    var kind: Kind = .rule
+    var axis: Axis = .horizontal
+
+    init(_ kind: Kind = .rule, axis: Axis = .horizontal) {
+        self.kind = kind
+        self.axis = axis
+    }
+
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+
+    private var thickness: CGFloat {
+        switch kind {
+        case .frame: EddyStroke.frame
+        case .dotted: 1
+        case .rule, .hairline: palette.increasedContrast ? EddyStroke.contrastHairline : 1 / max(displayScale, 1)
+        }
+    }
+
+    private var color: Color {
+        switch kind {
+        case .rule: palette.rule
+        case .hairline: palette.hairline
+        case .dotted: palette.increasedContrast ? palette.ink2 : palette.dotted
+        case .frame: palette.ink
+        }
+    }
+
+    var body: some View {
+        Group {
+            if kind == .dotted && !palette.increasedContrast {
+                EddyLineShape(axis: axis)
+                    .stroke(color, style: StrokeStyle(lineWidth: 1, dash: [1, 2]))
+            } else {
+                Rectangle().fill(color)
+            }
+        }
+        .frame(width: axis == .vertical ? thickness : nil, height: axis == .horizontal ? thickness : nil)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A straight line through the middle of its frame.
+struct EddyLineShape: Shape {
+    var axis: Axis = .horizontal
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        if axis == .horizontal {
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        } else {
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        }
+        return path
+    }
+}
+
+// MARK: - Buttons (§7.1, §7.2)
+
+enum EddyButtonKind: Sendable {
+    /// Inverse ink block: the one primary action of a region.
+    case primary
+    /// 1 pt ink outline.
+    case secondary
+}
+
+enum EddyButtonSize: Sendable {
+    /// 44 pt tall.
+    case regular
+    /// Top-bar size: an 11 pt label with 6 × 10 padding, still a 44 pt hit area.
+    case small
+}
+
+/// The inverse (primary) and outline (secondary) buttons. Pressed: primary fills `ink2`, secondary fills `cell`.
+/// Disabled: primary fills `muted`, secondary draws a `muted` outline.
+struct EddyButtonStyle: ButtonStyle {
+    var kind: EddyButtonKind = .primary
+    var size: EddyButtonSize = .regular
+    var fullWidth = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        EddyButtonBody(label: configuration.label, isPressed: configuration.isPressed, kind: kind, size: size,
+                       fullWidth: fullWidth)
+    }
+}
+
+private struct EddyButtonBody<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    let kind: EddyButtonKind
+    let size: EddyButtonSize
+    let fullWidth: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.eddyButtonFillsHeight) private var fillsHeight
+
+    var body: some View {
+        let small = size == .small
+        label
+            .eddyText(small ? .label : .button, weight: .extraBold)
+            // Accessibility sizes: a label may take a second line rather than be cut off.
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, small ? 10 : 14)
+            .padding(.vertical, small ? 6 : 10)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: small ? nil : EddyLayout.minTap,
+                   maxHeight: fillsHeight ? .infinity : nil)
+            .foregroundStyle(foreground)
+            .background { background }
+            .frame(minHeight: EddyLayout.minTap)
+            .contentShape(Rectangle())
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .primary: palette.inverseFg
+        case .secondary: isEnabled ? palette.ink : palette.ink2
+        }
+    }
+
+    @ViewBuilder
+    private var background: some View {
+        switch kind {
+        case .primary:
+            Rectangle().fill(!isEnabled ? palette.muted : isPressed ? palette.ink2 : palette.inverseBg)
+        case .secondary:
+            ZStack {
+                Rectangle().fill(isPressed ? palette.cell : Color.clear)
+                Rectangle().strokeBorder(isEnabled ? palette.ink : palette.muted, lineWidth: EddyStroke.frame)
+            }
+        }
+    }
+}
+
+extension ButtonStyle where Self == EddyButtonStyle {
+    /// The inverse ink block.
+    static var eddyPrimary: EddyButtonStyle { EddyButtonStyle(kind: .primary) }
+    /// The 1 pt ink outline.
+    static var eddySecondary: EddyButtonStyle { EddyButtonStyle(kind: .secondary) }
+
+    static func eddy(_ kind: EddyButtonKind, size: EddyButtonSize = .regular, fullWidth: Bool = false) -> EddyButtonStyle {
+        EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth)
+    }
+}
+
+/// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word.
+struct EddyButton: View {
+    let title: String
+    var kind: EddyButtonKind = .primary
+    var size: EddyButtonSize = .regular
+    var fullWidth = true
+    let action: () -> Void
+
+    init(_ title: String, kind: EddyButtonKind = .primary, size: EddyButtonSize = .regular, fullWidth: Bool = true,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.kind = kind
+        self.size = size
+        self.fullWidth = fullWidth
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(Self.bracketed(title, size: size))
+        }
+        .buttonStyle(EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth))
+        // Its own element, so the label isn't resolved under the style's uppercase text case ("ADD" read as letters).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    static func bracketed(_ title: String, size: EddyButtonSize = .regular) -> String {
+        size == .small ? "[\(title)]" : "[ \(title) ]"
+    }
+}
+
+extension EnvironmentValues {
+    /// Inside `EddyButtonPair`: a button stretches to the pair's height, so a two-line label's neighbour matches it.
+    @Entry var eddyButtonFillsHeight: Bool = false
+}
+
+/// A primary and a secondary button side by side, 1.5fr / 1fr with a 6 pt gap (§7.2). The row is as tall as its
+/// taller button; at accessibility text sizes the buttons stack, full width.
+struct EddyButtonPair<Primary: View, Secondary: View>: View {
+    @ViewBuilder var primary: Primary
+    @ViewBuilder var secondary: Secondary
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 6) {
+                primary
+                secondary
+            }
+        } else {
+            EddySplitRow(spacing: 6, fractions: [0.6, 0.4]) {
+                primary
+                secondary
+            }
+            .environment(\.eddyButtonFillsHeight, true)
+        }
+    }
+}
+
+/// Lays its subviews out side by side, each taking its fraction of the width after the gaps, all as tall as the
+/// tallest.
+struct EddySplitRow: Layout {
+    var spacing: CGFloat
+    var fractions: [CGFloat]
+
+    private func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
+        let inner = max(0, total - spacing * CGFloat(max(count - 1, 0)))
+        return (0..<count).map { inner * (fractions.indices.contains($0) ? fractions[$0] : 0) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+            + spacing * CGFloat(max(subviews.count - 1, 0))
+        let width = proposal.width ?? ideal
+        let heights = zip(subviews, widths(width, count: subviews.count)).map { subview, w in
+            subview.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+        }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(bounds.width, count: subviews.count)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
+    }
+}
+
+// MARK: - Checkbox (§7.3)
+
+/// The tappable fine-line square. Checked fills `check` green with a `checkMark` tick that draws in; unchecking reverses
+/// it. The 20 pt box has a 44 pt hit area; the GTG variant is 46 pt with a caption ("+4") underneath. Reduce Motion
+/// swaps the colour instantly with no pop or draw. VoiceOver: "Set 2, not done", button.
+struct EddyCheckbox: View {
+    enum Variant: Sendable {
+        /// 20 pt, for set rows.
+        case regular
+        /// 46 pt, the GTG tick.
+        case large
+    }
+
+    let isOn: Bool
+    var variant: Variant = .regular
+    /// Drawn on an inverse row (the current set): the empty border is `inverseFg`.
+    var onInverse = false
+    /// Under the GTG tick: "+4".
+    var caption: String?
+    /// What VoiceOver names it ("Set 2").
+    let label: String
+    /// Read after the label; defaults to "done" / "not done". Empty reads no value (the GTG tick, a repeatable action).
+    var value: String?
+    let action: () -> Void
+
+    @State private var drawn: CGFloat
+    @State private var pop: CGFloat = 1
+    /// The check's pop; cancelled when the box is unchecked before it ends.
+    @State private var popTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(isOn: Bool, variant: Variant = .regular, onInverse: Bool = false, caption: String? = nil, label: String,
+         value: String? = nil, action: @escaping () -> Void) {
+        self.isOn = isOn
+        self.variant = variant
+        self.onInverse = onInverse
+        self.caption = caption
+        self.label = label
+        self.value = value
+        self.action = action
+        _drawn = State(initialValue: isOn ? 1 : 0)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            EmptyView()
+        }
+        .buttonStyle(EddyCheckboxStyle(isOn: isOn, variant: variant, onInverse: onInverse, caption: caption,
+                                       drawn: drawn, pop: pop, animatesFill: !reduceMotion))
+        .onChange(of: isOn) { _, on in animate(to: on) }
+        .onDisappear { popTask?.cancel() }
+        .accessibilityLabel(label)
+        // The value carries the state; a Selected trait as well would make VoiceOver say it twice.
+        .accessibilityValue(Self.spokenValue(isOn: isOn, value: value))
+    }
+
+    static func spokenValue(isOn: Bool, value: String?) -> String {
+        value ?? (isOn ? "done" : "not done")
+    }
+
+    /// Checked: the fill pops 0.86 → 1.09 → 1.0 over 300 ms while the tick draws in 220 ms. Unchecked: the tick
+    /// undraws. Reduce Motion: instant.
+    private func animate(to on: Bool) {
+        popTask?.cancel()
+        popTask = nil
+        guard !reduceMotion else {
+            drawn = on ? 1 : 0
+            pop = 1
+            return
+        }
+        if on {
+            withAnimation(.easeIn(duration: 0.06)) { pop = 0.86 }
+            withAnimation(.easeOut(duration: 0.22).delay(0.06)) { drawn = 1 }
+            popTask = Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.14)) { pop = 1.09 }
+                try? await Task.sleep(for: .milliseconds(140))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.10)) { pop = 1 }
+            }
+        } else {
+            withAnimation(.easeIn(duration: 0.16)) { drawn = 0 }
+            pop = 1
+        }
+    }
+}
+
+private struct EddyCheckboxStyle: ButtonStyle {
+    let isOn: Bool
+    let variant: EddyCheckbox.Variant
+    let onInverse: Bool
+    let caption: String?
+    let drawn: CGFloat
+    let pop: CGFloat
+    let animatesFill: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        EddyCheckboxBox(isOn: isOn, isPressed: configuration.isPressed, variant: variant, onInverse: onInverse,
+                        caption: caption, drawn: drawn, pop: pop, animatesFill: animatesFill)
+    }
+}
+
+/// The drawn box, without the button. (The Live Activities draw their own `CheckedBox`: this file is app-only.)
+struct EddyCheckboxBox: View {
+    let isOn: Bool
+    var isPressed = false
+    var variant: EddyCheckbox.Variant = .regular
+    var onInverse = false
+    var caption: String?
+    var drawn: CGFloat = 1
+    var pop: CGFloat = 1
+    var animatesFill = true
+    @Environment(\.eddyPalette) private var palette
+
+    private var side: CGFloat { variant == .large ? 46 : 20 }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            box
+            if let caption {
+                Text(caption).eddyText(.micro).foregroundStyle(onInverse ? palette.inverseFg : palette.ink)
+            }
+        }
+        .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+        .contentShape(Rectangle())
+    }
+
+    private var box: some View {
+        let pressedEmpty = isPressed && !isOn
+        let border: Color = isOn ? palette.check
+            : pressedEmpty ? palette.ink
+            : onInverse ? palette.inverseFg : palette.ink2
+        let borderWidth: CGFloat = pressedEmpty ? EddyStroke.checkboxPressed
+            : variant == .large ? EddyStroke.checkboxLarge : EddyStroke.checkbox
+        let fill: Color = isOn ? palette.check : pressedEmpty ? palette.cell : Color.clear
+        return ZStack {
+            Rectangle().fill(fill)
+            Rectangle().strokeBorder(border, lineWidth: borderWidth)
+            EddyCheckShape()
+                .trim(from: 0, to: drawn)
+                .stroke(palette.checkMark, style: StrokeStyle(lineWidth: variant == .large ? 2.8 : EddyStroke.checkMark,
+                                                              lineCap: .square, lineJoin: .miter))
+                .padding(variant == .large ? 10 : 3)
+        }
+        .frame(width: side, height: side)
+        // Reduce Motion (`animatesFill` false): no press shrink either.
+        .scaleEffect(isPressed && animatesFill ? 0.9 : pop)
+        .animation(animatesFill ? .easeOut(duration: 0.16) : nil, value: isOn)
+        .animation(animatesFill ? .easeOut(duration: 0.12) : nil, value: isPressed)
+    }
+}
+
+// MARK: - Gauge (§7.4)
+
+/// 20 cells with 1 pt gaps, 9 pt tall: `round(pct / 5)` filled. Filled cells are ink, or the recovery colour when
+/// `fill` is given. The optional 90% tick runs 3 pt above and below. Always shown next to the printed number.
+struct EddyGauge: View {
+    static let cells = 20
+
+    /// 0…100.
+    let percent: Double
+    /// The filled cells' colour (the recovery ramp); nil is ink.
+    var fill: Color?
+    var showsTarget = false
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func filledCells(_ percent: Double) -> Int {
+        let p = percent.isFinite ? min(max(percent, 0), 100) : 0
+        return Int((p / 5).rounded())
+    }
+
+    var body: some View {
+        let filled = Self.filledCells(percent)
+        HStack(spacing: 1) {
+            ForEach(0..<Self.cells, id: \.self) { index in
+                Rectangle().fill(index < filled ? (fill ?? palette.ink) : palette.cell)
+            }
+        }
+        .frame(height: 9)
+        .overlay(alignment: .leading) {
+            if showsTarget {
+                GeometryReader { geo in
+                    Rectangle().fill(palette.ink)
+                        .frame(width: 1, height: 15)
+                        .offset(x: geo.size.width * 0.9 - 0.5, y: -3)
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: filled)
+        .accessibilityElement(children: .ignore)
+        .accessibilityValue("\(Int(percent.isFinite ? percent.rounded() : 0)) percent")
+    }
+}
+
+/// The 8 pt recovery square before a count or a percentage.
+struct EddyRampSquare: View {
+    let color: Color
+
+    var body: some View {
+        Rectangle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+    }
+}
+
+// MARK: - Sections (§7.5)
+
+/// A section of a scrolling screen: a full-bleed `rule` hairline on top, the `label` row (meta or a status tag on the
+/// right), then the content 10 pt below. 20 pt gutters, 16 pt above and 18 pt below.
+struct EddySection<Content: View, Trailing: View>: View {
+    let title: String?
+    let content: Content
+    let trailing: Trailing
+
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.content = content()
+        self.trailing = trailing()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
+            if let title {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).eddyText(.label).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    trailing
+                }
+            }
+            content
+        }
+        .padding(.horizontal, EddyLayout.gutter)
+        .padding(.top, EddyLayout.sectionTop)
+        .padding(.bottom, EddyLayout.sectionBottom)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { EddyRule(.rule) }
+    }
+}
+
+extension EddySection where Trailing == EmptyView {
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, content: content, trailing: { EmptyView() })
+    }
+}
+
+/// A List or Form section in Grey Ledger: a `label` header under a rule, `caption` footer in `ink2`, rows on paper with
+/// hairline separators.
+struct EddyListSection<Content: View, Header: View, Footer: View>: View {
+    let content: Content
+    let header: Header
+    let footer: Footer
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.content = content()
+        self.header = header()
+        self.footer = footer()
+    }
+
+    var body: some View {
+        // A styled EmptyView is no longer an EmptyView: SwiftUI would reserve footer space under every section.
+        if Footer.self == EmptyView.self {
+            Section {
+                content
+            } header: {
+                header.eddyHeaderBackground()
+            }
+            .eddyRows()
+        } else {
+            Section {
+                content
+            } header: {
+                header.eddyHeaderBackground()
+            } footer: {
+                footer
+                    .font(.eddy(.caption))
+                    .foregroundStyle(.ink2)
+                    .textCase(nil)
+            }
+            .eddyRows()
+        }
+    }
+}
+
+extension EddyListSection where Header == EddyListHeader, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { EddyListHeader(title) }, footer: { EmptyView() })
+    }
+}
+
+extension EddyListSection where Header == EddyListHeader {
+    init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(content: content, header: { EddyListHeader(title) }, footer: footer)
+    }
+}
+
+extension EddyListSection where Header == EmptyView, Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { EmptyView() }, footer: { EmptyView() })
+    }
+}
+
+extension EddyListSection where Header == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(content: content, header: { EmptyView() }, footer: footer)
+    }
+}
+
+extension EddyListSection where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Header) {
+        self.init(content: content, header: header, footer: { EmptyView() })
+    }
+}
+
+/// A section header: a `rule` hairline over the `label`.
+struct EddyListHeader: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            EddyRule(.rule)
+            Text(title)
+                .eddyText(.label)
+                .foregroundStyle(.ink)
+        }
+        .padding(.top, 6)
+        .eddyHeaderBackground()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Paper behind a List section header. `.eddyList()` lists are plain, so their headers pin to the top while rows
+/// scroll under them; without a fill the rows would show through. The fill runs past the header's insets to the
+/// screen edges.
+struct EddyHeaderBackground: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.background {
+            Rectangle().fill(palette.paper).padding(.horizontal, -EddyLayout.gutter * 2)
+        }
+    }
+}
+
+extension View {
+    /// Paper behind a section header that may pin over scrolling rows.
+    func eddyHeaderBackground() -> some View {
+        modifier(EddyHeaderBackground())
+    }
+}
+
+// MARK: - Summary grid (§7.6)
+
+struct EddySummaryItem: Identifiable {
+    let key: String
+    let value: String
+    var unit: String?
+    /// The 8 pt ramp square (recovery values only).
+    var square: Color?
+    var identifier: String?
+    var id: String { key }
+}
+
+/// A 2 × 2 grid or a 4-up row: `rule` above and below, dotted dividers inside; key in `micro` `ink2`, value in `stat`,
+/// unit in `caption` `ink2`.
+struct EddySummaryGrid: View {
+    let items: [EddySummaryItem]
+    var columns = 2
+
+    var body: some View {
+        let rows = stride(from: 0, to: items.count, by: max(columns, 1)).map { start in
+            Array(items[start..<min(start + columns, items.count)])
+        }
+        VStack(spacing: 0) {
+            EddyRule(.rule)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { EddyRule(.dotted) }
+                HStack(spacing: 0) {
+                    ForEach(Array(row.enumerated()), id: \.element.id) { column, item in
+                        if column > 0 { EddyRule(.dotted, axis: .vertical).frame(maxHeight: .infinity) }
+                        cell(item, leading: column == 0)
+                    }
+                    if row.count < columns {
+                        ForEach(row.count..<columns, id: \.self) { _ in
+                            EddyRule(.dotted, axis: .vertical).frame(maxHeight: .infinity)
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            EddyRule(.rule)
+        }
+    }
+
+    private func cell(_ item: EddySummaryItem, leading: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(item.key).eddyText(.micro).foregroundStyle(.ink2)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if let square = item.square { EddyRampSquare(color: square) }
+                Text(item.value).eddyText(.stat).lineLimit(1).minimumScaleFactor(0.6)
+                if let unit = item.unit { Text(unit).eddyText(.caption).foregroundStyle(.ink2).lineLimit(1) }
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.leading, leading ? 0 : 10)
+        .padding(.trailing, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
+    }
+}
+
+// MARK: - Status tag and warnings (§7.11)
+
+/// PLANNED, IN PROGRESS, DONE: inverse `micro`. SKIPPED: outlined.
+struct EddyStatusTag: View {
+    let text: String
+    var outlined = false
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        Text(text)
+            .eddyText(.micro)
+            .lineLimit(1)
+            .padding(.vertical, 2)
+            .padding(.horizontal, 6)
+            .foregroundStyle(outlined ? palette.ink : palette.inverseFg)
+            .background {
+                if outlined {
+                    Rectangle().strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
+                } else {
+                    Rectangle().fill(palette.inverseBg)
+                }
+            }
+    }
+}
+
+/// A warning: `body` ink after a `!` in a 1 pt square. No orange.
+struct EddyWarning: View {
+    let text: String
+    var style: EddyTextStyle = .body
+
+    init(_ text: String, style: EddyTextStyle = .body) {
+        self.text = text
+        self.style = style
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            EddyBang()
+            Text(text).eddyText(style).foregroundStyle(.ink)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Warning: \(text)")
+    }
+}
+
+/// The `!` in a 1 pt square, 14 pt at the default text size and growing with its glyph.
+struct EddyBang: View {
+    @ScaledMetric(relativeTo: .caption) private var side: CGFloat = 14
+
+    var body: some View {
+        Text("!")
+            .font(.eddy(.caption, weight: .extraBold))
+            .frame(width: side, height: side)
+            .overlay { Rectangle().strokeBorder(.ink, lineWidth: EddyStroke.frame) }
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Chips (§7.9)
+
+/// A segmented choice as chips: inactive chips have a 1 pt `hairline` border and `ink2` text; the active chip is
+/// inverse. Each has a 44 pt hit area.
+struct EddyChips<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    let title: (Value) -> String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(options, id: \.self) { option in
+                EddyChip(title: title(option), isSelected: option == selection) { selection = option }
+            }
+        }
+    }
+}
+
+struct EddyChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .eddyText(.label)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .foregroundStyle(isSelected ? palette.inverseFg : palette.ink2)
+                .background {
+                    if isSelected {
+                        Rectangle().fill(palette.inverseBg)
+                    } else {
+                        Rectangle().strokeBorder(palette.hairline, lineWidth: EddyStroke.frame)
+                    }
+                }
+                // A 44 × 44 pt target even for a one-letter chip (the GTG editor's weekdays).
+                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+// MARK: - Empty state
+
+/// "No GTG programs" and the like: a quiet headline, a line of `ink2` and an optional symbol.
+struct EddyEmptyState: View {
+    let title: String
+    var systemImage: String?
+    var message: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage).font(.eddyIcon(size: 28, weight: .light)).foregroundStyle(.ink2)
+            }
+            Text(title).eddyText(.headline).foregroundStyle(.ink)
+            if let message {
+                Text(message).eddyText(.body).foregroundStyle(.ink2).multilineTextAlignment(.center)
+            }
+        }
+        .padding(EddyLayout.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Previews
+
+private struct EddyComponentsPreview: View {
+    @State private var done = false
+    @State private var chip = "Recovery"
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                EddySection("Checkboxes") {
+                    HStack(spacing: 16) {
+                        EddyCheckbox(isOn: false, label: "Set 1") {}
+                        EddyCheckbox(isOn: done, label: "Set 2") { done.toggle() }
+                        EddyCheckbox(isOn: true, label: "Set 3") {}
+                        EddyCheckbox(isOn: false, variant: .large, caption: "+4", label: "Log 4 pull-ups") {}
+                    }
+                }
+                EddySection("Today's plan", content: {
+                    EddyWarning("Chest is 72% recovered")
+                    HStack(spacing: 6) {
+                        EddyButton("Start") {}
+                        EddyButton("Skip", kind: .secondary) {}
+                    }
+                }, trailing: { EddyStatusTag(text: "Planned") })
+                EddySection("Gauges") {
+                    EddyGauge(percent: 52)
+                    EddyGauge(percent: 52, fill: EddyPalette.book.recoveryColor(for: 52), showsTarget: true)
+                }
+                EddySection("Summary") {
+                    EddySummaryGrid(items: [
+                        EddySummaryItem(key: "Ready", value: "08/22", square: EddyPalette.book.recoveryHigh),
+                        EddySummaryItem(key: "Lowest", value: "Quads 52%", square: EddyPalette.book.recoveryLow),
+                        EddySummaryItem(key: "Protein", value: "78/131", unit: "g"),
+                        EddySummaryItem(key: "This week", value: "3", unit: "workouts"),
+                    ])
+                }
+                EddySection("Chips") {
+                    EddyChips(options: ["Recovery", "Measurements", "Photos"], selection: $chip) { $0 }
+                }
+            }
+        }
+        .eddyScreen()
+    }
+}
+
+#Preview("Components · Book") {
+    EddyComponentsPreview().environment(\.eddyPalette, .book)
+}
+
+#Preview("Components · Light") {
+    EddyComponentsPreview().environment(\.eddyPalette, .light)
+}
+
+#Preview("Components · Dark") {
+    EddyComponentsPreview().environment(\.eddyPalette, .dark).preferredColorScheme(.dark)
+}
+
+// MARK: - Charts
+
+extension View {
+    /// Chart axes in Grey Ledger: hairline grid, `caption` labels in `ink2`. Marks set their own ink.
+    func eddyChartAxes(_ palette: EddyPalette) -> some View {
+        chartXAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(palette.hairline)
+                AxisTick().foregroundStyle(palette.hairline)
+                AxisValueLabel().font(.eddy(.caption)).foregroundStyle(palette.ink2)
+            }
+        }
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(palette.hairline)
+                AxisValueLabel().font(.eddy(.caption)).foregroundStyle(palette.ink2)
+            }
+        }
+    }
+}
+
+// MARK: - Swipe and menu actions
+
+extension EddyPalette {
+    /// Swipe-action buttons draw a white label on their tint: ink on Book and Light; on Dark the ink is near-white, so
+    /// `muted` keeps the label readable. No system red (Grey Ledger: colour only for intensity and the checkbox).
+    var swipeTint: Color { theme == .dark ? muted : ink }
+}
+
+/// A swipe action's button in the palette's `swipeTint` instead of the system red or grey.
+struct EddySwipeTint: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.tint(palette.swipeTint)
+    }
+}
+
+/// A menu or context-menu item in plain ink (a resolved `Color`: UIKit-drawn menus don't resolve custom shape
+/// styles). iOS may still draw destructive items red; that is system UI, like alerts.
+struct EddyMenuTint: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.tint(palette.ink)
+    }
+}
+
+extension View {
+    /// Tints a swipe action's button ink (see `EddyPalette.swipeTint`).
+    func eddySwipeTint() -> some View {
+        modifier(EddySwipeTint())
+    }
+
+    /// Tints a menu or context-menu item ink.
+    func eddyMenuTint() -> some View {
+        modifier(EddyMenuTint())
+    }
+}

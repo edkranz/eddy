@@ -12,6 +12,8 @@ struct SettingsView: View {
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
+    /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
+    @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Query private var rejected: [RejectedChange]
     @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
            sort: \BodyMeasurement.at, order: .reverse)
@@ -20,17 +22,18 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            if let userId = app.auth.userId, let settings = try? UserSettings.current(userId: userId, in: context) {
+            if let userId = app.auth.userId, let settings = app.settings {
                 form(SettingsStore(context: context, userId: userId), settings)
             } else {
-                ProgressView()
+                // The row is created at sign-in; this only covers a store wiped meanwhile.
+                ProgressView().task { app.ensureSettingsRow() }
             }
         }
     }
 
     private func form(_ store: SettingsStore, _ s: UserSettings) -> some View {
         Form {
-            Section("Units and profile") {
+            EddyListSection("Units and profile") {
                 Picker("Units", selection: bind(store, s, \.units)) {
                     Text("Metric (kg)").tag(UnitSystem.metric.rawValue)
                     Text("Imperial (lb)").tag(UnitSystem.imperial.rawValue)
@@ -44,14 +47,14 @@ struct SettingsView: View {
                 HStack {
                     Text("Training status")
                     Button { showTrainingStatusInfo = true } label: {
-                        Image(systemName: "info.circle").foregroundStyle(.secondary)
+                        Image(systemName: "info.circle").foregroundStyle(.ink2)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("About training status")
                     .accessibilityIdentifier("trainingStatusInfo")
                     .popover(isPresented: $showTrainingStatusInfo) {
                         Text(TrainingStatusInfo.text)
-                            .font(.callout)
+                            .font(.eddy(.body))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(idealWidth: 300)
                             .padding()
@@ -67,11 +70,11 @@ struct SettingsView: View {
                 }
                 NavigationLink("Muscle recovery") { MuscleOverridesView() }
             }
-            Section("Health") {
+            EddyListSection("Health") {
                 NavigationLink("Apple Health & heart rate") { HealthSettingsView(store: store, settings: s) }
                     .accessibilityIdentifier("healthSettings")
             }
-            Section("Workout") {
+            EddyListSection("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
                     LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
                 }
@@ -88,7 +91,7 @@ struct SettingsView: View {
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }
-            Section {
+            EddyListSection {
                 NavigationLink {
                     NotificationSettingsView()
                 } label: {
@@ -97,7 +100,8 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("notificationSettings")
             }
-            Section {
+            appearanceSection
+            EddyListSection {
                 Toggle("Sounds", isOn: Binding(get: { soundsOn }, set: { on in
                     soundsOn = on
                     SoundEffects.shared.isEnabled = on
@@ -108,7 +112,7 @@ struct SettingsView: View {
                 Toggle("Haptics", isOn: $hapticsOn)
                     .accessibilityIdentifier("hapticsToggle")
             } header: {
-                Text("Sounds and haptics")
+                EddyListHeader("Sounds and haptics")
             } footer: {
                 Text("On this iPhone only. Sounds play when you log a set, when rest is over and when you finish, follow "
                      + "the silent switch and mix with your music. Off, notifications use the iOS sound.")
@@ -117,7 +121,7 @@ struct SettingsView: View {
                 try? store.setProteinGPerKg(value)
                 app.requestSync()
             }
-            Section {
+            EddyListSection {
                 NavigationLink("Import from Hevy") { HevyImportView() }
                 // Status sits outside the button so it keeps the secondary colour instead of the tint.
                 LabeledContent {
@@ -135,7 +139,7 @@ struct SettingsView: View {
                         .accessibilityIdentifier("syncNow")
                 }
                 if let error = app.lastSyncError {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    EddyWarning(error, style: .caption)
                 }
                 LabeledContent("Pending changes", value: "\(LocalStore.pendingChanges(context))")
                 if rejectedChanges > 0 {
@@ -143,13 +147,13 @@ struct SettingsView: View {
                         .accessibilityIdentifier("rejectedChanges")
                 }
             } header: {
-                Text("Data")
+                EddyListHeader("Data")
             } footer: {
                 if rejectedChanges > 0 {
                     Text("Refused changes stay on this iPhone. Edit one to retry.")
                 }
             }
-            Section("Claude") {
+            EddyListSection("Claude") {
                 NavigationLink {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 } label: {
@@ -158,13 +162,15 @@ struct SettingsView: View {
                 .accessibilityIdentifier("apiKeys")
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
-            Section("About") {
+            EddyListSection("About") {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
-            Section {
+            EddyListSection {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
+                    .foregroundStyle(.ink)
             }
         }
+        .eddyForm()
         .navigationTitle("Settings")
         .toolbar { Button("Done") { dismiss() } }
         .task {
@@ -183,6 +189,49 @@ struct SettingsView: View {
         } message: {
             Text("Unsynced changes are removed from this iPhone.")
         }
+    }
+
+    /// Settings → Appearance: each paper with a one-line description; the chosen one gets an ink check.
+    private var appearanceSection: some View {
+        EddyListSection("Appearance") {
+            ForEach(EddyAppearance.allCases) { choice in
+                Button {
+                    appearance = choice
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choice.title).eddyText(.body, weight: .semibold)
+                            Text(choice.detail + (choice == EddyAppearance.defaultValue ? " · default" : ""))
+                                .eddyText(.caption)
+                                .foregroundStyle(.ink2)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "checkmark")
+                            .font(.eddy(.body, weight: .bold))
+                            .opacity(choice == appearance ? 1 : 0)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.ink)
+                    .frame(minHeight: EddyLayout.minTap)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(choice == appearance ? [.isSelected, .isButton] : .isButton)
+                .accessibilityIdentifier("appearance-\(choice.rawValue)")
+            }
+        } footer: {
+            Text(Self.appearanceFooter)
+        }
+    }
+
+    /// True to what the Live Activities can see: the App Group (paid signing) shares the choice with them; without it
+    /// (free signing, or a group that isn't provisioned) they follow the lock screen.
+    static var appearanceFooter: String {
+        EddySharedAppearance.groupDefaults() != nil
+            ? "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock "
+                + "screen's light or dark look."
+            : "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
     }
 
     /// Binding that writes through SettingsStore (touch + save) on every change.
@@ -204,7 +253,7 @@ struct AppleLinkSection: View {
 
     var body: some View {
         if model.showsLinkRow || model.successMessage != nil {
-            Section {
+            EddyListSection {
                 if model.showsLinkRow {
                     SignInWithAppleButton(.continue) { request in
                         request.requestedScopes = []
@@ -218,13 +267,13 @@ struct AppleLinkSection: View {
                     if model.isLinking { ProgressView() }
                 }
                 if let message = model.successMessage {
-                    Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label(message, systemImage: "checkmark").foregroundStyle(.ink)
                 }
                 if let error = model.errorMessage {
-                    Text(error).font(.footnote).foregroundStyle(.red)
+                    EddyWarning(error, style: .caption)
                 }
             } header: {
-                Text("Link Sign in with Apple")
+                EddyListHeader("Link Sign in with Apple")
             } footer: {
                 if model.showsLinkRow {
                     Text("Sign in without your access key.")
@@ -241,14 +290,18 @@ struct TimeZonePicker: View {
 
     var body: some View {
         let ids = TimeZone.knownTimeZoneIdentifiers.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
-        List(ids, id: \.self) { id in
-            Button {
-                selection = id
-                dismiss()
-            } label: {
-                HStack { Text(id); Spacer(); if id == selection { Image(systemName: "checkmark") } }
+        List {
+            ForEach(ids, id: \.self) { id in
+                Button {
+                    selection = id
+                    dismiss()
+                } label: {
+                    HStack { Text(id).foregroundStyle(.ink); Spacer(); if id == selection { Image(systemName: "checkmark") } }
+                }
             }
+            .eddyRows()
         }
+        .eddyList()
         .searchable(text: $search)
         .navigationTitle("Time zone")
     }
@@ -271,26 +324,27 @@ struct PlatesView: View {
 
     var body: some View {
         Form {
-            Section("Bar") {
+            EddyListSection("Bar") {
                 LabeledContent("Bar (\(formatter.weightUnit))") {
                     WeightField(label: formatter.weightUnit, kg: $barKg, formatter: formatter)
                 }
             }
-            Section {
+            EddyListSection {
                 ForEach(plates.indices, id: \.self) { i in
                     HStack {
                         WeightField(label: formatter.weightUnit, kg: Binding(get: { plates[i].kg }, set: { plates[i].kg = $0 ?? 0 }),
                                     formatter: formatter)
-                        Text(formatter.weightUnit).foregroundStyle(.secondary)
+                        Text(formatter.weightUnit).foregroundStyle(.ink2)
                         Stepper("× \(plates[i].count)", value: $plates[i].count, in: 0...20)
                     }
                 }
                 .onDelete { plates.remove(atOffsets: $0) }
                 Button("Add plate", systemImage: "plus") { plates.append(PlateSpec(kg: 0, count: 2)) }
             } header: {
-                Text("Plates per side")
+                EddyListHeader("Plates per side")
             }
         }
+        .eddyForm()
         .navigationTitle("Bar and plates")
         .onDisappear {
             try? store.setPlates(plates)
@@ -314,21 +368,22 @@ struct BandsView: View {
 
     var body: some View {
         Form {
-            Section {
+            EddyListSection {
                 ForEach(bands.indices, id: \.self) { i in
                     HStack {
                         TextField("Colour", text: $bands[i].color)
                         WeightField(label: formatter.weightUnit, kg: Binding(get: { bands[i].kg }, set: { bands[i].kg = $0 ?? 0 }),
                                     formatter: formatter)
-                        Text(formatter.weightUnit).foregroundStyle(.secondary)
+                        Text(formatter.weightUnit).foregroundStyle(.ink2)
                     }
                 }
                 .onDelete { bands.remove(atOffsets: $0) }
                 Button("Add band", systemImage: "plus") { bands.append(BandSpec(color: "", kg: 0)) }
             } header: {
-                Text("Assistance per band")
+                EddyListHeader("Assistance per band")
             }
         }
+        .eddyForm()
         .navigationTitle("Bands")
         .onDisappear { try? store.setBands(bands) }
     }
@@ -347,21 +402,25 @@ struct EquipmentProfilesView: View {
                 Button {
                     editing = p
                 } label: {
-                    VStack(alignment: .leading) {
-                        Text(p.name).font(.headline)
-                        Text(EquipmentCatalog.describe(p.equipment)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(.eddy(.headline)).foregroundStyle(.ink)
+                        Text(EquipmentCatalog.describe(p.equipment)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
                     }
+                    .padding(.vertical, EddyLayout.rowPad)
                 }
             }
             .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
+            .eddyRows()
             if profiles.isEmpty {
                 Button("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() }
+                    .listRowBackground(Color.clear)
             }
         }
+        .eddyList()
         .navigationTitle("Equipment profiles")
         .toolbar { Button { creating = true } label: { Image(systemName: "plus") } }
-        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
-        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
+        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
+        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
     }
 }
 
@@ -385,20 +444,23 @@ struct EquipmentProfileEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name", text: $name)
-                Section("Default on") {
+                EddyListSection {
+                    TextField("Name", text: $name)
+                }
+                EddyListSection("Default on") {
                     ForEach(1...7, id: \.self) { d in
                         Toggle(Self.dayNames[d - 1], isOn: Binding(get: { weekdays.contains(d) },
                                                                   set: { if $0 { weekdays.insert(d) } else { weekdays.remove(d) } }))
                     }
                 }
-                Section("Equipment") {
+                EddyListSection("Equipment") {
                     ForEach(EquipmentCatalog.all, id: \.self) { e in
                         Toggle(EquipmentCatalog.title(e), isOn: Binding(get: { equipment.contains(e) },
                                                             set: { if $0 { equipment.insert(e) } else { equipment.remove(e) } }))
                     }
                 }
             }
+            .eddyForm()
             .navigationTitle(profile == nil ? "New profile" : "Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -423,9 +485,14 @@ struct EquipmentProfileEditor: View {
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
-        Button { showing = true } label: { Image(systemName: "gearshape") }
-            .accessibilityLabel("Settings")
-            .accessibilityIdentifier("openSettings")
-            .sheet(isPresented: $showing) { SettingsView() }
+        Button { showing = true } label: {
+            // 44 pt hit area: Today places this in its header, outside a toolbar.
+            Image(systemName: "gearshape")
+                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("openSettings")
+        .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
     }
 }

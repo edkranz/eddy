@@ -60,24 +60,32 @@ struct AcknowledgementsView: View {
               url: "https://fdc.nal.usda.gov"),
         Entry(name: "MuscleMap", detail: "Body map artwork derived from MuscleMap by Melih Colpan — MIT License",
               url: "https://github.com/melihcolpan/MuscleMap", license: muscleMapLicense),
+        // Grey Ledger typeface. OFL 1.1: the copyright notice and licence ship with the font.
+        Entry(name: "JetBrains Mono", detail: "Typeface by JetBrains — SIL Open Font License 1.1",
+              url: "https://github.com/JetBrains/JetBrainsMono", license: bundledText("JetBrainsMono-OFL")),
     ]
 
     var body: some View {
-        List(Self.entries) { entry in
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).font(.headline)
-                Text(entry.detail).font(.subheadline).foregroundStyle(.secondary)
-                if let url = URL(string: entry.url) {
-                    Link(entry.url, destination: url).font(.footnote)
-                }
-                if let license = entry.license {
-                    DisclosureGroup("License") {
-                        Text(license).font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+        List {
+            ForEach(Self.entries) { entry in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.name).font(.eddy(.headline))
+                    Text(entry.detail).font(.eddy(.body)).foregroundStyle(.ink2)
+                    if let url = URL(string: entry.url) {
+                        Link(entry.url, destination: url).font(.eddy(.caption)).underline()
                     }
-                    .font(.footnote)
+                    if let license = entry.license {
+                        DisclosureGroup("License") {
+                            Text(license).font(.eddy(.caption)).foregroundStyle(.ink2).textSelection(.enabled)
+                        }
+                        .font(.eddy(.caption))
+                    }
                 }
+                .padding(.vertical, EddyLayout.rowPad)
             }
+            .eddyRows()
         }
+        .eddyList()
         .navigationTitle("Acknowledgements")
     }
 }

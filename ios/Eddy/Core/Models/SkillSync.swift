@@ -28,7 +28,7 @@ extension SkillGoal: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let goal = existing ?? {
             let g = SkillGoal(id: id, skillId: "", currentStepId: nil, startedAt: incoming)
@@ -52,6 +52,12 @@ extension SkillGoal: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [SkillGoal] {
         try context.fetch(FetchDescriptor<SkillGoal>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [SkillGoal] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<SkillGoal>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }
 
@@ -79,7 +85,7 @@ extension SkillMeasurement: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let at = row.date("at") ?? incoming
         let m = existing ?? {
@@ -98,5 +104,11 @@ extension SkillMeasurement: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [SkillMeasurement] {
         try context.fetch(FetchDescriptor<SkillMeasurement>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [SkillMeasurement] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<SkillMeasurement>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

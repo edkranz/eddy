@@ -13,3 +13,6 @@ if [ -n "${CI_BUILD_NUMBER:-}" ]; then
 fi
 
 xcodegen generate --spec project.yml
+
+# Grey Ledger lock-in: hard-coded hues, system text styles, glass or rounded corners outside Core/Design fail the build.
+bash scripts/check-design.sh

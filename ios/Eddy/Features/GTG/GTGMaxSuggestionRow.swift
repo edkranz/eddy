@@ -16,20 +16,19 @@ struct GTGMaxSuggestionRow: View {
                                                      handledAt: GTGSuggestionLedger.handledAt(program.id)) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("New \(exerciseName) max: \(program.currentMax ?? 0). Use \(suggested) reps per set (now \(program.repsPerSet))?")
-                    .font(.subheadline)
-                HStack {
-                    Button("Use \(suggested)") {
+                    .eddyText(.body)
+                HStack(spacing: 6) {
+                    EddyButton("Use \(suggested)") {
                         program.repsPerSet = suggested
                         program.touch()
                         try? context.save()
                         markHandled()
                         Task { await model.syncAfterGTGLog() }
                     }
-                    .buttonStyle(.borderedProminent)
-                    Button("Keep \(program.repsPerSet)") { markHandled() }
-                        .buttonStyle(.bordered)
+                    EddyButton("Keep \(program.repsPerSet)", kind: .secondary) { markHandled() }
                 }
             }
+            .padding(.vertical, EddyLayout.rowPad)
         }
     }
 

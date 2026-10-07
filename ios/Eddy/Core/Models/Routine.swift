@@ -4,6 +4,7 @@ import SwiftData
 /// Table `routines`. The TemplateDoc is stored as JSON bytes so it round-trips exactly.
 @Model
 final class Routine {
+    #Index<Routine>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var folderId: UUID?
     var name: String
@@ -14,7 +15,9 @@ final class Routine {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
+    /// `templateDoc`/`doc` decoded once per `docData` (not stored).
+    @Transient private var docMemo = TemplateDocMemo()
 
     init(id: UUID = UUIDv7.make(), folderId: UUID? = nil, name: String, notes: String? = nil,
          doc: TemplateDoc = .empty, sort: Int = 0, createdAt: Date = .now, updatedAt: Date = .now,
@@ -27,7 +30,7 @@ final class Routine {
 
     /// The routine's TemplateDoc (contracts §8).
     var doc: TemplateDoc {
-        get { (try? JSONDecoder().decode(TemplateDoc.self, from: docData)) ?? .empty }
+        get { docMemo.doc(for: docData) ?? .empty }
         set { docData = (try? JSONEncoder().encode(newValue)) ?? docData }
     }
 
@@ -55,7 +58,7 @@ extension Routine: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let r = existing ?? {
             let r = Routine(id: id, name: "")
@@ -72,5 +75,11 @@ extension Routine: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [Routine] {
         try context.fetch(FetchDescriptor<Routine>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [Routine] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<Routine>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

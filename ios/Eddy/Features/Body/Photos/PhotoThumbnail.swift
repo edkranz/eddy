@@ -4,10 +4,17 @@ import UIKit
 struct PhotoThumbnail: View {
     let photo: ProgressPhoto
     let api: PhotoAPI
+    /// From the shared cache when this photo was decoded before (scrolling back, returning to the screen).
     @State private var image: UIImage?
 
+    init(photo: ProgressPhoto, api: PhotoAPI) {
+        self.photo = photo
+        self.api = api
+        _image = State(initialValue: PhotoDecoding.thumbnails.image(for: photo.id))
+    }
+
     var body: some View {
-        Color(.secondarySystemBackground)
+        Rectangle().fill(.cell)
             .aspectRatio(3.0 / 4.0, contentMode: .fit)
             .overlay {
                 if let image {
@@ -19,24 +26,31 @@ struct PhotoThumbnail: View {
             .clipped()
             .overlay(alignment: .bottomLeading) {
                 Text(photo.at.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption2)
+                    .font(.eddy(.caption))
                     .padding(4)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                    .background(.paper)
                     .padding(4)
             }
             .overlay(alignment: .topLeading) {
                 if !photo.isUploaded {
                     Image(systemName: "icloud.slash")
                         .padding(6)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ink2)
                         .accessibilityLabel("Not uploaded yet")
                 }
             }
             .task(id: photo.id) {
                 let id = photo.id
+                if let cached = PhotoDecoding.thumbnails.image(for: id) {
+                    image = cached
+                    return
+                }
                 let uploaded = photo.isUploaded
-                if let data = await PhotoImageLoader.data(for: id, isUploaded: uploaded, api: api, store: .shared) {
-                    image = UIImage(data: data)
+                // A ~600 px thumbnail decoded off the main actor, not the 2048 px JPEG decoded while drawing.
+                if let data = await PhotoImageLoader.data(for: id, isUploaded: uploaded, api: api, store: .shared),
+                   let thumbnail = await PhotoDecoding.decode(data, maxPixels: PhotoDecoding.thumbnailPixels) {
+                    PhotoDecoding.thumbnails.store(thumbnail, for: id)
+                    image = thumbnail
                 }
             }
             .accessibilityElement(children: .ignore)

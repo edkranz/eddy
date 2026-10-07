@@ -22,7 +22,7 @@ final class GTGUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
 
         // Train → GTG starts empty
-        app.tabBars.buttons["Train"].tap()
+        app.buttons["tab-train"].tap()
         app.buttons["GTG"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["No GTG programs"].waitForExistence(timeout: 5))
 

@@ -1,17 +1,15 @@
 import SwiftUI
 
+/// Protein today (Grey Ledger): a `stat`-sized number with its target, an ink gauge, and the 7-day average. Named for
+/// the ring it replaced.
 struct ProteinRingView: View {
     let summary: ProteinSummaryValue
+    /// Kept for callers; the gauge fills the width it is given.
     var size: CGFloat = 140
 
-    private var progress: Double {
+    private var percent: Double {
         guard let target = summary.targetG, target > 0 else { return 0 }
-        return min(summary.todayG / target, 1)
-    }
-
-    private var reached: Bool {
-        guard let target = summary.targetG else { return false }
-        return summary.todayG >= target
+        return min(summary.todayG / target, 1) * 100
     }
 
     private var accessibilityText: String {
@@ -22,41 +20,30 @@ struct ProteinRingView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Circle().stroke(.quaternary, lineWidth: size * 0.1)
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(reached ? Color.green : Color.accentColor,
-                            style: StrokeStyle(lineWidth: size * 0.1, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.snappy, value: progress)
-                VStack(spacing: 2) {
-                    Text("\(Int(summary.todayG.rounded())) g")
-                        .font(.title2.bold())
-                        .monospacedDigit()
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("\(Int(summary.todayG.rounded()))")
+                        .eddyText(.stat)
                         .contentTransition(.numericText())
                     if let target = summary.targetG {
-                        Text("of \(Int(target.rounded())) g").font(.caption).foregroundStyle(.secondary)
+                        Text("/ \(Int(target.rounded())) g").eddyText(.caption).foregroundStyle(.ink2)
                     } else {
-                        Text("no target").font(.caption).foregroundStyle(.secondary)
+                        Text("g · no target").eddyText(.caption).foregroundStyle(.ink2)
                     }
+                    Spacer(minLength: 8)
+                    Text("\(Int(percent.rounded()))%").eddyText(.data).opacity(summary.targetG == nil ? 0 : 1)
                 }
+                EddyGauge(percent: percent)
             }
-            .frame(width: size, height: size)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .accessibilityIdentifier("protein-ring")
 
             if summary.targetG == nil {
-                Text("Log your weight to set a target.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                Text("Log your weight to set a target.").eddyText(.caption).foregroundStyle(.ink2)
             } else {
-                Text("7-day avg \(Int(summary.avg7dG.rounded())) g")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text("7-day avg \(Int(summary.avg7dG.rounded())) g").eddyText(.caption).foregroundStyle(.ink2)
             }
         }
     }

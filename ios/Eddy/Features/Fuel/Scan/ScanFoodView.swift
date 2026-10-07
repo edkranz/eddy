@@ -24,6 +24,8 @@ struct ScanFoodView: View {
     var body: some View {
         NavigationStack {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .eddyScreen()
                 .navigationTitle("Scan barcode")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -46,8 +48,8 @@ struct ScanFoodView: View {
                 if BarcodeScannerView.isAvailable {
                     BarcodeScannerView { code in Task { await lookup(code) } }
                 } else {
-                    ContentUnavailableView("Camera scanning unavailable", systemImage: "barcode.viewfinder",
-                                           description: Text("Can’t scan here. Type the barcode instead."))
+                    EddyEmptyState(title: "Camera scanning unavailable", systemImage: "barcode.viewfinder",
+                                   message: "Can’t scan here. Type the barcode instead.")
                 }
                 manualEntry
             }
@@ -59,31 +61,33 @@ struct ScanFoodView: View {
                 onDone()
             }
         case .notFound(let code):
-            ContentUnavailableView {
-                Label("Not found", systemImage: "questionmark.circle")
-            } description: {
-                Text("No match for \(code).")
-            } actions: {
-                Button("Add as custom food") { customPrefill = BarcodePrefill(id: code) }
-                Button("Scan again") { phase = .scanning }
+            VStack(spacing: 12) {
+                EddyEmptyState(title: "Not found", systemImage: "questionmark.circle", message: "No match for \(code).")
+                    .fixedSize(horizontal: false, vertical: true)
+                EddyButton("Add as custom food") { customPrefill = BarcodePrefill(id: code) }
+                EddyButton("Scan again", kind: .secondary) { phase = .scanning }
             }
+            .padding(EddyLayout.gutter)
         case .failed(let code, let message):
-            ContentUnavailableView {
-                Label("Lookup failed", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { Task { await lookup(code) } }
-                Button("Add as custom food") { customPrefill = BarcodePrefill(id: code) }
+            VStack(spacing: 12) {
+                EddyEmptyState(title: "Lookup failed", systemImage: "wifi.exclamationmark", message: message)
+                    .fixedSize(horizontal: false, vertical: true)
+                EddyButton("Try again") { Task { await lookup(code) } }
+                EddyButton("Add as custom food", kind: .secondary) { customPrefill = BarcodePrefill(id: code) }
             }
+            .padding(EddyLayout.gutter)
         }
     }
 
     private var manualEntry: some View {
         HStack {
-            TextField("Type barcode", text: $manualCode)
+            // Grey Ledger input: `data` type over a 1 pt underline, no rounded box.
+            TextField("Type barcode", text: $manualCode, prompt: Text("Type barcode").foregroundStyle(.ink2))
                 .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(.eddy(.data))
+                .padding(.vertical, 6)
+                .overlay(alignment: .bottom) { Rectangle().fill(.ink2).frame(height: 1) }
                 .accessibilityIdentifier("manual-barcode")
             Button("Look up") { Task { await lookup(manualCode) } }
                 .disabled(BarcodeNormalizer.normalize(manualCode) == nil)

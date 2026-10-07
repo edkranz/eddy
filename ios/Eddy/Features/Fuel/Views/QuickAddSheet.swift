@@ -14,20 +14,21 @@ struct QuickAddSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Protein") {
+                EddyListSection("Protein") {
                     HStack {
                         TextField("0", text: $proteinText)
                             .keyboardType(.decimalPad)
                             .focused($focused)
-                            .font(.title2.monospacedDigit())
+                            .font(.eddy(.title))
                             .accessibilityIdentifier("quick-add-protein")
-                        Text("g").foregroundStyle(.secondary)
+                        Text("g").foregroundStyle(.ink2)
                     }
                 }
-                Section("Label") {
+                EddyListSection("Label") {
                     TextField("e.g. Protein shake", text: $note)
                 }
             }
+            .eddyForm()
             .navigationTitle("Quick add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

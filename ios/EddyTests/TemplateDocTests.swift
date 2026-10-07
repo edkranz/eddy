@@ -51,4 +51,39 @@ struct TemplateDocTests {
         #expect(throws: TemplateDoc.ValidationError.rirOutOfRange(6)) { try badRir.validate() }
         #expect(throws: Never.self) { try TemplateDoc.empty.validate() }
     }
+
+    // MARK: perf M2
+
+    @Test func theMemoDecodesOncePerContent() throws {
+        let memo = TemplateDocMemo()
+        let data = Data(Self.wire.utf8)
+        for _ in 0..<10 { _ = memo.doc(for: data) }
+        #expect(memo.decodes == 1)
+        #expect(memo.doc(for: data)?.allItems.count == 2)
+        let other = try JSONEncoder().encode(TemplateDoc.empty)
+        #expect(memo.doc(for: other)?.allItems.isEmpty == true)
+        #expect(memo.decodes == 2)
+    }
+
+    @MainActor @Test func aRoutinesDocFollowsItsData() throws {
+        let routine = Routine(name: "R", doc: try JSONDecoder().decode(TemplateDoc.self, from: Data(Self.wire.utf8)))
+        #expect(routine.doc.allItems.count == 2)
+        routine.doc = .empty
+        #expect(routine.doc.allItems.isEmpty)
+        let plan = PlannedWorkout(date: "2026-10-05", name: "P", docData: Data(Self.wire.utf8))
+        #expect(plan.templateDoc?.allItems.count == 2)
+        plan.docData = try JSONEncoder().encode(TemplateDoc.empty)
+        #expect(plan.templateDoc?.allItems.isEmpty == true)
+    }
+
+    @MainActor @Test func exerciseNamesComeFromOneFetch() throws {
+        let context = try makeContext()
+        context.insert(Exercise(id: "bench", name: "Bench"))
+        context.insert(Exercise(id: "row", name: "Row"))
+        try context.save()
+        #expect(Exercise.names(for: ["bench", "row", "bench", "missing"], in: context) == ["bench": "Bench", "row": "Row"])
+        #expect(Exercise.names(for: [], in: context).isEmpty)
+        let routine = Routine(name: "R", doc: try JSONDecoder().decode(TemplateDoc.self, from: Data(Self.wire.utf8)))
+        #expect(TrainView.summary(of: routine, names: ["pullups": "Pull-up"]) == "barbell-bench-press-medium-grip, Pull-up")
+    }
 }

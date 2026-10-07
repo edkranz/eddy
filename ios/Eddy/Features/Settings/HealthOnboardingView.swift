@@ -9,16 +9,16 @@ struct HealthOnboardingView: View {
     var body: some View {
         let health = app.health!
         VStack(spacing: 20) {
-            Image(systemName: "heart.text.square.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.red)
+            Image(systemName: "heart.text.square")
+                .font(.eddyIcon(size: 48, weight: .light))
+                .foregroundStyle(.ink)
             Text("Connect Apple Health")
-                .font(.title2.bold())
+                .eddyText(.title)
             Text("Add runs and rides to your recovery map, and save your sessions to Health.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ink2)
             if let error = health.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                EddyWarning(error, style: .caption).multilineTextAlignment(.center)
             }
             Button {
                 // Not tied to the sheet: the import keeps running after it closes.
@@ -29,17 +29,17 @@ struct HealthOnboardingView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(.eddy(.primary, fullWidth: true))
             .disabled(health.isAuthorizing)
             .accessibilityIdentifier("onboardingConnectHealth")
-            Button("Not now") {
+            EddyButton("Not now", kind: .secondary) {
                 dismissed = true
                 dismiss()
             }
             .disabled(health.isAuthorizing)
         }
         .padding(24)
+        .presentationBackground(.paper)
         .presentationDetents([.medium])
         .interactiveDismissDisabled(health.isAuthorizing)
         // Close as soon as access is granted; the first import continues in the background.

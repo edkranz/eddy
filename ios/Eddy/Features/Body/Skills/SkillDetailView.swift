@@ -8,6 +8,7 @@ struct SkillDetailView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
+    @Environment(\.eddyPalette) private var palette
     @Query private var goals: [SkillGoal]
     @Query private var skills: [Skill]
     @Query private var steps: [SkillStep]
@@ -47,6 +48,7 @@ struct SkillDetailView: View {
             trendSection
             ladderSection
         }
+        .eddyList()
         .navigationTitle(skill?.name ?? "Skill")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -85,26 +87,24 @@ struct SkillDetailView: View {
     }
 
     private var headerSection: some View {
-        Section {
-            HStack(alignment: .top, spacing: 16) {
-                ProgressRing(progress: Double(progress?.progressPct ?? 0) / 100, lineWidth: 8)
-                    .frame(width: 72, height: 72)
-                    .overlay { Text("\(progress?.progressPct ?? 0)%").font(.headline.monospacedDigit()) }
+        EddyListSection {
+            VStack(alignment: .leading, spacing: 8) {
+                ProgressRing(progress: Double(progress?.progressPct ?? 0) / 100)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(currentStep?.name ?? "Choose a starting step").font(.headline)
+                    Text(currentStep?.name ?? "Choose a starting step").font(.eddy(.headline))
                     if let criterion = currentStep?.criterion {
-                        Text("Unlock: \(criterion.displayText)").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Unlock: \(criterion.displayText)").font(.eddy(.body)).foregroundStyle(.ink2)
                     }
                     if let best = progress?.bestRecent {
-                        Text("Best recent: \(best.summary)").font(.caption)
+                        Text("Best recent: \(best.summary)").font(.eddy(.caption))
                     }
                     HStack(spacing: 6) {
-                        if progress?.readyToAdvance == true { SkillChip(text: "Ready to advance", color: .green) }
-                        if progress?.stalled == true { SkillChip(text: "Stalled 3+ weeks", color: .orange) }
+                        if progress?.readyToAdvance == true { SkillChip(text: "Ready to advance") }
+                        if progress?.stalled == true { SkillChip(text: "Stalled 3+ weeks", outlined: true) }
                     }
                     if let asOf = progress.flatMap({ ISO8601.date(from: $0.asOf) }) {
                         Text("as of \(asOf.formatted(date: .abbreviated, time: .shortened))")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.eddy(.caption)).foregroundStyle(.ink2)
                     }
                 }
             }
@@ -114,7 +114,7 @@ struct SkillDetailView: View {
     }
 
     private var actionsSection: some View {
-        Section {
+        EddyListSection {
             Button {
                 requestAdvance()
             } label: {
@@ -143,26 +143,41 @@ struct SkillDetailView: View {
         if skill?.kind == "flexibility" {
             let metric = currentStep?.criterion?.metric ?? measurements.last?.metric
             let points = measurements.filter { $0.metric == metric }
-            Section("Trend") {
+            EddyListSection("Trend") {
                 if points.isEmpty {
-                    Text("Log a measurement to start the trend.").foregroundStyle(.secondary)
+                    Text("Log a measurement to start the trend.").foregroundStyle(.ink2)
                 } else {
                     Chart(points) { m in
                         LineMark(x: .value("Date", m.at), y: .value("Value", m.value))
+                            .foregroundStyle(palette.ink)
                         PointMark(x: .value("Date", m.at), y: .value("Value", m.value))
+                            .foregroundStyle(palette.ink)
                     }
                     .chartYAxisLabel(SkillCriterion.unitLabel(points.last?.unit ?? ""))
+                    .eddyChartAxes(palette)
                     .frame(height: 180)
                 }
             }
         } else if let history = progress?.history, !history.isEmpty {
-            Section("Trend") {
+            EddyListSection("Trend") {
                 Chart(history.indices, id: \.self) { i in
                     LineMark(x: .value("Session", i + 1), y: .value("Progress", history[i].pct))
+                        .foregroundStyle(palette.ink)
+                    // Met sessions are solid, the rest hollow.
                     PointMark(x: .value("Session", i + 1), y: .value("Progress", history[i].pct))
-                        .foregroundStyle(history[i].met ? Color.green : Color.accentColor)
+                        .foregroundStyle(palette.ink)
+                        .symbol {
+                            if history[i].met {
+                                Rectangle().fill(palette.ink).frame(width: 7, height: 7)
+                            } else {
+                                Rectangle().strokeBorder(palette.ink, lineWidth: 1.5)
+                                    .background { Rectangle().fill(palette.paper) }
+                                    .frame(width: 8, height: 8)
+                            }
+                        }
                 }
                 .chartYScale(domain: 0...100)
+                .eddyChartAxes(palette)
                 .chartXAxisLabel("Session")
                 .frame(height: 180)
             }
@@ -170,7 +185,7 @@ struct SkillDetailView: View {
     }
 
     private var ladderSection: some View {
-        Section("Ladder") {
+        EddyListSection("Ladder") {
             ForEach(steps) { step in
                 Button {
                     pendingStep = step

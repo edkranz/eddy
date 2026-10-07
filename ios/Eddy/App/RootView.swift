@@ -1,5 +1,7 @@
+import Combine
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
@@ -33,10 +35,14 @@ struct RootView: View {
                         }
                     }
                     .sheet(item: $routedProgram) { program in
-                        NavigationStack { GTGProgramDetailView(program: program) }.notificationPrimer()
+                        NavigationStack { GTGProgramDetailView(program: program) }
+                            .notificationPrimer()
+                            .presentationBackground(.paper)
                     }
                     .sheet(isPresented: $showNotificationSettings) {
-                        NavigationStack { NotificationSettingsView() }.notificationPrimer()
+                        NavigationStack { NotificationSettingsView() }
+                            .notificationPrimer()
+                            .presentationBackground(.paper)
                     }
                     .onChange(of: app.pendingRoute, initial: true) { _, route in
                         guard let route else { return }
@@ -84,20 +90,167 @@ struct RootView: View {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable, CaseIterable, Identifiable {
     case today, train, body, history, fuel
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .train: "Train"
+        case .body: "Body"
+        case .history: "History"
+        case .fuel: "Fuel"
+        }
+    }
 }
 
+/// The five tabs under Grey Ledger's flat bar (spec §7.9, decision 1a): a `TabView` keeps each tab's state, and only the
+/// selected tab is on screen (its `.task`s and `.onAppear`s run again when it comes back). The system tab bar is hidden
+/// and `EddyTabBar` sits in each tab's bottom safe area. Tapping the selected tab again pops it to its root, or scrolls
+/// it to the top when it is already there (`EddyTabStack`).
 struct MainTabView: View {
     @Binding var selection: AppTab
+    /// Counts re-taps of each tab.
+    @State private var reselects: [AppTab: Int] = [:]
+    @State private var keyboardShown = false
 
     var body: some View {
         TabView(selection: $selection) {
-            Tab("Today", systemImage: "sun.max", value: AppTab.today) { TodayView() }
-            Tab("Train", systemImage: "dumbbell", value: AppTab.train) { TrainView() }
-            Tab("Body", systemImage: "figure.arms.open", value: AppTab.body) { BodyView() }
-            Tab("History", systemImage: "clock.arrow.circlepath", value: AppTab.history) { HistoryView() }
-            Tab("Fuel", systemImage: "fork.knife", value: AppTab.fuel) { FuelView() }
+            ForEach(AppTab.allCases) { tab in
+                content(tab)
+                    .environment(\.eddyTabReselect, reselects[tab, default: 0])
+                    .toolbar(.hidden, for: .tabBar)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        // The bar would ride up on the keyboard: hide it while one is shown.
+                        if !keyboardShown {
+                            EddyTabBar(selection: $selection) { reselects[$0, default: 0] += 1 }
+                        }
+                    }
+                    .tag(tab)
+            }
         }
+        .eddyScreen()
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardShown = false
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ tab: AppTab) -> some View {
+        switch tab {
+        case .today: TodayView()
+        case .train: TrainView()
+        case .body: BodyView()
+        case .history: HistoryView()
+        case .fuel: FuelView()
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// How many times the tab this view is in was tapped while selected (`MainTabView`).
+    @Entry var eddyTabReselect: Int = 0
+    /// Bumped when the tab's root should scroll to the top (a re-tap while it shows its root).
+    @Entry var eddyScrollToTop: Int = 0
+}
+
+/// A tab's navigation stack. Re-tapping the selected tab pops to the root; re-tapping it at the root scrolls the root's
+/// list to the top (`scrollsToTopOnTabReselect`), like the system tab bar. The tab view's own state (Train's segment,
+/// History's month) lives outside the stack and survives both.
+struct EddyTabStack<Root: View>: View {
+    @ViewBuilder var root: Root
+    @Environment(\.eddyTabReselect) private var reselect
+    @State private var path = NavigationPath()
+    /// Rebuilds the stack: pops pushes made by `NavigationLink(destination:)`, which the path does not hold.
+    @State private var stackId = 0
+    @State private var atRoot = true
+    @State private var scrollToTop = 0
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            root
+                .environment(\.eddyScrollToTop, scrollToTop)
+                .onAppear { atRoot = true }
+                .onDisappear { atRoot = false }
+        }
+        .id(stackId)
+        .onChange(of: reselect) {
+            if atRoot {
+                scrollToTop += 1
+            } else if !path.isEmpty {
+                path = NavigationPath()
+            } else {
+                stackId += 1
+            }
+        }
+    }
+}
+
+private struct ScrollsToTopOnTabReselect: ViewModifier {
+    @Environment(\.eddyScrollToTop) private var request
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: request) {
+                withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
+            }
+    }
+}
+
+extension View {
+    /// The tab's main scroll view or list: a re-tap of its tab at the root scrolls it to the top.
+    func scrollsToTopOnTabReselect() -> some View {
+        modifier(ScrollsToTopOnTabReselect())
+    }
+}
+
+/// Text-only tabs in `micro`; the active tab is an inverse block. A `rule` hairline on top, paper behind.
+struct EddyTabBar: View {
+    @Binding var selection: AppTab
+    /// The selected tab was tapped again (back to its root).
+    var onReselect: (AppTab) -> Void = { _ in }
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                let active = tab == selection
+                Button {
+                    if active { onReselect(tab) } else { selection = tab }
+                } label: {
+                    Text(tab.title)
+                        .eddyText(.micro)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(active ? palette.inverseFg : palette.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background(active ? palette.inverseBg : Color.clear)
+                        .frame(minHeight: EddyLayout.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+                // Large text: the labels stop growing at xxxLarge; a long press shows the large content viewer.
+                .accessibilityShowsLargeContentViewer()
+                .accessibilityIdentifier("tab-\(tab.rawValue)")
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 8)
+        .padding(.top, 2)
+        .background(palette.paper)
+        .overlay(alignment: .top) { EddyRule(.rule) }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+        .accessibilityIdentifier("tabBar")
     }
 }

@@ -36,6 +36,14 @@ enum RecoverySummary {
         return "Ready in \(Int((seconds / 86_400).rounded())) d"
     }
 
+    /// The recovery table's short time to ready: "now", or "+34h" (rounded up), "+3d" past 72 h.
+    static func readyShortText(_ readyAt: Date?, now: Date = .now) -> String {
+        guard let readyAt, readyAt > now else { return "now" }
+        let hours = readyAt.timeIntervalSince(now) / 3_600
+        if hours > 72 { return "+\(Int((hours / 24).rounded(.up)))d" }
+        return "+\(max(1, Int(hours.rounded(.up))))h"
+    }
+
     /// "7 / 10–20 sets"
     static func weeklySetsText(_ m: TrainingState.MuscleState) -> String {
         "\(NumberText.short(m.weeklyHardSets)) / \(NumberText.short(m.targetMin))–\(NumberText.short(m.targetMax)) sets"

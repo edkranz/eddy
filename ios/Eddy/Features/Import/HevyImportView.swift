@@ -15,6 +15,8 @@ struct HevyImportView: View {
         Group {
             if let model { content(model) } else { ProgressView() }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .eddyScreen()
         .navigationTitle("Import from Hevy")
         .task {
             if model == nil {
@@ -46,56 +48,55 @@ struct HevyImportView: View {
     private func content(_ model: HevyImportModel) -> some View {
         switch model.phase {
         case .idle:
-            ContentUnavailableView {
-                Label("Import your Hevy history", systemImage: "square.and.arrow.down")
-            } description: {
-                Text("In Hevy: Settings › Export & Import Data › Export workouts.")
-            } actions: {
-                Button("Choose CSV file") { choosingFile = true }.buttonStyle(.borderedProminent)
+            VStack(spacing: 12) {
+                EddyEmptyState(title: "Import your Hevy history", systemImage: "square.and.arrow.down",
+                               message: "In Hevy: Settings › Export & Import Data › Export workouts.")
+                    .fixedSize(horizontal: false, vertical: true)
+                EddyButton("Choose CSV file") { choosingFile = true }
             }
+            .padding(EddyLayout.gutter)
         case .uploading:
             ProgressView("Reading your export…")
         case .preview(let preview):
             List {
-                Section {
+                EddyListSection {
                     LabeledContent("Workouts", value: "\(preview.workouts)")
                     LabeledContent("Sets", value: "\(preview.sets)")
                 }
                 if !preview.unmatched.isEmpty {
-                    Section {
+                    EddyListSection {
                         ForEach(preview.unmatched, id: \.hevyName) { u in
                             mappingRow(model, u)
                         }
                     } header: {
-                        Text("Match these exercises")
+                        EddyListHeader("Match these exercises")
                     } footer: {
                         Text("Remembered for next time.")
                     }
                 }
-                Section {
+                EddyListSection {
                     Button("Import \(preview.workouts) workouts") { Task { await model.commit() } }
                         .disabled(!model.canCommit)
                     Button("Choose a different file") { choosingFile = true }
                 }
             }
+            .eddyList()
         case .committing:
             ProgressView("Importing and syncing…")
         case .done(let result):
-            ContentUnavailableView {
-                Label("Import complete", systemImage: "checkmark.circle")
-            } description: {
-                Text(result.summary)
-            } actions: {
-                Button("Import another file") { model.reset(); choosingFile = true }
+            VStack(spacing: 12) {
+                EddyEmptyState(title: "Import complete", systemImage: "checkmark.square", message: result.summary)
+                    .fixedSize(horizontal: false, vertical: true)
+                EddyButton("Import another file", kind: .secondary) { model.reset(); choosingFile = true }
             }
+            .padding(EddyLayout.gutter)
         case .failed(let message):
-            ContentUnavailableView {
-                Label("Import failed", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { model.reset() }
+            VStack(spacing: 12) {
+                EddyEmptyState(title: "Import failed", systemImage: "exclamationmark.square", message: message)
+                    .fixedSize(horizontal: false, vertical: true)
+                EddyButton("Try again") { model.reset() }
             }
+            .padding(EddyLayout.gutter)
         }
     }
 
@@ -105,7 +106,7 @@ struct HevyImportView: View {
             u.suggestions.first { $0.exerciseId == id }?.name ?? (try? Exercise.find(id: id, in: context))?.name
         }
         return VStack(alignment: .leading, spacing: 4) {
-            Text(u.hevyName).font(.headline)
+            Text(u.hevyName).font(.eddy(.headline))
             Menu {
                 ForEach(u.suggestions, id: \.exerciseId) { s in
                     Button("\(s.name) (\(Int((s.score * 100).rounded()))%)") { model.map(u.hevyName, to: s.exerciseId) }
@@ -115,8 +116,9 @@ struct HevyImportView: View {
                 Button("Create custom exercise…") { creatingFor = u.hevyName }
             } label: {
                 HStack {
-                    Text(selectedName ?? "Choose an exercise").foregroundStyle(selected == nil ? .red : .accentColor)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    if selected == nil { EddyBang() }
+                    Text(selectedName ?? "Choose an exercise").foregroundStyle(.ink).underline()
+                    Image(systemName: "chevron.up.chevron.down").font(.eddy(.caption))
                 }
             }
         }

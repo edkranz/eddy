@@ -10,27 +10,28 @@ struct NotificationPrimerView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "bell.badge.fill")
-                .font(.system(size: 56))
-                .foregroundStyle(.tint)
+            Image(systemName: "bell.badge")
+                .font(.eddyIcon(size: 44, weight: .light))
+                .foregroundStyle(.ink)
                 .accessibilityHidden(true)
-            Text("Turn on notifications").font(.title2.bold())
+            Text("Turn on notifications").eddyText(.title)
             Text(reason.message)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ink2)
             Text("You choose what Eddy sends in Settings › Notifications.")
-                .font(.footnote)
+                .font(.eddy(.caption))
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ink2)
             Spacer()
-            Button(action: onTurnOn) { Text("Turn on").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("notificationsTurnOn")
-            Button("Not now", action: onNotNow)
-                .accessibilityIdentifier("notificationsNotNow")
+            VStack(spacing: 6) {
+                EddyButton("Turn on", action: onTurnOn)
+                    .accessibilityIdentifier("notificationsTurnOn")
+                EddyButton("Not now", kind: .secondary, action: onNotNow)
+                    .accessibilityIdentifier("notificationsNotNow")
+            }
         }
         .padding(24)
+        .presentationBackground(.paper)
         .presentationDetents([.medium, .large])
     }
 }

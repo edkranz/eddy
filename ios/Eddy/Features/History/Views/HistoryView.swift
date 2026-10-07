@@ -13,14 +13,16 @@ struct HistoryView: View {
         EddyCalendar.calendar(timeZoneId: settings.first?.timezone ?? EddyCalendar.defaultTimeZoneId)
     }
 
-    private var visible: [Workout] {
+    /// `calendar` is built once per body and passed in: as a computed property it was rebuilt for every workout the
+    /// filter visited.
+    private func visible(_ calendar: Calendar) -> [Workout] {
         if let selectedDay {
             return workouts.filter { calendar.isDate($0.startedAt, inSameDayAs: selectedDay) }
         }
         return workouts.filter { calendar.isDate($0.startedAt, equalTo: month, toGranularity: .month) }
     }
 
-    private var sectionTitle: String {
+    private func sectionTitle(_ calendar: Calendar) -> String {
         if let selectedDay {
             return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
         }
@@ -28,31 +30,35 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let calendar = self.calendar
+        let shown = visible(calendar)
+        EddyTabStack {
             List {
-                Section {
+                EddyListSection {
                     NavigationLink {
                         ActivitiesListView()
                     } label: {
                         Label("Runs & activities", systemImage: "figure.run")
                     }
                 }
-                Section {
+                EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
                                       workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
                                       calendar: calendar)
                 }
-                Section(sectionTitle) {
-                    if visible.isEmpty {
-                        Text("No workouts logged.").foregroundStyle(.secondary)
+                EddyListSection(sectionTitle(calendar)) {
+                    if shown.isEmpty {
+                        Text("No workouts logged.").foregroundStyle(.ink2)
                     }
-                    ForEach(visible) { workout in
+                    ForEach(shown) { workout in
                         NavigationLink(value: workout.id) {
                             WorkoutRow(workout: workout, timeZone: calendar.timeZone)
                         }
                     }
                 }
             }
+            .eddyList()
+            .scrollsToTopOnTabReselect()
             .navigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

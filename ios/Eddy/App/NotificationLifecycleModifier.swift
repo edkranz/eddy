@@ -14,12 +14,20 @@ struct NotificationLifecycleModifier: ViewModifier {
     @Query(filter: #Predicate<GTGProgram> { $0.deletedAt == nil }) private var programs: [GTGProgram]
     @Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.deletedAt == nil }) private var openWorkouts: [Workout]
     @Query private var recentSets: [GTGSet]
-    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }) private var plans: [PlannedWorkout]
+    /// Plans from the day before yesterday on (`planSignature` reads from yesterday in the settings time zone).
+    @Query private var plans: [PlannedWorkout]
     @Query private var settings: [UserSettings]
+    /// `settingsSignature` of the last settings rows seen, so a body re-run decodes and re-encodes nothing.
+    @State private var settingsMemo = SettingsSignatureMemo()
 
     init() {
         let since = Date.now.addingTimeInterval(-36 * 3600)
         _recentSets = Query(filter: #Predicate<GTGSet> { $0.at >= since })
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let firstPlanDate = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+                                                         timeZone: calendar.timeZone)
+        _plans = Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil && $0.date >= firstPlanDate })
     }
 
     /// Changes with anything a plan's reminder, plan-ready or GTG hold depends on.
@@ -34,7 +42,7 @@ struct NotificationLifecycleModifier: ViewModifier {
         }
     }
 
-    private var settingsSignature: [String] { Self.settingsSignature(settings) }
+    private var settingsSignature: [String] { settingsMemo.signature(settings) }
 
     /// The time zone and the whole prefs object, keys sorted (so a re-encoded but equal object compares equal). Not
     /// `Data.hashValue`: Foundation hashes only a `Data`'s length and first 80 bytes, and the prefs run to ~600.
@@ -48,13 +56,33 @@ struct NotificationLifecycleModifier: ViewModifier {
         }
     }
 
+    /// Recomputes `settingsSignature` only when a row's time zone or raw prefs bytes changed (comparing ~600 bytes,
+    /// not decoding and re-encoding the JSON on every body run). Any content change still changes the signature.
+    @MainActor
+    final class SettingsSignatureMemo {
+        private var input: [String] = []
+        private var raw: [Data] = []
+        private var output: [String] = []
+
+        func signature(_ settings: [UserSettings]) -> [String] {
+            let input = settings.map(\.timezone)
+            let raw = settings.map(\.notifications)
+            if input != self.input || raw != self.raw {
+                self.input = input
+                self.raw = raw
+                output = NotificationLifecycleModifier.settingsSignature(settings)
+            }
+            return output
+        }
+    }
+
     func body(content: Content) -> some View {
         content
             .task(id: app.auth.userId) {
                 guard !app.isUITesting, app.auth.userId != nil else { return }
                 await app.permissions.refresh()
-                await app.notifications.rescheduleAll(reason: "sign-in", requestPermissionIfNeeded: true)
-                app.refreshGTGDayActivity(canStart: true)
+                // Refreshes (and may start) the GTG day activity when done (`onRescheduled`).
+                await app.notifications.rescheduleAll(reason: "sign-in", requestPermissionIfNeeded: true, startsGTGActivity: true)
             }
             .task {
                 guard !app.isUITesting else { return }
@@ -66,10 +94,11 @@ struct NotificationLifecycleModifier: ViewModifier {
                     await app.permissions.refresh()
                     app.workoutActivity.reconcile(liveWorkoutId: app.activeSession?.workout.id.wireString)
                     app.refreshWorkoutActivity()
-                    await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true)
-                    // Like the workout activity: adopt today's GTG activity again, end yesterday's.
+                    // Like the workout activity: adopt today's GTG activity again, end yesterday's. The reschedule then
+                    // refreshes it (`onRescheduled`). At launch the sign-in trigger has just rescheduled: that stands.
                     app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
-                    app.refreshGTGDayActivity(canStart: true)
+                    await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true,
+                                                          startsGTGActivity: true, skipIfRanWithin: 5)
                 }
             }
             .onChange(of: programs.map(\.scheduleSignature)) {
@@ -104,9 +133,9 @@ struct NotificationLifecycleModifier: ViewModifier {
                 }
                 guard !app.isUITesting else { return }
                 Task {
-                    await app.notifications.rescheduleAll(reason: "workout")
+                    // Refreshes the GTG day activity when done; a finished workout may start it again.
+                    await app.notifications.rescheduleAll(reason: "workout", startsGTGActivity: scenePhase == .active)
                     if maxChanged { app.requestSync() }
-                    app.refreshGTGDayActivity(canStart: scenePhase == .active)
                 }
             }
     }
@@ -114,8 +143,8 @@ struct NotificationLifecycleModifier: ViewModifier {
     private func reschedule(_ reason: String) {
         guard !app.isUITesting, app.auth.userId != nil else { return }
         Task {
+            // `onRescheduled` refreshes the GTG day activity; concurrent triggers (a log's set and its sync) coalesce.
             await app.notifications.rescheduleAll(reason: reason, requestPermissionIfNeeded: scenePhase == .active)
-            app.refreshGTGDayActivity()
         }
     }
 }

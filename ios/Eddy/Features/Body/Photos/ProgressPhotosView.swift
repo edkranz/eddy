@@ -28,15 +28,13 @@ struct ProgressPhotosView: View {
                     PhotoThumbnail(photo: photo, api: api)
                         .overlay(alignment: .topTrailing) {
                             if selection.contains(photo.id) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.title3)
-                                    .foregroundStyle(.white, Color.accentColor)
-                                    .padding(6)
+                                EddyCheckboxBox(isOn: true)
+                                    .padding(2)
                             }
                         }
                         .onTapGesture { selection = PhotoSelection.toggle(photo.id, in: selection) }
                         .contextMenu {
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(photo) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { delete(photo) }.eddyMenuTint()
                         }
                         .accessibilityAddTraits(selection.contains(photo.id) ? [.isButton, .isSelected] : .isButton)
                 }
@@ -45,11 +43,11 @@ struct ProgressPhotosView: View {
         }
         .overlay {
             if photos.isEmpty {
-                ContentUnavailableView("No progress photos", systemImage: "camera",
-                                       description: Text("Add a photo to start comparing over time."))
+                EddyEmptyState(title: "No progress photos", systemImage: "camera",
+                               message: "Add a photo to start comparing over time.")
             }
         }
-        .navigationTitle("Body")
+        .navigationTitle(BodySegment.photos.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
@@ -106,12 +104,14 @@ struct ProgressPhotosView: View {
     }
 
     private func save(_ data: Data, pose: String, at: Date) {
-        do {
-            let uploader = self.uploader
-            try uploader.importPhoto(data, pose: pose, at: at, in: context)
-            Task { await upload() }
-        } catch {
-            errorMessage = "That photo couldn't be read."
+        let uploader = self.uploader
+        Task {
+            do {
+                try await uploader.importPhoto(data, pose: pose, at: at, in: context)
+                await upload()
+            } catch {
+                errorMessage = "That photo couldn't be read."
+            }
         }
     }
 

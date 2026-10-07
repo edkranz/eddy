@@ -9,6 +9,7 @@ enum GTGSetStatus: String, Codable, Sendable {
 /// One grease-the-groove prompt answered (table `gtg_sets`, M8). A skip is stored with `reps` 0.
 @Model
 final class GTGSet {
+    #Index<GTGSet>([\.at], [\.programId], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var programId: UUID
     var exerciseId: String
@@ -22,7 +23,7 @@ final class GTGSet {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), programId: UUID, exerciseId: String, reps: Int,
          status: GTGSetStatus, at: Date, promptAt: Date? = nil, now: Date = .now) {
@@ -69,7 +70,7 @@ extension GTGSet: SyncRecord {
         let incoming = try row.requireDate("updated_at")
         let programId = try row.requireUUID("program_id")
         let at = try row.requireDate("at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let target = existing ?? {
             let s = GTGSet(id: id, programId: programId, exerciseId: "", reps: 0, status: .done, at: at, now: incoming)
@@ -87,5 +88,11 @@ extension GTGSet: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [GTGSet] {
         try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [GTGSet] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

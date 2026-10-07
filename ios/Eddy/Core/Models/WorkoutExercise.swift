@@ -4,6 +4,7 @@ import SwiftData
 /// Table `workout_exercises`.
 @Model
 final class WorkoutExercise {
+    #Index<WorkoutExercise>([\.workoutId], [\.exerciseId], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var workoutId: UUID
     var exerciseId: String
@@ -16,7 +17,7 @@ final class WorkoutExercise {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), workoutId: UUID, exerciseId: String, sort: Int, superset: String? = nil,
          notes: String? = nil, restS: Int? = nil, createdAt: Date = .now, updatedAt: Date = .now,
@@ -57,7 +58,7 @@ extension WorkoutExercise: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let workoutId = try row.requireUUID("workout_id")
         let e = existing ?? {
@@ -75,5 +76,11 @@ extension WorkoutExercise: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [WorkoutExercise] {
         try context.fetch(FetchDescriptor<WorkoutExercise>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [WorkoutExercise] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<WorkoutExercise>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

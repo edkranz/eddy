@@ -30,6 +30,10 @@ targets:
           - "Info.plist"
           - "*.entitlements"
       - path: Shared
+      # The bundled reference.json's version, written beside it by the data build (`pnpm -C data build`), so launch
+      # can skip reading the 2 MB file when that version is already loaded (ReferenceLoader.bundledReferenceVersion).
+      - path: ../data/version.json
+        buildPhase: resources
     dependencies:
       - target: EddyWidgets
         embed: true
@@ -53,6 +57,14 @@ targets:
         NSCameraUsageDescription: "Eddy uses the camera to scan food barcodes."
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [au.eddy.app.refresh]
+        # Grey Ledger: JetBrains Mono (OFL 1.1), bundled from Shared/Fonts into the app and the widget extension.
+        UIAppFonts:
+          - JetBrainsMono-Light.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-SemiBold.ttf
+          - JetBrainsMono-Bold.ttf
+          - JetBrainsMono-ExtraBold.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_APP_BUNDLE_ID)
@@ -65,6 +77,7 @@ targets:
     scheme:
       testTargets:
         - EddyTests
+        - EddyWidgetsTests
         - EddyUITests
       gatherCoverageData: false
   EddyWidgets:
@@ -84,6 +97,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - JetBrainsMono-Light.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-SemiBold.ttf
+          - JetBrainsMono-Bold.ttf
+          - JetBrainsMono-ExtraBold.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_WIDGETS_BUNDLE_ID)
@@ -100,6 +120,23 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  # Layout checks for the Live Activities: the widget extension's views compiled straight into a test bundle with no
+  # host app (an extension cannot host tests).
+  EddyWidgetsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: EddyWidgetsTests
+      - path: EddyWidgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "EddyWidgetsBundle.swift"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.widgets-tests
         GENERATE_INFOPLIST_FILE: YES
   EddyUITests:
     type: bundle.ui-testing

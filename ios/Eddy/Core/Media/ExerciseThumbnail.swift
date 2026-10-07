@@ -13,18 +13,19 @@ enum ExerciseThumbnail {
     }
 }
 
-/// Rounded square thumbnail; a neutral placeholder when there is no media.
+/// Square thumbnail in grayscale (Grey Ledger decision 4: colour stays on the exercise page); a neutral placeholder
+/// when there is no media.
 struct ExerciseThumbnailView: View {
     let url: URL?
     var size: CGFloat = 44
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.quaternary)
+            Rectangle().fill(.cell)
             if let url {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().scaledToFill()
+                        image.resizable().scaledToFill().grayscale(1)
                     } else if phase.error != nil {
                         placeholder
                     }
@@ -34,11 +35,11 @@ struct ExerciseThumbnailView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(.rect(cornerRadius: 8))
+        .clipped()
         .accessibilityHidden(true)
     }
 
     private var placeholder: some View {
-        Image(systemName: "dumbbell.fill").font(.system(size: size * 0.4)).foregroundStyle(.secondary)
+        Image(systemName: "dumbbell.fill").font(.eddyIcon(size: size * 0.4)).foregroundStyle(.ink2)
     }
 }

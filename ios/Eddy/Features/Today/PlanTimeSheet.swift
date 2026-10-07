@@ -56,7 +56,7 @@ struct PlanTimeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                EddyListSection {
                     Toggle("Set a start time", isOn: Binding(get: { draft.hasTime }, set: { draft.setHasTime($0) }))
                         .accessibilityIdentifier("planHasTime")
                     if draft.hasTime {
@@ -66,7 +66,7 @@ struct PlanTimeSheet: View {
                 } footer: {
                     Text("In \(app.timeZone.identifier). Without a time there is no reminder, and grease-the-groove prompts are not held before this session.")
                 }
-                Section {
+                EddyListSection {
                     Picker("Reminder", selection: $draft.reminder) {
                         Text("None").tag(Int?.none)
                         ForEach(choices, id: \.self) { minutes in
@@ -79,6 +79,7 @@ struct PlanTimeSheet: View {
                     if !draft.hasTime { Text("Set a start time to add a reminder.") }
                 }
             }
+            .eddyForm()
             .navigationTitle("Time and reminder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -189,4 +189,95 @@ struct WorkoutSessionTests {
         #expect(try context.fetch(FetchDescriptor<Workout>()).isEmpty)
         #expect(try context.fetch(FetchDescriptor<WorkoutSet>()).isEmpty)
     }
+
+    // MARK: Staged field edits and cached reads (perf H1)
+
+    @Test func aStagedEditChangesTheRowAndSavesOnFlush() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        let wex = try session.addExercise("bench", restS: 120)
+        let set = try #require(session.sets(for: wex).first)
+        var changes = 0
+        session.onChange = { changes += 1 }
+        let revision = session.revision
+
+        session.stage(set) { $0.weightKg = 62.5 }
+        session.stage(set) { $0.reps = 8 }
+        #expect(set.weightKg == 62.5)
+        #expect(set.needsSync)
+        #expect(session.revision == revision)            // the list is not re-read per keystroke
+        #expect(changes == 0)                            // nor the Live Activity rebuilt
+        #expect(session.hasPendingEdits)
+        let unsaved = try #require(try WorkoutSet.forExercise(wex.id, in: ModelContext(context.container)).first)
+        #expect(unsaved.weightKg == nil)
+
+        session.flushPendingEdits()
+        #expect(!session.hasPendingEdits)
+        #expect(changes == 1)
+        let saved = try #require(try WorkoutSet.forExercise(wex.id, in: ModelContext(context.container)).first)
+        #expect(saved.weightKg == 62.5)
+        #expect(saved.reps == 8)
+        session.flushPendingEdits()                      // nothing pending: no save, no change
+        #expect(changes == 1)
+    }
+
+    @Test func tickingASetSavesWhatWasTyped() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        let wex = try session.addExercise("bench", restS: 120)
+        let set = try #require(session.sets(for: wex).first)
+        session.stage(set) { $0.weightKg = 70 }
+        try session.complete(set)
+        #expect(!session.hasPendingEdits)
+        let saved = try #require(try WorkoutSet.forExercise(wex.id, in: ModelContext(context.container)).first)
+        #expect(saved.weightKg == 70)
+        #expect(saved.isCompleted)
+    }
+
+    @Test func aStagedEditSavesItselfAfterThePause() async throws {
+        let context = try seededContext()
+        let w = Workout(name: "W", startedAt: t0, createdAt: t0, updatedAt: t0)
+        context.insert(w)
+        try context.save()
+        let session = WorkoutSession(workout: w, context: context, defaults: makeDefaults(), clock: clock, saveDelay: .zero)
+        let wex = try session.addExercise("bench", restS: 120)
+        let set = try #require(session.sets(for: wex).first)
+        session.stage(set) { $0.reps = 5 }
+        for _ in 0..<1_000 where session.hasPendingEdits { await Task.yield() }
+        #expect(!session.hasPendingEdits)
+        #expect(try WorkoutSet.forExercise(wex.id, in: ModelContext(context.container)).first?.reps == 5)
+    }
+
+    /// A redraw of 6 exercises × 4 sets used to fetch once per exercise per read (sets(for:) in the cursor, the
+    /// section, the stats) and once per row for the library row: now 3 fetches per change, none per keystroke.
+    @Test func readsAreFetchedOncePerChange() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        for _ in 0..<6 {
+            let wex = try session.addExercise("bench", restS: 120)
+            for _ in 0..<3 { try session.addSet(to: wex) }
+        }
+        func redraw() {
+            for wex in session.exercises {
+                _ = session.exercise(for: wex)
+                for _ in 0..<4 { _ = session.sets(for: wex) }
+            }
+        }
+        let start = session.fetchCount
+        redraw()
+        redraw()
+        #expect(session.fetchCount - start == 3)
+        #expect(session.exercises.count == 6)
+        #expect(session.exercises.allSatisfy { session.sets(for: $0).count == 4 })
+
+        let set = session.sets(for: session.exercises[2])[1]
+        session.stage(set) { $0.weightKg = 80 }
+        redraw()
+        #expect(session.fetchCount - start == 3)          // typing re-reads nothing
+
+        try session.addSet(to: session.exercises[0])
+        redraw()
+        #expect(session.fetchCount - start == 6)
+        #expect(session.sets(for: session.exercises[0]).count == 5)
+    }
 }

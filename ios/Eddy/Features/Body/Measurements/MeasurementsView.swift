@@ -15,7 +15,7 @@ struct MeasurementsView: View {
 
     var body: some View {
         List {
-            Section {
+            EddyListSection {
                 Picker("Measurement", selection: $kind) {
                     ForEach(MeasurementKind.allCases) { Text($0.title).tag($0) }
                 }
@@ -25,7 +25,7 @@ struct MeasurementsView: View {
                 MeasurementChart(points: series, dimension: kind.dimension, imperial: imperial)
                     .frame(height: 200)
             }
-            Section("Entries") {
+            EddyListSection("Entries") {
                 let entries = Array(series.reversed())
                 ForEach(entries, id: \.id) { m in
                     LabeledContent(m.at.formatted(date: .abbreviated, time: .omitted),
@@ -37,7 +37,8 @@ struct MeasurementsView: View {
                 }
             }
         }
-        .navigationTitle("Body")
+        .eddyList()
+        .navigationTitle(BodySegment.measurements.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Label("Add measurement", systemImage: "plus") }

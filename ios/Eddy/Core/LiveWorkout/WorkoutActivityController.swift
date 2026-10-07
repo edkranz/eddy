@@ -139,7 +139,10 @@ final class WorkoutActivityController {
     private(set) var activityId: String?
     private var workoutId: String?
     private var lastUpdate = Date.distantPast
-    private var pending: WorkoutActivityAttributes.ContentState?
+    /// Builds the state to send. Kept until the throttled flush, so a burst of changes builds it once, from the latest data.
+    private var pending: (@MainActor () -> WorkoutActivityAttributes.ContentState?)?
+    /// The state the activity shows (requested or last updated): an equal state is not sent again.
+    private var lastSent: WorkoutActivityAttributes.ContentState?
     private var throttle: Task<Void, Never>?
     /// The last queued ActivityKit call; each waits for the one before, so they reach iOS in order.
     private var queue: Task<Void, Never>?
@@ -152,22 +155,35 @@ final class WorkoutActivityController {
 
     /// Starts the activity for `attributes`, or updates the one already running for that workout.
     func startOrUpdate(_ attributes: WorkoutActivityAttributes, state: WorkoutActivityAttributes.ContentState) {
+        startOrUpdate(attributes) { state }
+    }
+
+    /// Like `startOrUpdate(_:state:)`, but `build` runs only when something is sent: at once to start the activity,
+    /// otherwise in the throttled flush (nil sends nothing).
+    func startOrUpdate(_ attributes: WorkoutActivityAttributes,
+                       build: @escaping @MainActor () -> WorkoutActivityAttributes.ContentState?) {
         // Swiped away, or ended by iOS: forget it, so the workout gets a new one (requests only work in the foreground).
         if let id = activityId, !client.activities().contains(where: { $0.id == id && $0.isLive }) { clear() }
         if workoutId != attributes.workoutId {
             reconcile(liveWorkoutId: attributes.workoutId)
         }
-        guard activityId == nil else { update(state); return }
-        guard isEnabled() else { return }
+        guard activityId == nil else { update(build); return }
+        guard isEnabled(), let state = build() else { return }
         activityId = try? client.request(attributes, Self.content(state))
         workoutId = attributes.workoutId
         lastUpdate = .now
+        lastSent = activityId == nil ? nil : state
     }
 
     /// Throttled update.
     func update(_ state: WorkoutActivityAttributes.ContentState) {
+        update { state }
+    }
+
+    /// Throttled update whose state is built when it is sent.
+    func update(_ build: @escaping @MainActor () -> WorkoutActivityAttributes.ContentState?) {
         guard activityId != nil else { return }
-        pending = state
+        pending = build
         let wait = Self.minUpdateInterval - Date.now.timeIntervalSince(lastUpdate)
         guard wait > 0 else { flush(); return }
         guard throttle == nil else { return }
@@ -181,8 +197,10 @@ final class WorkoutActivityController {
     }
 
     private func flush() {
-        guard let id = activityId, let state = pending else { return }
+        guard let id = activityId, let build = pending else { return }
         pending = nil
+        guard let state = build(), state != lastSent else { return }
+        lastSent = state
         lastUpdate = .now
         let content = Self.content(state)
         enqueue { client in await client.update(id, content) }
@@ -247,6 +265,7 @@ final class WorkoutActivityController {
         throttle?.cancel()
         throttle = nil
         pending = nil
+        lastSent = nil
         activityId = nil
         workoutId = nil
     }

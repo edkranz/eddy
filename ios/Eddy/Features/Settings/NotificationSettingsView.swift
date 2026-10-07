@@ -22,10 +22,11 @@ struct NotificationSettingsView: View {
 
     var body: some View {
         Group {
-            if let userId = app.auth.userId, let settings = try? UserSettings.current(userId: userId, in: context) {
+            if let userId = app.auth.userId, let settings = app.settings {
                 form(SettingsStore(context: context, userId: userId), settings)
             } else {
-                ProgressView()
+                // The row is created at sign-in; this only covers a store wiped meanwhile.
+                ProgressView().task { app.ensureSettingsRow() }
             }
         }
         .navigationTitle("Notifications")
@@ -41,9 +42,9 @@ struct NotificationSettingsView: View {
             PermissionBanner(snapshot: permission, request: { Task { await app.permissions.request() } }, openSettings: openSettings)
 
             if TimeZone.current.identifier != settings.timezone {
-                Section {
+                EddyListSection {
                     Text("Your iPhone is in \(TimeZone.current.identifier) but Eddy uses \(settings.timezone). Notifications follow \(settings.timezone).")
-                        .font(.subheadline)
+                        .font(.eddy(.body))
                     Button("Switch to \(TimeZone.current.identifier)") {
                         try? store.update { $0.timezone = TimeZone.current.identifier }
                         app.notificationSettingsChanged()
@@ -52,22 +53,22 @@ struct NotificationSettingsView: View {
                 }
             }
 
-            Section {
+            EddyListSection {
                 Toggle("Allow notifications", isOn: bind(store, prefs, \.enabled))
                     .accessibilityIdentifier("notificationsMaster")
             }
 
             Group {
-                Section {
+                EddyListSection {
                     Toggle("Workout reminders", isOn: bind(store, prefs, \.workoutReminders))
                     Toggle("Plan ready", isOn: bind(store, prefs, \.planReady))
                 } header: {
-                    Text("Workouts")
+                    EddyListHeader("Workouts")
                 } footer: {
                     Text("Reminders are sent for planned workouts that have a start time and a reminder. Claude sets them when it plans; change them on the plan in Today. Plan ready tells you when Claude writes today's or tomorrow's plan.")
                 }
 
-                Section {
+                EddyListSection {
                     Toggle("Live Activity", isOn: bind(store, prefs, \.liveActivity))
                         .disabled(activitiesOff)
                     Picker("Rest-over alert", selection: bind(store, prefs, \.restAlert)) {
@@ -79,7 +80,7 @@ struct NotificationSettingsView: View {
                         Toggle("Break through Focus", isOn: bind(store, prefs, \.timeSensitive))
                     }
                 } header: {
-                    Text("Live workout")
+                    EddyListHeader("Live workout")
                 } footer: {
                     liveWorkoutFooter(permission: permission, activitiesOff: activitiesOff)
                 }
@@ -89,7 +90,7 @@ struct NotificationSettingsView: View {
             }
             .disabled(!prefs.enabled)
 
-            Section("This iPhone") {
+            EddyListSection("This iPhone") {
                 Toggle("Deliver on this iPhone", isOn: Binding(get: { deliverOnThisDevice }, set: { on in
                     deliverOnThisDevice = on
                     app.notificationSettingsChanged()
@@ -100,6 +101,7 @@ struct NotificationSettingsView: View {
                 Button("iOS notification settings") { openSettings() }
             }
         }
+        .eddyForm()
     }
 
     @ViewBuilder
@@ -115,7 +117,7 @@ struct NotificationSettingsView: View {
 
     @ViewBuilder
     private func gtgSection(_ store: SettingsStore, _ prefs: NotificationPrefs, activitiesOff: Bool) -> some View {
-        Section {
+        EddyListSection {
             Toggle("Prompts", isOn: bind(store, prefs, \.gtgEnabled))
             if prefs.gtgEnabled {
                 ForEach(programs, id: \.id) { program in
@@ -140,7 +142,7 @@ struct NotificationSettingsView: View {
                 }
             }
         } header: {
-            Text("Grease the groove")
+            EddyListHeader("Grease the groove")
         } footer: {
             if prefs.gtgEnabled, prefs.gtgPauseBeforeSessions {
                 Text("For planned workouts with a start time that train the same muscles: prompts stop \(prefs.gtgPauseLeadH) h before and resume \(prefs.gtgResumeAfterH) h after the start (set under Timing).\(prefs.gtgFatigueHoldAllDay ? " If Eddy's plan check flagged GTG fatigue, prompts hold from the start of that day." : "")")
@@ -150,7 +152,7 @@ struct NotificationSettingsView: View {
 
     /// Every user-meaningful timing in one place (synced; the server checks the same ranges).
     private func timingSection(_ store: SettingsStore, _ prefs: NotificationPrefs) -> some View {
-        Section {
+        EddyListSection {
             Picker("Suggested reminder", selection: bind(store, prefs, \.defaultRemindBeforeMin)) {
                 ForEach(Self.reminderChoices + (Self.reminderChoices.contains(prefs.defaultRemindBeforeMin) ? [] : [prefs.defaultRemindBeforeMin]),
                         id: \.self) { minutes in
@@ -175,7 +177,7 @@ struct NotificationSettingsView: View {
             stepper("GTG prompts scheduled ahead", value: bind(store, prefs, \.gtgHorizonH), range: NotificationPrefs.Range.horizonH,
                     step: 12, text: "\(prefs.gtgHorizonH) h")
         } header: {
-            Text("Timing")
+            EddyListHeader("Timing")
         } footer: {
             Text("The suggested reminder pre-fills a plan's \"Time and reminder…\"; a reminder Claude set on the plan always wins. iOS keeps at most 64 notifications waiting, so far-ahead GTG prompts are topped up when you open Eddy.")
         }
@@ -209,23 +211,23 @@ private struct PermissionBanner: View {
     var body: some View {
         switch snapshot.status {
         case .notDetermined:
-            Section {
+            EddyListSection {
                 Text("Eddy hasn't asked for notifications yet. Nothing is scheduled until you turn them on.")
                 Button("Turn on notifications", action: request).accessibilityIdentifier("turnOnNotifications")
             }
         case .denied:
-            Section {
+            EddyListSection {
                 Text("Notifications are off for Eddy in iOS Settings. Reminders, rest alerts and GTG prompts are not delivered.")
                 Button("Open Settings", action: openSettings)
             }
         case .provisional:
-            Section {
+            EddyListSection {
                 Text("Notifications arrive quietly in Notification Centre.")
                 Button("Show on lock screen", action: request)
             }
         default:
             if !snapshot.lockScreen {
-                Section {
+                EddyListSection {
                     Text("Lock-screen display is off, so GTG prompts can't be logged from the lock screen.")
                     Button("Open Settings", action: openSettings)
                 }
@@ -250,7 +252,7 @@ private struct GTGProgramSettingsRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
                     Text("\(program.windowStart)–\(program.windowEnd) · every \(program.intervalMin) min · \(draft.promptsPerDay)/day")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.eddy(.caption)).foregroundStyle(.ink2)
                 }
             }
             Toggle("Active", isOn: Binding(get: { program.active }, set: { on in
@@ -280,7 +282,7 @@ private struct GTGDefaultWindowView: View {
 
     var body: some View {
         Form {
-            Section {
+            EddyListSection {
                 DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
                 DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)
                 Stepper("Every \(interval) min", value: $interval, in: NotificationPrefs.Range.windowIntervalMin, step: 15)
@@ -288,6 +290,7 @@ private struct GTGDefaultWindowView: View {
                 Text(end > start ? "Used when you or Claude create a GTG program without a window." : "End must be after start.")
             }
         }
+        .eddyForm()
         .navigationTitle("New program defaults")
         .onDisappear {
             guard end > start else { return }

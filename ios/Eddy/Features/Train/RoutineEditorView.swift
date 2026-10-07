@@ -29,7 +29,7 @@ struct RoutineEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                EddyListSection {
                     TextField("Routine name", text: $draft.name)
                         .accessibilityIdentifier("routineName")
                     TextField("Notes", text: $draft.notes, axis: .vertical)
@@ -38,7 +38,7 @@ struct RoutineEditorView: View {
                         ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
                     }
                 }
-                Section {
+                EddyListSection {
                     Toggle("Guided follow-along", isOn: Binding(
                         get: { draft.guided ?? false },
                         set: { draft.guided = $0 ? true : nil }))
@@ -48,12 +48,13 @@ struct RoutineEditorView: View {
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry)
                 }
-                Section {
+                EddyListSection {
                     Button("Add exercise", systemImage: "plus") { picking = true }
                         .accessibilityIdentifier("routineAddExercise")
                 }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
+                if let error { EddyListSection { EddyWarning(error, style: .caption) } }
             }
+            .eddyForm()
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -65,7 +66,7 @@ struct RoutineEditorView: View {
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
-                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.settings?.defaultRestS)
+                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.defaultRestS)
                 }
             }
             .sheet(item: $supersetTarget) { target in
@@ -94,7 +95,7 @@ struct RoutineEditorView: View {
         let tracking = exercise?.tracking ?? .weightReps
         let label = entry.item.superset
         let continuesSuperset = label != nil && index > 0 && draft.entries[index - 1].item.superset == label
-        Section {
+        EddyListSection {
             HStack {
                 ExerciseCardHeader(name: exercise?.name ?? entry.item.exerciseId,
                                    thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
@@ -111,8 +112,8 @@ struct RoutineEditorView: View {
                     }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
-                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }
-                } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.eddyMenuTint()
+                } label: { Image(systemName: "ellipsis").font(.eddy(.headline)).frame(width: EddyLayout.minTap, height: EddyLayout.minTap) }
                 .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }
             .listRowBackground(SupersetRowBackground(label: label))
@@ -120,16 +121,16 @@ struct RoutineEditorView: View {
                 TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
                                   formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
                     .swipeActions {
-                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
+                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }.eddySwipeTint()
                     }
                     .listRowBackground(SupersetRowBackground(label: label))
             }
             Group {
-                Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.subheadline)
-                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120 },
+                Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.eddy(.body))
+                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.defaultRestS },
                                        set: { draft.entries[index].item.restS = $0 }),
                         in: 0...600, step: 15) {
-                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120)))")
+                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.defaultRestS)))")
                 }
                 TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
                                                  set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
@@ -165,7 +166,7 @@ struct TemplateSetEditor: View {
                 Menu {
                     ForEach(SetType.allCases, id: \.self) { t in Button(t.title) { set.type = t } }
                 } label: {
-                    Text(set.type == .normal ? "Set \(index + 1)" : set.type.title).font(.subheadline.bold())
+                    Text(set.type == .normal ? "Set \(index + 1)" : set.type.title).font(.eddy(.body, weight: .bold))
                 }
                 Spacer()
                 if showRIR {
@@ -173,7 +174,7 @@ struct TemplateSetEditor: View {
                         Button("No target") { set.rirTarget = nil }
                         ForEach(0...5, id: \.self) { r in Button(r == 5 ? "RIR 5+" : "RIR \(r)") { set.rirTarget = r } }
                     } label: {
-                        Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.subheadline)
+                        Text(set.rirTarget.map { "RIR \($0 == 5 ? "5+" : String($0))" } ?? "RIR –").font(.eddy(.body))
                     }
                 }
             }
@@ -182,26 +183,26 @@ struct TemplateSetEditor: View {
                     IntField(label: "min", value: $set.repsMin)
                     Text("–")
                     IntField(label: "max", value: $set.repsMax)
-                    Text("reps").foregroundStyle(.secondary)
+                    Text("reps").foregroundStyle(.ink2)
                 }
                 if tracking.usesHold {
                     DoubleField(label: "sec", value: $set.holdS)
-                    Text("s hold").foregroundStyle(.secondary)
+                    Text("s hold").foregroundStyle(.ink2)
                 }
                 if tracking == .duration || tracking == .distanceDuration {
                     DoubleField(label: "sec", value: $set.durationS)
-                    Text("s").foregroundStyle(.secondary)
+                    Text("s").foregroundStyle(.ink2)
                 }
                 if tracking == .weightReps {
                     WeightField(label: formatter.weightUnit, kg: $set.weightKg, formatter: formatter)
-                    Text(formatter.weightUnit).foregroundStyle(.secondary)
+                    Text(formatter.weightUnit).foregroundStyle(.ink2)
                 }
                 if tracking == .bodyweightReps {
                     WeightField(label: "+\(formatter.weightUnit)", kg: $set.addedKg, formatter: formatter)
-                    Text("added").foregroundStyle(.secondary)
+                    Text("added").foregroundStyle(.ink2)
                 }
             }
-            .font(.subheadline)
+            .font(.eddy(.body))
         }
     }
 }

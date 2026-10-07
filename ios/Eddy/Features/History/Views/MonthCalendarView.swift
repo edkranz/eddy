@@ -20,7 +20,7 @@ struct MonthCalendarView: View {
                     .accessibilityIdentifier("previousMonth")
                 Spacer()
                 Text(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()))
-                    .font(.headline)
+                    .font(.eddy(.headline))
                     .accessibilityIdentifier("calendarMonth")
                 Spacer()
                 Button { shift(1) } label: { Image(systemName: "chevron.right") }
@@ -32,7 +32,7 @@ struct MonthCalendarView: View {
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
                 GridRow {
                     ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
-                        Text(symbol).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        Text(symbol).font(.eddy(.caption)).foregroundStyle(.ink2).frame(maxWidth: .infinity)
                     }
                 }
                 ForEach(0..<MonthGrid.rows, id: \.self) { row in
@@ -63,15 +63,19 @@ struct MonthCalendarView: View {
         } label: {
             VStack(spacing: 2) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.callout.monospacedDigit())
+                    .font(.eddy(.body))
                     .fontWeight(isToday ? .bold : .regular)
                     .lineLimit(1)
-                Circle()
-                    .fill(hasWorkout ? Color.accentColor : Color.clear)
-                    .frame(width: 6, height: 6)
+                Rectangle()
+                    .fill(hasWorkout ? EddyToken.ink : EddyToken.paper)
+                    .frame(width: 5, height: 5)
+                    .opacity(hasWorkout ? 1 : 0)
             }
+            .foregroundStyle(.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if isSelected { Rectangle().strokeBorder(.ink, lineWidth: EddyStroke.frame) }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

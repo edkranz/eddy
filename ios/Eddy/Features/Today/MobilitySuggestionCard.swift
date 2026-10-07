@@ -7,32 +7,31 @@ struct MobilitySuggestionCard: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label("Stretch dose", systemImage: "figure.flexibility").font(.headline)
-                Spacer()
-                Button("Dismiss for today", systemImage: "xmark", action: onDismiss)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-            }
+        VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
             ForEach(suggestion.deficits.prefix(3), id: \.muscleId) { deficit in
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(muscleName(deficit.muscleId))
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(muscleName(deficit.muscleId)).eddyText(.body)
                         Spacer()
                         Text("\(deficit.minutes, format: .number.precision(.fractionLength(0...1))) / \(Int(deficit.target)) min this week")
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
+                            .eddyText(.caption)
+                            .foregroundStyle(.ink2)
                     }
-                    ProgressView(value: min(deficit.minutes, deficit.target), total: deficit.target)
+                    EddyGauge(percent: deficit.target > 0 ? min(deficit.minutes, deficit.target) / deficit.target * 100 : 0)
                 }
             }
-            Button(action: onStart) {
-                Text("Start \(suggestion.templateName)").lineLimit(1).frame(maxWidth: .infinity)
+            // Side by side when the routine's name fits; otherwise stacked, so "Start …" is never cut off.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { buttons(dismissFullWidth: false) }
+                VStack(spacing: 6) { buttons(dismissFullWidth: true) }
             }
-            .buttonStyle(.borderedProminent)
         }
-        .padding()
-        .background(.background.secondary, in: .rect(cornerRadius: 16))
+    }
+
+    @ViewBuilder
+    private func buttons(dismissFullWidth: Bool) -> some View {
+        EddyButton("Start \(suggestion.templateName)", action: onStart)
+        EddyButton("Dismiss", kind: .secondary, fullWidth: dismissFullWidth, action: onDismiss)
+            .accessibilityLabel("Dismiss for today")
     }
 }

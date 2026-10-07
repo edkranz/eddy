@@ -8,18 +8,18 @@ struct WorkoutPRSection: View {
     @State private var hits: [PRHitRow] = []
 
     var body: some View {
-        Section("Personal records") {
+        EddyListSection("Personal records") {
             if hits.isEmpty {
                 Text("No new PRs this time.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.ink2)
             } else {
                 ForEach(hits) { hit in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Image(systemName: "trophy.fill")
-                            .foregroundStyle(.yellow)
+                        Image(systemName: "trophy")
+                            .foregroundStyle(.ink)
                         VStack(alignment: .leading) {
-                            Text(hit.exerciseName).font(.headline)
-                            Text(hit.label).font(.subheadline)
+                            Text(hit.exerciseName).font(.eddy(.headline))
+                            Text(hit.label).font(.eddy(.body))
                                 .accessibilityIdentifier("pr-\(hit.exerciseId)")
                         }
                     }

@@ -101,3 +101,21 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
         case rirTarget = "rir_target"
     }
 }
+
+/// A model's decoded `TemplateDoc`, kept while its JSON bytes are unchanged: views read a plan's or a routine's doc
+/// several times per render, and decoding is far dearer than comparing the bytes. Main-context models only.
+final class TemplateDocMemo {
+    private var data: Data?
+    private var doc: TemplateDoc?
+    /// Decodes made (tests).
+    private(set) var decodes = 0
+
+    func doc(for data: Data) -> TemplateDoc? {
+        if let cached = self.data, cached == data { return doc }
+        decodes += 1
+        let decoded = try? JSONDecoder().decode(TemplateDoc.self, from: data)
+        self.data = data
+        doc = decoded
+        return decoded
+    }
+}

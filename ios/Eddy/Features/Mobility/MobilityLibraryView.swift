@@ -14,29 +14,25 @@ struct MobilityLibraryView: View {
     var body: some View {
         List(templates) { template in
             VStack(alignment: .leading, spacing: 8) {
-                Text(template.name).font(.headline)
-                Text(template.description).font(.subheadline).foregroundStyle(.secondary)
+                Text(template.name).font(.eddy(.headline))
+                Text(template.description).font(.eddy(.body)).foregroundStyle(.ink2)
                 if let m = minutes[template.id] {
-                    Text("\(m) min").font(.caption).foregroundStyle(.secondary)
+                    Text("\(m) min").font(.eddy(.caption)).foregroundStyle(.ink2)
                 }
-                HStack {
-                    Button {
+                HStack(spacing: 6) {
+                    EddyButton("Start") {
                         start(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
-                    } label: {
-                        Text("Start").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
                     let isInstalled = installed.contains(template.id)
-                    Button { install(template) } label: {
-                        Text(isInstalled ? "Added" : "Add").frame(maxWidth: .infinity)
-                    }
-                    .accessibilityLabel(isInstalled ? "In my routines" : "Add to my routines")
-                    .buttonStyle(.bordered)
-                    .disabled(isInstalled)
+                    EddyButton(isInstalled ? "Added" : "Add", kind: .secondary) { install(template) }
+                        .accessibilityLabel(isInstalled ? "In my routines" : "Add to my routines")
+                        .disabled(isInstalled)
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, EddyLayout.rowPad)
+            .eddyRows()
         }
+        .eddyList()
         .navigationTitle("Train")
         .task { refresh() }
         .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }

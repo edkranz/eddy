@@ -17,4 +17,20 @@ import Testing
 
         #expect(NotificationLifecycleModifier.settingsSignature([before]) != NotificationLifecycleModifier.settingsSignature([after]))
     }
+
+    /// perf LOW: the memo answers what the full signature answers, recomputing only when the raw bytes or zone change.
+    @Test func theMemoDetectsEveryChange() {
+        let json = #"{"v":1,"enabled":true,"gtg":{"horizon_h":HH}}"#
+        let row = UserSettings(id: UUID())
+        row.notifications = Data(json.replacingOccurrences(of: "HH", with: "72").utf8)
+        let memo = NotificationLifecycleModifier.SettingsSignatureMemo()
+        let first = memo.signature([row])
+        #expect(first == NotificationLifecycleModifier.settingsSignature([row]))
+        #expect(memo.signature([row]) == first)
+        row.notifications = Data(json.replacingOccurrences(of: "HH", with: "48").utf8)
+        #expect(memo.signature([row]) != first)
+        #expect(memo.signature([row]) == NotificationLifecycleModifier.settingsSignature([row]))
+        row.timezone = "Europe/London"
+        #expect(memo.signature([row]) == NotificationLifecycleModifier.settingsSignature([row]))
+    }
 }

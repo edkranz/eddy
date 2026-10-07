@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Full-screen live workout: a card per exercise, a row per set, rest timer bar, tools.
+/// Full-screen live workout (Grey Ledger §9): a top bar ([DISCARD], the name, [FINISH]), the telemetry strip, an
+/// exercise block and set table per exercise with the current set inverse, and the rest panel.
 struct LiveWorkoutView: View {
     let session: WorkoutSession
     @Environment(AppModel.self) private var app
@@ -19,6 +20,11 @@ struct LiveWorkoutView: View {
     @State private var confirmDiscard = false
     @State private var pageTarget: ExercisePageTarget?
     @State private var supersetTarget: WorkoutExercise?
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    /// Skill-step badges for every exercise from one set of queries (was 3 queries per exercise).
+    var skillBadges = SkillStepBadges()   // internal: a private one would make the memberwise init private
 
     struct ExercisePageTarget: Identifiable {
         let id: String
@@ -43,46 +49,53 @@ struct LiveWorkoutView: View {
 
     private var workoutBody: some View {
         let exercises = session.exercises
+        let current = currentSetId(exercises)
+        // Read once per body, not once per row.
+        let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands,
+                               skillBadges: skillBadges.byExercise)
         return NavigationStack {
             List {
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                    exerciseSection(wex, exIndex: exIndex,
+                    exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows,
                                     continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                 }
                 Section {
-                    Button("Add exercise", systemImage: "plus") { addingExercise = true }
+                    Button { addingExercise = true } label: { Text("[+] Add exercise").eddyText(.label) }
+                        .foregroundStyle(.ink)
+                        .frame(minHeight: EddyLayout.minTap)
+                        .accessibilityLabel("Add exercise")
                         .accessibilityIdentifier("addExercise")
                     if exercises.count > 1 {
-                        Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
+                        Button { reordering = true } label: { Text("Reorder exercises").eddyText(.label) }
+                            .foregroundStyle(.ink)
+                            .frame(minHeight: EddyLayout.minTap)
                     }
                 }
+                .listRowBackground(SupersetRowBackground(label: nil, topRule: true))
+                .listRowSeparatorTint(palette.hairline)
             }
-            .listStyle(.insetGrouped)
+            .eddyList()
+            .environment(\.defaultMinListRowHeight, 0)
             .scrollDismissesKeyboard(.interactively)
-            .contentMargins(.top, 12, for: .scrollContent)
             .navigationTitle(session.workout.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Discard", role: .destructive) { confirmDiscard = true }
-                        .tint(.red)
-                        .accessibilityIdentifier("discardWorkout")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Finish") { confirmFinish = true }
-                        .bold()
-                        .accessibilityIdentifier("finishWorkout")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
-                WorkoutStatsBar(startedAt: session.workout.startedAt, volumeKg: volumeKg(exercises),
-                                sets: completedCount(exercises), formatter: app.formatter)
+                VStack(spacing: 0) {
+                    topBar
+                    WorkoutStatsBar(startedAt: session.workout.startedAt, sets: exercises.flatMap { session.sets(for: $0) },
+                                    exercises: exercises.count, formatter: rows.formatter)
+                }
+                .background(palette.paper)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 RestTimerBar(timer: app.restTimer, step: app.notificationPrefs.restAdjustS)
             }
             .notificationPrimer()
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
+            // Typing is saved after a pause; leaving the app saves it now.
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { session.flushPendingEdits() }
+            }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") {
                     summary = app.finishActiveWorkout()
@@ -107,25 +120,29 @@ struct LiveWorkoutView: View {
             }
             .sheet(isPresented: $addingExercise) {
                 ExercisePickerView { e in
-                    _ = try? session.addExercise(e.id, restS: app.settings?.defaultRestS ?? 120)
+                    _ = try? session.addExercise(e.id, restS: app.defaultRestS)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $swapTarget) { wex in
                 SwapExerciseView(exerciseId: wex.exerciseId, profileId: session.workout.equipmentProfileId) { newId in
                     try? session.swapExercise(wex, to: newId)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $plateTarget) { target in
                 PlateCalculatorView(initialKg: target.kg, settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium, .large])
+                    .presentationBackground(.paper)
             }
             .sheet(item: $warmupTarget) { wex in
                 WarmupSheet(session: session, wex: wex, previous: previous[wex.exerciseId] ?? [],
                             settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium])
+                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
-            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session).presentationBackground(.paper) }
+            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id).presentationBackground(.paper) }
             .sheet(item: $supersetTarget) { wex in
                 SupersetPickerSheet(
                     candidates: session.exercises.filter { $0.id != wex.id }.map {
@@ -133,20 +150,73 @@ struct LiveWorkoutView: View {
                     },
                     selected: session.supersetMembers(of: wex)
                 ) { members in try? session.setSuperset(wex, members: members) }
+                .presentationBackground(.paper)
             }
         }
     }
 
+    /// `[DISCARD]` outline, the workout's name in `label`, `[FINISH]` inverse. At accessibility sizes the name gets its
+    /// own line above the buttons.
+    private var topBar: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    workoutName.lineLimit(2)
+                    HStack(spacing: 8) {
+                        discardButton
+                        Spacer(minLength: 4)
+                        finishButton
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    discardButton
+                    Spacer(minLength: 4)
+                    workoutName.lineLimit(1)
+                    Spacer(minLength: 4)
+                    finishButton
+                }
+            }
+        }
+        .padding(.horizontal, EddyLayout.gutter)
+    }
+
+    private var workoutName: some View {
+        Text(session.workout.name)
+            .eddyText(.label)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var discardButton: some View {
+        EddyButton("Discard", kind: .secondary, size: .small, fullWidth: false) { confirmDiscard = true }
+            .accessibilityIdentifier("discardWorkout")
+    }
+
+    private var finishButton: some View {
+        EddyButton("Finish", size: .small, fullWidth: false) { confirmFinish = true }
+            .accessibilityIdentifier("finishWorkout")
+    }
+
+    /// The next set to do (the Live Activity's cursor): drawn as the inverse row.
+    private func currentSetId(_ exercises: [WorkoutExercise]) -> UUID? {
+        let input = exercises.map { wex in
+            CursorExercise(id: wex.id, superset: wex.superset,
+                           sets: session.sets(for: wex).map { CursorSet(id: $0.id, completed: $0.isCompleted, side: $0.setSide) })
+        }
+        return LiveWorkoutCursor.next(input, skipped: session.skippedSetIds)?.setId
+    }
+
     @ViewBuilder
-    /// `continuesSuperset`: the exercise before is in the same superset, so this card sits tight under it, unlabelled.
-    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, continuesSuperset: Bool) -> some View {
+    /// `continuesSuperset`: the exercise before is in the same superset, so this block sits tight under it, unlabelled.
+    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, currentSetId: UUID?, rows: RowSettings,
+                                 continuesSuperset: Bool) -> some View {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
         let sets = session.sets(for: wex)
         let prev = previous[wex.exerciseId] ?? []
         Section {
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
+                HStack(alignment: .center) {
                     Button { pageTarget = ExercisePageTarget(id: wex.exerciseId) } label: {
                         ExerciseCardHeader(name: exercise?.name ?? wex.exerciseId,
                                            thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
@@ -157,37 +227,45 @@ struct LiveWorkoutView: View {
                     exerciseMenu(wex, exIndex: exIndex, tracking: tracking, sets: sets, prev: prev)
                 }
                 Group {
-                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
+                    NextTargetHint(exerciseId: wex.exerciseId, units: rows.formatter)
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
-                    SkillStepBadgeView(exerciseId: wex.exerciseId)
-                    if let notes = wex.notes { Text(notes).font(.footnote).foregroundStyle(.secondary) }
+                    SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])
+                    if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }
                 }
                 .padding(.leading, 56)
+                SetTableHeader(tracking: tracking, formatter: rows.formatter, showRIR: rows.showRIR)
+                    .padding(.top, 8)
             }
-            .listRowBackground(SupersetRowBackground(label: wex.superset))
+            .padding(.top, 8)
+            .listRowBackground(SupersetRowBackground(label: wex.superset, topRule: !continuesSuperset))
+            .listRowSeparator(.hidden)
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
-                           formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
+                           formatter: rows.formatter, bands: rows.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset, showRIR: app.tracksRIR) {
+                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
                     // The rest-over alert names the next set by the Live Activity's cursor (notifications §8.3).
                     app.startRest(after: wex, in: session)
                 }
                 .swipeActions {
-                    Button("Delete", role: .destructive) { try? session.removeSet(set) }
+                    Button("Delete", role: .destructive) { try? session.removeSet(set) }.eddySwipeTint()
                 }
             }
-            Button("Add set", systemImage: "plus") { _ = try? session.addSet(to: wex) }
-                .font(.subheadline)
-                .accessibilityIdentifier("addSet-\(exIndex)")
-                .listRowBackground(SupersetRowBackground(label: wex.superset))
+            Button { _ = try? session.addSet(to: wex) } label: {
+                Text("[+] Add set").eddyText(.label)
+            }
+            .foregroundStyle(.ink)
+            .frame(minHeight: EddyLayout.minTap)
+            .accessibilityLabel("Add set")
+            .accessibilityIdentifier("addSet-\(exIndex)")
+            .listRowBackground(SupersetRowBackground(label: wex.superset))
         } header: {
             if let s = wex.superset, !continuesSuperset { SupersetLabel(label: s) }
         }
-        .listSectionSpacing(wex.superset == nil ? .default : .compact)
+        .listRowSeparatorTint(palette.hairline)
     }
 
     private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
@@ -213,9 +291,15 @@ struct LiveWorkoutView: View {
                 Button("Remove from superset") { try? session.removeFromSuperset(wex) }
             }
             Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
+                .eddyMenuTint()
         } label: {
-            Image(systemName: "ellipsis.circle").font(.title3)
+            Image(systemName: "ellipsis")
+                .font(.eddy(.headline))
+                .foregroundStyle(.ink)
+                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                .contentShape(Rectangle())
         }
+        .accessibilityLabel("Exercise options")
         .accessibilityIdentifier("exerciseMenu-\(exIndex)")
     }
 
@@ -229,12 +313,12 @@ struct LiveWorkoutView: View {
         app.refreshWorkoutActivity()
     }
 
-    private func completedCount(_ exercises: [WorkoutExercise]) -> Int {
-        exercises.reduce(0) { $0 + session.sets(for: $1).filter(\.isCompleted).count }
-    }
-
-    private func volumeKg(_ exercises: [WorkoutExercise]) -> Double {
-        WorkoutStatsBar.volumeKg(exercises.flatMap { session.sets(for: $0) })
+    /// The settings every row uses, read once per body.
+    struct RowSettings {
+        let formatter: UnitFormatter
+        let showRIR: Bool
+        let bands: [BandSpec]
+        let skillBadges: [String: SkillStepBadgeInfo]
     }
 
     /// Position of the set among sets of the same kind (warm-ups vs everything else).
@@ -251,11 +335,12 @@ struct LiveWorkoutView: View {
     }
 }
 
-/// Sticky bar under the navigation bar: duration, volume and completed sets (as in Hevy).
+/// The telemetry strip under the top bar: Time, Vol, Sets, Ex in a 4-up summary row (Grey Ledger §7.6). It sums the
+/// sets itself, so a weight typed into a set redraws this strip and that row, not the whole workout.
 struct WorkoutStatsBar: View {
     let startedAt: Date
-    let volumeKg: Double
-    let sets: Int
+    let sets: [WorkoutSet]
+    var exercises: Int = 0
     let formatter: UnitFormatter
 
     /// Completed weight × reps, in kg.
@@ -264,64 +349,191 @@ struct WorkoutStatsBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            stat("Duration") { Text(startedAt, style: .timer) }
-            stat("Volume") { Text(formatter.format(kg: volumeKg)) }
-            stat("Sets") { Text("\(sets)") }
+        let volumeKg = Self.volumeKg(sets)
+        let completed = sets.reduce(0) { $0 + ($1.isCompleted ? 1 : 0) }
+        VStack(spacing: 0) {
+            EddyRule(.rule)
+            HStack(spacing: 0) {
+                stat("Time", leading: true) { Text(startedAt, style: .timer) }
+                EddyRule(.dotted, axis: .vertical)
+                stat("Vol \(formatter.weightUnit)") { Text(UnitFormatter.trim(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
+                EddyRule(.dotted, axis: .vertical)
+                stat("Sets") { Text("\(completed)") }
+                EddyRule(.dotted, axis: .vertical)
+                stat("Ex") { Text("\(exercises)") }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            EddyRule(.rule)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(.horizontal, EddyLayout.gutter)
+        .padding(.top, 4)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workoutStats")
     }
 
-    private func stat(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            value().font(.subheadline.weight(.semibold)).monospacedDigit()
+    private func stat(_ title: String, leading: Bool = false, @ViewBuilder value: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).eddyText(.micro).foregroundStyle(.ink2)
+            value().eddyText(.stat).lineLimit(1).minimumScaleFactor(0.7)
         }
+        .padding(.vertical, 8)
+        .padding(.leading, leading ? 0 : 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Bottom bar with the rest countdown (running or paused). Pause pauses only the rest, not the workout clock.
+/// The rest panel (Grey Ledger §7.10): paper under a 1 pt ink rule; "REST" and the set, the `timer` with its total,
+/// the tick ruler, then [−15] [+15] outlines and [SKIP] inverse. Pause pauses only the rest, not the workout clock.
 struct RestTimerBar: View {
     let timer: RestTimerController
     /// The +/− step (`notifications.live_workout.rest_adjust_s`, also used by the Live Activity).
     var step = 15
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // No rest running: no per-second timeline at all (the bar is empty).
+        if timer.state.isActive(at: .now) { panel }
+    }
+
+    private var panel: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             if timer.state.isActive(at: context.date) {
-                HStack(spacing: 12) {
-                    Text(UnitFormatter.duration(timer.state.remaining(at: context.date)))
-                        .font(.title2.bold()).monospacedDigit()
-                        .foregroundStyle(timer.state.isPaused ? .secondary : .primary)
-                        .accessibilityIdentifier("restRemaining")
-                    Spacer()
-                    Button("−\(step)") { timer.adjust(by: -step) }.buttonStyle(.bordered)
-                    Button("+\(step)") { timer.adjust(by: step) }.buttonStyle(.bordered)
-                    Button {
-                        timer.togglePause()
-                    } label: {
-                        Image(systemName: timer.state.isPaused ? "play.fill" : "pause.fill")
+                let remaining = timer.state.remaining(at: context.date)
+                let total = max(timer.state.totalSeconds, remaining, 1)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text(timer.state.isPaused ? "Rest · paused" : "Rest").eddyText(.label)
+                        Text(timer.detail).eddyText(.label).foregroundStyle(.ink2).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel(timer.state.isPaused ? "Resume rest" : "Pause rest")
-                    .accessibilityIdentifier("pauseRest")
-                    Button("Skip") { timer.skip() }.buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("skipRest")
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(Self.clock(remaining))
+                            .eddyText(.timer)
+                            .foregroundStyle(timer.state.isPaused ? EddyToken.ink2 : EddyToken.ink)
+                            .accessibilityLabel("Rest remaining")
+                            .accessibilityValue(UnitFormatter.duration(remaining))
+                            .accessibilityIdentifier("restRemaining")
+                        Text("/ " + Self.clock(total)).eddyText(.caption).foregroundStyle(.ink2)
+                        Spacer(minLength: 0)
+                        Button {
+                            timer.togglePause()
+                        } label: {
+                            Image(systemName: timer.state.isPaused ? "play.fill" : "pause.fill")
+                        }
+                        .buttonStyle(.eddy(.secondary, size: .small))
+                        .accessibilityLabel(timer.state.isPaused ? "Resume rest" : "Pause rest")
+                        .accessibilityIdentifier("pauseRest")
+                    }
+                    RestRuler(total: total, elapsed: total - remaining)
+                    // Accessibility sizes: [SKIP] gets its own full-width line under [−15] [+15].
+                    if typeSize.isAccessibilitySize {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 6) { adjustButtons }
+                            skipButton
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            adjustButtons
+                            skipButton
+                        }
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(.bar)
-                .overlay(alignment: .top) { Divider() }
+                .padding(.horizontal, EddyLayout.gutter)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+                .background(.paper)
+                .overlay(alignment: .top) { EddyRule(.frame) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("restTimer")
             }
         }
+    }
+
+    @ViewBuilder
+    private var adjustButtons: some View {
+        EddyButton("−\(step)", kind: .secondary, size: .small) { timer.adjust(by: -step) }
+            .accessibilityLabel("Minus \(step) seconds")
+        EddyButton("+\(step)", kind: .secondary, size: .small) { timer.adjust(by: step) }
+            .accessibilityLabel("Plus \(step) seconds")
+    }
+
+    private var skipButton: some View {
+        EddyButton("Skip") { timer.skip() }
+            .accessibilityIdentifier("skipRest")
+    }
+
+    /// "01:24": zero-padded minutes and seconds.
+    static func clock(_ seconds: TimeInterval) -> String {
+        let s = max(0, Int(seconds.rounded(.up)))
+        return String(format: "%02d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The rest ruler: a tick every 10 s (longer every 30 s, labelled), a 3 pt ink elapsed bar and a triangle marker.
+struct RestRuler: View {
+    let total: TimeInterval
+    let elapsed: TimeInterval
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let fraction = total > 0 ? min(max(elapsed / total, 0), 1) : 0
+            let labelEvery: Int = total > 240 ? 60 : 30
+            ZStack(alignment: .topLeading) {
+                RulerTicks(total: total)
+                    .stroke(palette.ink2, lineWidth: 1)
+                    .frame(height: 9)
+                Rectangle().fill(palette.ink)
+                    .frame(width: width * fraction, height: 3)
+                    .offset(y: 11)
+                RulerMarker()
+                    .fill(palette.ink)
+                    .frame(width: 8, height: 6)
+                    .offset(x: width * fraction - 4, y: 15)
+                ForEach(Array(stride(from: labelEvery, to: Int(total), by: labelEvery)), id: \.self) { second in
+                    Text(RestTimerBar.clock(TimeInterval(second)))
+                        .eddyText(.micro)
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize()
+                        .position(x: width * CGFloat(second) / CGFloat(total), y: 29)
+                }
+            }
+        }
+        .frame(height: 36)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Ruler ticks every 10 s, longer every 30 s.
+struct RulerTicks: Shape {
+    let total: TimeInterval
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard total > 0 else { return path }
+        var second = 0
+        while Double(second) <= total {
+            let x = rect.minX + rect.width * CGFloat(Double(second) / total)
+            let long = second % 30 == 0
+            path.move(to: CGPoint(x: x, y: rect.maxY))
+            path.addLine(to: CGPoint(x: x, y: rect.maxY - (long ? rect.height : rect.height * 0.5)))
+            second += 10
+        }
+        return path
+    }
+}
+
+/// The elapsed marker: a small triangle pointing up at the bar.
+struct RulerMarker: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -334,10 +546,12 @@ struct ReorderExercisesView: View {
         NavigationStack {
             List {
                 ForEach(session.exercises) { wex in
-                    Text(session.exercise(for: wex)?.name ?? wex.exerciseId)
+                    Text(session.exercise(for: wex)?.name ?? wex.exerciseId).eddyText(.body)
                 }
                 .onMove { from, to in try? session.moveExercises(from: from, to: to) }
+                .eddyRows()
             }
+            .eddyList()
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Reorder")
             .toolbar { Button("Done") { dismiss() } }

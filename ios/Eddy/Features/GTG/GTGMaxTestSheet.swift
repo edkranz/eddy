@@ -19,18 +19,18 @@ struct GTGMaxTestSheet: View {
     var body: some View {
         Form {
             if let saved {
-                Section("Saved") {
+                EddyListSection("Saved") {
                     Text("Max \(saved.maxReps) \(exerciseName). Suggested GTG sets: \(saved.suggestedRepsPerSet) reps (about 50%).")
                     GTGMaxSuggestionRow(program: program, exerciseName: exerciseName)
                     Button("Done") { dismiss() }
                 }
             } else {
-                Section {
+                EddyListSection {
                     Stepper("Max reps: \(reps)", value: $reps, in: 1...200)
                 } footer: {
                     Text("One all-out set after a warm-up.")
                 }
-                Section {
+                EddyListSection {
                     Button("Save max test") {
                         saved = try? GTGMaxTests.recordMaxTest(program: program, reps: reps, exerciseName: exerciseName, in: context)
                         Task { await model.syncAfterGTGLog() }
@@ -38,6 +38,7 @@ struct GTGMaxTestSheet: View {
                 }
             }
         }
+        .eddyForm()
         .navigationTitle("Max test")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }

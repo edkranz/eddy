@@ -14,22 +14,46 @@ enum ExerciseFilter {
     /// `ExerciseSearch` (the same algorithm as the server's `search_exercises`), with exercises from `history`
     /// (exercise id → times logged) boosted; without text they are alphabetical.
     static func apply(_ q: ExerciseQuery, to exercises: [Exercise], history: [String: Int] = [:]) -> [Exercise] {
-        let filtered = exercises
-            .filter { $0.deletedAt == nil }
-            .filter { e in
-                if let c = q.category, e.category != c.rawValue { return false }
-                if let eq = q.equipment {
-                    if eq == EquipmentCatalog.bodyweightFilter ? !e.equipment.isEmpty : !e.equipment.contains(eq) { return false }
-                }
-                if let m = q.muscle, !e.muscles.contains(where: { $0.muscleId == m }) { return false }
-                return true
+        let byId = Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return results(q, in: candidates(exercises), history: history).compactMap { byId[$0] }
+    }
+
+    /// What the filters and search read from an exercise, as a value: built once per library change (`candidates`), so
+    /// a keystroke reads no model properties (aliases and muscles are decoded on every access) and the ranking can
+    /// run off the main actor.
+    struct Candidate: Sendable, Equatable {
+        let id: String
+        let name: String
+        let aliases: [String]
+        let level: String?
+        let category: String
+        let equipment: [String]
+        let muscleIds: Set<String>
+
+        var search: ExerciseSearch.Candidate { ExerciseSearch.Candidate(id: id, name: name, aliases: aliases, level: level) }
+    }
+
+    /// The live exercises as candidates, alphabetical (the order `results` keeps without search text).
+    static func candidates(_ exercises: [Exercise]) -> [Candidate] {
+        exercises.filter { $0.deletedAt == nil }
+            .map { Candidate(id: $0.id, name: $0.name, aliases: $0.aliases, level: $0.level, category: $0.category,
+                             equipment: $0.equipment, muscleIds: Set($0.muscles.map(\.muscleId))) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Matching ids: ranked by `ExerciseSearch` with text, else in `candidates`' order. Pure, so callers may run it off
+    /// the main actor.
+    nonisolated static func results(_ q: ExerciseQuery, in candidates: [Candidate], history: [String: Int] = [:]) -> [String] {
+        let filtered = candidates.filter { c in
+            if let category = q.category, c.category != category.rawValue { return false }
+            if let eq = q.equipment {
+                if eq == EquipmentCatalog.bodyweightFilter ? !c.equipment.isEmpty : !c.equipment.contains(eq) { return false }
             }
-        if ExerciseSearch.tokens(q.text).isEmpty {
-            return filtered.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            if let m = q.muscle, !c.muscleIds.contains(m) { return false }
+            return true
         }
-        return ExerciseSearch.rank(q.text, filtered, history: history) {
-            ExerciseSearch.Candidate(id: $0.id, name: $0.name, aliases: $0.aliases, level: $0.level)
-        }.map(\.item)
+        if ExerciseSearch.tokens(q.text).isEmpty { return filtered.map(\.id) }
+        return ExerciseSearch.rank(q.text, filtered, history: history) { $0.search }.map(\.item.id)
     }
 
     /// exercise id → number of live workout entries, for boosting the user's own exercises in search.

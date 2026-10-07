@@ -11,13 +11,16 @@ final class ReferenceLoader {
     private let api: (any ReferenceAPI)?
     private let defaults: UserDefaults
     private let bundled: () throws -> Data
+    private let bundledVersion: () -> Int?
 
     init(context: ModelContext, api: (any ReferenceAPI)?, defaults: UserDefaults = .standard,
-         bundled: @escaping () throws -> Data = ReferenceLoader.bundledReferenceData) {
+         bundled: @escaping () throws -> Data = ReferenceLoader.bundledReferenceData,
+         bundledVersion: @escaping () -> Int? = ReferenceLoader.bundledReferenceVersion) {
         self.context = context
         self.api = api
         self.defaults = defaults
         self.bundled = bundled
+        self.bundledVersion = bundledVersion
     }
 
     /// The reference version currently loaded, or nil if nothing has been loaded yet.
@@ -29,6 +32,8 @@ final class ReferenceLoader {
     /// Imports the bundled file if it is newer than what is loaded. Returns true if it imported.
     @discardableResult
     func loadBundledIfNeeded() throws -> Bool {
+        // Every launch runs this on the main actor: the version sidecar answers without reading the 2 MB file.
+        if let version, let shipped = bundledVersion(), version >= shipped { return false }
         let data = try bundled()
         // Every launch runs this on the main actor: compare the version before decoding ~2 MB of rows.
         if let version, version >= (try JSONDecoder().decode(VersionProbe.self, from: data)).version { return false }
@@ -36,7 +41,7 @@ final class ReferenceLoader {
         return true
     }
 
-    private struct VersionProbe: Decodable { let version: Int }
+    private struct VersionProbe: Decodable, Sendable { let version: Int }
 
     /// Fetches and applies the server delta. Returns the new version.
     @discardableResult
@@ -57,6 +62,13 @@ final class ReferenceLoader {
         try FoodReferenceImporter.upsert(payload.foods ?? [], in: context)
         try context.save()
         version = max(version ?? 0, payload.version)
+    }
+
+    /// `version.json` beside reference.json (the data build writes both); nil when missing or unreadable.
+    nonisolated static func bundledReferenceVersion() -> Int? {
+        guard let url = Bundle.main.url(forResource: "version", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return (try? JSONDecoder().decode(VersionProbe.self, from: data))?.version
     }
 
     nonisolated static func bundledReferenceData() throws -> Data {

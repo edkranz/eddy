@@ -41,4 +41,24 @@ struct SyncNowTests {
         #expect(SyncStatusText.describe(lastSyncedAt: now.addingTimeInterval(-20), now: now) == "Synced just now")
         #expect(SyncStatusText.describe(lastSyncedAt: now.addingTimeInterval(-300), now: now).hasPrefix("Synced 5"))
     }
+
+    /// perf M3: launch calls refresh from sign-in, activation and the Health import at once: one runs.
+    @Test func launchTriggersShareOneRefresh() async {
+        let ok = SyncResponse(cursor: 1, hasMore: false, changes: [], rejected: [])
+        let api = FakeSyncAPI(responses: [ok, ok, ok, ok])
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)
+        async let signIn: Void = app.refresh()
+        async let activation: Void = app.refresh()
+        _ = await (signIn, activation)
+        #expect(app.refreshesRun == 1)
+        await app.refresh()                          // moments later: stands down
+        #expect(app.refreshesRun == 1)
+        #expect(api.requests.count == 1)
+
+        await app.syncNow()                          // pull to refresh always runs
+        #expect(app.refreshesRun == 2)
+        await app.refresh(afterLocalChange: true)    // so does a push after an edit
+        #expect(app.refreshesRun == 3)
+        #expect(api.requests.count == 3)
+    }
 }

@@ -14,14 +14,14 @@ struct FoodDetailView: View {
 
     var body: some View {
         Form {
-            Section {
+            EddyListSection {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.headline)
-                    if let brand = item.brand { Text(brand).foregroundStyle(.secondary) }
-                    Text("\(item.proteinLabel) · \(item.sourceLabel)").font(.caption).foregroundStyle(.secondary)
+                    Text(item.name).font(.eddy(.headline))
+                    if let brand = item.brand { Text(brand).foregroundStyle(.ink2) }
+                    Text("\(item.proteinLabel) · \(item.sourceLabel)").font(.eddy(.caption)).foregroundStyle(.ink2)
                 }
             }
-            Section("Amount") {
+            EddyListSection("Amount") {
                 Picker("Portion", selection: $portion.unit) {
                     ForEach(item.servings.indices, id: \.self) { index in
                         Text("\(item.servings[index].label) (\(DecimalInput.format(item.servings[index].grams)) g)")
@@ -39,18 +39,19 @@ struct FoodDetailView: View {
                         TextField("100", text: $portion.gramsText)
                             .keyboardType(.decimalPad)
                             .accessibilityIdentifier("food-grams")
-                        Text("g").foregroundStyle(.secondary)
+                        Text("g").foregroundStyle(.ink2)
                     }
                 }
             }
-            Section {
+            EddyListSection {
                 LabeledContent("Protein", value: portion.protein(for: item).map { "\(DecimalInput.format($0)) g" } ?? "–")
-                    .font(.title3.bold())
+                    .font(.eddy(.title, weight: .bold))
             }
             if let errorText {
-                Section { Text(errorText).foregroundStyle(.red) }
+                EddyListSection { EddyWarning(errorText, style: .caption) }
             }
         }
+        .eddyForm()
         .navigationTitle("Log food")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

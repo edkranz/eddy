@@ -19,12 +19,13 @@ struct HealthSettingsView: View {
             debugSection
             #endif
         }
+        .eddyForm()
         .navigationTitle("Apple Health")
     }
 
     private var connectionSection: some View {
         let health = app.health!
-        return Section {
+        return EddyListSection {
             if !health.isAvailable {
                 Text("Apple Health isn't available on this device.")
             } else if !health.hasRequestedAuthorization {
@@ -54,17 +55,17 @@ struct HealthSettingsView: View {
                 }
             }
             if let error = health.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                EddyWarning(error, style: .caption)
             }
         } header: {
-            Text("Connection")
+            EddyListHeader("Connection")
         } footer: {
             Text("Manage access in Health › Profile › Apps › Eddy.")
         }
     }
 
     private var heartRateSection: some View {
-        Section {
+        EddyListSection {
             Toggle("Resting HR from Health", isOn: $useHealthRestingHR)
             LabeledContent("Resting HR") {
                 TextField("bpm", value: bind(\.hrRest, HRParams.plausibleRest), format: .number)
@@ -89,7 +90,7 @@ struct HealthSettingsView: View {
                 Text("Female").tag(String?.some("female"))
             }
         } header: {
-            Text("Heart rate")
+            EddyListHeader("Heart rate")
         } footer: {
             Text("Empty Max HR uses 208 − 0.7 × age.")
         }
@@ -109,7 +110,7 @@ struct HealthSettingsView: View {
 
     #if DEBUG
     private var debugSection: some View {
-        Section("Debug") {
+        EddyListSection("Debug") {
             Toggle("Import Eddy's own workouts", isOn: $debugIncludeOwnSource)
             Button("Write sample run to Health") {
                 Task {
@@ -122,7 +123,7 @@ struct HealthSettingsView: View {
                 }
             }
             if let debugMessage {
-                Text(debugMessage).font(.footnote)
+                Text(debugMessage).font(.eddy(.caption))
             }
         }
     }

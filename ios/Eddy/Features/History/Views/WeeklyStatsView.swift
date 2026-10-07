@@ -13,12 +13,12 @@ struct WeeklyStatsView: View {
 
     var body: some View {
         List {
-            Section {
+            EddyListSection {
                 HStack {
                     Button { move(-1) } label: { Image(systemName: "chevron.left") }
                         .accessibilityLabel("Previous week")
                     Spacer()
-                    Text(weekTitle).font(.headline)
+                    Text(weekTitle).font(.eddy(.headline))
                     Spacer()
                     Button { move(1) } label: { Image(systemName: "chevron.right") }
                         .accessibilityLabel("Next week")
@@ -30,12 +30,13 @@ struct WeeklyStatsView: View {
                     LabeledContent("Hard sets", value: "\(result.hardSets)")
                 }
             }
-            Section("Hard sets per muscle") {
+            EddyListSection("Hard sets per muscle") {
                 ForEach(muscles, id: \.id) { muscle in
                     muscleRow(muscle, sets: result?.setsPerMuscle[muscle.id] ?? 0)
                 }
             }
         }
+        .eddyList()
         .navigationTitle("Weekly stats")
         .task(id: anchor) { load() }
     }
@@ -49,14 +50,15 @@ struct WeeklyStatsView: View {
 
     private func muscleRow(_ muscle: Muscle, sets: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(muscle.name)
+            HStack(alignment: .firstTextBaseline) {
+                Text(muscle.name).eddyText(.body)
                 Spacer()
                 Text("\(MeasureUnits.number(sets)) / \(MeasureUnits.number(muscle.weeklyTargetMin))–\(MeasureUnits.number(muscle.weeklyTargetMax))")
-                    .monospacedDigit()
-                    .foregroundStyle(sets > muscle.weeklyTargetMax ? .orange : (sets >= muscle.weeklyTargetMin ? .green : .secondary))
+                    .eddyText(.caption, weight: sets >= muscle.weeklyTargetMin ? .bold : .regular)
+                    .foregroundStyle(sets >= muscle.weeklyTargetMin ? EddyToken.ink : EddyToken.ink2)
+                if sets > muscle.weeklyTargetMax { EddyBang().accessibilityLabel("Above target") }
             }
-            ProgressView(value: min(sets, muscle.weeklyTargetMax), total: max(muscle.weeklyTargetMax, 1))
+            EddyGauge(percent: min(sets, muscle.weeklyTargetMax) / max(muscle.weeklyTargetMax, 1) * 100)
         }
         .accessibilityElement(children: .combine)
     }

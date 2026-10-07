@@ -58,6 +58,7 @@ struct SkillStepHistoryEntry: Codable, Sendable, Equatable {
 /// Synced (`user_skill_goals`). A new local goal starts dirty so the next sync pushes it.
 @Model
 final class SkillGoal {
+    #Index<SkillGoal>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var skillId: String
     var currentStepId: String?
@@ -68,7 +69,7 @@ final class SkillGoal {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), skillId: String, currentStepId: String?, active: Bool = true, startedAt: Date,
          stepHistory: [SkillStepHistoryEntry] = [], now: Date = .now) {
@@ -94,6 +95,7 @@ final class SkillGoal {
 /// Synced (`skill_measurements`). Values are metric: cm, deg or s.
 @Model
 final class SkillMeasurement {
+    #Index<SkillMeasurement>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var skillId: String
     var stepId: String?
@@ -105,7 +107,7 @@ final class SkillMeasurement {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), skillId: String, stepId: String?, metric: String, value: Double, unit: String, at: Date,
          now: Date = .now) {

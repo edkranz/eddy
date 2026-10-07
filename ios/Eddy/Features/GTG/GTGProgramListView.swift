@@ -21,45 +21,50 @@ struct GTGProgramListView: View {
 
     var body: some View {
         let snapshots = recent.map(\.snapshot)
-        let names = Dictionary(programs.map { ($0.id, GTGExerciseNames.name(for: $0.exerciseId, in: context)) },
+        let exerciseNames = Exercise.names(for: programs.map(\.exerciseId), in: context)   // one fetch
+        let names = Dictionary(programs.map { ($0.id, exerciseNames[$0.exerciseId] ?? $0.exerciseId) },
                                uniquingKeysWith: { first, _ in first })
         // Honours pauses, holds before planned sessions and an open workout or guided session, like the schedule itself.
         let next = model.gtgScheduleInput()?.nextPrompt(now: .now)
         List {
-            Section {
+            EddyListSection {
                 ForEach(programs, id: \.id) { program in
                     row(program, name: names[program.id] ?? program.exerciseId, sets: snapshots)
                         .swipeActions(edge: .trailing) {
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                .eddySwipeTint()
                         }
                         .swipeActions(edge: .leading) {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
-                                .tint(.orange)
+                                .eddySwipeTint()
                         }
                         .contextMenu {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
                             Button("Edit", systemImage: "pencil") { editing = program }
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                .eddyMenuTint()
                         }
                 }
             } header: {
                 if let next {
-                    Text("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
+                    EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
                         .accessibilityIdentifier("gtgNextPrompt")
                 }
             }
         }
+        .eddyList()
         .overlay {
             if programs.isEmpty {
-                ContentUnavailableView("No GTG programs", systemImage: "bell.badge",
-                                       description: Text("Tap + for easy sets through the day."))
+                EddyEmptyState(title: "No GTG programs", systemImage: "bell.badge",
+                               message: "Tap + for easy sets through the day.")
             }
         }
         .sheet(item: $editing) { program in
-            NavigationStack { GTGProgramEditorView(program: program) }
+            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
         }
         .sheet(item: $testingMax) { program in
             NavigationStack { GTGMaxTestSheet(program: program, exerciseName: GTGExerciseNames.name(for: program.exerciseId, in: context)) }
+                .presentationBackground(.paper)
         }
     }
 
@@ -71,7 +76,7 @@ struct GTGProgramListView: View {
                 GTGProgramDetailView(program: program)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.headline)
+                    Text(name).font(.eddy(.headline))
                     Group {
                         // One line when it fits; on narrow phones the days drop to their own line.
                         ViewThatFits(in: .horizontal) {
@@ -83,8 +88,8 @@ struct GTGProgramListView: View {
                         }
                         Text(GTGProgramSummary.today(today))
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.eddy(.body))
+                    .foregroundStyle(.ink2)
                 }
             }
             .accessibilityIdentifier("gtg-program-\(name)")

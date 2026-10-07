@@ -4,6 +4,7 @@ import SwiftData
 /// Table `routine_folders`.
 @Model
 final class RoutineFolder {
+    #Index<RoutineFolder>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var sort: Int
@@ -11,7 +12,7 @@ final class RoutineFolder {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, sort: Int = 0, createdAt: Date = .now,
          updatedAt: Date = .now, needsSync: Bool = true) {
@@ -40,7 +41,7 @@ extension RoutineFolder: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let f = existing ?? {
             let f = RoutineFolder(id: id, name: "")
@@ -54,5 +55,11 @@ extension RoutineFolder: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [RoutineFolder] {
         try context.fetch(FetchDescriptor<RoutineFolder>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [RoutineFolder] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<RoutineFolder>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

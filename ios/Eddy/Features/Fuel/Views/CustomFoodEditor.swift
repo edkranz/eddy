@@ -18,33 +18,34 @@ struct CustomFoodEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Food") {
+                EddyListSection("Food") {
                     TextField("Name", text: $draft.name)
                     TextField("Brand (optional)", text: $draft.brand)
                     TextField("Barcode (optional)", text: $draft.barcode).keyboardType(.numberPad)
                 }
-                Section("Serving (optional)") {
+                EddyListSection("Serving (optional)") {
                     TextField("Label, e.g. 1 bar", text: $draft.servingLabel)
                     HStack {
                         TextField("Grams", text: $draft.servingGramsText).keyboardType(.decimalPad)
-                        Text("g").foregroundStyle(.secondary)
+                        Text("g").foregroundStyle(.ink2)
                     }
                 }
-                Section {
+                EddyListSection {
                     Toggle("Protein is per serving", isOn: $draft.perServing)
                     HStack {
                         TextField("Protein", text: $draft.proteinText).keyboardType(.decimalPad)
-                        Text(draft.perServing ? "g per serving" : "g per 100 g").foregroundStyle(.secondary)
+                        Text(draft.perServing ? "g per serving" : "g per 100 g").foregroundStyle(.ink2)
                     }
                 } header: {
-                    Text("Protein")
+                    EddyListHeader("Protein")
                 } footer: {
                     Text("From the nutrition panel.")
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundStyle(.red) }
+                    EddyListSection { EddyWarning(errorText, style: .caption) }
                 }
             }
+            .eddyForm()
             .navigationTitle(existing == nil ? "New food" : "Edit food")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

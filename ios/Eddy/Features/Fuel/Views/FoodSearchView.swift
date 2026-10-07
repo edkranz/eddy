@@ -25,16 +25,16 @@ struct FoodSearchView: View {
         NavigationStack(path: $path) {
             List {
                 if trimmed.isEmpty {
-                    Section("Recent & custom") {
+                    EddyListSection("Recent & custom") {
                         if recent.isEmpty {
-                            Text("Foods you log or create appear here.").foregroundStyle(.secondary)
+                            Text("Foods you log or create appear here.").foregroundStyle(.ink2)
                         }
                         ForEach(recent) { item in
                             NavigationLink(value: item) { FoodRow(item: item) }
                         }
                     }
                 } else {
-                    Section {
+                    EddyListSection {
                         ForEach(results) { item in
                             NavigationLink(value: item) { FoodRow(item: item) }
                         }
@@ -42,6 +42,7 @@ struct FoodSearchView: View {
                     }
                 }
             }
+            .eddyList()
             .navigationTitle("Add food")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods")
@@ -80,12 +81,12 @@ struct FoodSearchView: View {
         case .loading:
             HStack(spacing: 8) {
                 ProgressView()
-                Text("Searching online…").foregroundStyle(.secondary)
+                Text("Searching online…").foregroundStyle(.ink2)
             }
         case .done:
-            if online.isEmpty { Text("No online results.").foregroundStyle(.secondary) }
+            if online.isEmpty { Text("No online results.").foregroundStyle(.ink2) }
         case .failed(let message):
-            Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(.secondary)
+            Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(.ink2)
         }
     }
 

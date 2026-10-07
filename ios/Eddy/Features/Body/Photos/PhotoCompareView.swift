@@ -38,7 +38,7 @@ struct PhotoCompareView: View {
                         picture(newerImage)
                             .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * split) }
                         Rectangle()
-                            .fill(.white)
+                            .fill(.paper)
                             .frame(width: 2)
                             .offset(x: geo.size.width * split - 1)
                     }
@@ -54,20 +54,26 @@ struct PhotoCompareView: View {
             }
 
             Text("\(older.at.formatted(date: .abbreviated, time: .omitted)) → \(newer.at.formatted(date: .abbreviated, time: .omitted))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.eddy(.caption))
+                .foregroundStyle(.ink2)
         }
         .padding(.vertical)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .eddyScreen()
         .navigationTitle("Compare")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            if let data = await PhotoImageLoader.data(for: older.id, isUploaded: older.isUploaded, api: api, store: .shared) {
-                olderImage = UIImage(data: data)
-            }
-            if let data = await PhotoImageLoader.data(for: newer.id, isUploaded: newer.isUploaded, api: api, store: .shared) {
-                newerImage = UIImage(data: data)
-            }
+            // Both at once, each decoded off the main actor.
+            let (olderId, olderUploaded, newerId, newerUploaded) = (older.id, older.isUploaded, newer.id, newer.isUploaded)
+            async let olderLoaded = Self.load(olderId, uploaded: olderUploaded, api: api)
+            async let newerLoaded = Self.load(newerId, uploaded: newerUploaded, api: api)
+            (olderImage, newerImage) = await (olderLoaded, newerLoaded)
         }
+    }
+
+    private static func load(_ id: UUID, uploaded: Bool, api: PhotoAPI) async -> UIImage? {
+        guard let data = await PhotoImageLoader.data(for: id, isUploaded: uploaded, api: api, store: .shared) else { return nil }
+        return await PhotoDecoding.decode(data, maxPixels: PhotoDecoding.screenPixels)
     }
 
     private func picture(_ image: UIImage?) -> some View {
@@ -84,7 +90,7 @@ struct PhotoCompareView: View {
     private func labeled(_ image: UIImage?, _ date: Date) -> some View {
         VStack(spacing: 4) {
             picture(image)
-            Text(date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
+            Text(date.formatted(date: .abbreviated, time: .omitted)).font(.eddy(.caption))
         }
     }
 }

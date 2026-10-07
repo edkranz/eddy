@@ -105,6 +105,24 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
         #expect(controller.activityId == nil)
         #expect(fake.ended.isEmpty)
     }
+
+    /// perf H2: a refresh that changes nothing (a reschedule, a second trigger for the same log) sends nothing.
+    @Test func anUnchangedStateIsNotSentAgain() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let controller = controller(fake)
+        controller.refresh(input: input, now: tuesdayTen, canStart: true, allowed: true)
+        controller.refresh(input: input, now: tuesdayTen, canStart: true, allowed: true)
+        controller.refresh(input: input, now: tuesdayTen, canStart: false, allowed: true)
+        await controller.settled()
+        #expect(fake.updates.isEmpty)
+
+        var logged = input
+        logged.recentSets = [GTGSetSnapshot(programId: program.id, reps: 5, status: .done, at: tuesdayTen)]
+        controller.refresh(input: logged, now: tuesdayTen, canStart: false, allowed: true)
+        controller.refresh(input: logged, now: tuesdayTen, canStart: false, allowed: true)
+        await controller.settled()
+        #expect(fake.updates.map(\.state.programs.first?.setsToday) == [1])
+    }
 }
 
 @MainActor
@@ -174,5 +192,38 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
 
         #expect(controller.activityId != nil && controller.activityId != started)
         #expect(fake.updates.isEmpty)
+    }
+
+    /// perf H2: a burst of changes inside the throttle window builds the state once, when it is sent.
+    @Test func aBurstBuildsTheStateOnceWhenItIsSent() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        let controller = controller(fake)
+        controller.startOrUpdate(attributes, state: state(0))
+        var builds = 0
+        for _ in 0..<10 {
+            controller.startOrUpdate(attributes) {
+                builds += 1
+                return state(1)
+            }
+        }
+        #expect(builds == 0)
+        await controller.flushNow()
+        #expect(builds == 1)
+        #expect(fake.updates.map(\.state.completedSets) == [1])
+    }
+
+    /// perf H2: a state equal to the one the activity shows is not sent again.
+    @Test func anUnchangedStateIsNotSentAgain() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        let controller = controller(fake)
+        controller.startOrUpdate(attributes, state: state(0))
+        controller.update(state(0))
+        await controller.flushNow()
+        #expect(fake.updates.isEmpty)
+        controller.update(state(1))
+        await controller.flushNow()
+        controller.update(state(1))
+        await controller.flushNow()
+        #expect(fake.updates.map(\.state.completedSets) == [1])
     }
 }

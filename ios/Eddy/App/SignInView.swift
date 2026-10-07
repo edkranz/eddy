@@ -11,12 +11,12 @@ struct SignInView: View {
         VStack(spacing: 20) {
             Spacer()
             Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
-            Text("Eddy").font(.largeTitle.bold())
+                .font(.eddyIcon(size: 56, weight: .light))
+                .foregroundStyle(.ink)
+            Text("Eddy").font(.eddy(.display, weight: .bold))
             Text("Log every session. Offline first. Claude plans the rest.")
                 .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ink2)
             Spacer()
             if AppConfig.supportsSignInWithApple {
                 SignInWithAppleButton(.signIn) { request in
@@ -34,9 +34,7 @@ struct SignInView: View {
                     .accessibilityIdentifier("accessKeySignIn")
             } else {
                 // Free-signing builds (FREE_SIGNING) have no Sign in with Apple entitlement.
-                Button("Sign in with access key") { enteringKey = true }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                EddyButton("Sign in with access key") { enteringKey = true }
                     .accessibilityIdentifier("accessKeySignIn")
             }
             #if DEBUG
@@ -53,11 +51,13 @@ struct SignInView: View {
             #endif
             if working { ProgressView() }
             if let error = app.auth.lastError {
-                Text(error).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center)
+                EddyWarning(error, style: .caption).multilineTextAlignment(.center)
             }
         }
         .padding(24)
-        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.paper)
+        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet().presentationBackground(.paper) }
     }
 }
 
@@ -71,7 +71,7 @@ struct AccessKeySignInSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                EddyListSection {
                     SecureField("eddy_…", text: $key)
                         .textContentType(.password)
                         .textInputAutocapitalization(.never)
@@ -84,10 +84,14 @@ struct AccessKeySignInSheet: View {
                     Text("From Settings › API keys on another device, or the bootstrap-owner script.")
                 }
                 if let error = app.auth.lastError {
-                    Text(error).font(.footnote).foregroundStyle(.red)
-                        .accessibilityIdentifier("accessKeyError")
+                    // In a section, so the row sits on paper like the others.
+                    EddyListSection {
+                        EddyWarning(error, style: .caption)
+                            .accessibilityIdentifier("accessKeyError")
+                    }
                 }
             }
+            .eddyForm()
             .onAppear { app.auth.clearError() }
             .navigationTitle("Access key")
             .navigationBarTitleDisplayMode(.inline)

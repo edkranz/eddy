@@ -19,7 +19,7 @@ struct NotificationSettingsSnapshot: Equatable, Sendable {
 /// The parts of `UNUserNotificationCenter` Eddy uses, so every scheduler can run against a fake in tests and in UI-test
 /// mode. Generalises M8's `GTGNotificationCenter` (kept as a typealias).
 @MainActor
-protocol NotificationCenterClient: AnyObject {
+protocol NotificationCenterClient: AnyObject, Sendable {
     func authorizationStatus() async -> UNAuthorizationStatus
     func settingsSnapshot() async -> NotificationSettingsSnapshot
     /// Asks for `[.alert, .sound, .providesAppNotificationSettings]`. Only `NotificationPermissionService` calls it.
