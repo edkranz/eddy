@@ -43,10 +43,9 @@ struct WorkoutResumeBar: View {
         .accessibilityIdentifier("resumeWorkout")
     }
 
-    /// The rest countdown while one runs (counted down by the system), or the frozen time left while paused.
+    /// The rest countdown while one runs (counted down by the system), or the frozen time left while paused: the rest
+    /// card's, so both read "01:24".
     private var restText: Text? {
-        if rest.isPaused { return Text(RestTimerBar.clock(rest.remaining(at: .now))) }
-        guard let endsAt = rest.endsAt, endsAt > .now else { return nil }
-        return Text(timerInterval: Date.now...endsAt, countsDown: true)
+        RestTimerBar.Clock(rest, now: .now)?.countdown
     }
 }

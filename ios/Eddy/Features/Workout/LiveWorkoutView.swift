@@ -497,6 +497,11 @@ struct WorkoutStatsBar: View {
 /// The rest card (Grey Ledger §7.10, Ledger depth): a raised inverse card floating over the bottom of the workout:
 /// "REST" and the next set, pause, the `timer` with its total, a thin progress bar, then [−15] [+15] and [SKIP]. Pause
 /// pauses only the rest, not the workout clock.
+///
+/// The countdown and the bar are drawn by the system from the rest's end date (`Text(timerInterval:)`,
+/// `ProgressView(timerInterval:)`), like the Live Activity: the card's body runs when the rest starts, pauses, resumes,
+/// moves by ±N s or ends, never once a second. `RestTimerController` ends the rest at its end date, which takes the card
+/// away.
 struct RestTimerBar: View {
     let timer: RestTimerController
     /// The +/− step (`notifications.live_workout.rest_adjust_s`, also used by the Live Activity).
@@ -505,71 +510,98 @@ struct RestTimerBar: View {
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        // No rest running: no per-second timeline at all (the bar is empty).
-        if timer.state.isActive(at: .now) { panel }
+        // No rest running: nothing at all.
+        let now = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
+        if let clock = Self.Clock(timer.state, now: now) { panel(clock) }
     }
 
-    private var panel: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if timer.state.isActive(at: context.date) {
-                let remaining = timer.state.remaining(at: context.date)
-                let total = max(timer.state.totalSeconds, remaining, 1)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        let next = Self.shortDetail(timer.detail)
-                        let title = Text(timer.state.isPaused ? "Rest · paused" : "Rest")
-                        let rest = Text(verbatim: next.isEmpty ? "" : " · " + next)
-                            .foregroundStyle(palette.inverseFg.opacity(0.7))
-                        Text("\(title)\(rest)")
-                            .eddyText(.label)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        Button {
-                            timer.togglePause()
-                        } label: {
-                            Image(systemName: timer.state.isPaused ? "play.fill" : "pause.fill")
-                        }
-                        .buttonStyle(.eddy(.secondary, size: .small))
-                        .accessibilityLabel(timer.state.isPaused ? "Resume rest" : "Pause rest")
-                        .accessibilityIdentifier("pauseRest")
-                    }
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(Self.clock(remaining))
-                            .eddyText(.timer)
-                            .foregroundStyle(palette.inverseFg.opacity(timer.state.isPaused ? 0.6 : 1))
-                            .accessibilityLabel("Rest remaining")
-                            .accessibilityValue(UnitFormatter.duration(remaining))
-                            .accessibilityIdentifier("restRemaining")
-                        Text("/ " + Self.clock(total)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
-                        Spacer(minLength: 0)
-                    }
-                    RestProgressLine(fraction: Self.progress(remaining: remaining, total: total))
-                        .padding(.bottom, 6)
-                    // Accessibility sizes: [SKIP] gets its own full-width line under [−15] [+15].
-                    if typeSize.isAccessibilitySize {
-                        VStack(spacing: 8) {
-                            HStack(spacing: 8) { adjustButtons }
-                            skipButton
-                        }
-                    } else {
-                        HStack(spacing: 8) {
-                            adjustButtons
-                            skipButton
-                        }
-                    }
+    /// What the card draws for a rest, fixed until the rest changes: the countdown's range (running) or its frozen
+    /// remaining time (paused), and the total.
+    struct Clock: Equatable {
+        /// The countdown: `start...end`; paused, frozen at `pausedAt` (= `start`).
+        var range: ClosedRange<Date>
+        /// The whole rest, `end - total ... end`: the bar fills over it.
+        var fullRange: ClosedRange<Date>
+        var paused: Bool
+        var total: TimeInterval
+
+        init?(_ state: RestTimerState, now: Date) {
+            guard state.isActive(at: now) else { return nil }
+            let remaining = state.remaining(at: now)
+            total = max(state.totalSeconds, remaining, 1)
+            paused = state.isPaused
+            let end = now.addingTimeInterval(remaining)
+            range = now...max(now, end)
+            fullRange = end.addingTimeInterval(-total)...max(now, end)
+        }
+
+        var remaining: TimeInterval { range.upperBound.timeIntervalSince(range.lowerBound) }
+
+        /// "01:24", counted down by the system (frozen while paused). The system draws "1:24"; a rest under 10 minutes
+        /// (nearly every one) gets the leading 0 the `timer` role's mm:ss asks for. A longer one shows "12:34", and
+        /// "9:59" once it passes 10 minutes, until the rest next changes.
+        var countdown: Text {
+            let timer = Text(timerInterval: range, pauseTime: paused ? range.lowerBound : nil, countsDown: true)
+            return remaining < 600 ? Text("0\(timer)") : timer
+        }
+    }
+
+    private func panel(_ clock: Clock) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                let next = Self.shortDetail(timer.detail)
+                let title = Text(clock.paused ? "Rest · paused" : "Rest")
+                let rest = Text(verbatim: next.isEmpty ? "" : " · " + next)
+                    .foregroundStyle(palette.inverseFg.opacity(0.7))
+                Text("\(title)\(rest)")
+                    .eddyText(.label)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button {
+                    timer.togglePause()
+                } label: {
+                    Image(systemName: clock.paused ? "play.fill" : "pause.fill")
                 }
-                .foregroundStyle(palette.inverseFg)
-                .environment(\.eddyOnInverse, true)
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-                .background { EddyFloatingSurface() }
-                .padding(.horizontal, 8)
+                .buttonStyle(.eddy(.secondary, size: .small))
+                .accessibilityLabel(clock.paused ? "Resume rest" : "Pause rest")
+                .accessibilityIdentifier("pauseRest")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                clock.countdown
+                    .eddyText(.timer)
+                    .monospacedDigit()
+                    .foregroundStyle(palette.inverseFg.opacity(clock.paused ? 0.6 : 1))
+                    .accessibilityLabel("Rest remaining")
+                    .accessibilityValue(clock.countdown)
+                    .accessibilityIdentifier("restRemaining")
+                Text("/ " + Self.clock(clock.total)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
+                Spacer(minLength: 0)
+            }
+            RestProgressLine(clock: clock)
                 .padding(.bottom, 6)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("restTimer")
+            // Accessibility sizes: [SKIP] gets its own full-width line under [−15] [+15].
+            if typeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { adjustButtons }
+                    skipButton
+                }
+            } else {
+                HStack(spacing: 8) {
+                    adjustButtons
+                    skipButton
+                }
             }
         }
+        .foregroundStyle(palette.inverseFg)
+        .environment(\.eddyOnInverse, true)
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background { EddyFloatingSurface() }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("restTimer")
     }
 
     @ViewBuilder
@@ -607,21 +639,30 @@ struct RestTimerBar: View {
     }
 }
 
-/// The rest's progress: a thin bar, the elapsed part in the inverse text colour over a raised track.
+/// The rest's progress: a thin bar, the elapsed part in the inverse text colour over a raised track. Running, the
+/// system fills it from the rest's dates; paused, it stands still.
 struct RestProgressLine: View {
-    let fraction: Double
+    let clock: RestTimerBar.Clock
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        palette.inverseRaised
-            .overlay(alignment: .leading) {
-                GeometryReader { geo in
-                    palette.inverseFg.frame(width: geo.size.width * fraction)
+        Group {
+            if clock.paused {
+                ProgressView(value: RestTimerBar.progress(remaining: clock.remaining, total: clock.total))
+            } else {
+                ProgressView(timerInterval: clock.fullRange, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
                 }
             }
-            .frame(height: 4)
-            .clipShape(EddyShape.tag)
-            .accessibilityHidden(true)
+        }
+        .progressViewStyle(.linear)
+        .tint(palette.inverseFg)
+        .background(palette.inverseRaised)
+        .frame(height: 4)
+        .clipShape(EddyShape.tag)
+        .accessibilityHidden(true)
     }
 }
 
