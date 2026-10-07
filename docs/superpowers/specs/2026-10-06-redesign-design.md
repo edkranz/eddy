@@ -269,6 +269,8 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   superset's leading bracket turns `inverseFg` on it.
 - **Future sets:** `ink2` placeholders.
 - **Done sets:** the green checkbox.
+- **Number fields:** focus puts the cursor after the value, wherever the tap landed (`NumericField`, every row,
+  the inverse one included), so the next digit extends it.
 - **Swipe-to-delete:** stays as it is.
 - **Add set:** `[+] ADD SET` in `label` `ink`.
 

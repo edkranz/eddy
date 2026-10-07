@@ -86,6 +86,31 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["skipRest"].isHittable)
     }
 
+    /// Tapping a number field puts the cursor at the end of its text, on the current (inverse) set and on the others:
+    /// a tap on the left of "62.5" would otherwise put the "0" in front ("062.5").
+    func testTappingANumberFieldPutsTheCursorAtTheEnd() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.textFields["weight-0-0"].waitForExistence(timeout: 10))
+
+        for id in ["weight-0-0", "weight-0-1"] {   // the current set, then the next one
+            let weight = app.textFields[id]
+            weight.tap()
+            weight.typeText("62.5")
+            app.textFields["reps-0-0"].tap()
+            // Off centre, where a thumb might land.
+            weight.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+            weight.typeText("0")
+            XCTAssertEqual(weight.value as? String, "62.50", id)
+        }
+    }
+
     private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
