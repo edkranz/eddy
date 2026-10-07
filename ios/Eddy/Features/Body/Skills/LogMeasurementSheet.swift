@@ -38,22 +38,24 @@ struct LogMeasurementSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Metric", selection: $metric) {
-                    ForEach(options, id: \.self) { option in
-                        Text("\(SkillCriterion.metricLabel(option.metric)) (\(SkillCriterion.unitLabel(option.unit)))")
-                            .tag(option.metric)
+                EddyListSection {
+                    Picker("Metric", selection: $metric) {
+                        ForEach(options, id: \.self) { option in
+                            Text("\(SkillCriterion.metricLabel(option.metric)) (\(SkillCriterion.unitLabel(option.unit)))")
+                                .tag(option.metric)
+                        }
                     }
-                }
-                HStack {
-                    // Numbers-and-punctuation so negative values (fingertips below the floor) can be typed.
-                    TextField("Value", text: $valueText)
-                        .keyboardType(.numbersAndPunctuation)
-                        .accessibilityIdentifier("measurement-value")
-                    Text(SkillCriterion.unitLabel(selected?.unit ?? "")).foregroundStyle(.ink2)
-                }
-                DatePicker("When", selection: $at)
-                if let hint = SkillCriterion.metricHints[metric] {
-                    Text(hint).font(.eddy(.caption)).foregroundStyle(.ink2)
+                    HStack {
+                        // Numbers-and-punctuation so negative values (fingertips below the floor) can be typed.
+                        TextField("Value", text: $valueText)
+                            .keyboardType(.numbersAndPunctuation)
+                            .accessibilityIdentifier("measurement-value")
+                        Text(SkillCriterion.unitLabel(selected?.unit ?? "")).foregroundStyle(.ink2)
+                    }
+                    DatePicker("When", selection: $at)
+                    if let hint = SkillCriterion.metricHints[metric] {
+                        Text(hint).font(.eddy(.caption)).foregroundStyle(.ink2)
+                    }
                 }
             }
             .eddyForm()

@@ -12,17 +12,19 @@ struct NewPhotoSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let preview {
-                    Image(uiImage: preview)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 280)
+                EddyListSection {
+                    if let preview {
+                        Image(uiImage: preview)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 280)
+                    }
+                    Picker("Pose", selection: $pose) {
+                        ForEach(PhotoPose.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    DatePicker("Date", selection: $at, in: ...Date.now, displayedComponents: .date)
                 }
-                Picker("Pose", selection: $pose) {
-                    ForEach(PhotoPose.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                DatePicker("Date", selection: $at, in: ...Date.now, displayedComponents: .date)
             }
             .eddyForm()
             .navigationTitle("New photo")

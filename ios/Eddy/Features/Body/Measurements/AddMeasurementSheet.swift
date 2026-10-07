@@ -20,19 +20,21 @@ struct AddMeasurementSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Measurement", selection: $kind) {
-                    ForEach(MeasurementKind.allCases) { Text($0.title).tag($0) }
-                }
-                HStack {
-                    TextField("Value", text: $text)
-                        .keyboardType(.decimalPad)
-                        .accessibilityLabel("\(kind.title) in \(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))")
-                    Text(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))
-                        .foregroundStyle(.ink2)
-                }
-                DatePicker("Date", selection: $at, in: ...Date.now)
-                if let errorMessage {
-                    EddyWarning(errorMessage, style: .caption)
+                EddyListSection {
+                    Picker("Measurement", selection: $kind) {
+                        ForEach(MeasurementKind.allCases) { Text($0.title).tag($0) }
+                    }
+                    HStack {
+                        TextField("Value", text: $text)
+                            .keyboardType(.decimalPad)
+                            .accessibilityLabel("\(kind.title) in \(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))")
+                        Text(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))
+                            .foregroundStyle(.ink2)
+                    }
+                    DatePicker("Date", selection: $at, in: ...Date.now)
+                    if let errorMessage {
+                        EddyWarning(errorMessage, style: .caption)
+                    }
                 }
             }
             .eddyForm()
