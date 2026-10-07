@@ -158,7 +158,8 @@ struct RecoveryRampThemeTests {
             var previous = RecoveryColor.rgb(for: 0, stops: palette.recovery)
             for pct in stride(from: 0.5, through: 100, by: 0.5) {
                 let c = RecoveryColor.rgb(for: pct, stops: palette.recovery)
-                #expect(abs(c.r - previous.r) + abs(c.g - previous.g) + abs(c.b - previous.b) < 0.05)
+                let step: Double = abs(c.r - previous.r) + abs(c.g - previous.g) + abs(c.b - previous.b)
+                #expect(step < 0.05)
                 previous = c
             }
         }
