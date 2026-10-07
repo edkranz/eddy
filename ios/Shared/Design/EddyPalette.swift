@@ -263,11 +263,14 @@ enum EddyAppearance: String, CaseIterable, Identifiable, Sendable {
 enum EddySharedAppearance {
     static let appGroup = "group.au.eddy.app"
 
-    /// The App Group's defaults, or nil when this build is not entitled to the group.
+    /// The App Group's defaults, or nil when this build is not entitled to the group. Cheap to call from a view's body:
+    /// the container lookup runs once per process (the entitlement can't change while it runs).
     static func groupDefaults() -> UserDefaults? {
-        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil else { return nil }
-        return UserDefaults(suiteName: appGroup)
+        isEntitled ? UserDefaults(suiteName: appGroup) : nil
     }
+
+    private static let isEntitled =
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil
 
     /// Writes the choice; true when it changed what was shared.
     @discardableResult
