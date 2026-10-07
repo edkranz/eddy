@@ -11,12 +11,13 @@ paths=(Eddy EddyWidgets Shared)
 exclude='^([^:]*/)?(Core/Design|Shared/Design)/|^[^:]*BodyMapArtwork\.swift:'
 patterns=(
   # Hard-coded hues and system greys.
-  '\.(red|orange|green|blue|yellow|purple|pink|teal|mint|cyan|indigo|brown)\b'
+  '\.(red|orange|green|blue|yellow|purple|pink|teal|mint|cyan|indigo|brown|gray|grey)\b'
   'Color\.(red|orange|green|blue|yellow|purple|pink|teal|gray|accentColor|secondary|primary)\b'
   'foregroundStyle\(\.(secondary|tertiary|quaternary|primary)\)'
   '\.(tertiary|quaternary)\b'
   'accentColor'
-  'system(Grouped)?Background'
+  # systemBackground, secondarySystemGroupedBackground, …
+  '[Ss]ystem(Grouped)?Background'
   # Literal colours and UIKit system colours: every colour comes from EddyPalette.
   '(Color|UIColor)\((red|hue|white|hex|cgColor):'
   'Color\(\.(sRGB|sRGBLinear|displayP3)\b'
@@ -26,11 +27,17 @@ patterns=(
   # System text styles and fonts: use Font.eddy / .eddyText.
   '\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b'
   '\.font\(\.system\('
+  # Icons size through Font.eddyIcon (Shared/Design), not Font.system.
+  'Font\.system\('
+  'UIFont\.systemFont'
   # Eddy draws no radius, cards or materials.
   'cornerRadius'
   'RoundedRectangle'
   'Capsule\('
   'Material\b'
+  '\.shadow\('
+  'roundedBorder'
+  'insetGrouped'
   'ContentUnavailableView'
   '\.borderedProminent'
   '\.buttonStyle\(\.bordered\)'
