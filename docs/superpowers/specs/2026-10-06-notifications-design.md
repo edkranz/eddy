@@ -270,7 +270,8 @@ precedent.
     "time_sensitive": true,                          // rest-over breaks through Focus
     "rest_alert_lead_s": 0,                          // 0..30: fire the rest-over alert this early
     "rest_adjust_s": 15,                             // 5..60: the +/- rest step (Live Activity and rest bar)
-    "finished_dismiss_min": 15                       // 0..240: how long the finished Live Activity stays
+    "finished_dismiss_min": 15,                      // 0..240: how long the finished Live Activity stays
+    "personal_records": true                         // PR toast in the app; notification when ticked from the lock screen
   },
   "gtg": {
     "enabled": true,

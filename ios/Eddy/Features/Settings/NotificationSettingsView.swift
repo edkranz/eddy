@@ -79,6 +79,8 @@ struct NotificationSettingsView: View {
                     if permission.timeSensitiveSupported, prefs.restAlert != .off {
                         Toggle("Break through Focus", isOn: bind(store, prefs, \.timeSensitive))
                     }
+                    Toggle("Personal records", isOn: bind(store, prefs, \.personalRecords))
+                        .accessibilityIdentifier("personalRecords")
                 } header: {
                     EddyListHeader("Live workout")
                 } footer: {
@@ -111,7 +113,7 @@ struct NotificationSettingsView: View {
         } else if permission.timeSensitiveSupported, permission.canSchedule, !permission.timeSensitive {
             Text("Time Sensitive is off in iOS Settings, so the rest-over alert waits for Focus.")
         } else {
-            Text("The Live Activity shows the next set and the rest countdown on the lock screen, with Done set, Skip and Pause.")
+            Text("The Live Activity shows the next set and the rest countdown on the lock screen, with Done set, Skip and Pause. Personal records celebrates a set that beats your best, with a notification when you tick it from the lock screen.")
         }
     }
 
