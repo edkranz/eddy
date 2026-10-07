@@ -5,13 +5,17 @@ struct PRHitRow: Identifiable, Sendable, Equatable {
     let exerciseId: String
     let exerciseName: String
     let label: String
+    var kind: AchievementKind = .heaviestWeight
 }
 
 @MainActor
 enum PRSummaryLoader {
+    /// The records `workoutId` set against earlier workouts: History's set records (`PRDetector`), then the workout
+    /// totals the live toasts also celebrate (`LivePRDetector.sessionRecords`).
     static func hits(workoutId: UUID, store: HistoryStore) throws -> [PRHitRow] {
         guard let workout = try store.workout(id: workoutId) else { return [] }
         let imperial = store.usesImperial()
+        let formatter = UnitFormatter(system: imperial ? .imperial : .metric)
         let timeZoneId = store.timeZoneId()
         let weights = try store.bodyweights()
         var seen = Set<String>()
@@ -26,9 +30,23 @@ enum PRSummaryLoader {
                                             history: history, current: current)
             rows += records.map {
                 PRHitRow(id: "\(exercise.id)-\($0.id)", exerciseId: exercise.id, exerciseName: exercise.name,
-                         label: PRFormatter.label($0, trackingType: exercise.trackingType, imperial: imperial))
+                         label: PRFormatter.label($0, trackingType: exercise.trackingType, imperial: imperial),
+                         kind: AchievementKind($0.kind))
+            }
+            let baseline = PRBaseline(trackingType: exercise.trackingType, bwFactor: exercise.bwFactor,
+                                      bodyweights: weights, history: history)
+            rows += LivePRDetector.sessionRecords(current: current, baseline: baseline).map {
+                PRHitRow(id: "\(exercise.id)-\($0.kind.rawValue)", exerciseId: exercise.id, exerciseName: exercise.name,
+                         label: AchievementFormatter.recapLabel($0, formatter: formatter), kind: $0.kind)
             }
         }
         return rows
+    }
+
+    /// The workout's most significant record (Today's done plan card).
+    static func top(_ rows: [PRHitRow]) -> PRHitRow? {
+        rows.enumerated().min { a, b in
+            a.element.kind == b.element.kind ? a.offset < b.offset : a.element.kind < b.element.kind
+        }?.element
     }
 }
