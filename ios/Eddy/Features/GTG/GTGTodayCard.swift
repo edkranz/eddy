@@ -38,13 +38,17 @@ struct GTGTodayCard: View {
         let due = GTGStats.dueToday(snapshots, now: .now, timeZone: timeZone)
         let dueIds = Set(due.map(\.id))
         let input = try? GTGScheduleInput.load(from: context)
-        let holds = input?.holds(now: .now) ?? []
         let sets = recent.map(\.snapshot)
         if !due.isEmpty {
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let next = input?.nextPrompt(now: timeline.date, programIds: dueIds)
+            // The rows (today's counts, holds, pauses) move on once a minute; only the countdown and the "Next prompt"
+            // time tick every second, so the section isn't rebuilt (and its animations restarted) every second.
+            TimelineView(.periodic(from: .now, by: 60)) { minute in
+                let holds = input?.holds(now: minute.date) ?? []
+                let clock = GTGPromptClock(cached: input?.nextPrompt(now: minute.date, programIds: dueIds)) { date in
+                    input?.nextPrompt(now: date, programIds: dueIds)
+                }
                 EddySection("Grease the groove", content: {
-                    header(next: next, now: timeline.date)
+                    header(clock)
                     ForEach(programs.filter { dueIds.contains($0.id) }, id: \.id) { program in
                         let name = names[program.id] ?? program.exerciseId
                         EddyRule(.hairline)
@@ -57,10 +61,12 @@ struct GTGTodayCard: View {
                         }
                     }
                 }, trailing: {
-                    if let next {
-                        Text("Next prompt " + Self.when(next, now: timeline.date, timeZone: timeZone))
-                            .eddyText(.micro)
-                            .foregroundStyle(.ink2)
+                    TimelineView(.periodic(from: .now, by: 1)) { second in
+                        if let next = clock.prompt(at: second.date) {
+                            Text("Next prompt " + Self.when(next, now: second.date, timeZone: timeZone))
+                                .eddyText(.micro)
+                                .foregroundStyle(.ink2)
+                        }
                     }
                 })
             }
@@ -69,23 +75,28 @@ struct GTGTodayCard: View {
 
     // MARK: Header: the countdown
 
-    private func header(next: Date?, now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let next {
-                Text(GTGStats.countdown(to: next, now: now))
-                    .eddyText(.countdown)
-                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
-            } else {
-                Text("No prompts scheduled").eddyText(.body).foregroundStyle(.ink2)
+    /// The countdown: the only part of the section that redraws every second.
+    private func header(_ clock: GTGPromptClock) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { second in
+            let now = second.date
+            let next = clock.prompt(at: now)
+            VStack(alignment: .leading, spacing: 4) {
+                if let next {
+                    Text(GTGStats.countdown(to: next, now: now))
+                        .eddyText(.countdown)
+                        .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                } else {
+                    Text("No prompts scheduled").eddyText(.body).foregroundStyle(.ink2)
+                }
+                if model.permissions.snapshot.status == .denied {
+                    Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
+                }
             }
-            if model.permissions.snapshot.status == .denied {
-                Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
-            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
+                + GTGStats.countdown(to: $0, now: now) } ?? "No prompts scheduled")
+            .accessibilityIdentifier("gtgTodayHeader")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
-            + GTGStats.countdown(to: $0, now: now) } ?? "No prompts scheduled")
-        .accessibilityIdentifier("gtgTodayHeader")
     }
 
     /// "14:00", or "Tue 09:00" on another day.
@@ -173,7 +184,7 @@ struct GTGTodayCard: View {
         let logged = justLogged == program.id
         let count = ticks[program.id] ?? 0
         return EddyCheckbox(isOn: logged, variant: .large, caption: "+\(program.repsPerSet)",
-                            label: "Log \(program.repsPerSet) \(name)", value: logged ? "logged" : "") {
+                            label: "Log \(program.repsPerSet) \(name)", value: logged ? "logged" : nil) {
             log(program)
         }
         .loggedHaptic(trigger: count) { old, new in new > old }
@@ -196,10 +207,23 @@ struct GTGTodayCard: View {
         ticks[id] = (ticks[id] ?? 0) + 1
         justLogged = id
         SoundEffects.shared.play(.gtgLogged)
+        Task { await model.logGTGSetNow(programId: id) }
+        // Green for 1.2 s from the tap, however long the sync after the log takes (offline it can take seconds).
         Task {
-            await model.logGTGSetNow(programId: id)
             try? await Task.sleep(for: .milliseconds(1200))
             if justLogged == id { justLogged = nil }
         }
+    }
+}
+
+/// The next prompt as of the section's last once-a-minute redraw. Once that time has passed, the per-second views look
+/// up the one after it themselves, so the countdown never sits at 0:00 waiting for the minute.
+private struct GTGPromptClock {
+    let cached: Date?
+    let resolve: (Date) -> Date?
+
+    func prompt(at date: Date) -> Date? {
+        guard let cached, cached <= date else { return cached }
+        return resolve(date)
     }
 }
