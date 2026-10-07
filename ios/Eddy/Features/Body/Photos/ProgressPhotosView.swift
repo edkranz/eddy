@@ -47,7 +47,7 @@ struct ProgressPhotosView: View {
                                message: "Add a photo to start comparing over time.")
             }
         }
-        .navigationTitle("Body")
+        .navigationTitle(BodySegment.photos.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {

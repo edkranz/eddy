@@ -384,7 +384,7 @@ Top to bottom:
 - **Rest panel** (§7.10) at the bottom.
 
 ### Body → Recovery (`Features/Body/Recovery/RecoveryView.swift`)
-- `display` "Recovery".
+- `display` "Recovery": the Body tab's large title names the chosen segment (Recovery, Measurements, Photos).
 - Chips: Recovery, Measurements, Photos.
 - 4-up counts: Ready, Recovering, Fatigued (each with a ramp square) and As of.
 - The full body map and the legend strip.
