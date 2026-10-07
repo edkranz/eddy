@@ -41,6 +41,7 @@ struct EditLogSheet: View {
                         onDelete()
                         dismiss()
                     }
+                    .foregroundStyle(.ink)
                 }
             }
             .eddyForm()

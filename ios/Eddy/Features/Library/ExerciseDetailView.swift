@@ -55,6 +55,7 @@ struct ExerciseDetailView: View {
                         try? context.save()
                         dismiss()
                     }
+                    .foregroundStyle(.ink)
                 }
             }
         }

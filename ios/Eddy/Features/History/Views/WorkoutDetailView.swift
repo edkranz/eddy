@@ -36,7 +36,7 @@ struct WorkoutDetailView: View {
                             Label("View progress", systemImage: "chart.line.uptrend.xyaxis")
                         }
                     } header: {
-                        Text(block.exerciseName)
+                        EddyListHeader(block.exerciseName)
                     }
                 }
             } else if loaded {

@@ -17,6 +17,8 @@ struct GuidedPlayerScreen: View {
                     .onChange(of: model.voiceEnabled) { _, on in voiceEnabled = on }
             } else {
                 ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .eddyScreen()
             }
         }
         .task {

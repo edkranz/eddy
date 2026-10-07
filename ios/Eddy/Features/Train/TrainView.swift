@@ -117,6 +117,7 @@ struct TrainView: View {
                 } label: {
                     Text("[+] Start empty workout").eddyText(.label).foregroundStyle(.ink)
                 }
+                .accessibilityLabel("Start empty workout")
             }
             routineSection(title: "My routines", folderId: nil)
             ForEach(folders) { folder in
