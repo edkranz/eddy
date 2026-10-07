@@ -74,7 +74,7 @@ import UserNotifications
             if let day = c.day {
                 let start = try #require(PlanTime.localDay(day.date, timeZone: tz))
                 let schedule = GTGStats.daySchedule(Self.snapshot(c), sets: try Self.sets(c), now: start, timeZone: tz)
-                #expect([schedule.target, schedule.done, schedule.short] == [day.target, day.done, day.short], "\(c.name)")
+                #expect([schedule.target, schedule.done, schedule.short] as [Int] == [day.target, day.done, day.short], "\(c.name)")
             }
         }
     }

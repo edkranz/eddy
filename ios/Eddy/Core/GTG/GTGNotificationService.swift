@@ -27,7 +27,7 @@ struct GTGScheduleInput {
             predicate: #Predicate { $0.endedAt == nil && $0.deletedAt == nil && $0.source == "app" },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         open.fetchLimit = 1
-        let started = try context.fetch(open).first?.startedAt
+        let workoutStartedAt = try context.fetch(open).first?.startedAt
 
         let planned = PlannedWorkoutStatus.planned.rawValue
         let plans = try context.fetch(FetchDescriptor<PlannedWorkout>(
@@ -53,7 +53,7 @@ struct GTGScheduleInput {
         return GTGScheduleInput(
             programs: programs.map { $0.snapshot(exerciseName: names[$0.exerciseId] ?? $0.exerciseId) },
             timeZone: timeZone,
-            activeWorkoutStartedAt: started,
+            activeWorkoutStartedAt: workoutStartedAt,
             prefs: settings?.notificationPrefs ?? NotificationPrefs(),
             holdPlans: holdPlans,
             primaryMuscles: primary,

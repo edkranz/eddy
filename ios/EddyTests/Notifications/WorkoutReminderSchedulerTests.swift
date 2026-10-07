@@ -3,7 +3,7 @@ import Testing
 import UserNotifications
 @testable import Eddy
 
-@Suite struct WorkoutReminderSchedulerTests {
+@Suite @MainActor struct WorkoutReminderSchedulerTests {
     let tz = GTGTestSupport.sydney
     /// Mon 5 Oct 2026, 09:00 AEDT.
     let now = GTGTestSupport.utc("2026-10-04T22:00:00Z")
@@ -114,7 +114,8 @@ import UserNotifications
         let request = WorkoutReminderScheduler.notificationRequest(for: r, timeZone: tz)
         #expect(request.content.categoryIdentifier == "PLAN_REMINDER")
         #expect(WorkoutReminderScheduler.planIds(from: request.content.userInfo) == [p.id])
-        #expect((request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() == r.fireDate)
+        // nextTriggerDate() reads the real clock, so compare the trigger's own components instead.
+        #expect((request.trigger as? UNCalendarNotificationTrigger)?.dateComponents.date == r.fireDate)
         let category = WorkoutReminderScheduler.category(snoozeMin: 20)
         #expect(category.actions.map(\.title) == ["Start", "In 20 min", "Skip today"])
         #expect(category.actions[0].options.contains(.foreground))

@@ -57,7 +57,7 @@ import Testing
         #expect(off.interval.start == GTGTestSupport.utc("2026-10-05T02:30:00Z"))
     }
 
-    @Test func untimedPlansNeverHold() throws {
+    @Test @MainActor func untimedPlansNeverHold() throws {
         let context = try makeContext()
         let doc = Data(#"{"v":1,"blocks":[{"kind":"main","items":[{"exercise_id":"row","sets":[{"type":"normal"}]}]}]}"#.utf8)
         let untimed = PlannedWorkout(date: "2026-10-05", name: "Pull", docData: doc)
