@@ -118,7 +118,11 @@ struct SetRowView: View {
         .eddyText(.data)
         .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
         .environment(\.eddyOnInverse, isCurrent)
-        .listRowBackground(SupersetRowBackground(label: supersetLabel, fill: isCurrent ? palette.inverseBg : nil))
+        // The row is a middle piece of the exercise's card; the current set is an inset inverse block.
+        .listRowBackground(EddyCardPiece(position: .middle, accent: supersetLabel != nil,
+                                         fill: isCurrent ? palette.inverseBg : nil))
+        // Separators stop inside the card on both sides.
+        .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
     }
 
     // MARK: Pieces
