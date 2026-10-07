@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { writeSyncedRow } from '../../db/server-write';
 import { suggestRepsPerSet } from '../../engine/gtg';
+import { DEFAULT_GTG_SCHEDULE_MODE, GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../../engine/gtg-schedule';
 import { loadCatalog } from '../../exercises/catalog';
 import { requireExercise } from '../../exercises/resolve';
 import { getGtgProgram, listGtgPrograms, listGtgSets, listMaxTests, type GtgProgramRow } from '../../gtg/repo';
@@ -20,6 +21,15 @@ const WEEKDAYS = z.array(z.number().int().min(1).max(7)).min(1).max(7)
 const INTERVAL = z.number().int().min(15).max(480);
 const REPS = z.number().int().min(1).max(100);
 const MAX = z.number().int().min(1).max(500);
+const SCHEDULE_MODE = z.enum(GTG_SCHEDULE_MODES);
+const SCHEDULE_MODE_HELP =
+  'How prompts follow the sets the user logs. "rest" (default): the next prompt comes interval_min after the last logged ' +
+  'set (or skip), so a late or early set shifts the rest of the day; the first prompt of the day is window_start. ' +
+  '"fit_window": keeps the day\'s target (the prompts window/interval give) and, after each logged set, spreads the sets ' +
+  'still to do evenly to window_end, never closer than min_spacing_min; if they no longer fit, fewer are sent';
+const MIN_SPACING = z.number().int().min(GTG_MIN_SPACING.min).max(GTG_MIN_SPACING.max);
+const MIN_SPACING_HELP =
+  `fit_window only: never prompt closer than this many minutes (the interval, if shorter). Default ${GTG_MIN_SPACING.default}`;
 
 /** null when valid; otherwise an actionable message. GTG windows never cross midnight (end must be after start). */
 export function validateWindow(start: string, end: string): string | null {
@@ -64,8 +74,10 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Create a grease-the-groove program',
       description:
-        'Create a GTG (grease the groove) program: the app sends a prompt every interval_min minutes inside a daily local window ' +
+        'Create a GTG (grease the groove) program: the app sends prompts about every interval_min minutes inside a daily local window ' +
         '(window_start..window_end, same day) on the given ISO weekdays, and the user logs each set from the notification. ' +
+        'schedule_mode decides how prompts follow the sets actually logged: "rest" (default) prompts interval_min after the last set; ' +
+        '"fit_window" re-spaces the rest of the day so the day\'s target still fits (min_spacing_min apart at the closest). ' +
         'Keep reps at about 50% of max and never near failure. Each GTG set adds light fatigue (role x 0.15) but no weekly volume. ' +
         'Provide reps_per_set, or current_max to use 50% of it. An omitted window uses the user\'s new-program defaults ' +
         '(get_settings.notifications.gtg.default_window, 09:00-17:00 every 60 min unless changed). The app schedules prompts on its next open or background refresh.',
@@ -78,6 +90,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         interval_min: INTERVAL.optional(),
         weekdays: WEEKDAYS.default([1, 2, 3, 4, 5]),
         active: z.boolean().default(true),
+        schedule_mode: SCHEDULE_MODE.default(DEFAULT_GTG_SCHEDULE_MODE).describe(SCHEDULE_MODE_HELP),
+        min_spacing_min: MIN_SPACING.default(GTG_MIN_SPACING.default).describe(MIN_SPACING_HELP),
       }),
     },
     async (args) =>
@@ -101,6 +115,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           window_start: window.start, window_end: window.end, interval_min: window.interval,
           weekdays: normaliseWeekdays(args.weekdays), active: args.active,
           current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null, paused_until: null,
+          schedule_mode: args.schedule_mode, min_spacing_min: args.min_spacing_min,
           created_at: now, updated_at: now, deleted_at: null,
         });
         return {
@@ -118,6 +133,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         'Change a GTG program. Setting current_max records a max test (max_tested_at = now) and returns suggested_reps_per_set ' +
         '(50% of max) WITHOUT changing reps_per_set; confirm with the user, then call again with reps_per_set. ' +
         'Set paused_until to skip prompts for a while (an ISO instant, or "tomorrow" for the next local midnight; null resumes), ' +
+        'schedule_mode ("rest" or "fit_window") and min_spacing_min to change how prompts follow logged sets, ' +
         'active=false to stop the program until it is turned back on, deleted=true to remove.',
       inputSchema: z.object({
         program_id: z.string().min(1),
@@ -129,6 +145,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         weekdays: WEEKDAYS.optional(),
         active: z.boolean().optional(),
         paused_until: PAUSED_UNTIL,
+        schedule_mode: SCHEDULE_MODE.optional().describe(SCHEDULE_MODE_HELP),
+        min_spacing_min: MIN_SPACING.optional().describe(MIN_SPACING_HELP),
         deleted: z.boolean().optional(),
       }),
     },
@@ -150,6 +168,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           current_max: args.current_max ?? existing.current_max,
           max_tested_at: args.current_max !== undefined ? now : existing.max_tested_at,
           paused_until: args.paused_until === undefined ? existing.paused_until : await resolvePausedUntil(ctx, args.paused_until),
+          schedule_mode: args.schedule_mode ?? existing.schedule_mode,
+          min_spacing_min: args.min_spacing_min ?? existing.min_spacing_min,
           deleted_at: args.deleted ? now : existing.deleted_at,
         };
         const windowError = validateWindow(next.window_start, next.window_end);
@@ -174,6 +194,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
       title: 'Grease-the-groove summary',
       description:
         "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), paused_until (a manual pause, or null), " +
+        'schedule_mode and min_spacing_min, next_prompt_at (the program\'s own adaptive schedule from the sets logged so far and any pause; ' +
+        'the app may also hold prompts before timed sessions or during a workout), ' +
         'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it).',
       inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
       annotations: { readOnlyHint: true },

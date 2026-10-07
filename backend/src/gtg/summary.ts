@@ -1,7 +1,12 @@
 // M8: pure GTG summary for the get_gtg_summary MCP tool.
-import { suggestRepsPerSet } from '../engine/gtg';
+import { gtgPromptTimes, suggestRepsPerSet } from '../engine/gtg';
+import type { GtgScheduleMode } from '../engine/gtg-schedule';
+import type { EngineGtgSet } from '../engine/types';
 import { addDays, localDateOf } from '../lib/zoned';
-import type { GtgProgramRow, GtgSetRow, MaxTestRow } from './repo';
+import { toEngineGtgSet, toEngineProgram, type GtgProgramRow, type GtgSetRow, type MaxTestRow } from './repo';
+
+/** How far ahead next_prompt_at looks (the app's Today card uses the same week). */
+const NEXT_PROMPT_LOOKAHEAD_MS = 8 * 86_400_000;
 
 export interface GtgDay { date: string; sets: number; reps: number; skipped: number }
 export interface GtgMaxTest { reps: number; at: string; source: 'program' | 'workout' }
@@ -11,6 +16,11 @@ export interface GtgProgramSummary {
   current_max: number | null; max_tested_at: string | null;
   /** Notifications §9.4: when a manual pause ends (ISO), or null. A past instant reads as null. */
   paused_until: string | null;
+  /** Notifications §9.8: how prompts follow the sets actually logged, and fit_window's minimum spacing. */
+  schedule_mode: GtgScheduleMode; min_spacing_min: number;
+  /** The next prompt of the program's own adaptive schedule (logged sets and the manual pause count; the app's holds
+   *  before timed sessions and its workout suppression do not), or null. */
+  next_prompt_at: string | null;
   latest_max_test: GtgMaxTest | null; suggested_reps_per_set: number | null;
   today: GtgDay; days: GtgDay[];
 }
@@ -24,6 +34,13 @@ function dayTotals(date: string, sets: (GtgSetRow & { date: string })[]): GtgDay
   const onDay = sets.filter((s) => s.date === date);
   const done = onDay.filter((s) => s.status === 'done');
   return { date, sets: done.length, reps: done.reduce((sum, s) => sum + s.reps, 0), skipped: onDay.length - done.length };
+}
+
+function nextPromptAt(p: GtgProgramRow, sets: GtgSetRow[], now: number, tz: string): string | null {
+  if (!p.active) return null;
+  const engineSets = sets.map(toEngineGtgSet).filter((s): s is EngineGtgSet => s !== null);
+  const [first] = gtgPromptTimes(toEngineProgram(p), now, now + NEXT_PROMPT_LOOKAHEAD_MS, tz, engineSets);
+  return first === undefined ? null : new Date(first).toISOString();
 }
 
 /** Per program: `days` local-day buckets ending today (oldest first), today's totals and the latest max test. */
@@ -57,6 +74,8 @@ export function buildGtgSummary(input: GtgSummaryInput): { timezone: string; pro
       interval_min: p.interval_min, weekdays: p.weekdays, active: p.active,
       current_max: p.current_max, max_tested_at: p.max_tested_at,
       paused_until: p.paused_until !== null && Date.parse(p.paused_until) > input.now ? p.paused_until : null,
+      schedule_mode: p.schedule_mode, min_spacing_min: p.min_spacing_min,
+      next_prompt_at: nextPromptAt(p, own, input.now, tz),
       latest_max_test: latest,
       suggested_reps_per_set: latest ? suggestRepsPerSet(latest.reps) : null,
       today: days.at(-1) ?? dayTotals(today, own),

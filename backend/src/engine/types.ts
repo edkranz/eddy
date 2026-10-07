@@ -87,6 +87,10 @@ export interface EngineGtgProgram {
   active: boolean;
   /** Notifications §9.4: epoch ms a manual pause ends (prompts before it are skipped); null or absent = not paused. */
   pausedUntil?: number | null;
+  /** Notifications §9.8: 'rest' (default when absent) or 'fit_window'; see engine/gtg-schedule.ts. */
+  scheduleMode?: 'rest' | 'fit_window';
+  /** fit_window's minimum spacing in minutes (default 30 when absent). */
+  minSpacingMin?: number;
 }
 
 export interface EnginePlannedSession {

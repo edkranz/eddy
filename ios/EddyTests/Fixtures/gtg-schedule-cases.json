@@ -1,0 +1,204 @@
+[
+  {
+    "name": "rest: nothing logged yet, the window's grid",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [],
+    "from": "2026-10-06T13:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T22:00:00.000Z", "2026-10-06T23:00:00.000Z", "2026-10-07T00:00:00.000Z", "2026-10-07T01:00:00.000Z", "2026-10-07T02:00:00.000Z", "2026-10-07T03:00:00.000Z", "2026-10-07T04:00:00.000Z", "2026-10-07T05:00:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 0, "short": 0 }
+  },
+  {
+    "name": "rest: a late set at 09:30 moves the next prompt to 10:30",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:30:00.000Z", "status": "done" }],
+    "from": "2026-10-06T22:30:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:30:00.000Z", "2026-10-07T00:30:00.000Z", "2026-10-07T01:30:00.000Z", "2026-10-07T02:30:00.000Z", "2026-10-07T03:30:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:30:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 0 }
+  },
+  {
+    "name": "rest: logged at 09:10, before the 10:00 prompt, the next is 10:10",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:10:00.000Z", "status": "done" }],
+    "from": "2026-10-06T22:10:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:10:00.000Z", "2026-10-07T00:10:00.000Z", "2026-10-07T01:10:00.000Z", "2026-10-07T02:10:00.000Z", "2026-10-07T03:10:00.000Z", "2026-10-07T04:10:00.000Z", "2026-10-07T05:10:00.000Z"]
+  },
+  {
+    "name": "rest: seconds are floored to the minute",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "12:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:30:42.500Z", "status": "done" }],
+    "from": "2026-10-06T22:31:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:30:00.000Z", "2026-10-07T00:30:00.000Z"]
+  },
+  {
+    "name": "rest: a skip restarts the clock too",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:05:00.000Z", "status": "done" }, { "at": "2026-10-06T23:20:00.000Z", "status": "skipped" }],
+    "from": "2026-10-06T23:20:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-07T00:20:00.000Z", "2026-10-07T01:20:00.000Z", "2026-10-07T02:20:00.000Z", "2026-10-07T03:20:00.000Z", "2026-10-07T04:20:00.000Z", "2026-10-07T05:20:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 0 }
+  },
+  {
+    "name": "rest: a set at 08:30, before the window, makes the first prompt 09:30",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T21:30:00.000Z", "status": "done" }],
+    "from": "2026-10-06T13:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T22:30:00.000Z", "2026-10-06T23:30:00.000Z", "2026-10-07T00:30:00.000Z", "2026-10-07T01:30:00.000Z", "2026-10-07T02:30:00.000Z", "2026-10-07T03:30:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:30:00.000Z"]
+  },
+  {
+    "name": "rest: never past the window end",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "12:00", "interval_min": 45, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-07T00:40:00.000Z", "status": "done" }],
+    "from": "2026-10-07T00:40:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": [],
+    "day": { "date": "2026-10-07", "target": 5, "done": 1, "short": 0 }
+  },
+  {
+    "name": "rest: today follows the last set, tomorrow starts at window_start again",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "12:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T23:45:00.000Z", "status": "done" }, { "at": "2026-10-06T23:50:00.000Z", "status": "done", "program": "other" }],
+    "from": "2026-10-06T23:45:00.000Z", "to": "2026-10-08T13:00:00.000Z",
+    "prompts": ["2026-10-07T00:45:00.000Z", "2026-10-07T22:00:00.000Z", "2026-10-07T23:00:00.000Z", "2026-10-08T00:00:00.000Z", "2026-10-08T01:00:00.000Z"]
+  },
+  {
+    "name": "fit_window: nothing logged yet, the window's grid",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [],
+    "from": "2026-10-06T13:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T22:00:00.000Z", "2026-10-06T23:00:00.000Z", "2026-10-07T00:00:00.000Z", "2026-10-07T01:00:00.000Z", "2026-10-07T02:00:00.000Z", "2026-10-07T03:00:00.000Z", "2026-10-07T04:00:00.000Z", "2026-10-07T05:00:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 0, "short": 0 }
+  },
+  {
+    "name": "fit_window: set 1 at 09:05, the other 8 spread evenly to 17:00",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:05:00.000Z", "status": "done" }],
+    "from": "2026-10-06T22:05:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:04:00.000Z", "2026-10-07T00:03:00.000Z", "2026-10-07T01:03:00.000Z", "2026-10-07T02:02:00.000Z", "2026-10-07T03:01:00.000Z", "2026-10-07T04:01:00.000Z", "2026-10-07T05:00:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 0 }
+  },
+  {
+    "name": "fit_window: ahead of schedule, the spacing widens",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:00:00.000Z", "status": "done" }, { "at": "2026-10-06T22:20:00.000Z", "status": "done" }, { "at": "2026-10-06T22:40:00.000Z", "status": "done" }],
+    "from": "2026-10-06T22:40:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:53:00.000Z", "2026-10-07T01:06:00.000Z", "2026-10-07T02:20:00.000Z", "2026-10-07T03:33:00.000Z", "2026-10-07T04:46:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 3, "short": 0 }
+  },
+  {
+    "name": "fit_window: behind schedule, the spacing narrows to exactly the minimum",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-07T02:00:00.000Z", "status": "done" }],
+    "from": "2026-10-07T02:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-07T02:30:00.000Z", "2026-10-07T03:00:00.000Z", "2026-10-07T03:30:00.000Z", "2026-10-07T04:00:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:00:00.000Z", "2026-10-07T05:30:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 0 }
+  },
+  {
+    "name": "fit_window: too far behind, prompts at the minimum spacing and 2 sets do not fit",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-07T03:00:00.000Z", "status": "done" }],
+    "from": "2026-10-07T03:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-07T03:30:00.000Z", "2026-10-07T04:00:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:00:00.000Z", "2026-10-07T05:30:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 2 }
+  },
+  {
+    "name": "fit_window: a minimum above the interval uses the interval",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "11:00", "interval_min": 20, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T23:00:00.000Z", "status": "done" }],
+    "from": "2026-10-06T23:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:20:00.000Z", "2026-10-06T23:40:00.000Z", "2026-10-07T00:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 7, "done": 1, "short": 3 }
+  },
+  {
+    "name": "fit_window: the day's target is done, no more prompts",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "13:00", "interval_min": 120, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:00:00.000Z", "status": "done" }, { "at": "2026-10-06T23:00:00.000Z", "status": "done" }, { "at": "2026-10-06T23:30:00.000Z", "status": "done" }],
+    "from": "2026-10-06T23:30:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": [],
+    "day": { "date": "2026-10-07", "target": 3, "done": 3, "short": 0 }
+  },
+  {
+    "name": "fit_window: a skip does not count toward the target but re-spaces the rest",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T22:00:00.000Z", "status": "done" }, { "at": "2026-10-07T00:00:00.000Z", "status": "skipped" }],
+    "from": "2026-10-07T00:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-07T00:45:00.000Z", "2026-10-07T01:30:00.000Z", "2026-10-07T02:15:00.000Z", "2026-10-07T03:00:00.000Z", "2026-10-07T03:45:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:15:00.000Z", "2026-10-07T06:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 9, "done": 1, "short": 0 }
+  },
+  {
+    "name": "fit_window: a set before the window spreads the rest from window_start",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "13:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-06T21:00:00.000Z", "status": "done" }],
+    "from": "2026-10-06T13:00:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-06T23:00:00.000Z", "2026-10-07T00:00:00.000Z", "2026-10-07T01:00:00.000Z", "2026-10-07T02:00:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 5, "done": 1, "short": 0 }
+  },
+  {
+    "name": "rest: a manual pause drops the anchored prompts before it",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30, "paused_until": "2026-10-07T01:00:00.000Z" },
+    "sets": [{ "at": "2026-10-06T22:30:00.000Z", "status": "done" }],
+    "from": "2026-10-06T22:30:00.000Z", "to": "2026-10-07T13:00:00.000Z",
+    "prompts": ["2026-10-07T01:30:00.000Z", "2026-10-07T02:30:00.000Z", "2026-10-07T03:30:00.000Z", "2026-10-07T04:30:00.000Z", "2026-10-07T05:30:00.000Z"]
+  },
+  {
+    "name": "weekdays: no prompts on a day the program does not run",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "09:00", "window_end": "17:00", "interval_min": 60, "weekdays": [1, 2, 3, 4, 5], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-09T22:30:00.000Z", "status": "done" }],
+    "from": "2026-10-09T13:00:00.000Z", "to": "2026-10-10T13:00:00.000Z",
+    "prompts": [],
+    "day": { "date": "2026-10-10", "target": 0, "done": 0, "short": 0 }
+  },
+  {
+    "name": "DST spring forward (Sydney): the grid skips 02:00, rest counts real minutes",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "01:00", "window_end": "05:00", "interval_min": 60, "weekdays": [7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-03T15:30:00.000Z", "status": "done" }],
+    "from": "2026-10-03T15:30:00.000Z", "to": "2026-10-04T13:00:00.000Z",
+    "prompts": ["2026-10-03T16:30:00.000Z", "2026-10-03T17:30:00.000Z"],
+    "day": { "date": "2026-10-04", "target": 4, "done": 1, "short": 0 }
+  },
+  {
+    "name": "DST spring forward (Sydney): fit_window spreads 3 sets over the 170 real minutes left",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "01:00", "window_end": "05:00", "interval_min": 60, "weekdays": [7], "schedule_mode": "fit_window", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-03T15:10:00.000Z", "status": "done" }],
+    "from": "2026-10-03T15:10:00.000Z", "to": "2026-10-04T13:00:00.000Z",
+    "prompts": ["2026-10-03T16:06:00.000Z", "2026-10-03T17:03:00.000Z", "2026-10-03T18:00:00.000Z"],
+    "day": { "date": "2026-10-04", "target": 4, "done": 1, "short": 0 }
+  },
+  {
+    "name": "DST fall back (Sydney): rest keeps 60 real minutes through the repeated hour",
+    "timezone": "Australia/Sydney",
+    "program": { "window_start": "01:00", "window_end": "04:00", "interval_min": 60, "weekdays": [7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2027-04-03T14:30:00.000Z", "status": "done" }],
+    "from": "2027-04-03T14:30:00.000Z", "to": "2027-04-04T13:00:00.000Z",
+    "prompts": ["2027-04-03T15:30:00.000Z", "2027-04-03T16:30:00.000Z", "2027-04-03T17:30:00.000Z"],
+    "day": { "date": "2027-04-04", "target": 4, "done": 1, "short": 0 }
+  },
+  {
+    "name": "rest in New York: a late set, UTC-4",
+    "timezone": "America/New_York",
+    "program": { "window_start": "08:00", "window_end": "11:00", "interval_min": 90, "weekdays": [1, 2, 3, 4, 5, 6, 7], "schedule_mode": "rest", "min_spacing_min": 30 },
+    "sets": [{ "at": "2026-10-07T12:20:00.000Z", "status": "done" }],
+    "from": "2026-10-07T12:20:00.000Z", "to": "2026-10-08T04:00:00.000Z",
+    "prompts": ["2026-10-07T13:50:00.000Z"],
+    "day": { "date": "2026-10-07", "target": 3, "done": 1, "short": 0 }
+  }
+]

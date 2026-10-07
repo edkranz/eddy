@@ -1,6 +1,7 @@
 import { refreshDuplicatesFor } from '../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
+import { GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../engine/gtg-schedule';
 import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { toIso } from '../lib/time';
@@ -8,6 +9,7 @@ import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
 import { TemplateDoc } from '../shared/template-doc';
 import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
+import { findAnsweredPrompt } from './gtg-prompts';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
@@ -29,11 +31,19 @@ function validPlanTime(row: Record<string, unknown>): string | null {
   if (typeof m !== 'number' || !Number.isInteger(m) || m < 0 || m > 1440) return 'invalid_reminder';
   return typeof row.start_time === 'string' ? null : 'invalid_reminder';
 }
+/** Notifications §9.8: schedule_mode and min_spacing_min, when present, are a known mode and 10..240 minutes. */
+function validGtgSchedule(row: Record<string, unknown>): string | null {
+  if ('schedule_mode' in row && !(GTG_SCHEDULE_MODES as readonly unknown[]).includes(row.schedule_mode)) return 'invalid_schedule_mode';
+  if (!('min_spacing_min' in row)) return null;
+  const m = row.min_spacing_min;
+  return typeof m === 'number' && Number.isInteger(m) && m >= GTG_MIN_SPACING.min && m <= GTG_MIN_SPACING.max
+    ? null : 'invalid_min_spacing';
+}
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
   routines: validDoc,
   planned_workouts: (row) => validDoc(row) ?? validPlanTime(row),
   user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
-  gtg_programs: (row) => validIso(row, 'paused_until') ? null : 'invalid_paused_until',
+  gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) : 'invalid_paused_until',
   gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
 };
 
@@ -189,6 +199,15 @@ export async function applyChanges(
           continue;
         }
         if (key !== null) claimed.set(key, c.id);
+      }
+      // Notifications §9.3: a new answer to a prompt that another set already answered (adaptive schedules can show
+      // two devices different prompts for one slot until they sync).
+      if (table === 'gtg_sets' && !cur) {
+        const answeredBy = await findAnsweredPrompt(db, userId, c.id, c.values);
+        if (answeredBy) {
+          rejected.push({ table, id: c.id, reason: `duplicate: prompt already answered by ${answeredBy}` });
+          continue;
+        }
       }
       if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
       accepted.push({ c, exists: cur !== undefined });

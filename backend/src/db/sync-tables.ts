@@ -112,12 +112,15 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'current_max', 'max_tested_at',
       // Notifications: ISO instant a manual pause ends (migration 0013).
       'paused_until',
+      // Adaptive schedule (migration 0015): 'rest' | 'fit_window', and fit_window's minimum spacing in minutes.
+      'schedule_mode', 'min_spacing_min',
     ],
     json: ['weekdays'],
     bool: ['active'],
   },
   // prompt_at (migration 0013): the instant of the notification prompt a set answers, so two devices answering the
-  // same prompt keep one row. Null for sets logged from Today, MCP or a retry, which are never compared.
+  // same prompt keep one row. Null for sets logged from Today, MCP or the Live Activity, which are never rejected.
+  // Besides the natural key, sync/gtg-prompts.ts rejects a new answer to a prompt another set already answered.
   gtg_sets: {
     columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at', 'prompt_at'],
     json: [],
