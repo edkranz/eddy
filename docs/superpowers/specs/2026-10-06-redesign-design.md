@@ -196,7 +196,8 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 ### 7.2 Outline button (secondary)
 - 1 pt `ink` border, transparent fill, `ink` label in the same style (`[ SKIP ]`, `[−15]`, `[DISCARD]`).
 - Pressed: fill `cell`.
-- Paired with an inverse button in a 1.5fr / 1fr grid with a 6 pt gap.
+- Paired with an inverse button in a 1.5fr / 1fr grid with a 6 pt gap (`EddyButtonPair`). The row is as tall as the
+  taller button; at accessibility sizes the two stack, full width, and a label may take two lines.
 - Replaces `.bordered` ×8.
 - **Small variant** (top bar): label 11 pt with 6 × 10 padding, keeping a 44 pt hit area.
 
@@ -250,7 +251,11 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - The recovery row: name in `headline`, % in `data`, gauge, then "+34h" or "now" in `ink2`.
 
 ### 7.8 Set table (live workout)
-- **Columns:** Set (20 + 32 pt), Previous (flex, `ink2`), kg (44, `data`), Reps (42), RIR (30), Done (20 + 26).
+- **Columns:** Set (32 pt), Previous (flex, at least 64, `ink2`), kg (52, `data`), Reps (52), RIR (30), Done (44), 6 pt
+  apart. A `data` figure is 10.2 pt wide, so 52 pt holds "102.5". The widest row (bodyweight with an added load,
+  BW menu 22 + field 52, and RIR on) is 328 pt, inside the 335 pt a 375 pt phone leaves.
+- **Accessibility sizes:** each set takes two lines: Set, Previous and Done, then the inputs and RIR, which grow with
+  their text instead of clipping it.
 - **Header:** `micro` `ink2`.
 - **Current set:** the whole row is inverse. Editable values sit in the row; previous values are 70% `inverseFg`.
 - **Future sets:** `ink2` placeholders.
@@ -421,8 +426,12 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
 - **Colour is never alone.** Every recovery colour sits next to a printed % or label. The checkbox's states also
   differ by fill and glyph, and VoiceOver reads the state.
 - **Tap targets** are at least 44 × 44 pt (checkbox, small top-bar buttons, chips).
-- **Dynamic Type.** Mono text is about 15% wider than SF Pro. Check the set table at AX3; it reflows each set to two
-  lines.
+- **Dynamic Type.** Mono text is about 15% wider than SF Pro. At accessibility sizes:
+  - the set table reflows each set to two lines (§7.8);
+  - button pairs stack, and button labels may wrap to two lines;
+  - the live workout's top bar puts the workout name on its own line above `[DISCARD]` and `[FINISH]`;
+  - the rest panel puts `[SKIP]` on its own line under `[−15]` `[+15]`.
+  - A button pair whose labels don't fit side by side (the stretch dose's "Start <routine>") stacks at any size.
 - **Reduce Motion** removes the checkbox pop and draw, the timer animations and the gauge fills.
 - **Increase Contrast:** see §6.
 

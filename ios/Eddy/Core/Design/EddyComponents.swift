@@ -113,16 +113,21 @@ private struct EddyButtonBody<Label: View>: View {
     let fullWidth: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.eddyButtonFillsHeight) private var fillsHeight
 
     var body: some View {
         let small = size == .small
         label
             .eddyText(small ? .label : .button, weight: .extraBold)
-            .lineLimit(1)
+            // Accessibility sizes: a label may take a second line rather than be cut off.
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+            .multilineTextAlignment(.center)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, small ? 10 : 14)
             .padding(.vertical, small ? 6 : 10)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: small ? nil : EddyLayout.minTap)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: small ? nil : EddyLayout.minTap,
+                   maxHeight: fillsHeight ? .infinity : nil)
             .foregroundStyle(foreground)
             .background { background }
             .frame(minHeight: EddyLayout.minTap)
@@ -191,20 +196,61 @@ struct EddyButton: View {
     }
 }
 
-/// A primary and a secondary button side by side, 1.5fr / 1fr with a 6 pt gap (§7.2).
+extension EnvironmentValues {
+    /// Inside `EddyButtonPair`: a button stretches to the pair's height, so a two-line label's neighbour matches it.
+    @Entry var eddyButtonFillsHeight: Bool = false
+}
+
+/// A primary and a secondary button side by side, 1.5fr / 1fr with a 6 pt gap (§7.2). The row is as tall as its
+/// taller button; at accessibility text sizes the buttons stack, full width.
 struct EddyButtonPair<Primary: View, Secondary: View>: View {
     @ViewBuilder var primary: Primary
     @ViewBuilder var secondary: Secondary
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width - 6
-            HStack(spacing: 6) {
-                primary.frame(width: width * 0.6)
-                secondary.frame(width: width * 0.4)
+        if typeSize.isAccessibilitySize {
+            VStack(spacing: 6) {
+                primary
+                secondary
             }
+        } else {
+            EddySplitRow(spacing: 6, fractions: [0.6, 0.4]) {
+                primary
+                secondary
+            }
+            .environment(\.eddyButtonFillsHeight, true)
         }
-        .frame(height: EddyLayout.minTap)
+    }
+}
+
+/// Lays its subviews out side by side, each taking its fraction of the width after the gaps, all as tall as the
+/// tallest.
+struct EddySplitRow: Layout {
+    var spacing: CGFloat
+    var fractions: [CGFloat]
+
+    private func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
+        let inner = max(0, total - spacing * CGFloat(max(count - 1, 0)))
+        return (0..<count).map { inner * (fractions.indices.contains($0) ? fractions[$0] : 0) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +)
+            + spacing * CGFloat(max(subviews.count - 1, 0))
+        let width = proposal.width ?? ideal
+        let heights = zip(subviews, widths(width, count: subviews.count)).map { subview, w in
+            subview.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+        }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(bounds.width, count: subviews.count)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
+        }
     }
 }
 

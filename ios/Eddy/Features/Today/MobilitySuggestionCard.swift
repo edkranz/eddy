@@ -20,11 +20,18 @@ struct MobilitySuggestionCard: View {
                     EddyGauge(percent: deficit.target > 0 ? min(deficit.minutes, deficit.target) / deficit.target * 100 : 0)
                 }
             }
-            HStack(spacing: 6) {
-                EddyButton("Start \(suggestion.templateName)", action: onStart)
-                EddyButton("Dismiss", kind: .secondary, fullWidth: false, action: onDismiss)
-                    .accessibilityLabel("Dismiss for today")
+            // Side by side when the routine's name fits; otherwise stacked, so "Start …" is never cut off.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { buttons(dismissFullWidth: false) }
+                VStack(spacing: 6) { buttons(dismissFullWidth: true) }
             }
         }
+    }
+
+    @ViewBuilder
+    private func buttons(dismissFullWidth: Bool) -> some View {
+        EddyButton("Start \(suggestion.templateName)", action: onStart)
+        EddyButton("Dismiss", kind: .secondary, fullWidth: dismissFullWidth, action: onDismiss)
+            .accessibilityLabel("Dismiss for today")
     }
 }

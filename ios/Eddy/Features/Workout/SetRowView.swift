@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// The set table's columns (Grey Ledger §7.8): Set, Previous (flex), the inputs, RIR, Done.
+/// The set table's columns (Grey Ledger §7.8): Set, Previous (flex), the inputs, RIR, Done. At the default text size the
+/// widest row (bodyweight with added load, RIR on) is 328 pt, inside a 375 pt phone's 335. A `data` figure is 10.2 pt
+/// wide, so a 52 pt field holds "102.5".
 enum SetTable {
     static let set: CGFloat = 32
     static let previous: CGFloat = 64
-    static let field: CGFloat = 56
-    static let rir: CGFloat = 34
+    static let field: CGFloat = 52
+    /// The BW / + / − menu before an added or assisted load.
+    static let loadMenu: CGFloat = 22
+    static let rir: CGFloat = 30
     static let done: CGFloat = 44
     static let spacing: CGFloat = 6
 
@@ -88,17 +92,17 @@ struct SetRowView: View {
     var body: some View {
         Group {
             // Accessibility text sizes: each set reflows to two lines (Grey Ledger §12).
+            // The second line's columns grow with the text instead of clipping it.
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: SetTable.spacing) {
                         typeMenu
                         previousText
+                        doneButton
                     }
                     HStack(spacing: SetTable.spacing) {
                         inputs
                         if showRIR { rirMenu }
-                        Spacer(minLength: 0)
-                        doneButton
                     }
                 }
             } else {
@@ -134,7 +138,8 @@ struct SetRowView: View {
             Text(label + (set.setSide.map { $0 == .left ? "L" : "R" } ?? ""))
                 .eddyText(.data)
                 .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
-                .frame(width: SetTable.set, height: EddyLayout.minTap, alignment: .leading)
+                .setColumn(SetTable.set, alignment: .leading)
+                .frame(minHeight: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Set \(label), \(set.setType.title)")
@@ -164,26 +169,27 @@ struct SetRowView: View {
     private var inputs: some View {
         switch tracking {
         case .weightReps:
-            weightInput(\.weightKg, id: "weight").frame(width: SetTable.field)
-            repsInput.frame(width: SetTable.field)
+            weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
+            repsInput.setColumn(SetTable.field)
         case .bodyweightReps:
-            bodyweightLoad.frame(width: set.addedKg != nil || set.assistKg != nil ? SetTable.field + 24 : SetTable.field)
-            repsInput.frame(width: SetTable.field)
+            bodyweightLoad.setColumn(set.addedKg != nil || set.assistKg != nil
+                                     ? SetTable.loadMenu + 2 + SetTable.field : SetTable.field)
+            repsInput.setColumn(SetTable.field)
         case .repsPerSide:
-            weightInput(\.weightKg, id: "weight").frame(width: SetTable.field)
-            repsInput.frame(width: SetTable.field)
+            weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
+            repsInput.setColumn(SetTable.field)
         case .hold, .holdPerSide:
-            secondsInput(\.holdS, id: "hold", placeholder: "sec").frame(width: SetTable.field)
+            secondsInput(\.holdS, id: "hold", placeholder: "sec").setColumn(SetTable.field)
         case .duration:
-            secondsInput(\.durationS, id: "duration", placeholder: "sec").frame(width: SetTable.field)
+            secondsInput(\.durationS, id: "duration", placeholder: "sec").setColumn(SetTable.field)
         case .distanceDuration:
             NumericField(placeholder: formatter.system == .metric ? "km" : "mi",
                          initial: set.distanceM.map { UnitFormatter.trim($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
                 edit { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
             }
-            .frame(width: SetTable.field)
+            .setColumn(SetTable.field)
             .accessibilityIdentifier("distance-\(idSuffix)")
-            secondsInput(\.durationS, id: "duration", placeholder: "sec").frame(width: SetTable.field)
+            secondsInput(\.durationS, id: "duration", placeholder: "sec").setColumn(SetTable.field)
         }
     }
 
@@ -243,7 +249,7 @@ struct SetRowView: View {
             Text(set.addedKg != nil ? "+" : set.assistKg != nil ? "−" : "BW")
                 .eddyText(.caption, weight: .bold)
                 .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
-                .frame(minWidth: 22, minHeight: EddyLayout.minTap)
+                .frame(minWidth: SetTable.loadMenu, minHeight: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(set.addedKg != nil ? "Added weight" : set.assistKg != nil ? "Assisted" : "Bodyweight")
@@ -261,7 +267,8 @@ struct SetRowView: View {
             Text(set.rir.map { $0 >= 5 ? "5+" : "\($0)" } ?? (set.targetRir.map { "@\($0)" } ?? "–"))
                 .eddyText(set.rir == nil ? .caption : .data)
                 .foregroundStyle(rirColor)
-                .frame(width: SetTable.rir, height: EddyLayout.minTap)
+                .setColumn(SetTable.rir, flexible: false)
+                .frame(minHeight: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("RIR")
@@ -301,5 +308,29 @@ struct SetRowView: View {
         if kp == \WorkoutSet.addedKg { return \.addedKg }
         if kp == \WorkoutSet.assistKg { return \.assistKg }
         return \.weightKg
+    }
+}
+
+/// A set table column: a fixed width at the standard text sizes. At accessibility sizes the row wraps (`SetRowView`) and
+/// the column is at least that wide, growing with its text (and, when `flexible`, sharing the line's spare width).
+private struct SetColumn: ViewModifier {
+    let width: CGFloat
+    var flexible = true
+    var alignment: Alignment = .center
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content.frame(minWidth: width, maxWidth: flexible ? .infinity : nil, alignment: alignment)
+                .fixedSize(horizontal: !flexible, vertical: false)
+        } else {
+            content.frame(width: width, alignment: alignment)
+        }
+    }
+}
+
+private extension View {
+    func setColumn(_ width: CGFloat, flexible: Bool = true, alignment: Alignment = .center) -> some View {
+        modifier(SetColumn(width: width, flexible: flexible, alignment: alignment))
     }
 }

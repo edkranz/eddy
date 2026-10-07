@@ -20,6 +20,7 @@ struct NumericField: View {
     @Environment(\.eddyPalette) private var palette
     /// On the live workout's current set (an inverse row): paper text and underline.
     @Environment(\.eddyOnInverse) private var onInverse
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let fg = onInverse ? palette.inverseFg : palette.ink
@@ -35,7 +36,8 @@ struct NumericField: View {
             .overlay(alignment: .bottom) {
                 Rectangle().fill(onInverse ? palette.inverseFg.opacity(0.6) : palette.ink2).frame(height: 1)
             }
-            .frame(minWidth: 52, maxWidth: 80, minHeight: EddyLayout.minTap)
+            // Accessibility sizes: as wide as it is given, so "102.5" is not clipped at 80 pt.
+            .frame(minWidth: 52, maxWidth: typeSize.isAccessibilitySize ? .infinity : 80, minHeight: EddyLayout.minTap)
             .onChange(of: text) { _, new in onChange(new) }
             .onChange(of: initial) { _, new in
                 if Self.parse(new) != Self.parse(text) { text = new }

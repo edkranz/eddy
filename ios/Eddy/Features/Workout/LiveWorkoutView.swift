@@ -21,6 +21,7 @@ struct LiveWorkoutView: View {
     @State private var pageTarget: ExercisePageTarget?
     @State private var supersetTarget: WorkoutExercise?
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     struct ExercisePageTarget: Identifiable {
         let id: String
@@ -144,21 +145,46 @@ struct LiveWorkoutView: View {
         }
     }
 
-    /// `[DISCARD]` outline, the workout's name in `label`, `[FINISH]` inverse.
+    /// `[DISCARD]` outline, the workout's name in `label`, `[FINISH]` inverse. At accessibility sizes the name gets its
+    /// own line above the buttons.
     private var topBar: some View {
-        HStack(spacing: 8) {
-            EddyButton("Discard", kind: .secondary, size: .small, fullWidth: false) { confirmDiscard = true }
-                .accessibilityIdentifier("discardWorkout")
-            Spacer(minLength: 4)
-            Text(session.workout.name)
-                .eddyText(.label)
-                .lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            EddyButton("Finish", size: .small, fullWidth: false) { confirmFinish = true }
-                .accessibilityIdentifier("finishWorkout")
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    workoutName.lineLimit(2)
+                    HStack(spacing: 8) {
+                        discardButton
+                        Spacer(minLength: 4)
+                        finishButton
+                    }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    discardButton
+                    Spacer(minLength: 4)
+                    workoutName.lineLimit(1)
+                    Spacer(minLength: 4)
+                    finishButton
+                }
+            }
         }
         .padding(.horizontal, EddyLayout.gutter)
+    }
+
+    private var workoutName: some View {
+        Text(session.workout.name)
+            .eddyText(.label)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var discardButton: some View {
+        EddyButton("Discard", kind: .secondary, size: .small, fullWidth: false) { confirmDiscard = true }
+            .accessibilityIdentifier("discardWorkout")
+    }
+
+    private var finishButton: some View {
+        EddyButton("Finish", size: .small, fullWidth: false) { confirmFinish = true }
+            .accessibilityIdentifier("finishWorkout")
     }
 
     /// The next set to do (the Live Activity's cursor): drawn as the inverse row.
@@ -351,6 +377,7 @@ struct RestTimerBar: View {
     let timer: RestTimerController
     /// The +/− step (`notifications.live_workout.rest_adjust_s`, also used by the Live Activity).
     var step = 15
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -382,13 +409,17 @@ struct RestTimerBar: View {
                         .accessibilityIdentifier("pauseRest")
                     }
                     RestRuler(total: total, elapsed: total - remaining)
-                    HStack(spacing: 6) {
-                        EddyButton("−\(step)", kind: .secondary, size: .small) { timer.adjust(by: -step) }
-                            .accessibilityLabel("Minus \(step) seconds")
-                        EddyButton("+\(step)", kind: .secondary, size: .small) { timer.adjust(by: step) }
-                            .accessibilityLabel("Plus \(step) seconds")
-                        EddyButton("Skip") { timer.skip() }
-                            .accessibilityIdentifier("skipRest")
+                    // Accessibility sizes: [SKIP] gets its own full-width line under [−15] [+15].
+                    if typeSize.isAccessibilitySize {
+                        VStack(spacing: 6) {
+                            HStack(spacing: 6) { adjustButtons }
+                            skipButton
+                        }
+                    } else {
+                        HStack(spacing: 6) {
+                            adjustButtons
+                            skipButton
+                        }
                     }
                 }
                 .padding(.horizontal, EddyLayout.gutter)
@@ -400,6 +431,19 @@ struct RestTimerBar: View {
                 .accessibilityIdentifier("restTimer")
             }
         }
+    }
+
+    @ViewBuilder
+    private var adjustButtons: some View {
+        EddyButton("−\(step)", kind: .secondary, size: .small) { timer.adjust(by: -step) }
+            .accessibilityLabel("Minus \(step) seconds")
+        EddyButton("+\(step)", kind: .secondary, size: .small) { timer.adjust(by: step) }
+            .accessibilityLabel("Plus \(step) seconds")
+    }
+
+    private var skipButton: some View {
+        EddyButton("Skip") { timer.skip() }
+            .accessibilityIdentifier("skipRest")
     }
 
     /// "01:24": zero-padded minutes and seconds.
