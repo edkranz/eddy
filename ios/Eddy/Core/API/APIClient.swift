@@ -9,7 +9,26 @@ actor APIClient {
     private let onSessionExpired: @Sendable () async -> Void
     private var refreshTask: Task<AuthTokens, Error>?
 
-    init(baseURL: URL, session: URLSession = .shared, tokens: any TokenStore,
+    /// The API's own session (one connection pool, reused across requests over HTTP/2). Tuned for battery:
+    /// - no URL cache: no API response is ever read back from one (most are `no-store`; sync pages, the reference
+    ///   delta and photos have the app's own stores), so the session skips the cache lookup and any disk write;
+    /// - a 30 s idle timeout (60 s by default): a stalled request in the background gives up sooner instead of keeping
+    ///   the radio and the background-task assertion up; a slow but moving upload is not affected;
+    /// - no waiting for connectivity: offline fails at once, and the next refresh retries.
+    static let defaultSession: URLSession = URLSession(configuration: defaultConfiguration)
+
+    static var defaultConfiguration: URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
+        configuration.waitsForConnectivity = false
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        return configuration
+    }
+
+    init(baseURL: URL, session: URLSession = APIClient.defaultSession, tokens: any TokenStore,
          onSessionExpired: @escaping @Sendable () async -> Void = {}) {
         self.baseURL = baseURL
         self.session = session
