@@ -15,6 +15,8 @@ struct HevyImportView: View {
         Group {
             if let model { content(model) } else { ProgressView() }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .eddyScreen()
         .navigationTitle("Import from Hevy")
         .task {
             if model == nil {

@@ -58,6 +58,8 @@ struct PhotoCompareView: View {
                 .foregroundStyle(.ink2)
         }
         .padding(.vertical)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .eddyScreen()
         .navigationTitle("Compare")
         .navigationBarTitleDisplayMode(.inline)
         .task {

@@ -24,6 +24,8 @@ struct ScanFoodView: View {
     var body: some View {
         NavigationStack {
             content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .eddyScreen()
                 .navigationTitle("Scan barcode")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
