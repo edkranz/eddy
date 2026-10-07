@@ -113,10 +113,12 @@ final class NotificationCoordinator {
             await gtg.queue.run { [weak self] in
                 guard let self, !self.holdsReschedules else { return }
                 self.reschedulesRun += 1
-                await self.registerCategories()
-                await self.performReminders(now: job.now, requestPermissionIfNeeded: job.requestPermission)
-                await self.gtg.performReschedule(now: job.now, requestPermissionIfNeeded: job.requestPermission,
-                                                 registersCategories: false)
+                await Perf.interval("reschedule") {
+                    await self.registerCategories()
+                    await self.performReminders(now: job.now, requestPermissionIfNeeded: job.requestPermission)
+                    await self.gtg.performReschedule(now: job.now, requestPermissionIfNeeded: job.requestPermission,
+                                                     registersCategories: false)
+                }
                 self.lastRescheduledAt = .now
             }
             onRescheduled?(job.startsGTGActivity)

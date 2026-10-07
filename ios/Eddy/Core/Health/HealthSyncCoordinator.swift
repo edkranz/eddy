@@ -73,7 +73,7 @@ final class HealthSyncCoordinator {
         if defaults.integer(forKey: HealthDefaults.syncCursor) == 0 { await syncNow() }
         var imported = false
         do {
-            let summary = try await importer.run()
+            let summary = try await Perf.interval("health.import") { try await importer.run() }
             imported = summary != HealthImportSummary()
             lastImportAt = .now
             lastError = nil

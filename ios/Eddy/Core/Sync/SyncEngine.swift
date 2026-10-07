@@ -226,6 +226,10 @@ final class SyncEngine {
     private(set) var prefetchFetches = 0
 
     private func applyPage(_ response: SyncResponse) throws -> Int {
+        try Perf.interval("sync.page") { try applyPageNow(response) }
+    }
+
+    private func applyPageNow(_ response: SyncResponse) throws -> Int {
         let prefetch = try prefetch(response.changes)
         var applied = 0
         try SyncPagePrefetch.$current.withValue(prefetch) {

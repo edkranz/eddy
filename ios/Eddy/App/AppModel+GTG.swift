@@ -35,6 +35,10 @@ extension AppModel {
     /// recovery fetch. When iOS ends the task early, the sync in flight is cancelled (its rows stay queued) and the
     /// reschedule, which is local, still runs. The next refresh is asked for only while something needs it.
     func handleAppRefresh() async {
+        await Perf.interval("bgRefresh") { await performAppRefresh() }
+    }
+
+    private func performAppRefresh() async {
         await withTaskCancellationHandler {
             if health.hasRequestedAuthorization {
                 await health.importAndSync()   // imports, pushing what changed

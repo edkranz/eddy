@@ -90,6 +90,7 @@ final class AppModel {
     /// `defaults`, `gtgCenter` and `syncAPI` are test seams; the app passes none of them.
     init(uiTesting: Bool = AppConfig.isUITesting, defaults injectedDefaults: UserDefaults? = nil,
          gtgCenter: (any GTGNotificationCenter)? = nil, syncAPI: (any SyncAPI)? = nil) {
+        let launch = Perf.signposter.beginInterval("launch", id: Perf.signposter.makeSignpostID())
         isUITesting = uiTesting
         let defaults: UserDefaults
         if let injectedDefaults {
@@ -207,6 +208,7 @@ final class AppModel {
             gtgDayActivity.isEnabled = { false }
         }
         if let activeSession { resumeLiveWorkout(activeSession) }
+        Perf.signposter.endInterval("launch", launch)
     }
 
     // MARK: - Lifecycle
@@ -255,6 +257,9 @@ final class AppModel {
     private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
         let scope = RefreshScope(appIsActive: appIsActive())
+        let signpost = Perf.signposter.beginInterval("refresh", id: Perf.signposter.makeSignpostID(),
+                                                     "\(scope == .full ? "full" : "background", privacy: .public)")
+        defer { Perf.signposter.endInterval("refresh", signpost) }
         refreshesRun += 1
         lastRefreshScope = scope
         defer { lastRefresh = (.now, userId, scope == .full) }
