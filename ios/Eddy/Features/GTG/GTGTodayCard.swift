@@ -72,7 +72,8 @@ struct GTGTodayCard: View {
                         let name = names[program.id] ?? program.exerciseId
                         if index > 0 { EddyRule(.dotted) }
                         row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
-                            holds: holds, next: lookups.nextByProgram[program.id], target: lookups.targets[program.id] ?? 0)
+                            holds: holds, next: lookups.nextByProgram[program.id], target: lookups.targets[program.id] ?? 0,
+                            restDay: lookups.restDay)
                         if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
                                                      repsPerSet: program.repsPerSet,
                                                      handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
@@ -131,7 +132,7 @@ struct GTGTodayCard: View {
 
     /// `next`: the program's own next prompt today, when the card shows more than one program.
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
-                     holds: [GTGHold], next: Date?, target: Int) -> some View {
+                     holds: [GTGHold], next: Date?, target: Int, restDay: Bool = false) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         return HStack(alignment: .center, spacing: 14) {
@@ -155,6 +156,8 @@ struct GTGTodayCard: View {
                     }
                     if let until = program.activePause() {
                         Text("Paused until \(until.formatted(style))").eddyText(.caption).foregroundStyle(.ink2)
+                    } else if restDay {
+                        Text("Paused today: rest day").eddyText(.caption).foregroundStyle(.ink2)
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
                         Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
                             .eddyText(.caption).foregroundStyle(.ink2)
@@ -289,12 +292,15 @@ enum GTGTodayLookups {
         var done = false
         var nextByProgram: [UUID: Date] = [:]
         var targets: [UUID: Int] = [:]
+        /// Today is a rest day and GTG pauses on rest days: no prompts, logging still works.
+        var restDay = false
     }
 
     static func compute(input: GTGScheduleInput?, now: Date, programIds: Set<UUID>, perProgram: Bool) -> Values {
         guard let input else { return Values() }
         let today = input.today(now: now, programIds: programIds)
-        var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone)
+        var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone,
+                            restDay: input.pausesForRest(on: TodayPlanner.localDateString(now, timeZone: input.timeZone)))
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             if perProgram { values.nextByProgram[program.id] = input.today(now: now, programIds: [program.id]).nextPrompt }

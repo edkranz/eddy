@@ -146,7 +146,7 @@ extension GTGScheduleInput {
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
                                                            timeZone: timeZone)
         return GTGStats.nextPrompt(for: chosen, now: now, timeZone: timeZone,
-                                   holds: GTGHoldPlanner.windows(holds(now: now)), suppressUntil: suppress, sets: recentSets)
+                                   holds: heldWindows(now: now), suppressUntil: suppress, sets: recentSets)
     }
 
     /// `GTGStats.today` for `programIds` (all programs when nil), with the same pauses, holds and workout as
@@ -155,7 +155,7 @@ extension GTGScheduleInput {
         let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
                                                            timeZone: timeZone)
-        return GTGStats.today(for: chosen, now: now, timeZone: timeZone, holds: GTGHoldPlanner.windows(holds(now: now)),
+        return GTGStats.today(for: chosen, now: now, timeZone: timeZone, holds: heldWindows(now: now),
                               suppressUntil: suppress, sets: recentSets)
     }
 }
