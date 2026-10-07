@@ -100,9 +100,4 @@ final class HealthSyncCoordinator {
             await self?.importAndSync()
         }
     }
-
-    func backgroundRefresh() async {
-        await importAndSync()
-        BackgroundRefresh.schedule()
-    }
 }

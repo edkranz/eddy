@@ -72,6 +72,12 @@ final class SyncEngine {
         }
     }
 
+    /// Cancels the run in flight (the app's background time ran out). Its requests throw; rows not yet acknowledged
+    /// stay dirty and pages not yet applied are pulled again, so the next sync carries on from there.
+    func cancel() {
+        inFlight?.cancel()
+    }
+
     /// Sync and swallow errors (for fire-and-forget triggers such as app foreground).
     func syncQuietly() async {
         _ = try? await sync()
@@ -109,6 +115,7 @@ final class SyncEngine {
         var hasMore = true
         // At least one request, even with nothing to push, so we always pull.
         for batch in (batches.isEmpty ? [[]] : batches) {
+            try Task.checkCancellation()
             let response = try await api.sync(SyncRequest(cursor: cursor, changes: batch.map(\.change)))
             try markPushed(batch, rejected: response.rejected)
             report.pushed += batch.count - response.rejected.count
@@ -117,6 +124,7 @@ final class SyncEngine {
             hasMore = response.hasMore
         }
         while hasMore {
+            try Task.checkCancellation()
             let response = try await api.sync(SyncRequest(cursor: cursor, changes: []))
             report.pulled += try applyPage(response)
             hasMore = response.hasMore
@@ -136,6 +144,7 @@ final class SyncEngine {
             var from = 0
             var more = true
             while more {
+                try Task.checkCancellation()
                 let response = try await api.sync(SyncRequest(cursor: from, changes: []))
                 pulled += try applyPage(response)
                 from = response.cursor

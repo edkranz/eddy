@@ -56,6 +56,10 @@ final class AppModel {
     @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
     /// How many times the workout activity's state was built (tests check a burst builds it once).
     @ObservationIgnored var workoutActivityBuilds = 0
+    /// Background-task assertions (`AppModel+Background`); a no-op in UI-test mode, a fake in tests.
+    @ObservationIgnored var backgroundTasks: any BackgroundTaskAsserting
+    @ObservationIgnored var backgroundWork: [Int: BackgroundWork] = [:]
+    @ObservationIgnored var nextBackgroundWorkKey = 0
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
 
@@ -149,6 +153,7 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
+        backgroundTasks = uiTesting ? NoBackgroundTasks() : SystemBackgroundTasks()
         if uiTesting { appIsActive = { true } }
         let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
@@ -285,8 +290,16 @@ final class AppModel {
             if !isUITesting { await notifications.detectPlanReady() }
             await recovery
         } catch {
-            lastSyncError = SyncStatusText.message(for: error)
+            // Cancelled (the background time ran out): not a failure to report; the next refresh picks it up.
+            if !Task.isCancelled { lastSyncError = SyncStatusText.message(for: error) }
         }
+    }
+
+    /// The background time is up (BGAppRefresh or a background-task assertion expired): stop the network work in
+    /// flight. A cancelled sync leaves its rows dirty, and the next sync sends them.
+    func cancelNetworkWork() {
+        refreshInFlight?.cancel()
+        syncEngine?.cancel()
     }
 
     /// Photo upload passes and recovery fetches run by refreshes (tests check the background skips them).
@@ -304,9 +317,10 @@ final class AppModel {
     }
 
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in
-    /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground.
+    /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground. It runs under a
+    /// background-task assertion, so leaving the app right after the edit does not cut the push off.
     func requestSync() {
-        Task { await refresh(afterLocalChange: true) }
+        pushInBackground(reason: "edit", reschedulesAfterPull: false)
     }
 
     // MARK: - Workouts
@@ -335,8 +349,9 @@ final class AppModel {
             PlanStatusReconciler.markDone(planId: planId, in: context)
             try? context.save()
         }
-        // If a sync is already running, its outbox predates the finish: queue a follow-up run.
-        Task { await refresh(afterLocalChange: true) }
+        // If a sync is already running, its outbox predates the finish: queue a follow-up run. Under a background-task
+        // assertion: the phone often goes back in the pocket right after Finish.
+        pushInBackground(reason: "workout-finish", reschedulesAfterPull: false)
         return summary
     }
 
