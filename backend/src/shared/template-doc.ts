@@ -7,9 +7,10 @@ export const TemplateSet = z.object({
   weight_kg: z.number().optional(),
   added_kg: z.number().optional(),
   assist_kg: z.number().optional(),
-  hold_s: z.number().optional(),
-  duration_s: z.number().optional(),
-  distance_m: z.number().optional(),
+  // Bounded like logged sets (workouts/service.ts): the app turns these into Ints, and an unbounded one crashed it.
+  hold_s: z.number().min(0).max(36_000).optional(),
+  duration_s: z.number().min(0).max(86_400).optional(),
+  distance_m: z.number().min(0).max(1_000_000).optional(),
   rir_target: z.number().int().min(0).max(5).optional(),
 });
 export const TemplateItem = z.object({

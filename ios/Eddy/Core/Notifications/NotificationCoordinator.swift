@@ -19,26 +19,24 @@ final class NotificationCoordinator {
     /// Called after each reschedule, so the GTG day Live Activity can follow (holds, next prompt). True when a caller
     /// asked for the activity to start if it is not running (`startsGTGActivity`).
     var onRescheduled: (@MainActor (_ startsGTGActivity: Bool) -> Void)?
-    /// The reschedule queued behind a running one and not started yet. It reads the data when it starts, so a request
-    /// made meanwhile joins it instead of queueing one more full recompute.
-    private var queued: QueuedReschedule?
+    /// The request waiting for the next recompute. It reads the data when it starts, so a request made meanwhile
+    /// merges into it instead of queueing one more full recompute.
+    private var pending: PendingReschedule?
+    /// Drains `pending` until none is left: one recompute at a time, a request made during one gets one trailing run.
+    private var drain: Task<Void, Never>?
     /// Full recomputes run (tests check that a burst of requests coalesces).
     private(set) var reschedulesRun = 0
     /// When the last recompute finished.
     private(set) var lastRescheduledAt: Date?
 
-    private final class QueuedReschedule {
+    /// A value type on purpose. Build 14 (Xcode 27, Swift 6.4, -O) kept this state in a small class whose first stored
+    /// property was a `Date`, so its field offsets were set at runtime; the optimizer read two of them before the
+    /// class's metadata was initialised, and the first instance was written over its own isa: the app crashed when it
+    /// was freed, ~1 s after every signed-in launch. A struct's offsets come from its metadata and can't be read early.
+    private struct PendingReschedule {
         var now: Date
         var requestPermission: Bool
         var startsGTGActivity: Bool
-        var started = false
-        var task: Task<Void, Never>?
-
-        init(now: Date, requestPermission: Bool, startsGTGActivity: Bool) {
-            self.now = now
-            self.requestPermission = requestPermission
-            self.startsGTGActivity = startsGTGActivity
-        }
     }
     /// True while signing out: reschedules do nothing, so none can add the old account's notifications back between
     /// `removeAll` and the wipe of its data.
@@ -87,24 +85,31 @@ final class NotificationCoordinator {
     /// `skipIfRanWithin`: a recompute that finished this recently stands (the launch's sign-in and activation triggers).
     func rescheduleAll(reason: String = "", now: Date = .now, requestPermissionIfNeeded: Bool = false,
                        startsGTGActivity: Bool = false, skipIfRanWithin: TimeInterval? = nil) async {
-        if let window = skipIfRanWithin, let last = lastRescheduledAt, queued == nil, Date.now.timeIntervalSince(last) < window {
+        if let window = skipIfRanWithin, let last = lastRescheduledAt, pending == nil, drain == nil,
+           Date.now.timeIntervalSince(last) < window {
             onRescheduled?(startsGTGActivity)
             return
         }
-        if let job = queued, !job.started, let task = job.task {
-            job.now = max(job.now, now)
-            job.requestPermission = job.requestPermission || requestPermissionIfNeeded
-            job.startsGTGActivity = job.startsGTGActivity || startsGTGActivity
-            await task.value
-            return
+        if var waiting = pending {
+            waiting.now = max(waiting.now, now)
+            waiting.requestPermission = waiting.requestPermission || requestPermissionIfNeeded
+            waiting.startsGTGActivity = waiting.startsGTGActivity || startsGTGActivity
+            pending = waiting
+        } else {
+            pending = PendingReschedule(now: now, requestPermission: requestPermissionIfNeeded,
+                                        startsGTGActivity: startsGTGActivity)
         }
-        let job = QueuedReschedule(now: now, requestPermission: requestPermissionIfNeeded, startsGTGActivity: startsGTGActivity)
-        queued = job
-        let task = Task { @MainActor in
-            await self.gtg.queue.run {
-                job.started = true
-                if self.queued === job { self.queued = nil }
-                guard !self.holdsReschedules else { return }
+        if drain == nil {
+            drain = Task { @MainActor [weak self] in await self?.drainPending() }
+        }
+        await drain?.value
+    }
+
+    private func drainPending() async {
+        while let job = pending {
+            pending = nil
+            await gtg.queue.run { [weak self] in
+                guard let self, !self.holdsReschedules else { return }
                 self.reschedulesRun += 1
                 await self.registerCategories()
                 await self.performReminders(now: job.now, requestPermissionIfNeeded: job.requestPermission)
@@ -112,10 +117,9 @@ final class NotificationCoordinator {
                                                  registersCategories: false)
                 self.lastRescheduledAt = .now
             }
-            self.onRescheduled?(job.startsGTGActivity)
+            onRescheduled?(job.startsGTGActivity)
         }
-        job.task = task
-        await task.value
+        drain = nil
     }
 
     /// The reminder and GTG categories in one write (keeping any registered elsewhere): written separately, each

@@ -16,7 +16,7 @@ struct PlateLoad: Equatable, Sendable {
 /// Works in grams to avoid floating-point drift (1.25 kg plates).
 enum PlateCalculator {
     static func load(targetKg: Double, barKg: Double, plates: [PlateSpec]) -> PlateLoad {
-        let targetSide = Int(((targetKg - barKg) / 2 * 1000).rounded(.down))
+        let targetSide = Int(safely: ((targetKg - barKg) / 2 * 1000).rounded(.down)) ?? 0
         guard targetSide > 0 else {
             return PlateLoad(perSide: [], totalKg: barKg, remainderKg: targetKg - barKg)
         }

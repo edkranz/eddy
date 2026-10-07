@@ -81,12 +81,13 @@ import Testing
         let service = NotificationPermissionService(center: center, defaults: makeDefaults(), readsActivities: false)
         var changes = 0
         service.onChange = { changes += 1 }
+        // The first read is the baseline (it used to "change" from the placeholder and fire a launch reschedule).
         await service.refresh()
         await service.refresh()
-        #expect(changes == 1)
+        #expect(changes == 0)
         center.status = .denied
         await service.refresh()
-        #expect(changes == 2)
+        #expect(changes == 1)
         #expect(!service.snapshot.canSchedule)
     }
 }

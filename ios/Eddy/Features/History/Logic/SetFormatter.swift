@@ -46,7 +46,7 @@ enum SetFormatter {
     }
 
     private static func clock(_ seconds: Double) -> String {
-        let total = Int(seconds.rounded())
+        let total = Int(safely: seconds.rounded()) ?? 0
         return String(format: "%ld:%02ld", total / 60, total % 60)
     }
 }

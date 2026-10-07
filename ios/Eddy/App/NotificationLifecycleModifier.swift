@@ -1,4 +1,5 @@
 import SwiftData
+import Combine
 import SwiftUI
 import UIKit
 
@@ -115,10 +116,12 @@ struct NotificationLifecycleModifier: ViewModifier {
             .onChange(of: settingsSignature) {
                 reschedule("settings")
             }
-            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            // Foundation may post these off the main thread; the handler is main-actor code.
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange).receive(on: DispatchQueue.main)) { _ in
                 reschedule("time zone")
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+                .receive(on: DispatchQueue.main)) { _ in
                 reschedule("time change")
             }
             .onChange(of: openWorkouts.map(\.id)) { oldIDs, newIDs in

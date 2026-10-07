@@ -96,6 +96,34 @@ import UserNotifications
         #expect(center.pending.count == NotificationBudget.maxPendingTotal)
     }
 
+    /// TestFlight build 14 crashed at launch (an over-release inside `rescheduleAll`): the launch triggers (sign-in,
+    /// activation with `skipIfRanWithin`, the data `onChange`s, a GTG log) overlap. Replays that burst many times, also
+    /// while a recompute is running and right after one finished, so a Release + Address Sanitizer run catches it.
+    @Test func overlappingLaunchTriggersNeverCrash() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        center.yieldOnAdd = true
+        var refreshes = 0
+        coordinator.onRescheduled = { _ in refreshes += 1 }
+        for round in 0..<40 {
+            async let signIn: Void = coordinator.rescheduleAll(reason: "sign-in", now: wednesdayNoon)
+            async let activation: Void = coordinator.rescheduleAll(reason: "activation", now: wednesdayNoon,
+                                                                   requestPermissionIfNeeded: true,
+                                                                   startsGTGActivity: true, skipIfRanWithin: 5)
+            async let plans: Void = coordinator.rescheduleAll(reason: "plans", now: wednesdayNoon)
+            async let log: Void = coordinator.gtg.reschedule(now: wednesdayNoon)
+            async let sets: Void = coordinator.rescheduleAll(reason: "gtg sets", now: wednesdayNoon, skipIfRanWithin: 5)
+            _ = await (signIn, activation, plans, log, sets)
+            if round.isMultiple(of: 3) {
+                // Right after a run: the skip path, then one more behind it.
+                await coordinator.rescheduleAll(reason: "activation", now: wednesdayNoon, skipIfRanWithin: 5)
+                await coordinator.rescheduleAll(reason: "settings", now: wednesdayNoon)
+            }
+        }
+        #expect(refreshes > 0)
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal)
+    }
+
     // MARK: perf H4
 
     /// A GTG log fires several triggers at once (the set's query, the sync after it, the log itself): requests made

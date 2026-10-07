@@ -26,6 +26,8 @@ enum NotificationPermissionReason: String, Sendable, Identifiable {
 final class NotificationPermissionService {
     private(set) var snapshot = NotificationSettingsSnapshot()
     private(set) var liveActivitiesEnabled = true
+    /// False until iOS's settings were read once; until then `snapshot` is a placeholder, not what iOS last said.
+    @ObservationIgnored private var hasRead = false
     /// Set when the explanation screen should show; the top primer host presents it.
     var pendingExplanation: NotificationPermissionReason?
 
@@ -75,7 +77,10 @@ final class NotificationPermissionService {
     private func read() async {
         let next = await center.settingsSnapshot()
         let activities = readsActivities ? ActivityAuthorizationInfo().areActivitiesEnabled : true
-        let changed = next != snapshot || activities != liveActivitiesEnabled
+        // The first read only sets the baseline: compared with the placeholder snapshot it always "changed", and its
+        // reschedule raced the launch's own (sign-in and activation already reschedule with the real settings).
+        let changed = hasRead && (next != snapshot || activities != liveActivitiesEnabled)
+        hasRead = true
         snapshot = next
         liveActivitiesEnabled = activities
         if changed { onChange?() }
