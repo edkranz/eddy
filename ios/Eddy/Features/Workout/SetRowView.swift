@@ -209,7 +209,7 @@ struct SetRowView: View {
             ?? set.targetRepsMax.map { max in set.targetRepsMin.map { "\($0)-\(max)" } ?? "\(max)" }
             ?? "reps"
         return NumericField(placeholder: placeholder, initial: set.reps.map(String.init) ?? "", keyboard: .numberPad) { text in
-            stage { $0.reps = NumericField.parse(text).map { Int($0) } }
+            stage { $0.reps = NumericField.parse(text).flatMap(Int.init(safely:)) }
         }
         .accessibilityIdentifier("reps-\(idSuffix)")
     }

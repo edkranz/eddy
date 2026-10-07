@@ -41,7 +41,7 @@ enum GuidedPlanBuilder {
         case "duration": raw = set.durationS ?? set.holdS
         default: raw = set.durationS ?? reps.map { Double($0 * secondsPerRep) }
         }
-        return max(minWorkS, Int((raw ?? Double(fallbackWorkS)).rounded()))
+        return max(minWorkS, Int(safely: (raw ?? Double(fallbackWorkS)).rounded()) ?? fallbackWorkS)
     }
 
     static func build(_ doc: TemplateDoc, lookup: (String) -> GuidedExerciseInfo?) -> [GuidedStep] {

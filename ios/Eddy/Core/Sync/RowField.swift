@@ -17,7 +17,7 @@ enum RowField {
         return row.double(key)
     }
 
-    static func int(_ row: Row, _ key: String) -> Int? { double(row, key).map { Int($0) } }
+    static func int(_ row: Row, _ key: String) -> Int? { double(row, key).flatMap { Int(exactly: $0.rounded()) } }
     static func date(_ row: Row, _ key: String) -> Date? { row.date(key) }
     static func uuid(_ row: Row, _ key: String) throws -> UUID { try row.requireUUID(key) }
 }

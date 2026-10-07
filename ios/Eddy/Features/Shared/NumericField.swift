@@ -50,9 +50,12 @@ struct NumericField: View {
             }
     }
 
-    /// Accepts "62.5" and "62,5".
+    /// Accepts "62.5" and "62,5". Rejects what no field means and what would trap when made an Int later: "nan",
+    /// "inf", "1e400", and magnitudes past a billion (19 nines typed into reps).
     static func parse(_ s: String) -> Double? {
-        Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+        guard let value = Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)),
+              value.isFinite, abs(value) <= 1_000_000_000 else { return nil }
+        return value
     }
 }
 
@@ -73,7 +76,7 @@ struct IntField: View {
     @Binding var value: Int?
     var body: some View {
         NumericField(placeholder: label, initial: value.map(String.init) ?? "", keyboard: .numberPad) { text in
-            value = NumericField.parse(text).map { Int($0) }
+            value = NumericField.parse(text).flatMap(Int.init(safely:))
         }
     }
 }

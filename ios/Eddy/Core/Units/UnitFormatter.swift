@@ -54,7 +54,7 @@ struct UnitFormatter: Sendable, Equatable {
 
     /// "1:30" for 90 seconds, "45s" under a minute.
     static func duration(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
+        let s = Int(safely: seconds.rounded()) ?? 0
         return s < 60 ? "\(s)s" : String(format: "%d:%02d", s / 60, s % 60)
     }
 

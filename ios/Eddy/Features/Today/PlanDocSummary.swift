@@ -26,8 +26,8 @@ extension TemplateSet {
         case let (reps?, _), let (nil, reps?): parts.append("\(reps) reps")
         default: break
         }
-        if let holdS { parts.append("\(Int(holdS)) s hold") }
-        if let durationS { parts.append(durationS >= 120 ? "\(Int(durationS / 60)) min" : "\(Int(durationS)) s") }
+        if let holdS, let s = Int(safely: holdS) { parts.append("\(s) s hold") }
+        if let durationS, let s = Int(safely: durationS) { parts.append(durationS >= 120 ? "\(s / 60) min" : "\(s) s") }
         if let distanceM { parts.append(formatter.distance(meters: distanceM)) }
         if let weightKg { parts.append(formatter.format(kg: weightKg)) }
         if let addedKg { parts.append("+\(formatter.format(kg: addedKg))") }
