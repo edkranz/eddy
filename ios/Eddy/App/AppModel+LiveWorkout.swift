@@ -106,7 +106,8 @@ extension AppModel {
         }
     }
 
-    /// Reminder "Skip today": the plan, or each planned variant.
+    /// Reminder "Skip today": the plan, or each planned variant. The skip is pushed before this returns (the action
+    /// runs in the background and iOS may suspend the app right after), like `syncAfterGTGLog`.
     func skipPlansFromReminder(_ ids: [UUID]) async {
         let actions = TodayActions(host: self)
         for id in ids {
@@ -114,6 +115,7 @@ extension AppModel {
             try? actions.skip(plan)
         }
         try? context.save()
+        await refresh(afterLocalChange: true)   // joins the sync `skip` asked for, and waits for it
         await notifications.rescheduleAll(reason: "reminder skipped")
     }
 

@@ -660,7 +660,7 @@ an evening lift) therefore remind separately.
   opens Today without starting, so the user can pick; for a plan dated another day (in the settings time zone) too.
 - **In N min** (`workout_reminders.snooze_min`, default 15): a one-off `plan.remind.<id>.snooze` notification.
 - **Skip today** (`.destructive`, runs in the background): `TodayActions.skip` for the plan or each variant, then
-  `requestSync()`.
+  a sync that the action waits for (iOS may suspend the app as soon as it returns).
 
 **Category `PLAN_REMINDER.day_before`.** A reminder that fires on an earlier local date than its plan (e.g.
 `remind_before_min` 1440) uses it: **In N min** and **Skip**, no Start, which would start tomorrow's session now.
