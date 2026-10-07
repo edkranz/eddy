@@ -13,6 +13,8 @@ export interface SyncTableDef {
    * same hk_uuid is imported again under a new id.
    */
   naturalKeyLiveOnly?: boolean;
+  /** Values server-side writes (writeSyncedRows) store for a NOT NULL column the row leaves out or sets to null. */
+  defaults?: Readonly<Record<string, unknown>>;
 }
 
 export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
@@ -86,6 +88,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     ],
     json: ['doc', 'engine_warnings'],
     bool: [],
+    defaults: { kind: 'strength', match_locked: 0 },
   },
   // M5
   user_skill_goals: {

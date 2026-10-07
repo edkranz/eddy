@@ -102,14 +102,14 @@ export async function listMaxTests(db: D1Database, userId: string): Promise<MaxT
   return results;
 }
 
-/** Planned sessions in the next 2 local days, each at its own start_time (notifications §6.5), else at `preferredTime`. */
+/** Planned strength sessions (runs never hold GTG prompts) in the next 2 local days, each at its own start_time (notifications §6.5), else at `preferredTime`. */
 async function listUpcomingPlannedSessions(
   db: D1Database, userId: string, now: number, tz: string, preferredTime: string,
 ): Promise<EnginePlannedSession[]> {
   const today = localDateOf(now, tz);
   const { results } = await db
     .prepare(`SELECT id, date, start_time, doc FROM planned_workouts
-              WHERE user_id = ?1 AND deleted_at IS NULL AND status = 'planned' AND date >= ?2 AND date <= ?3`)
+              WHERE user_id = ?1 AND deleted_at IS NULL AND status = 'planned' AND kind = 'strength' AND date >= ?2 AND date <= ?3`)
     .bind(userId, today, addDays(today, 2)).all<{ id: string; date: string; start_time: string | null; doc: string }>();
   const out: EnginePlannedSession[] = [];
   for (const r of results) {

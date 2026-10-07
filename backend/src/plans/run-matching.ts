@@ -78,12 +78,24 @@ async function inChunks<T>(ids: readonly string[], load: (chunk: string[]) => Pr
 const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 
 /** Re-applies matching to the user's run plans on `dates`. Returns the number of plans changed. */
-export async function reconcileRunMatches(db: D1Database, userId: string, dates: Iterable<string>): Promise<number> {
+export async function reconcileRunMatches(
+  db: D1Database, userId: string, dates: Iterable<string>, opts: { timezone?: string } = {},
+): Promise<number> {
   const days = [...new Set(dates)].sort().slice(0, MAX_DATES);
   if (days.length === 0) return 0;
-  const { timezone } = await loadPlanSettings(db, userId);
+  // One lookup for every date; only dates with run plans go further (a Health backfill touches many days without one).
+  const { results: all } = await db
+    .prepare(`SELECT id, date, start_time, status, activity_id, match_locked, created_at FROM planned_workouts
+               WHERE user_id = ? AND kind = 'run' AND deleted_at IS NULL AND date IN (SELECT value FROM json_each(?))
+               ORDER BY date, created_at, id`)
+    .bind(userId, JSON.stringify(days))
+    .all<PlanRow>();
+  if (all.length === 0) return 0;
+  const byDay = new Map<string, PlanRow[]>();
+  for (const p of all) byDay.set(p.date, [...(byDay.get(p.date) ?? []), p]);
+  const timezone = opts.timezone ?? (await loadPlanSettings(db, userId)).timezone;
   const changes: { id: string; activityId: string | null; status: string }[] = [];
-  for (const day of days) changes.push(...(await reconcileDay(db, userId, day, timezone)));
+  for (const [day, plans] of byDay) changes.push(...(await reconcileDay(db, userId, day, plans, timezone)));
   if (changes.length === 0) return 0;
   const n = changes.length;
   await db.batch([
@@ -96,15 +108,8 @@ export async function reconcileRunMatches(db: D1Database, userId: string, dates:
 }
 
 async function reconcileDay(
-  db: D1Database, userId: string, day: string, tz: string,
+  db: D1Database, userId: string, day: string, plans: PlanRow[], tz: string,
 ): Promise<{ id: string; activityId: string | null; status: string }[]> {
-  const { results: plans } = await db
-    .prepare(`SELECT id, date, start_time, status, activity_id, match_locked, created_at FROM planned_workouts
-               WHERE user_id = ? AND kind = 'run' AND date = ? AND deleted_at IS NULL ORDER BY created_at, id`)
-    .bind(userId, day)
-    .all<PlanRow>();
-  if (plans.length === 0) return [];
-
   // Local dates span UTC-12..UTC+14: read a day either side of the UTC date, then keep the local date.
   const { results: nearby } = await db
     .prepare(`SELECT id, type, started_at, deleted_at, duplicate_of FROM activities
@@ -161,25 +166,27 @@ async function reconcileDay(
  * The local dates whose run plans may need re-matching after these activities changed: each activity's own start date
  * and the date of any plan that holds it (in case its start moved to another day).
  */
-export async function datesForActivities(db: D1Database, userId: string, activityIds: readonly string[]): Promise<string[]> {
+export async function datesForActivities(db: D1Database, userId: string, activityIds: readonly string[], timezone: string): Promise<string[]> {
   if (activityIds.length === 0) return [];
-  const { timezone } = await loadPlanSettings(db, userId);
+  const ids = JSON.stringify(activityIds);
+  const [acts, held] = await db.batch<{ started_at?: string; date?: string }>([
+    db.prepare('SELECT started_at FROM activities WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))').bind(userId, ids),
+    db.prepare('SELECT DISTINCT date FROM planned_workouts WHERE user_id = ? AND activity_id IN (SELECT value FROM json_each(?))').bind(userId, ids),
+  ]);
   const out = new Set<string>();
-  for (const r of await inChunks(activityIds, async (chunk) => (await db
-    .prepare(`SELECT started_at FROM activities WHERE user_id = ? AND id IN (${placeholders(chunk.length)})`)
-    .bind(userId, ...chunk).all<{ started_at: string }>()).results)) {
-    if (Number.isFinite(Date.parse(r.started_at))) out.add(localDate(r.started_at, timezone));
+  for (const r of acts?.results ?? []) {
+    if (typeof r.started_at === 'string' && Number.isFinite(Date.parse(r.started_at))) out.add(localDate(r.started_at, timezone));
   }
-  for (const r of await inChunks(activityIds, async (chunk) => (await db
-    .prepare(`SELECT date FROM planned_workouts WHERE user_id = ? AND activity_id IN (${placeholders(chunk.length)})`)
-    .bind(userId, ...chunk).all<{ date: string }>()).results)) out.add(r.date);
+  for (const r of held?.results ?? []) if (typeof r.date === 'string') out.add(r.date);
   return [...out];
 }
 
 /** The dates of these plans that are runs. */
 export async function datesForRunPlans(db: D1Database, userId: string, planIds: readonly string[]): Promise<string[]> {
-  const rows = await inChunks(planIds, async (chunk) => (await db
-    .prepare(`SELECT DISTINCT date FROM planned_workouts WHERE user_id = ? AND kind = 'run' AND id IN (${placeholders(chunk.length)})`)
-    .bind(userId, ...chunk).all<{ date: string }>()).results);
-  return [...new Set(rows.map((r) => r.date))];
+  if (planIds.length === 0) return [];
+  const { results } = await db
+    .prepare(`SELECT DISTINCT date FROM planned_workouts WHERE user_id = ? AND kind = 'run' AND id IN (SELECT value FROM json_each(?))`)
+    .bind(userId, JSON.stringify(planIds))
+    .all<{ date: string }>();
+  return results.map((r) => r.date);
 }

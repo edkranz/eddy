@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { isHhMm, isLocalDate } from '../lib/zoned';
+import type { PlanDoc, PlanKind } from './plan-docs';
 import { TemplateDoc } from './template-doc';
 
 export const WarningCode = z.enum([
   'under_recovered', 'over_weekly_max', 'equipment_missing', 'straight_arm_spacing', 'skill_step_jump', 'interference',
-  'gtg_fatigue',
+  'gtg_fatigue', 'run_leg_spacing',
 ]);
 export const Warning = z.object({
   code: WarningCode,
@@ -37,17 +38,34 @@ export const ValidatePlanRequest = z.object({
   start_time: StartTime.nullable().optional(),
 });
 
+/** Rest days and planned runs §4: what a matched run plan's activity actually did. */
+export interface RunActual {
+  activity_id: string;
+  distance_km: number | null;
+  duration_min: number;
+  pace_min_per_km: number | null;
+  hr_avg: number | null;
+}
+
 export interface PlannedWorkoutDto {
   id: string;
   date: string;
+  /** strength (doc is a TemplateDoc), run (RunDoc) or rest (RestDoc). */
+  kind: PlanKind;
   name: string;
   status: PlannedStatus;
   created_by: 'claude' | 'user';
   rationale: string | null;
   equipment_profile_id: string | null;
   variant_group: string | null;
-  doc: TemplateDoc;
+  doc: PlanDoc;
   engine_warnings: Warning[];
+  /** Run plans: the matched (or hand-linked) activity, else null. */
+  activity_id: string | null;
+  /** True when the user linked, unlinked or marked the run done by hand: auto-matching leaves it alone. */
+  match_locked: boolean;
+  /** get_planned_workouts only, for a run plan whose activity_id is a live activity. */
+  actual?: RunActual;
   /** Notifications §6.1: local 'HH:MM' in user_settings.timezone, or null (untimed: no reminder, no GTG hold). */
   start_time: string | null;
   /** Minutes before start_time for the app's reminder (0..1440), or null; requires start_time. */

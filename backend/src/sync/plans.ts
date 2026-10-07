@@ -104,8 +104,9 @@ export async function reconcileAfterPush(db: D1Database, userId: string, written
   const planIds = written.filter((c) => c.table === 'planned_workouts').map((c) => c.id);
   if (activityIds.length === 0 && planIds.length === 0) return;
   try {
-    const dates = [...await datesForActivities(db, userId, activityIds), ...await datesForRunPlans(db, userId, planIds)];
-    await reconcileRunMatches(db, userId, dates);
+    const { timezone } = await loadPlanSettings(db, userId);
+    const dates = [...await datesForActivities(db, userId, activityIds, timezone), ...await datesForRunPlans(db, userId, planIds)];
+    await reconcileRunMatches(db, userId, dates, { timezone });
   } catch (err) {
     console.error('run matching failed', err);
   }

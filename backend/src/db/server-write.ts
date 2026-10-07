@@ -15,7 +15,7 @@ function tableDef(table: string): SyncTableDef {
 }
 
 function encodeValue(def: SyncTableDef, column: string, value: unknown): unknown {
-  if (value === undefined || value === null) return null;
+  if (value === undefined || value === null) return def.defaults?.[column] ?? null;
   if (def.json.includes(column)) return JSON.stringify(value);
   if (def.bool.includes(column)) return value ? 1 : 0;
   return value;
@@ -35,7 +35,7 @@ export const MAX_SYNCED_WRITES = 200;
 
 /**
  * Full-row upserts of server-originated changes, all in ONE D1 batch (one transaction): either every row lands or none.
- * Pass every column; missing columns are stored as NULL. `updated_at` is now, `created_at` is kept, `deleted_at` comes
+ * Pass every column; missing columns are stored as NULL (or the table's `defaults`). `updated_at` is now, `created_at` is kept, `deleted_at` comes
  * from `row.deleted_at`. The `server_seq`s are reserved in the same batch as the writes (see db/seq.ts), and the
  * ON CONFLICT guard never touches another user's row.
  */
