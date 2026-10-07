@@ -46,8 +46,11 @@ final class AppModel {
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
 
-    /// The in-progress workout, shown full screen while non-nil.
+    /// The in-progress workout, shown full screen while non-nil and not minimised.
     var activeSession: WorkoutSession?
+    /// The workout the user minimised (⌄): it keeps running behind the resume bar. Held by id, so a workout started
+    /// later is never minimised.
+    private(set) var minimisedWorkoutId: UUID?
     private(set) var isSyncing = false
     /// A short, readable reason the last sync failed (nil after a success).
     private(set) var lastSyncError: String?
@@ -265,14 +268,37 @@ final class AppModel {
 
     // MARK: - Workouts
 
+    /// The live workout is minimised: the tabs show with the resume bar above the tab bar.
+    var isWorkoutMinimised: Bool {
+        guard let activeSession else { return false }
+        return activeSession.workout.id == minimisedWorkoutId
+    }
+
+    /// The live workout's full-screen cover is up.
+    var showsLiveWorkout: Bool { activeSession != nil && !isWorkoutMinimised }
+
+    /// ⌄ in the live workout's top bar: the cover goes, the workout, its rest and its Live Activity keep running.
+    /// Typing that waits for its save is saved now (the screen that would save it on leaving the app is gone).
+    func minimiseWorkout() {
+        activeSession?.flushPendingEdits()
+        minimisedWorkoutId = activeSession?.workout.id
+    }
+
+    /// The resume bar, a second Start, or the rest-over notification: the live workout full screen again.
+    func presentWorkout() {
+        minimisedWorkoutId = nil
+    }
+
+    /// With a workout already running, shows it instead.
     func startEmptyWorkout() {
-        guard activeSession == nil else { return }
+        guard activeSession == nil else { presentWorkout(); return }
         activeSession = try? WorkoutSession.startEmpty(profileId: todaysProfileId(), in: context)
         prepareRestTimer()
     }
 
+    /// With a workout already running, shows it instead.
     func startWorkout(routine: Routine) {
-        guard activeSession == nil else { return }
+        guard activeSession == nil else { presentWorkout(); return }
         activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: defaultRestS,
                                                   profileId: todaysProfileId(), in: context)
         prepareRestTimer()

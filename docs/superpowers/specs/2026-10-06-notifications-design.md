@@ -1246,7 +1246,8 @@ rows pulled by an older build get the columns. Older builds keep their fixed gri
 - **`didReceive`** routes by category prefix:
   - `GTG_PROMPT*` → the GTG flow, plus Snooze;
   - `PLAN_REMINDER` → Start, In 15 min, or Skip today (`PLAN_REMINDER.day_before`: In 15 min or Skip);
-  - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`.
+  - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`;
+    `.liveWorkout` brings a minimised live workout back full screen.
 - **`willPresent`**, in the foreground:
   - GTG prompts show a banner with sound;
   - rest-over, reminders, plan-ready and hold notes are hidden.

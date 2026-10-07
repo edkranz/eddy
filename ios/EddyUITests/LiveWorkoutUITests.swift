@@ -135,6 +135,41 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed)
     }
 
+    /// ⌄ minimises the workout: the resume bar shows above the tab bar on another tab, with the rest still counting
+    /// down, and tapping it brings back the same workout with its sets as they were.
+    func testMinimiseAndResumeKeepsTheWorkout() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        let weight = app.textFields["weight-0-1"]
+        weight.tap()
+        weight.typeText("70")
+
+        app.buttons["minimiseWorkout"].tap()
+        let resume = app.buttons["resumeWorkout"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertEqual(resume.value as? String, "Push Day")
+        app.buttons["tab-history"].tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab-history"].isHittable)
+        XCTAssertFalse(app.buttons["finishWorkout"].exists)
+
+        resume.tap()
+        XCTAssertTrue(app.buttons["finishWorkout"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")
+        XCTAssertEqual(app.buttons["complete-0-1"].value as? String, "not done")
+        XCTAssertEqual(app.textFields["weight-0-1"].value as? String, "70")
+        XCTAssertTrue(app.otherElements["restTimer"].exists || app.staticTexts["restRemaining"].exists)
+        XCTAssertFalse(resume.exists)
+    }
+
     private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed

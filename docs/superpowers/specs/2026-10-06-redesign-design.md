@@ -199,7 +199,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - Replaces `.borderedProminent` ×10.
 
 ### 7.2 Outline button (secondary)
-- 1 pt `ink` border, transparent fill, `ink` label in the same style (`[ SKIP ]`, `[−15]`, `[DISCARD]`).
+- 1 pt `ink` border, transparent fill, `ink` label in the same style (`[ SKIP ]`, `[−15]`, the live workout's `[⌄]`).
 - Pressed: fill `cell`.
 - Paired with an inverse button in a 1.5fr / 1fr grid with a 6 pt gap (`EddyButtonPair`). The row is as tall as the
   taller button; at accessibility sizes the two stack, full width, and a label may take two lines.
@@ -282,7 +282,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - A `rule` hairline on top and the `paper` background.
 - Built per decision 1a (§13): a `TabView(selection:)` keeps each tab's state with the system bar hidden
   (`.toolbar(.hidden, for: .tabBar)`), and `EddyTabBar` sits in each tab's bottom safe area (hidden while the keyboard
-  is up). Only the selected tab is on screen, so a tab's `.task` and `.onAppear` run again when it comes back.
+  is up), under the minimised live workout's resume bar. Only the selected tab is on screen, so a tab's `.task` and `.onAppear` run again when it comes back.
 - Re-tapping the selected tab pops it to its root, or scrolls it to the top when it is already there. The tab's own
   state (Train's segment, History's month) is kept.
 - Accessibility: the bar has the tab bar trait, the active tab the selected trait; labels stop growing at xxxLarge and
@@ -385,7 +385,15 @@ Top to bottom:
 7. **Protein**: a `stat`-sized number with an `ink` gauge.
 
 ### Live workout (`Features/Workout/LiveWorkoutView.swift`, `SetRowView.swift`)
-- **Top bar:** `[DISCARD]` outline, "PUSH A" `label`, `[FINISH]` inverse.
+- **Top bar:** `[⌄]` outline ("Minimise workout") and the workout's `···` menu (Add exercise, Reorder exercises, and
+  Discard workout behind its confirmation), "PUSH A" `label`, `[FINISH]` inverse.
+- **Minimised:** `[⌄]` takes the full-screen workout down while it keeps running (the clock, the rest timer and the
+  Live Activity carry on). Every tab then shows a resume bar above the tab bar, hidden with it while the keyboard is
+  up: `paper` under a 1 pt `ink` rule, the name in `label`, the workout clock in `caption` `ink2`, "REST" and the
+  countdown in `data` while resting, and a `⌃`. Both clocks are system timer texts, so nothing redraws per second.
+  Tapping the bar brings the workout back; so do Start on a routine or an empty workout while one runs, and the
+  rest-over notification (`AppRoute.liveWorkout`). A workout that starts is never minimised (`AppModel.minimisedWorkoutId`
+  names the one that was).
 - **Telemetry strip:** Time, Vol kg, Sets, Ex.
 - **Per exercise:** an exercise block with the name in `headline` and "Next target 65 kg × 6 · rest 2:00" in
   `caption`, then the set table (§7.8).
@@ -448,7 +456,7 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
 - **Dynamic Type.** Mono text is about 15% wider than SF Pro. At accessibility sizes:
   - the set table reflows each set to two lines (§7.8);
   - button pairs stack, and button labels may wrap to two lines;
-  - the live workout's top bar puts the workout name on its own line above `[DISCARD]` and `[FINISH]`;
+  - the live workout's top bar puts the workout name on its own line above `[⌄]`, `···` and `[FINISH]`;
   - the rest panel puts `[SKIP]` on its own line under `[−15]` `[+15]`.
   - A button pair whose labels don't fit side by side (the stretch dose's "Start <routine>") stacks at any size.
 - **Reduce Motion** removes the checkbox pop and draw, the timer animations and the gauge fills.

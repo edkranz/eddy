@@ -288,9 +288,35 @@ final class ScreenshotTour: XCTestCase {
         if open(app.buttons["complete-0-0"].firstMatch) {
             snap("rest-timer")
         }
-        // Discard sits in the top bar, behind a confirmation
-        if open(app.buttons["discardWorkout"].firstMatch) {
-            snap("discard-confirm")
+        // Discard sits in the workout's ··· menu, behind a confirmation
+        if open(app.buttons["workoutMenu"].firstMatch) {
+            snap("workout-menu")
+            if open(app.buttons["Discard workout"].firstMatch) {
+                snap("discard-confirm")
+            }
+        }
+    }
+
+    /// The live workout while resting, with the keyboard up over the rest panel, and minimised to the resume bar.
+    func testLiveWorkoutScreens() {
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
+        tab("Train")
+        open(app.buttons["routine-Push Day"].firstMatch)
+        open(app.buttons["startRoutine"].firstMatch)
+        XCTAssertTrue(app.buttons["exerciseName-0"].waitForExistence(timeout: 10))
+        if open(app.buttons["complete-0-0"].firstMatch) {
+            snap("live-resting")
+        }
+        if open(app.textFields["reps-0-1"].firstMatch) {
+            snap("live-keyboard")
+            app.swipeDown()
+        }
+        // Minimised: the resume bar above the tab bar, on another tab.
+        if app.buttons["minimiseWorkout"].waitForExistence(timeout: 3) {
+            app.buttons["minimiseWorkout"].tap()
+            tab("History")
+            snap("live-minimised")
         }
     }
 

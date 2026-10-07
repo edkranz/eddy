@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Full-screen live workout (Grey Ledger §9): a top bar ([DISCARD], the name, [FINISH]), the telemetry strip, an
-/// exercise block and set table per exercise with the current set inverse, and the rest panel.
+/// Full-screen live workout (Grey Ledger §9): a top bar ([⌄] to minimise, ··· with Discard, the name, [FINISH]), the
+/// telemetry strip, an exercise block and set table per exercise with the current set inverse, and the rest panel.
 struct LiveWorkoutView: View {
     let session: WorkoutSession
     @Environment(AppModel.self) private var app
@@ -190,22 +190,24 @@ struct LiveWorkoutView: View {
         }
     }
 
-    /// `[DISCARD]` outline, the workout's name in `label`, `[FINISH]` inverse. At accessibility sizes the name gets its
-    /// own line above the buttons.
+    /// `[⌄]` outline (minimise) and the workout's `···` menu, the name in `label`, `[FINISH]` inverse. At accessibility
+    /// sizes the name gets its own line above the buttons.
     private var topBar: some View {
         Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     workoutName.lineLimit(2)
                     HStack(spacing: 8) {
-                        discardButton
+                        minimiseButton
+                        workoutMenu
                         Spacer(minLength: 4)
                         finishButton
                     }
                 }
             } else {
                 HStack(spacing: 8) {
-                    discardButton
+                    minimiseButton
+                    workoutMenu
                     Spacer(minLength: 4)
                     workoutName.lineLimit(1)
                     Spacer(minLength: 4)
@@ -222,9 +224,36 @@ struct LiveWorkoutView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var discardButton: some View {
-        EddyButton("Discard", kind: .secondary, size: .small, fullWidth: false) { confirmDiscard = true }
-            .accessibilityIdentifier("discardWorkout")
+    /// Hides the workout behind the resume bar (above the tab bar); the clock, the rest and the Live Activity go on.
+    private var minimiseButton: some View {
+        Button { app.minimiseWorkout() } label: {
+            Image(systemName: "chevron.down")
+        }
+        .buttonStyle(.eddy(.secondary, size: .small))
+        .accessibilityLabel("Minimise workout")
+        .accessibilityIdentifier("minimiseWorkout")
+    }
+
+    /// The workout's own actions; Discard (behind its confirmation) lives here, away from ⌄ and [FINISH].
+    private var workoutMenu: some View {
+        Menu {
+            Button("Add exercise", systemImage: "plus") { addingExercise = true }
+            if session.exercises.count > 1 {
+                Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
+            }
+            Divider()
+            Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
+                .eddyMenuTint()
+                .accessibilityIdentifier("discardWorkout")
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.eddy(.headline))
+                .foregroundStyle(.ink)
+                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Workout options")
+        .accessibilityIdentifier("workoutMenu")
     }
 
     /// Every set ticked: finishes at once. Otherwise asks first (`FinishCheck`).
