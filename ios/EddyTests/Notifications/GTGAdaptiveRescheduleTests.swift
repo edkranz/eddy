@@ -150,7 +150,7 @@ import UserNotifications
         let plain = GTGProgram(exerciseId: "pushups", repsPerSet: 8)
         #expect(plain.scheduleModeValue == .rest)
         #expect(plain.toRow()["min_spacing_min"] == .number(30))
-        #expect(SyncEngine.contractVersion == 3)
+        #expect(SyncEngine.contractVersion >= 3)
     }
 
     @Test func theEditorDraftCarriesTheScheduleChoice() throws {

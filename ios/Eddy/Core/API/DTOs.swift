@@ -43,6 +43,8 @@ struct SyncChange: Codable, Equatable, Sendable {
 struct SyncRequest: Codable, Equatable, Sendable {
     var cursor: Int
     var changes: [SyncChange]
+    /// The sync contract this build speaks (`SyncEngine.contractVersion`); the server filters pulls by it.
+    var contract: Int = SyncEngine.contractVersion
 }
 
 struct SyncRejection: Codable, Equatable, Sendable {
