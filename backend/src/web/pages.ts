@@ -23,15 +23,15 @@ form.inline{display:inline}.new{border:1px solid CanvasText;border-radius:.7rem;
 const COPY_SCRIPT = `document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){
 navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent).then(function(){b.textContent='Copied'});});});`;
 
-function layout(nonce: string, title: string, body: string, script = false): string {
+export function layout(nonce: string, title: string, body: string, script = false, extraStyle = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>${e(title)}</title><style nonce="${nonce}">${STYLE}</style></head>
+<meta name="color-scheme" content="light dark"><title>${e(title)}</title><style nonce="${nonce}">${STYLE}${extraStyle}</style></head>
 <body>${body}${script ? `<script nonce="${nonce}">${COPY_SCRIPT}</script>` : ''}</body></html>`;
 }
 
 export function signedOutPage(nonce: string): string {
   return layout(nonce, 'Eddy API keys', `<h1>Eddy API keys</h1>
-<p>Create and revoke the API keys that let Claude Code and your own scripts use your Eddy training data.</p>
+<p>Create and revoke the API keys that let your AI agent and your own scripts use your Eddy training data. <a href="/docs/mcp">How to connect an agent</a>.</p>
 <p><a class="button" href="/web/login">Sign in with Apple</a></p>
 <p class="muted">Use the Apple ID you signed in with on the iPhone.</p>`);
 }
@@ -60,7 +60,8 @@ export function keysPage(nonce: string, o: KeysPageInput): string {
     ? `<section class="new"><strong>New key “${e(o.created.name)}”.</strong> Copy it now: Eddy shows it only once.
 <pre><code id="new-key">${e(o.created.key)}</code></pre><button type="button" data-copy="new-key">Copy</button>
 <p>Add it to Claude Code:</p><pre><code id="new-cmd">claude mcp add --transport http eddy ${e(o.mcpUrl)} --header "Authorization: Bearer ${e(o.created.key)}"</code></pre>
-<button type="button" class="secondary" data-copy="new-cmd">Copy command</button></section>`
+<button type="button" class="secondary" data-copy="new-cmd">Copy command</button>
+<p class="muted">Using another agent? See <a href="/docs/mcp">how to connect an agent</a>.</p></section>`
     : '';
   const error = o.error ? `<p class="error" role="alert">${e(o.error)}</p>` : '';
   return layout(nonce, 'Eddy API keys', `<header><h1>Eddy API keys</h1>
@@ -68,7 +69,7 @@ export function keysPage(nonce: string, o: KeysPageInput): string {
 <p class="muted">Anything that uses a revoked key stops working immediately.</p>${created}${error}
 ${table}
 <h2>Create a key</h2>
-<form method="post" action="/web/keys">${csrfField(o.csrf)}<input type="text" name="name" required maxlength="60" placeholder="Claude Code" aria-label="Key name"> <button>Create key</button></form>`, Boolean(o.created));
+<form method="post" action="/web/keys">${csrfField(o.csrf)}<input type="text" name="name" required maxlength="60" placeholder="My agent" aria-label="Key name"> <button>Create key</button></form>`, Boolean(o.created));
 }
 
 export function webMessagePage(nonce: string, title: string, message: string): string {

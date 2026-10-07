@@ -2,6 +2,8 @@
 
 Eddy runs a remote MCP server at **`https://api.eddy.au/mcp`**. Through it, Claude reads your training state, history and preferences, and writes planned workouts. The plans appear on the app's **Today** tab.
 
+This is the owner's doc: deploy-side setup, scheduled routines and troubleshooting. For copy-paste setup of any MCP client (claude.ai, Claude Code, ChatGPT, Cursor, VS Code, Codex, Gemini CLI and others), see the public page **https://api.eddy.au/docs/mcp** (served by `backend/src/web/mcp-docs.ts`). The app's empty Today row ("No plan yet. Ask your agent") and **Settings → Agent → API keys** open it.
+
 There are two ways to sign in:
 
 | Where you use Claude | How it signs in | Status |
@@ -12,7 +14,7 @@ There are two ways to sign in:
 ## Quick start: Claude Code with an API key
 
 1. Create a key in one of two places. Eddy shows a new key only once, and both places also have a **Copy command** button that gives you the command in step 2.
-   - In the Eddy app, open **Settings → Claude → API keys** and tap **+**. Name the key (for example "Claude Code") and copy it.
+   - In the Eddy app, open **Settings → Agent → API keys** and tap **+**. Name the key (for example "Claude Code") and copy it.
    - In a browser, open **https://api.eddy.au**, click **Sign in with Apple** (use the Apple ID you use in the app), type a name and click **Create key**.
 2. Add the server:
 
@@ -54,7 +56,7 @@ The API is deployed, the OAuth KV namespace (`eddy-api-OAUTH_KV`) exists and is 
 
 ## claude.ai connector
 
-1. In claude.ai, open **Settings → Connectors → Add custom connector**.
+1. In claude.ai, open **Customize → Connectors**, click **+**, then **Add custom connector**.
 2. Set the name to `Eddy` and the URL to `https://api.eddy.au/mcp`. Leave the OAuth client fields empty, because Eddy supports dynamic client registration.
 3. Click **Connect**. Eddy's page asks whether to allow Claude. Click **Continue with Apple**, then sign in with the Apple ID you use in the app.
 4. In a chat, turn on the Eddy connector and ask "Plan today's workout with Eddy." For the full planning procedure, choose the **morning_plan** prompt from the connector's prompt list.
