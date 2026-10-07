@@ -1,6 +1,8 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { uuidv7 } from '../src/lib/ids';
+import { SERVER_INSTRUCTIONS } from '../src/mcp/instructions';
+import { buildMorningPlanPrompt } from '../src/mcp/morning-plan';
 import { insertActivity } from './health-helpers';
 import { createTestUser } from './helpers';
 import { callError, callJson, connectDirect } from './mcp-harness';
@@ -286,5 +288,18 @@ describe('run_leg_spacing on plans (spec 3.4)', () => {
       start_time: at.toISOString().slice(11, 16), rationale: 'r',
     });
     expect(r.warnings).toEqual([{ code: 'run_leg_spacing', message: expect.stringContaining('the heavy leg session logged at') }]);
+  });
+});
+
+describe('instructions for rest days and runs (spec 4)', () => {
+  it('tell Claude to write rest days, plan runs by kind, check run_leg_spacing and review planned vs actual runs', () => {
+    for (const text of [SERVER_INSTRUCTIONS, buildMorningPlanPrompt('2026-10-08', '2026-10-14', true)]) {
+      expect(text).toMatch(/Write (a )?rest days? explicitly/);
+      expect(text).toMatch(/never leave a day empty/);
+      expect(text).toMatch(/kind:? "run"/);
+      expect(text).toContain('run_leg_spacing');
+      expect(text).toContain('rest_conflict');
+      expect(text).toMatch(/actual/);
+    }
   });
 });
