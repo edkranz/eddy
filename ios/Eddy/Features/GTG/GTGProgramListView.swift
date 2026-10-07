@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Train → GTG: the next prompt, then every program with its schedule, today's sets and reps and an active toggle.
+/// Train → GTG: today's next prompt (none once today's GTG is done: never a later day's, `GTGStats.today`), then
+/// every program with its schedule, today's sets and reps and an active toggle.
 /// Tap for the program's detail; swipe or long-press to test a max, edit or delete. Train's "+" adds one.
 struct GTGProgramListView: View {
     @Environment(AppModel.self) private var model
@@ -25,7 +26,8 @@ struct GTGProgramListView: View {
         let names = Dictionary(programs.map { ($0.id, exerciseNames[$0.exerciseId] ?? $0.exerciseId) },
                                uniquingKeysWith: { first, _ in first })
         // Honours pauses, holds before planned sessions and an open workout or guided session, like the schedule itself.
-        let next = model.gtgScheduleInput()?.nextPrompt(now: .now)
+        // Today's only: no header once today's GTG is done.
+        let next = model.gtgScheduleInput()?.today(now: .now).nextPrompt
         List {
             EddyListSection {
                 ForEach(programs, id: \.id) { program in

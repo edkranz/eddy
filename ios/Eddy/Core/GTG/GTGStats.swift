@@ -19,6 +19,15 @@ struct GTGDaySummary: Equatable, Identifiable, Sendable {
     let skipped: Int
 }
 
+/// Today's GTG for a set of programs (`GTGStats.today`).
+struct GTGTodayStatus: Equatable, Sendable {
+    /// The next prompt, only when it is today; nil once there is none left today.
+    var nextPrompt: Date?
+    /// Every program that runs today is done for the day: its target reached or no prompt left today. False when none
+    /// of them runs today.
+    var isDone = false
+}
+
 enum GTGStats {
     static func localDateString(_ date: Date, calendar: Calendar) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
@@ -58,6 +67,31 @@ enum GTGStats {
                            sets: [GTGSetSnapshot] = []) -> Date? {
         NotificationScheduler.prompts(for: programs, from: now, timeZone: timeZone, horizon: nextPromptLookahead, limit: 1,
                                       suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
+    }
+
+    /// The GTG countdown's one rule (Today card, Train → GTG, the program screen, the GTG day Live Activity): the next
+    /// prompt only when it falls on today's local date in `timeZone`, never one on a later day ("16:02:11" to
+    /// tomorrow's 09:00 once today's sets are in); and whether today's GTG is done. Pauses, holds and `suppressUntil`
+    /// count as in `nextPrompt`. Days run midnight to midnight in `timeZone`, so on the next day the countdown to that
+    /// day's prompts shows as usual.
+    static func today(for programs: [GTGProgramSnapshot], now: Date, timeZone: TimeZone,
+                      holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil,
+                      sets: [GTGSetSnapshot] = []) -> GTGTodayStatus {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let start = calendar.startOfDay(for: now)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start), end > now else { return .init() }
+        let next = NotificationScheduler.prompts(for: programs, from: now, timeZone: timeZone, horizon: end.timeIntervalSince(now),
+                                                 limit: 1, suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
+        let running = programs.map { daySchedule($0, sets: sets, now: now, timeZone: timeZone) }.filter { $0.target > 0 }
+        let done = !running.isEmpty && running.allSatisfy { isDone($0, now: now) }
+        return GTGTodayStatus(nextPrompt: next, isDone: done)
+    }
+
+    /// One program's day (`daySchedule`) is done at `now`: its target reached, or no prompt of its schedule left (the
+    /// window is over, or the last set came too late for another before the window end).
+    static func isDone(_ schedule: GTGDaySchedule, now: Date) -> Bool {
+        schedule.target > 0 && (schedule.done >= schedule.target || !schedule.prompts.contains { $0 > now })
     }
 
     /// Today's prompts by the program's window: its implicit daily target (0 on a day it does not run). Holds and
@@ -113,5 +147,15 @@ extension GTGScheduleInput {
                                                            timeZone: timeZone)
         return GTGStats.nextPrompt(for: chosen, now: now, timeZone: timeZone,
                                    holds: GTGHoldPlanner.windows(holds(now: now)), suppressUntil: suppress, sets: recentSets)
+    }
+
+    /// `GTGStats.today` for `programIds` (all programs when nil), with the same pauses, holds and workout as
+    /// `nextPrompt`: what every GTG surface shows as the countdown, or "done for today".
+    func today(now: Date, programIds: Set<UUID>? = nil) -> GTGTodayStatus {
+        let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
+        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
+                                                           timeZone: timeZone)
+        return GTGStats.today(for: chosen, now: now, timeZone: timeZone, holds: GTGHoldPlanner.windows(holds(now: now)),
+                              suppressUntil: suppress, sets: recentSets)
     }
 }

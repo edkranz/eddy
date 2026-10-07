@@ -21,11 +21,12 @@ struct GTGDayAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         /// Up to 3 programs.
         var programs: [Program]
+        /// Today's next prompt only (`GTGStats.today`), never one on a later day.
         var nextPromptAt: Date?
         var heldUntil: Date?
         /// "Pull day at 17:30"
         var holdReason: String?
-        /// Set when the day's windows are over: "Today: 9 sets · 45 reps".
+        /// Set when the day's windows are over or today's GTG is done: "Today: 9 sets · 45 reps".
         var finishedSummary: String?
     }
 }

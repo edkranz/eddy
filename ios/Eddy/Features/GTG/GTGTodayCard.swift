@@ -1,9 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to the next prompt (the
+/// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to today's next prompt (the
 /// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
-/// time the pending notification really uses), then a row
+/// time the pending notification really uses; never one on a later day: "Done for today" once today's sets are in or
+/// the window is over, `GTGStats.today`), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
@@ -61,7 +62,7 @@ struct GTGTodayCard: View {
                 }
                 let holds = lookups.holds
                 let clock = GTGPromptClock(cached: lookups.next) { date in
-                    input?.nextPrompt(now: date, programIds: dueIds)
+                    input?.today(now: date, programIds: dueIds).nextPrompt
                 }
                 EddySection("Grease the groove", content: {
                     if model.permissions.snapshot.status == .denied {
@@ -79,7 +80,7 @@ struct GTGTodayCard: View {
                         }
                     }
                 }, trailing: {
-                    header(clock, from: minute.date)
+                    header(clock, from: minute.date, done: lookups.done)
                 })
             }
         }
@@ -88,8 +89,10 @@ struct GTGTodayCard: View {
     // MARK: Header: the countdown
 
     /// "NEXT 29:04" in the card's label row: a system-driven timer text (no per-second redraw of the view), redrawn
-    /// when its prompt passes so it moves on to the next one. VoiceOver reads the prompt's time as well.
-    private func header(_ clock: GTGPromptClock, from start: Date) -> some View {
+    /// when its prompt passes so it moves on to the next one. VoiceOver reads the prompt's time as well. Only today's
+    /// prompts count down: once none is left today it reads "DONE FOR TODAY" when every program is done (`done`), and
+    /// nothing otherwise (a hold or a workout to the end of the day; the row says why).
+    private func header(_ clock: GTGPromptClock, from start: Date, done: Bool) -> some View {
         TimelineView(clock.schedule(from: start)) { context in
             let now = context.date
             let next = clock.prompt(at: now)
@@ -101,17 +104,17 @@ struct GTGTodayCard: View {
                     } else {
                         Text(GTGStats.countdown(to: next, now: now))
                     }
-                } else {
-                    Text("No prompts")
+                } else if done {
+                    Text("Done for today")
                 }
             }
             .eddyText(.label)
-            .foregroundStyle(.ink)
+            .foregroundStyle(next == nil ? EddyToken.ink2 : EddyToken.ink)
             .lineLimit(1)
             .fixedSize()
             .accessibilityElement(children: .combine)
             .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
-                + GTGStats.countdown(to: $0, now: now) } ?? "No prompts scheduled")
+                + GTGStats.countdown(to: $0, now: now) } ?? (done ? "Done for today" : "No more prompts today"))
             .accessibilityIdentifier("gtgTodayHeader")
         }
     }
@@ -126,7 +129,7 @@ struct GTGTodayCard: View {
 
     // MARK: A program
 
-    /// `next`: the program's own next prompt, when the card shows more than one program.
+    /// `next`: the program's own next prompt today, when the card shows more than one program.
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
                      holds: [GTGHold], next: Date?, target: Int) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
@@ -266,10 +269,10 @@ final class GTGPromptClock {
     }
 }
 
-/// The Today GTG card's schedule lookups for one minute of one schedule input: the holds, the next prompt (the
-/// countdown) and, with several programs, each one's next prompt, plus each program's daily target. Every next-prompt
-/// lookup simulates up to 8 days of prompts; the card's body runs on every Today redraw, so they are worked out once
-/// per minute and input instead (`RenderMemo`).
+/// The Today GTG card's schedule lookups for one minute of one schedule input: the holds, today's next prompt (the
+/// countdown, `GTGStats.today`: never a later day's) and whether the day is done, with several programs each one's
+/// next prompt today, plus each program's daily target. Each lookup simulates the day's prompts; the card's body runs
+/// on every Today redraw, so they are worked out once per minute and input instead (`RenderMemo`).
 enum GTGTodayLookups {
     struct Key: Equatable {
         /// `AppModel.gtgInputLoads`: changes whenever the schedule input is loaded again.
@@ -282,16 +285,19 @@ enum GTGTodayLookups {
     struct Values {
         var holds: [GTGHold] = []
         var next: Date?
+        /// Every program on the card is done for today (`GTGTodayStatus.isDone`).
+        var done = false
         var nextByProgram: [UUID: Date] = [:]
         var targets: [UUID: Int] = [:]
     }
 
     static func compute(input: GTGScheduleInput?, now: Date, programIds: Set<UUID>, perProgram: Bool) -> Values {
         guard let input else { return Values() }
-        var values = Values(holds: input.holds(now: now), next: input.nextPrompt(now: now, programIds: programIds))
+        let today = input.today(now: now, programIds: programIds)
+        var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone)
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
-            if perProgram { values.nextByProgram[program.id] = input.nextPrompt(now: now, programIds: [program.id]) }
+            if perProgram { values.nextByProgram[program.id] = input.today(now: now, programIds: [program.id]).nextPrompt }
         }
         return values
     }

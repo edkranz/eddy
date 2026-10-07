@@ -221,6 +221,14 @@ final class ScreenshotTour: XCTestCase {
         }
     }
 
+    /// Today's GTG card once the day's target is in: "Done for today", no countdown to tomorrow.
+    func testGTGDoneToday() {
+        app.launchArguments.append("-eddy-demo-gtg-done")
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["gtgTodayHeader"].firstMatch.waitForExistence(timeout: 10))
+        snap("today-gtg-done")
+    }
+
     /// UX overhaul: Today's plan, exercise cards and pages, the live workout, supersets, swap, Train → Skills.
     func testUXScreens() {
         app.launch()

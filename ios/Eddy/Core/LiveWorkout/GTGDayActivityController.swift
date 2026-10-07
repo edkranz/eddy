@@ -3,7 +3,9 @@ import Foundation
 
 /// The grease-the-groove day Live Activity (notifications spec §9.6). Starting one needs the app in the foreground,
 /// so it starts when the app becomes active inside an active program's window today; it is updated after every GTG
-/// log and reschedule, hidden while a workout runs, and ended when the day's last window closes.
+/// log and reschedule, hidden while a workout runs, and ended when the day's last window closes. It counts down to
+/// today's prompts only (`GTGStats.today`): once today's GTG is done it shows the day's summary until the window
+/// closes (a deleted set brings the countdown back), never a countdown to a later day.
 @MainActor
 final class GTGDayActivityController {
     private(set) var activityId: String?
@@ -45,12 +47,15 @@ final class GTGDayActivityController {
                                             setsToday: today.sets, repsToday: today.reps,
                                             targetSets: target > 0 ? target : nil)
         }
-        let next = input.nextPrompt(now: now)
+        // The programs the Today card shows: one paused for the rest of the day neither counts down nor holds the day open.
+        let today = input.today(now: now, programIds: due)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: input.timeZone)
-        return GTGDayAttributes.ContentState(
-            programs: Array(programs), nextPromptAt: next, heldUntil: current?.interval.end,
+        var state = GTGDayAttributes.ContentState(
+            programs: Array(programs), nextPromptAt: today.nextPrompt, heldUntil: current?.interval.end,
             holdReason: current.map { "\($0.planName) at \($0.startsAt.formatted(style))" }, finishedSummary: nil)
+        if today.isDone { state.finish() }
+        return state
     }
 
     /// Starts (only when `canStart`: foreground, no workout, the setting and iOS allow it), updates or ends the
@@ -64,10 +69,7 @@ final class GTGDayActivityController {
         var state = Self.state(input: input, now: now)
         if now >= window.end {
             guard let id = activityId else { return }
-            let sets = state.programs.reduce(0) { $0 + $1.setsToday }
-            let reps = state.programs.reduce(0) { $0 + $1.repsToday }
-            state.finishedSummary = "Today: \(sets) \(sets == 1 ? "set" : "sets") · \(reps) reps"
-            state.nextPromptAt = nil
+            state.finish()
             activityId = nil
             date = nil
             lastSent = nil
@@ -76,14 +78,16 @@ final class GTGDayActivityController {
             return
         }
         // Stale when the hold ends or the next prompt is due, so the widget redraws: the countdown starts, or turns
-        // into "Prompt due" until the next update.
-        let content = ActivityContent(state: state, staleDate: state.heldUntil ?? state.nextPromptAt)
+        // into "Prompt due" until the next update. A finished day has nothing to redraw for.
+        let content = ActivityContent(state: state,
+                                      staleDate: state.finishedSummary == nil ? state.heldUntil ?? state.nextPromptAt : nil)
         if let id = activityId {
             guard state != lastSent else { return }
             lastSent = state
             Perf.event("liveActivity.update")
             enqueue { client in await client.update(id, content) }
-        } else if canStart, now >= window.start, isEnabled() {
+        } else if canStart, now >= window.start, state.finishedSummary == nil, isEnabled() {
+            // Not started for a day that is already done: there is nothing left to count down to.
             activityId = try? client.request(GTGDayAttributes(date: today, timezone: input.timeZone.identifier), content)
             date = activityId == nil ? nil : today
             lastSent = activityId == nil ? nil : state
@@ -134,5 +138,17 @@ final class GTGDayActivityController {
             await previous?.value
             await work(client)
         }
+    }
+}
+
+extension GTGDayAttributes.ContentState {
+    /// The day is over (its windows closed) or today's GTG is done: "Today: 9 sets · 45 reps", no countdown or hold.
+    mutating func finish() {
+        let sets = programs.reduce(0) { $0 + $1.setsToday }
+        let reps = programs.reduce(0) { $0 + $1.repsToday }
+        finishedSummary = "Today: \(sets) \(sets == 1 ? "set" : "sets") · \(reps) reps"
+        nextPromptAt = nil
+        heldUntil = nil
+        holdReason = nil
     }
 }

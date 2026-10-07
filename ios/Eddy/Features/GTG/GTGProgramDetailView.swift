@@ -29,8 +29,9 @@ struct GTGProgramDetailView: View {
             EddyListSection("Today") {
                 LabeledContent("Sets", value: "\(today.sets)")
                 LabeledContent("Reps", value: "\(today.reps)")
+                // Today's next prompt only: none once the program is done for today (`GTGStats.today`).
                 if program.active,
-                   let next = model.gtgScheduleInput()?.nextPrompt(now: .now, programIds: [program.id]) {
+                   let next = model.gtgScheduleInput()?.today(now: .now, programIds: [program.id]).nextPrompt {
                     LabeledContent("Next prompt", value: next.formatted(date: .omitted, time: .shortened))
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }

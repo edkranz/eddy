@@ -49,7 +49,8 @@ enum GTGSchedule {
     /// done or skipped sets from any source.
     ///
     /// - No answer yet that day: the wall-clock grid, in both modes.
-    /// - `rest`: one interval after the latest answer, then every interval, inside [window start, window end].
+    /// - `rest`: one interval after the latest answer, then every interval, inside [window start, window end]. Nothing
+    ///   once the target is done.
     /// - `fitWindow`: the sets still to do (target − done) spread evenly from the latest answer (or the window start, if
     ///   it came before the window) to the window end, the last one at the window end; never closer than
     ///   min(`minSpacingMin`, interval); `short` counts the sets that no longer fit. Nothing once the target is done.
@@ -72,6 +73,8 @@ enum GTGSchedule {
 
         switch program.scheduleMode {
         case .rest:
+            // The day's GTG is done: no prompt for a set past the target.
+            guard done < target else { return GTGDaySchedule(prompts: [], target: target, done: done, short: 0) }
             let step = program.intervalMin * minuteMs
             var prompts: [Date] = []
             var k = 1

@@ -83,8 +83,9 @@ import UserNotifications
         let first = values(version: 1, minute: now)
         for _ in 0..<50 { _ = values(version: 1, minute: now) }   // redraws
         #expect(memo.computes == 1)
-        #expect(first.next == input.nextPrompt(now: now, programIds: ids))
-        #expect(first.nextByProgram[id] == input.nextPrompt(now: now, programIds: [id]))
+        #expect(first.next == input.today(now: now, programIds: ids).nextPrompt)
+        #expect(first.next == input.nextPrompt(now: now, programIds: ids))   // 11:00 today
+        #expect(first.nextByProgram[id] == input.today(now: now, programIds: [id]).nextPrompt)
         #expect(first.targets[id] == GTGStats.dailyTarget(program(), now: now, timeZone: tz))
         _ = values(version: 1, minute: now.addingTimeInterval(60))   // the next minute
         _ = values(version: 2, minute: now.addingTimeInterval(60))   // a set was logged: the input reloaded
@@ -107,7 +108,8 @@ import UserNotifications
         #expect(off.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
     }
 
-    /// The GTG day Live Activity shows the same target and the same hold-aware next prompt as the Today card.
+    /// The GTG day Live Activity shows the same target and the same hold-aware next prompt as the Today card: held to
+    /// the end of today's window, none (tomorrow's 09:00 is not counted down to).
     @MainActor @Test func dayActivityStateCarriesTheTargetAndTheHeldNextPrompt() {
         let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",
                                mainExerciseIds: ["pullups"], fatigueExerciseIds: [])
@@ -118,7 +120,9 @@ import UserNotifications
         #expect(state.programs.first?.targetSets == 9)
         #expect(state.programs.first?.setsToday == 1)
         #expect(state.heldUntil == GTGTestSupport.utc("2026-10-02T09:30:00Z"))
-        #expect(state.nextPromptAt == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
+        #expect(state.nextPromptAt == nil)
+        #expect(input.nextPrompt(now: GTGTestSupport.utc("2026-10-02T03:40:00Z")) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
+        #expect(state.finishedSummary == nil)   // 1 of 9 and held: not done
         #expect(GTGDayActivityNow.progress(state.programs[0]) == "1/9 sets · 5 reps")
     }
 
