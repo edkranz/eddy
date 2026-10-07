@@ -50,6 +50,33 @@ import Testing
         #expect(plan.statusValue == .skipped)
         #expect(api.requests.contains { $0.changes.contains { $0.table == "planned_workouts" && $0.row.string("id") == plan.id.wireString && $0.row.string("status") == "skipped" } })
     }
+
+    /// Finding: after a cold launch only the ticked exercise had its "Last:" line; the next set is often another one.
+    @Test func resumingLoadsLastTimeForEveryExercise() throws {
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: FakeGTGCenter())
+        let context = app.context
+        let start = Date.now.addingTimeInterval(-7 * 86_400)
+        let last = Workout(name: "Push", startedAt: start, endedAt: start.addingTimeInterval(3600))
+        context.insert(last)
+        for (i, id) in ["bench", "ohp"].enumerated() {
+            let wex = WorkoutExercise(workoutId: last.id, exerciseId: id, sort: i)
+            context.insert(wex)
+            context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: 0, weightKg: 60, reps: 8, completedAt: start))
+        }
+        let live = Workout(name: "Push", startedAt: .now)
+        context.insert(live)
+        for (i, id) in ["bench", "ohp"].enumerated() {
+            let wex = WorkoutExercise(workoutId: live.id, exerciseId: id, sort: i)
+            context.insert(wex)
+            context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: 0))
+        }
+        try context.save()
+
+        app.resumeLiveWorkout(WorkoutSession(workout: live, context: context))
+
+        #expect(app.activityPrevious["bench"]?.map(\.weightKg) == [60])
+        #expect(app.activityPrevious["ohp"]?.map(\.weightKg) == [60])
+    }
 }
 
 /// A server that takes a moment to answer, like a real one.

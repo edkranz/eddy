@@ -26,10 +26,15 @@ extension AppModel {
     }
 
     /// A workout found on disk (at launch, or by a Live Activity button after a cold background launch): the rest
-    /// timer's name, the activity adopted again instead of a second one, the rest that activity still counts down
-    /// (the timer lived in memory, so Pause, +N s and Skip rest act on it), and the session hooked to the activity.
+    /// timer's name, last time's sets for every exercise (the live screen, which loads them, may never show), the
+    /// activity adopted again instead of a second one, the rest that activity still counts down (the timer lived in
+    /// memory, so Pause, +N s and Skip rest act on it), and the session hooked to the activity.
     func resumeLiveWorkout(_ session: WorkoutSession) {
         restTimer.workoutName = session.workout.name
+        for wex in session.exercises where activityPrevious[wex.exerciseId] == nil {
+            activityPrevious[wex.exerciseId] = (try? PreviousPerformance.lastSets(
+                exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id, in: context)) ?? []
+        }
         workoutActivity.reconcile(liveWorkoutId: session.workout.id.wireString)
         if let shown = workoutActivity.adoptedState() {
             let restored = RestTimerState.restored(
