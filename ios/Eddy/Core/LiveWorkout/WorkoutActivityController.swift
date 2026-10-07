@@ -206,13 +206,19 @@ final class WorkoutActivityController {
         enqueue { client in await client.update(id, content) }
     }
 
-    /// Finish: a final state, dismissed after `dismissAfter` (`notifications.live_workout.finished_dismiss_min`).
+    /// Finish: a final state, dismissed after `dismissAfter` (`notifications.live_workout.finished_dismiss_min`); with
+    /// 0, the default, it leaves the lock screen at once.
     func finish(_ state: WorkoutActivityAttributes.ContentState, dismissAfter: TimeInterval) {
         guard let id = activityId else { return }
         clear()
         let content = Self.content(state)
-        let dismissAt = Date.now.addingTimeInterval(dismissAfter)
-        enqueue { client in await client.end(id, content, .after(dismissAt)) }
+        let policy = Self.dismissalPolicy(after: dismissAfter, now: .now)
+        enqueue { client in await client.end(id, content, policy) }
+    }
+
+    /// `.immediate` for no keep time, else a dismissal `seconds` after `now`.
+    static func dismissalPolicy(after seconds: TimeInterval, now: Date) -> ActivityUIDismissalPolicy {
+        seconds > 0 ? .after(now.addingTimeInterval(seconds)) : .immediate
     }
 
     /// Discard, sign-out, the switch turned off: end every workout activity at once.
@@ -225,7 +231,7 @@ final class WorkoutActivityController {
 
     /// Launch, app activation and every intent: adopt the live workout's activity, end the others (and, once, any
     /// rest-only activity left by an older build). Only live activities count: a finished workout's "Workout done"
-    /// is already ended and stays until its `finished_dismiss_min`, and a dismissed one can't show anything.
+    /// is already ended and stays until its `finished_dismiss_min` (if any), and a dismissed one can't show anything.
     func reconcile(liveWorkoutId: String?) {
         let activities = client.activities().filter(\.isLive).map { (id: $0.id, workoutId: $0.attributes.workoutId) }
         let decision = WorkoutActivityReconciler.decide(activities: activities, liveWorkoutId: liveWorkoutId)

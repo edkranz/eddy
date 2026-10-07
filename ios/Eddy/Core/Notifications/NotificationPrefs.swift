@@ -50,8 +50,8 @@ struct NotificationPrefs: Equatable, Sendable {
     var restAlertLeadS = 0
     /// The Live Activity's +/− rest step.
     var restAdjustS = 15
-    /// Minutes the finished-workout Live Activity stays on the lock screen.
-    var finishedDismissMin = 15
+    /// Minutes the finished-workout Live Activity stays on the lock screen; 0 ends it with the workout.
+    var finishedDismissMin = 0
 
     // gtg
     var gtgEnabled = true

@@ -15,6 +15,13 @@ import Testing
         #expect(partial.enabled && partial.workoutReminders && partial.planReady && !partial.gtgNotifyPauses)
     }
 
+    /// A finished workout's Live Activity ends with the workout unless the user asks to keep it.
+    @Test func theFinishedActivityIsKeptForNoMinutesByDefault() {
+        #expect(NotificationPrefs().finishedDismissMin == 0)
+        #expect(NotificationPrefs(json: json(#"{"live_workout":{}}"#)).finishedDismissMin == 0)
+        #expect(NotificationPrefs(json: json(#"{"live_workout":{"finished_dismiss_min":15}}"#)).finishedDismissMin == 15)
+    }
+
     @Test func outOfRangeOrWrongTypedValuesFallBackToDefaults() {
         let prefs = NotificationPrefs(json: json(#"{"enabled":"yes","gtg":{"pause_lead_h":99,"snooze_min":20,"default_window":{"start":"18:00","end":"10:00"}},"live_workout":{"rest_alert":"loud"}}"#))
         #expect(prefs.enabled)

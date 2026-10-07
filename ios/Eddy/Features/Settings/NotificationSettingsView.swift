@@ -165,9 +165,10 @@ struct NotificationSettingsView: View {
                     step: 5, text: prefs.restAlertLeadS == 0 ? "At the end" : "\(prefs.restAlertLeadS) s")
             stepper("Rest +/− buttons", value: bind(store, prefs, \.restAdjustS), range: NotificationPrefs.Range.restAdjustS,
                     step: 5, text: "\(prefs.restAdjustS) s")
-            stepper("Keep finished workout", value: bind(store, prefs, \.finishedDismissMin),
+            // The finished workout's Live Activity: gone with the workout (0, the default), or kept a while.
+            stepper("Remove finished workout", value: bind(store, prefs, \.finishedDismissMin),
                     range: NotificationPrefs.Range.finishedDismissMin, step: 5,
-                    text: prefs.finishedDismissMin == 0 ? "Remove at once" : "\(prefs.finishedDismissMin) min")
+                    text: prefs.finishedDismissMin == 0 ? "Immediately" : "After \(prefs.finishedDismissMin) min")
             stepper("GTG hold before session", value: bind(store, prefs, \.gtgPauseLeadH), range: NotificationPrefs.Range.pauseLeadH,
                     step: 1, text: "\(prefs.gtgPauseLeadH) h")
             stepper("GTG resume after start", value: bind(store, prefs, \.gtgResumeAfterH), range: NotificationPrefs.Range.resumeAfterH,

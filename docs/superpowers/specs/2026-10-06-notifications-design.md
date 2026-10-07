@@ -270,7 +270,7 @@ precedent.
     "time_sensitive": true,                          // rest-over breaks through Focus
     "rest_alert_lead_s": 0,                          // 0..30: fire the rest-over alert this early
     "rest_adjust_s": 15,                             // 5..60: the +/- rest step (Live Activity and rest bar)
-    "finished_dismiss_min": 15                       // 0..240: how long the finished Live Activity stays
+    "finished_dismiss_min": 0                        // 0..240: how long the finished Live Activity stays (0: it ends with the workout)
   },
   "gtg": {
     "enabled": true,
@@ -391,7 +391,7 @@ The plan fields have their own migration (§6.2).
 │ Reminder snooze                            15 min [−+]  │
 │ Rest alert early by                    At the end [−+]  │
 │ Rest +/− buttons                             15 s [−+]  │
-│ Keep finished workout                      15 min [−+]  │
+│ Remove finished workout               Immediately [−+]  │  then "After 5 min" … "After 240 min"
 │ GTG hold before session                       4 h [−+]  │
 │ GTG resume after start                        2 h [−+]  │
 │ GTG snooze                                 15 min [−+]  │
@@ -819,7 +819,8 @@ A pure `WorkoutActivityState.make(session:cursor:timer:formatter:)` builds the s
 - **Rest over.** While resting, `staleDate = restEndsAt`. When the content goes stale the widget shows "Go". The "Rest
   over" notification supplies the sound.
 - **End.**
-  - On finish: a final state, then dismissal `live_workout.finished_dismiss_min` (default 15) minutes later.
+  - On finish: a final state, ended with dismissal `.immediate` when `live_workout.finished_dismiss_min` is 0 (the
+    default), else `.after` that many minutes.
   - On discard or sign-out: immediately.
 - **Reconcile.** Runs at launch, when the app becomes active, and inside every intent.
   - With no active workout, end every activity.

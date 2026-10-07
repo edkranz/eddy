@@ -10,6 +10,8 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
     private(set) var list: [LiveActivityInfo<Attributes>] = []
     private(set) var updates: [(id: String, state: Attributes.ContentState)] = []
     private(set) var ended: [String] = []
+    /// The dismissal policy of each `end`, in order.
+    private(set) var endPolicies: [ActivityUIDismissalPolicy] = []
     private var counter = 0
 
     var client: LiveActivityClient<Attributes> {
@@ -22,8 +24,9 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
                 return id
             },
             update: { [unowned self] id, content in updates.append((id, content.state)) },
-            end: { [unowned self] id, _, _ in
+            end: { [unowned self] id, _, policy in
                 ended.append(id)
+                endPolicies.append(policy)
                 set(id, .ended)
             })
     }
@@ -172,6 +175,22 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
         await controller.settled()
 
         #expect(fake.ended.count == 1)
+    }
+
+    /// `finished_dismiss_min` 0 (the default): "Workout done" leaves the lock screen with the workout.
+    @Test func finishingWithNoKeepTimeEndsTheActivityImmediately() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        let controller = controller(fake)
+        controller.startOrUpdate(attributes, state: state(0))
+        controller.finish(state(4, phase: .finished), dismissAfter: 0)
+        await controller.settled()
+        #expect(fake.endPolicies == [.immediate])
+    }
+
+    @Test func aKeepTimeBecomesADismissalThatLongAfterNow() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(WorkoutActivityController.dismissalPolicy(after: 0, now: now) == .immediate)
+        #expect(WorkoutActivityController.dismissalPolicy(after: 15 * 60, now: now) == .after(now.addingTimeInterval(900)))
     }
 
     /// Finding: a dismissed (or iOS-ended) activity was adopted and updated forever, so the workout had no activity.

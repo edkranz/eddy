@@ -74,7 +74,7 @@ extension AppModel {
         refreshGTGDayActivity()
     }
 
-    /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min`.
+    /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min` (by default 0: at once).
     func finishWorkoutActivity(_ session: WorkoutSession, summary: WorkoutSummary?) {
         guard workoutActivity.activityId != nil else { return }
         var state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,

@@ -16,7 +16,7 @@ const DEFAULTS = {
   enabled: true,
   workout_reminders: { enabled: true, default_remind_before_min: 30, snooze_min: 15 },
   plan_ready: { enabled: true },
-  live_workout: { live_activity: true, rest_alert: 'sound', time_sensitive: true, rest_alert_lead_s: 0, rest_adjust_s: 15, finished_dismiss_min: 15 },
+  live_workout: { live_activity: true, rest_alert: 'sound', time_sensitive: true, rest_alert_lead_s: 0, rest_adjust_s: 15, finished_dismiss_min: 0 },
   gtg: {
     enabled: true, live_activity: true, show_progress: true, pause_before_sessions: true, pause_lead_h: 4, resume_after_h: 2,
     fatigue_hold_all_day: true, notify_pauses: false, snooze_min: 15, horizon_h: 72,
