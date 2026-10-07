@@ -87,9 +87,32 @@ extension AppModel {
     }
 
     /// The GTG schedule's input as the notifications see it: a guided session playing counts like a workout, so the
-    /// countdowns show the prompt that will really fire.
+    /// countdowns show the prompt that will really fire. Loaded (8 fetches) once and reused by the Today card's redraws
+    /// and the GTG day activity until a save touches the rows it reads (`gtgInputEntities`), a guided session starts or
+    /// ends, the local day changes, or 10 minutes pass.
     func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
-        try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: gtg.guidedSessionStartedAt)
+        let guided = gtg.guidedSessionStartedAt
+        if let cache = gtgInputCache, cache.guidedSessionStartedAt == guided, abs(now.timeIntervalSince(cache.loadedAt)) < 600,
+           TodayPlanner.localDateString(now, timeZone: cache.input.timeZone) == cache.day {
+            return cache.input
+        }
+        gtgInputLoads += 1
+        guard let input = try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: guided) else {
+            gtgInputCache = nil
+            return nil
+        }
+        gtgInputCache = GTGInputCache(input: input, guidedSessionStartedAt: guided, loadedAt: now,
+                                      day: TodayPlanner.localDateString(now, timeZone: input.timeZone))
+        return input
+    }
+
+    /// The rows `GTGScheduleInput.load` reads.
+    nonisolated static let gtgInputEntities: Set<String> = [
+        "GTGProgram", "GTGSet", "PlannedWorkout", "UserSettings", "Workout", "Exercise", "Muscle",
+    ]
+
+    func invalidateGTGScheduleInput() {
+        gtgInputCache = nil
     }
 
     /// Updates (or, with `canStart` from the foreground, starts) the GTG day Live Activity.
@@ -99,4 +122,12 @@ extension AppModel {
             && NotificationDeviceSettings.deliversOnThisDevice(defaults)
         gtgDayActivity.refresh(input: input, now: .now, canStart: canStart, allowed: allowed)
     }
+}
+
+/// A loaded `GTGScheduleInput` and what it was loaded for.
+struct GTGInputCache {
+    let input: GTGScheduleInput
+    let guidedSessionStartedAt: Date?
+    let loadedAt: Date
+    let day: String
 }

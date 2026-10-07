@@ -53,8 +53,8 @@ struct NotificationLifecycleModifier: ViewModifier {
             .task(id: app.auth.userId) {
                 guard !app.isUITesting, app.auth.userId != nil else { return }
                 await app.permissions.refresh()
-                await app.notifications.rescheduleAll(reason: "sign-in", requestPermissionIfNeeded: true)
-                app.refreshGTGDayActivity(canStart: true)
+                // Refreshes (and may start) the GTG day activity when done (`onRescheduled`).
+                await app.notifications.rescheduleAll(reason: "sign-in", requestPermissionIfNeeded: true, startsGTGActivity: true)
             }
             .task {
                 guard !app.isUITesting else { return }
@@ -66,10 +66,11 @@ struct NotificationLifecycleModifier: ViewModifier {
                     await app.permissions.refresh()
                     app.workoutActivity.reconcile(liveWorkoutId: app.activeSession?.workout.id.wireString)
                     app.refreshWorkoutActivity()
-                    await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true)
-                    // Like the workout activity: adopt today's GTG activity again, end yesterday's.
+                    // Like the workout activity: adopt today's GTG activity again, end yesterday's. The reschedule then
+                    // refreshes it (`onRescheduled`). At launch the sign-in trigger has just rescheduled: that stands.
                     app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
-                    app.refreshGTGDayActivity(canStart: true)
+                    await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true,
+                                                          startsGTGActivity: true, skipIfRanWithin: 5)
                 }
             }
             .onChange(of: programs.map(\.scheduleSignature)) {
@@ -104,9 +105,9 @@ struct NotificationLifecycleModifier: ViewModifier {
                 }
                 guard !app.isUITesting else { return }
                 Task {
-                    await app.notifications.rescheduleAll(reason: "workout")
+                    // Refreshes the GTG day activity when done; a finished workout may start it again.
+                    await app.notifications.rescheduleAll(reason: "workout", startsGTGActivity: scenePhase == .active)
                     if maxChanged { app.requestSync() }
-                    app.refreshGTGDayActivity(canStart: scenePhase == .active)
                 }
             }
     }
@@ -114,8 +115,8 @@ struct NotificationLifecycleModifier: ViewModifier {
     private func reschedule(_ reason: String) {
         guard !app.isUITesting, app.auth.userId != nil else { return }
         Task {
+            // `onRescheduled` refreshes the GTG day activity; concurrent triggers (a log's set and its sync) coalesce.
             await app.notifications.rescheduleAll(reason: reason, requestPermissionIfNeeded: scenePhase == .active)
-            app.refreshGTGDayActivity()
         }
     }
 }

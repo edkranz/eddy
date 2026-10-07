@@ -170,16 +170,20 @@ final class GTGNotificationService {
         if registersCategories {
             await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
         }
-        center.removePending(ours)
-        for note in notes { await center.add(note) }
-        for prompt in prompts {
+        let wanted = notes + prompts.compactMap { prompt in
             let sameDay = TodayPlanner.localDateString(prompt.fireDate, timeZone: input.timeZone) == today
-            if let request = GTGNotificationContent.request(for: prompt, programs: byID, now: now,
-                                                            progress: sameDay ? progress : [:]) {
-                await center.add(request)
-            }
+            return GTGNotificationContent.request(for: prompt, programs: byID, now: now, progress: sameDay ? progress : [:])
         }
+        // Only what changed: a log moves today's prompts and their progress line, not the days after it. Stale ones
+        // go first, so the total never passes the budget.
+        let diff = PendingRequestDiff.plan(pending: pending.filter { Self.isReplacedOnReschedule($0.identifier) }, wanted: wanted)
+        center.removePending(diff.remove)
+        await PendingRequestDiff.addAll(diff.add, to: center)
+        lastRescheduleChanges = diff.remove.count + diff.add.count
     }
+
+    /// Requests the last reschedule removed or added (tests check an unchanged schedule touches none).
+    private(set) var lastRescheduleChanges = 0
 
     private func todaysProgress(_ input: GTGScheduleInput, now: Date) -> [UUID: GTGDaySummary] {
         Dictionary(uniqueKeysWithValues: input.programs.map {

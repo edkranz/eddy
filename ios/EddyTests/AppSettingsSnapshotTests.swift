@@ -82,4 +82,29 @@ struct AppSettingsSnapshotTests {
         #expect(app.tracksRIR == false)
         #expect(app.settingsSnapshot.exists == false)
     }
+
+    /// perf H4: the Today card's redraws and the GTG day activity reuse one loaded schedule input.
+    @Test func theGTGScheduleInputIsLoadedOncePerChange() throws {
+        let app = AppModel(uiTesting: true, defaults: makeDefaults())
+        let program = GTGProgram(exerciseId: UITestSeeder.benchId, repsPerSet: 5)
+        app.context.insert(program)
+        try app.context.save()
+        let start = app.gtgInputLoads
+        for _ in 0..<20 { _ = app.gtgScheduleInput() }
+        #expect(app.gtgInputLoads - start == 1)
+
+        app.context.insert(BodyMeasurement(kind: "weight", value: 80, unit: "kg", at: .now))
+        try app.context.save()
+        _ = app.gtgScheduleInput()
+        #expect(app.gtgInputLoads - start == 1)            // not a row the input reads
+
+        app.context.insert(GTGSet(programId: program.id, exerciseId: UITestSeeder.benchId, reps: 5, status: .done, at: .now))
+        try app.context.save()
+        #expect(app.gtgScheduleInput()?.recentSets.count == 1)
+        #expect(app.gtgInputLoads - start == 2)
+
+        app.gtg.guidedSessionStartedAt = .now
+        #expect(app.gtgScheduleInput()?.activeWorkoutStartedAt != nil)
+        #expect(app.gtgInputLoads - start == 3)
+    }
 }

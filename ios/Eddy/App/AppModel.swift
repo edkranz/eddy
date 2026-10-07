@@ -62,6 +62,9 @@ final class AppModel {
     /// How many times the snapshot was rebuilt (tests check reads do not fetch).
     @ObservationIgnored var settingsFetches = 0
     @ObservationIgnored var settingsObserver: (any NSObjectProtocol)?
+    /// `gtgScheduleInput()`'s cache, and how many times it loaded (tests).
+    @ObservationIgnored var gtgInputCache: GTGInputCache?
+    @ObservationIgnored var gtgInputLoads = 0
 
     /// The app's one model. Created at launch by `EddyApp` (also when iOS launches the app in the background for a
     /// Live Activity button or a notification action), so the intents and the delegate can reach it.
@@ -171,7 +174,7 @@ final class AppModel {
         systemPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
-        notifications.onRescheduled = { [weak self] in self?.refreshGTGDayActivity() }
+        notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
         if !uiTesting {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.

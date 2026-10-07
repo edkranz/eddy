@@ -95,4 +95,92 @@ import UserNotifications
         #expect(center.maxPending <= NotificationBudget.maxPendingTotal)
         #expect(center.pending.count == NotificationBudget.maxPendingTotal)
     }
+
+    // MARK: perf H4
+
+    /// A GTG log fires several triggers at once (the set's query, the sync after it, the log itself): requests made
+    /// before a recompute starts join it.
+    @Test func concurrentRequestsCoalesceIntoOneRecompute() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        var refreshes: [Bool] = []
+        coordinator.onRescheduled = { refreshes.append($0) }
+
+        async let a: Void = coordinator.rescheduleAll(reason: "gtg sets", now: wednesdayNoon)
+        async let b: Void = coordinator.rescheduleAll(reason: "gtg log", now: wednesdayNoon)
+        async let c: Void = coordinator.rescheduleAll(reason: "activation", now: wednesdayNoon, startsGTGActivity: true)
+        _ = await (a, b, c)
+
+        #expect(coordinator.reschedulesRun == 1)
+        #expect(refreshes == [true])                     // the flags are combined
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal)
+    }
+
+    /// A request made while a recompute runs gets one trailing run, which sees the newer data.
+    @Test func aRequestDuringARecomputeGetsATrailingRun() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        center.yieldOnAdd = true
+        let first = Task { await coordinator.rescheduleAll(now: wednesdayNoon) }
+        while center.pending.count <= 3 { await Task.yield() }   // the first is adding its requests
+        let program = try #require(try context.fetch(FetchDescriptor<GTGProgram>()).first)
+        program.markDeleted()
+        try context.save()
+        async let second: Void = coordinator.rescheduleAll(now: wednesdayNoon)
+        async let third: Void = coordinator.rescheduleAll(now: wednesdayNoon)
+        _ = await (second, third)
+        await first.value
+
+        #expect(coordinator.reschedulesRun == 2)
+        #expect(center.gtgIDs.isEmpty)
+    }
+
+    /// Nothing changed: the second recompute removes and adds nothing (it used to remove all ~60 and add them back).
+    @Test func anUnchangedScheduleTouchesNoRequest() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        await coordinator.rescheduleAll(now: wednesdayNoon)
+        let before = center.pending.map(\.identifier)
+        #expect(coordinator.gtg.lastRescheduleChanges > 0)
+
+        await coordinator.rescheduleAll(now: wednesdayNoon.addingTimeInterval(1))
+        #expect(coordinator.gtg.lastRescheduleChanges == 0)
+        #expect(center.pending.map(\.identifier) == before)
+
+        // A set logged now moves today's prompts (and their progress line), so those are replaced.
+        let program = try #require(try context.fetch(FetchDescriptor<GTGProgram>()).first)
+        context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done, at: wednesdayNoon))
+        try context.save()
+        await coordinator.rescheduleAll(now: wednesdayNoon.addingTimeInterval(2))
+        #expect(coordinator.gtg.lastRescheduleChanges > 0)
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal)
+    }
+
+    @Test func aRecentRecomputeStandsForTheLaunchsSecondTrigger() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        await coordinator.rescheduleAll(reason: "sign-in", now: wednesdayNoon)
+        var refreshes: [Bool] = []
+        coordinator.onRescheduled = { refreshes.append($0) }
+        await coordinator.rescheduleAll(reason: "activation", now: wednesdayNoon, startsGTGActivity: true, skipIfRanWithin: 60)
+        #expect(coordinator.reschedulesRun == 1)
+        #expect(refreshes == [true])
+    }
+
+    @Test func requestDiffKeepsUnchangedRequests() {
+        func request(_ id: String, body: String, fireAt: Date?) -> UNNotificationRequest {
+            let content = UNMutableNotificationContent()
+            content.body = body
+            if let fireAt { content.userInfo = [PendingRequestDiff.fireAtKey: ISO8601.string(from: fireAt)] }
+            return UNNotificationRequest(identifier: id, content: content,
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false))
+        }
+        let pending = [request("a", body: "x", fireAt: t0), request("b", body: "x", fireAt: t0), request("c", body: "x", fireAt: nil)]
+        let wanted = [request("a", body: "x", fireAt: t0), request("b", body: "y", fireAt: t0), request("c", body: "x", fireAt: nil),
+                      request("d", body: "x", fireAt: t0)]
+        let plan = PendingRequestDiff.plan(pending: pending + [request("e", body: "x", fireAt: t0)], wanted: wanted)
+        #expect(plan.remove == ["e"])
+        // b changed; c has a relative trigger and no named instant, so it cannot be proved the same; d is new.
+        #expect(plan.add.map(\.identifier) == ["b", "c", "d"])
+    }
 }

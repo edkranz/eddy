@@ -88,14 +88,19 @@ extension AppModel {
             // Another container's save (a test's store) is not this app's settings.
             if let saved = note.object as? ModelContext, saved.container !== container { return }
             let entities = AppModel.savedEntities(note)
-            guard entities?.contains(UserSettings.entityName) ?? true else { return }
             if Thread.isMainThread {
-                MainActor.assumeIsolated { self?.reloadSettings() }
+                MainActor.assumeIsolated { self?.storeDidSave(entities) }
             } else {
-                Task { @MainActor in self?.reloadSettings() }
+                Task { @MainActor in self?.storeDidSave(entities) }
             }
         }
         observeAccount()
+    }
+
+    /// A save listed `entities` (nil: unknown, so anything): the caches built from those rows go.
+    private func storeDidSave(_ entities: Set<String>?) {
+        if entities?.contains(UserSettings.entityName) ?? true { reloadSettings() }
+        if entities.map({ !$0.isDisjoint(with: Self.gtgInputEntities) }) ?? true { invalidateGTGScheduleInput() }
     }
 
     private func observeAccount() {

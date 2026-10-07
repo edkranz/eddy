@@ -16,8 +16,30 @@ final class NotificationCoordinator {
     private let permissions: NotificationPermissionService
     /// True while the app is in the foreground ("plan ready" then stays silent: Today already shows the plan).
     var isAppActive: @MainActor () -> Bool = { false }
-    /// Called after each reschedule, so the GTG day Live Activity can follow (holds, next prompt).
-    var onRescheduled: (@MainActor () -> Void)?
+    /// Called after each reschedule, so the GTG day Live Activity can follow (holds, next prompt). True when a caller
+    /// asked for the activity to start if it is not running (`startsGTGActivity`).
+    var onRescheduled: (@MainActor (_ startsGTGActivity: Bool) -> Void)?
+    /// The reschedule queued behind a running one and not started yet. It reads the data when it starts, so a request
+    /// made meanwhile joins it instead of queueing one more full recompute.
+    private var queued: QueuedReschedule?
+    /// Full recomputes run (tests check that a burst of requests coalesces).
+    private(set) var reschedulesRun = 0
+    /// When the last recompute finished.
+    private(set) var lastRescheduledAt: Date?
+
+    private final class QueuedReschedule {
+        var now: Date
+        var requestPermission: Bool
+        var startsGTGActivity: Bool
+        var started = false
+        var task: Task<Void, Never>?
+
+        init(now: Date, requestPermission: Bool, startsGTGActivity: Bool) {
+            self.now = now
+            self.requestPermission = requestPermission
+            self.startsGTGActivity = startsGTGActivity
+        }
+    }
     /// True while signing out: reschedules do nothing, so none can add the old account's notifications back between
     /// `removeAll` and the wipe of its data.
     var holdsReschedules = false
@@ -44,8 +66,8 @@ final class NotificationCoordinator {
 
     /// Live plans dated `from`...`to` (local dates compare as strings).
     private func liveRows(from: String, to: String) -> [PlannedWorkout] {
-        let rows = (try? context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
-        return rows.filter { $0.date >= from && $0.date <= to }
+        (try? context.fetch(FetchDescriptor<PlannedWorkout>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.date >= from && $0.date <= to }))) ?? []
     }
 
     private func reminderPlans(from: String, to: String) -> [ReminderPlan] {
@@ -59,15 +81,41 @@ final class NotificationCoordinator {
     /// Recomputes every category: the app's only way to reschedule (GTG logs, pauses and program edits too, so the
     /// two schedulers never run side by side). `requestPermissionIfNeeded` only for foreground triggers (app open): it
     /// may show the explanation screen when a GTG program or a reminder exists and permission is undecided.
-    func rescheduleAll(reason: String = "", now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
-        await gtg.queue.run {
-            guard !self.holdsReschedules else { return }
-            await self.registerCategories()
-            await self.performReminders(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded)
-            await self.gtg.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded,
-                                             registersCategories: false)
+    /// `startsGTGActivity`: the GTG day activity may start (foreground triggers: sign-in, activation, a workout ended).
+    /// Requests made while one waits in the queue join it (one recompute, the flags combined, the latest `now`); one
+    /// made while a recompute runs queues a single trailing run, so the newest data always wins.
+    /// `skipIfRanWithin`: a recompute that finished this recently stands (the launch's sign-in and activation triggers).
+    func rescheduleAll(reason: String = "", now: Date = .now, requestPermissionIfNeeded: Bool = false,
+                       startsGTGActivity: Bool = false, skipIfRanWithin: TimeInterval? = nil) async {
+        if let window = skipIfRanWithin, let last = lastRescheduledAt, queued == nil, Date.now.timeIntervalSince(last) < window {
+            onRescheduled?(startsGTGActivity)
+            return
         }
-        onRescheduled?()
+        if let job = queued, !job.started, let task = job.task {
+            job.now = max(job.now, now)
+            job.requestPermission = job.requestPermission || requestPermissionIfNeeded
+            job.startsGTGActivity = job.startsGTGActivity || startsGTGActivity
+            await task.value
+            return
+        }
+        let job = QueuedReschedule(now: now, requestPermission: requestPermissionIfNeeded, startsGTGActivity: startsGTGActivity)
+        queued = job
+        let task = Task { @MainActor in
+            await self.gtg.queue.run {
+                job.started = true
+                if self.queued === job { self.queued = nil }
+                guard !self.holdsReschedules else { return }
+                self.reschedulesRun += 1
+                await self.registerCategories()
+                await self.performReminders(now: job.now, requestPermissionIfNeeded: job.requestPermission)
+                await self.gtg.performReschedule(now: job.now, requestPermissionIfNeeded: job.requestPermission,
+                                                 registersCategories: false)
+                self.lastRescheduledAt = .now
+            }
+            self.onRescheduled?(job.startsGTGActivity)
+        }
+        job.task = task
+        await task.value
     }
 
     /// The reminder and GTG categories in one write (keeping any registered elsewhere): written separately, each
@@ -115,11 +163,10 @@ final class NotificationCoordinator {
         let budget = NotificationBudget.allocate(pendingOutsideScheduler: outside.count, wantedReminders: wanted.count,
                                                  wantedHoldNotes: 0)
         let chosen = Array(wanted.prefix(budget.reminders))
-        let keep = Set(chosen.map(\.identifier))
-        center.removePending(ours.filter { !keep.contains($0) })
-        for request in chosen {
-            await center.add(WorkoutReminderScheduler.notificationRequest(for: request, timeZone: timeZone))
-        }
+            .map { WorkoutReminderScheduler.notificationRequest(for: $0, timeZone: timeZone) }
+        let diff = PendingRequestDiff.plan(pending: pendingRequests.filter { ours.contains($0.identifier) }, wanted: chosen)
+        center.removePending(diff.remove)
+        await PendingRequestDiff.addAll(diff.add, to: center)
     }
 
     /// The ids among `ids` of live plans that are still `planned`.
