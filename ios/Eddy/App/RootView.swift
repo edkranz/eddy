@@ -212,7 +212,8 @@ extension View {
     }
 }
 
-/// Text-only tabs in `micro`; the active tab is an inverse block. A `rule` hairline on top, paper behind.
+/// Text-only tabs in `micro`; the active tab is an inverse block. The bar is a card sheet with its edge on top and a
+/// soft shadow cast up over the screen (Ledger depth).
 struct EddyTabBar: View {
     @Binding var selection: AppTab
     /// The selected tab was tapped again (back to its root).
@@ -232,7 +233,11 @@ struct EddyTabBar: View {
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(active ? palette.inverseFg : palette.ink2)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(active ? palette.inverseBg : Color.clear)
+                        .background {
+                            if active {
+                                EddyShape.tag.fill(palette.inverseBg)
+                            }
+                        }
                         .frame(minHeight: EddyLayout.minTap)
                         .contentShape(Rectangle())
                 }
@@ -247,8 +252,7 @@ struct EddyTabBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 8)
         .padding(.top, 2)
-        .background(palette.paper)
-        .overlay(alignment: .top) { EddyRule(.rule) }
+        .background { EddyBarSurface(edge: .top).ignoresSafeArea(edges: .bottom) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .accessibilityIdentifier("tabBar")
