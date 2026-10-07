@@ -12,7 +12,7 @@ struct HealthSettingsView: View {
     #endif
 
     var body: some View {
-        Form {
+        List {
             connectionSection
             heartRateSection
             #if DEBUG

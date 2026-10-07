@@ -13,7 +13,7 @@ struct FoodDetailView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(.eddy(.headline))
@@ -68,7 +68,8 @@ struct FoodDetailView: View {
                 }
                 .disabled(portion.grams(for: item) == nil)
                 .accessibilityIdentifier("food-log-confirm")
-            }
+                .eddyBarKey(.primary)
+            }.eddyBarKeys()
         }
     }
 }

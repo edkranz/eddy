@@ -13,7 +13,7 @@ struct GTGProgramListView: View {
     @State private var testingMax: GTGProgram?
 
     init() {
-        let since = Date.now.addingTimeInterval(-36 * 3600)
+        let since = QueryWindow.since(daysBefore: 2)   // ≥ 36 h, and the same query on every Train redraw
         _recent = Query(filter: #Predicate<GTGSet> { $0.at >= since && $0.deletedAt == nil })
     }
 
@@ -88,7 +88,7 @@ struct GTGProgramListView: View {
                         }
                         Text(GTGProgramSummary.today(today))
                     }
-                    .font(.eddy(.body))
+                    .font(.eddy(.caption))
                     .foregroundStyle(.ink2)
                 }
             }

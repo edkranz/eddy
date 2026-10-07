@@ -39,6 +39,8 @@ final class WorkoutSession {
     private(set) var skippedSetIds: Set<UUID>
     /// Called after every saved change, so the workout Live Activity follows the session.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
+    /// Called after a set is ticked or unticked and saved (live PR detection, `PRTracker`).
+    @ObservationIgnored var onSetCompletionChanged: (@MainActor (WorkoutSet) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     private let clock: () -> Date
 
@@ -324,6 +326,7 @@ final class WorkoutSession {
         set.completedAt = clock()
         set.touch(at: clock())
         try commit()
+        onSetCompletionChanged?(set)
     }
 
     /// The Live Activity's tick (notifications spec §8.1): the set as prescribed. The plan's reps (the top of a range,
@@ -337,6 +340,7 @@ final class WorkoutSession {
         set.completedAt = nil
         set.touch(at: clock())
         try commit()
+        onSetCompletionChanged?(set)
     }
 
     /// Inserts generated warm-up sets before the existing sets of an exercise.

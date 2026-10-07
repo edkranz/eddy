@@ -252,4 +252,10 @@ enum EddyLayout {
     static let rowPad: CGFloat = 9
     /// The smallest tap target.
     static let minTap: CGFloat = 44
+    /// Screen edge to a card's edge (cards replace the full-bleed section rules).
+    static let cardMargin: CGFloat = 12
+    /// A card's edge to its content.
+    static let cardPad: CGFloat = 12
+    /// Between two cards.
+    static let cardGap: CGFloat = 10
 }

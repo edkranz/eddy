@@ -83,6 +83,37 @@ struct EddyPalette: Equatable, Sendable {
         var check: EddyRGB
         var checkMark: EddyRGB
         var recovery: RecoveryStops
+        /// Depth (the "Ledger depth" pass): the lighter sheet cards and tiles sit on, its 1 px edge and the 1 px
+        /// "print" edge under it, the soft drop shadow, the offset shadows of pressable keys and the faces drawn on an
+        /// inverse block.
+        var depth: Depth
+    }
+
+    /// The depth tokens of one theme. Dark cards are lighter than the paper and lean on their edge, not a shadow.
+    struct Depth: Equatable, Sendable {
+        /// The card and tile surface; also the tab bar's sheet.
+        var card: EddyRGB
+        /// The card's 1 pt edge.
+        var cardEdge: EddyRGB
+        /// The 1 pt print edge under a card (its bottom, offset 1 pt).
+        var cardPrint: EddyRGB
+        /// The soft drop shadow's colour and opacity.
+        var shadow: EddyRGB
+        var shadowOpacity: Double
+        /// The hard offset shadow under a primary (ink) key.
+        var keyShadow: EddyRGB
+        /// A secondary key's border and its offset shadow; the empty checkbox's too.
+        var keyEdge: EddyRGB
+        /// An input's face (the set table's weight and reps).
+        var field: EddyRGB
+        /// Text and marks on an inverse block (the current set, the rest card, active tabs).
+        var inverseText: EddyRGB
+        /// A key or field face drawn on an inverse block.
+        var inverseRaised: EddyRGB
+        /// The offset shadow of a key on an inverse block.
+        var inverseKeyShadow: EddyRGB
+        /// The offset shadow under a ticked checkbox.
+        var checkShadow: EddyRGB
     }
 
     let theme: EddyTheme
@@ -100,7 +131,7 @@ struct EddyPalette: Equatable, Sendable {
     /// The iOS colour scheme this palette is drawn for (Book is a light paper).
     var colorScheme: ColorScheme { theme == .dark ? .dark : .light }
 
-    /// Screen background; text on inverse blocks.
+    /// Screen background, one step deeper than the cards on it.
     var paper: Color { tokens.paper.color }
     /// Primary text and icons, inverse block fill.
     var ink: Color { tokens.ink.color }
@@ -118,8 +149,8 @@ struct EddyPalette: Equatable, Sendable {
     var cell: Color { tokens.cell.color }
     /// Primary button, active tab and segment, current set, status tag (= ink).
     var inverseBg: Color { ink }
-    /// Text on inverse (= paper).
-    var inverseFg: Color { paper }
+    /// Text on inverse: the card sheet on Book and Light, the paper on Dark (the darkest surface either way).
+    var inverseFg: Color { tokens.depth.inverseText.color }
     /// Checked checkbox fill.
     var check: Color { tokens.check.color }
     /// The check glyph on `check`.
@@ -128,11 +159,26 @@ struct EddyPalette: Equatable, Sendable {
     var recoveryLow: Color { tokens.recovery.low.color }
     var recoveryMid: Color { tokens.recovery.mid.color }
     var recoveryHigh: Color { tokens.recovery.high.color }
+    /// The card and tile sheet.
+    var card: Color { tokens.depth.card.color }
+    /// The card's edge; `ink2` under Increase Contrast.
+    var cardEdge: Color { resolved(.cardEdge).color }
+    /// The print edge under a card; `ink2` under Increase Contrast.
+    var cardPrint: Color { resolved(.cardPrint).color }
+    /// The soft drop shadow (colour with its opacity).
+    var cardShadow: Color { tokens.depth.shadow.color.opacity(tokens.depth.shadowOpacity) }
+    var keyShadow: Color { tokens.depth.keyShadow.color }
+    var keyEdge: Color { tokens.depth.keyEdge.color }
+    var field: Color { tokens.depth.field.color }
+    var inverseRaised: Color { tokens.depth.inverseRaised.color }
+    var inverseKeyShadow: Color { tokens.depth.inverseKeyShadow.color }
+    var checkShadow: Color { tokens.depth.checkShadow.color }
 
     /// A token as the palette draws it (Increase Contrast applied).
     func resolved(_ role: EddyToken.Role) -> EddyRGB {
         switch role {
-        case .paper, .inverseFg: tokens.paper
+        case .paper: tokens.paper
+        case .inverseFg: tokens.depth.inverseText
         case .ink, .inverseBg: tokens.ink
         case .ink2: increasedContrast ? tokens.ink : tokens.ink2
         case .muted: tokens.muted
@@ -145,6 +191,13 @@ struct EddyPalette: Equatable, Sendable {
         case .recoveryLow: tokens.recovery.low
         case .recoveryMid: tokens.recovery.mid
         case .recoveryHigh: tokens.recovery.high
+        case .card: tokens.depth.card
+        case .cardEdge: increasedContrast ? tokens.ink2 : tokens.depth.cardEdge
+        case .cardPrint: increasedContrast ? tokens.ink2 : tokens.depth.cardPrint
+        case .keyShadow: tokens.depth.keyShadow
+        case .keyEdge: tokens.depth.keyEdge
+        case .field: tokens.depth.field
+        case .inverseRaised: tokens.depth.inverseRaised
         }
     }
 
@@ -164,27 +217,43 @@ struct EddyPalette: Equatable, Sendable {
 
     /// Warm off-white paper, brown-black ink. The default.
     static let book = EddyPalette(theme: .book, tokens: Tokens(
-        paper: EddyRGB(hex: 0xF3ECDD), ink: EddyRGB(hex: 0x2A2018), ink2: EddyRGB(hex: 0x65584A),
+        paper: EddyRGB(hex: 0xE8DFCC), ink: EddyRGB(hex: 0x2A2018), ink2: EddyRGB(hex: 0x65584A),
         muted: EddyRGB(hex: 0xA39684), rule: EddyRGB(hex: 0x2A2018), hairline: EddyRGB(hex: 0xDDD2BE),
         dotted: EddyRGB(hex: 0x8F806D), cell: EddyRGB(hex: 0xE4D9C5),
         check: EddyRGB(hex: 0x357A42), checkMark: EddyRGB(hex: 0xFFFDF7),
-        recovery: RecoveryStops(low: EddyRGB(hex: 0xA9452F), mid: EddyRGB(hex: 0x8F650D), high: EddyRGB(hex: 0x3F7444))))
+        recovery: RecoveryStops(low: EddyRGB(hex: 0xA9452F), mid: EddyRGB(hex: 0x8F650D), high: EddyRGB(hex: 0x3F7444)),
+        depth: Depth(card: EddyRGB(hex: 0xF8F3E7), cardEdge: EddyRGB(hex: 0xDCD0BA), cardPrint: EddyRGB(hex: 0xCDBFA6),
+                     shadow: EddyRGB(hex: 0x2A2018), shadowOpacity: 0.09, keyShadow: EddyRGB(hex: 0x8F806D),
+                     keyEdge: EddyRGB(hex: 0x2A2018), field: EddyRGB(hex: 0xEFE6D4), inverseText: EddyRGB(hex: 0xF8F3E7),
+                     inverseRaised: EddyRGB(hex: 0x3A2F25), inverseKeyShadow: EddyRGB(hex: 0x000000),
+                     checkShadow: EddyRGB(hex: 0x1F4A27))))
 
     /// Cool grey paper.
     static let light = EddyPalette(theme: .light, tokens: Tokens(
-        paper: EddyRGB(hex: 0xEBECEC), ink: EddyRGB(hex: 0x111213), ink2: EddyRGB(hex: 0x4F5356),
+        paper: EddyRGB(hex: 0xE1E3E3), ink: EddyRGB(hex: 0x111213), ink2: EddyRGB(hex: 0x4F5356),
         muted: EddyRGB(hex: 0x8E9294), rule: EddyRGB(hex: 0x111213), hairline: EddyRGB(hex: 0xCDD0D1),
         dotted: EddyRGB(hex: 0x7C8083), cell: EddyRGB(hex: 0xD6D8D9),
         check: EddyRGB(hex: 0x2A7D4B), checkMark: EddyRGB(hex: 0xFFFFFF),
-        recovery: RecoveryStops(low: EddyRGB(hex: 0xB03F35), mid: EddyRGB(hex: 0x946A0B), high: EddyRGB(hex: 0x2F7650))))
+        recovery: RecoveryStops(low: EddyRGB(hex: 0xB03F35), mid: EddyRGB(hex: 0x946A0B), high: EddyRGB(hex: 0x2F7650)),
+        depth: Depth(card: EddyRGB(hex: 0xF6F7F7), cardEdge: EddyRGB(hex: 0xD3D6D7), cardPrint: EddyRGB(hex: 0xC3C7C9),
+                     shadow: EddyRGB(hex: 0x111213), shadowOpacity: 0.08, keyShadow: EddyRGB(hex: 0x7C8083),
+                     keyEdge: EddyRGB(hex: 0x111213), field: EddyRGB(hex: 0xECEDEE), inverseText: EddyRGB(hex: 0xF6F7F7),
+                     inverseRaised: EddyRGB(hex: 0x2A2C2E), inverseKeyShadow: EddyRGB(hex: 0x000000),
+                     checkShadow: EddyRGB(hex: 0x1A4F30))))
 
-    /// Near-black paper, cool grey ink. Its `rule` is `ink2` so full-bleed hairlines don't glare.
+    /// Near-black paper, cool grey ink. Its `rule` is `ink2` so full-bleed hairlines don't glare. Cards are lighter
+    /// than the paper and drawn mostly by their edge; keys print a grey offset (black would vanish).
     static let dark = EddyPalette(theme: .dark, tokens: Tokens(
-        paper: EddyRGB(hex: 0x101112), ink: EddyRGB(hex: 0xE4E6E6), ink2: EddyRGB(hex: 0x9DA2A5),
+        paper: EddyRGB(hex: 0x0C0D0E), ink: EddyRGB(hex: 0xE4E6E6), ink2: EddyRGB(hex: 0x9DA2A5),
         muted: EddyRGB(hex: 0x5A5F62), rule: EddyRGB(hex: 0x9DA2A5), hairline: EddyRGB(hex: 0x2B2E31),
         dotted: EddyRGB(hex: 0x6B7074), cell: EddyRGB(hex: 0x26292C),
         check: EddyRGB(hex: 0x288853), checkMark: EddyRGB(hex: 0xFFFFFF),
-        recovery: RecoveryStops(low: EddyRGB(hex: 0xE0715F), mid: EddyRGB(hex: 0xD6A548), high: EddyRGB(hex: 0x5DB386))))
+        recovery: RecoveryStops(low: EddyRGB(hex: 0xE0715F), mid: EddyRGB(hex: 0xD6A548), high: EddyRGB(hex: 0x5DB386)),
+        depth: Depth(card: EddyRGB(hex: 0x18191B), cardEdge: EddyRGB(hex: 0x2E3134), cardPrint: EddyRGB(hex: 0x000000),
+                     shadow: EddyRGB(hex: 0x000000), shadowOpacity: 0.45, keyShadow: EddyRGB(hex: 0x6B7074),
+                     keyEdge: EddyRGB(hex: 0x9DA2A5), field: EddyRGB(hex: 0x202225), inverseText: EddyRGB(hex: 0x0C0D0E),
+                     inverseRaised: EddyRGB(hex: 0xC9CCCD), inverseKeyShadow: EddyRGB(hex: 0x6B7074),
+                     checkShadow: EddyRGB(hex: 0x14432A))))
 }
 
 /// Settings → Appearance (spec §2). Stored on this iPhone only under `eddy.appearance`; a missing or unknown value is
@@ -303,6 +372,7 @@ struct EddyToken: ShapeStyle {
     enum Role: Hashable, Sendable {
         case paper, ink, ink2, muted, rule, hairline, dotted, cell, inverseBg, inverseFg, check, checkMark
         case recoveryLow, recoveryMid, recoveryHigh
+        case card, cardEdge, cardPrint, keyShadow, keyEdge, field, inverseRaised
     }
 
     let role: Role
@@ -325,4 +395,6 @@ extension ShapeStyle where Self == EddyToken {
     static var inverseFg: EddyToken { EddyToken(role: .inverseFg) }
     static var check: EddyToken { EddyToken(role: .check) }
     static var checkMark: EddyToken { EddyToken(role: .checkMark) }
+    static var card: EddyToken { EddyToken(role: .card) }
+    static var cardEdge: EddyToken { EddyToken(role: .cardEdge) }
 }

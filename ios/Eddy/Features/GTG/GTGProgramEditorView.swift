@@ -19,7 +19,7 @@ struct GTGProgramEditorView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection("Exercise") {
                 NavigationLink {
                     GTGExercisePicker(selection: $draft.exerciseId)
@@ -44,8 +44,7 @@ struct GTGProgramEditorView: View {
             } header: {
                 EddyListHeader("Window")
             } footer: {
-                Text("\(draft.promptsPerDay) prompts a day. Prompts pause during a workout"
-                     + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
+                Text("\(draft.promptsPerDay) prompts a day.")
             }
             EddyListSection {
                 Picker("Schedule", selection: $draft.scheduleMode) {
@@ -92,10 +91,12 @@ struct GTGProgramEditorView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save).disabled(draft.validationMessage != nil)
-            }
+                    .eddyBarKey(.primary)
+            }.eddyBarKeys()
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
-            }
+                    .eddyBarKey()
+            }.eddyBarKeys()
         }
     }
 

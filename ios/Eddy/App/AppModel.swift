@@ -10,6 +10,19 @@ final class SessionExpiryRelay {
     func fire() { auth?.sessionExpired() }
 }
 
+/// What a refresh does. In the foreground: upload pending photos, sync, fetch the reference delta and recovery, and
+/// look for new plans. In the background (BGAppRefresh, a HealthKit delivery, a notification action, a launch in the
+/// background): only the sync and the plan-ready check the notifications need; the rest waits for the app to open,
+/// so a background wake costs one sync request instead of up to four requests and a photo upload.
+enum RefreshScope: Equatable, Sendable {
+    case full
+    case background
+
+    init(appIsInForeground: Bool) { self = appIsInForeground ? .full : .background }
+
+    var includesForegroundWork: Bool { self == .full }
+}
+
 /// Owns the services and the live workout. Injected into the view tree with `.environment`.
 @MainActor
 @Observable
@@ -39,15 +52,24 @@ final class AppModel {
     /// The workout and GTG day Live Activities (notifications spec §8.1, §9.6).
     @ObservationIgnored let workoutActivity = WorkoutActivityController()
     @ObservationIgnored let gtgDayActivity = GTGDayActivityController()
+    /// Live PR detection and the PR toast (`AppModel+Achievements`).
+    @ObservationIgnored let achievements: PRTracker
     /// Last time's sets per exercise for the Live Activity's "Last:" line (filled as the live workout loads them).
     @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
     /// How many times the workout activity's state was built (tests check a burst builds it once).
     @ObservationIgnored var workoutActivityBuilds = 0
+    /// Background-task assertions (`AppModel+Background`); a no-op in UI-test mode, a fake in tests.
+    @ObservationIgnored var backgroundTasks: any BackgroundTaskAsserting
+    @ObservationIgnored var backgroundWork: [Int: BackgroundWork] = [:]
+    @ObservationIgnored var nextBackgroundWorkKey = 0
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
 
-    /// The in-progress workout, shown full screen while non-nil.
+    /// The in-progress workout, shown full screen while non-nil and not minimised.
     var activeSession: WorkoutSession?
+    /// The workout the user minimised (⌄): it keeps running behind the resume bar. Held by id, so a workout started
+    /// later is never minimised.
+    private(set) var minimisedWorkoutId: UUID?
     private(set) var isSyncing = false
     /// A short, readable reason the last sync failed (nil after a success).
     private(set) var lastSyncError: String?
@@ -73,6 +95,7 @@ final class AppModel {
     /// `defaults`, `gtgCenter` and `syncAPI` are test seams; the app passes none of them.
     init(uiTesting: Bool = AppConfig.isUITesting, defaults injectedDefaults: UserDefaults? = nil,
          gtgCenter: (any GTGNotificationCenter)? = nil, syncAPI: (any SyncAPI)? = nil) {
+        let launch = Perf.signposter.beginInterval("launch", id: Perf.signposter.makeSignpostID())
         isUITesting = uiTesting
         let defaults: UserDefaults
         if let injectedDefaults {
@@ -106,6 +129,7 @@ final class AppModel {
         self.permissions = permissions
         notifications = NotificationCoordinator(container: container, center: center, defaults: defaults, gtg: gtg,
                                                 permissions: permissions)
+        achievements = PRTracker(container: container, center: center)
 
         let tokens: any TokenStore = uiTesting
             ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
@@ -136,6 +160,8 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
+        backgroundTasks = uiTesting ? NoBackgroundTasks() : UIKitBackgroundTasks()
+        if uiTesting { appIsInForeground = { true } }
         let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
@@ -178,6 +204,7 @@ final class AppModel {
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
         notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
+        configureAchievements()
         if !uiTesting {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
@@ -188,35 +215,49 @@ final class AppModel {
             gtgDayActivity.isEnabled = { false }
         }
         if let activeSession { resumeLiveWorkout(activeSession) }
+        Perf.signposter.endInterval("launch", launch)
     }
 
     // MARK: - Lifecycle
 
     @ObservationIgnored private var refreshInFlight: Task<Void, Never>?
-    /// When a refresh last completed (successfully or not), and for which account.
-    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID)?
+    /// When a refresh last completed (successfully or not), for which account, and whether it was a full (foreground)
+    /// one.
+    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID, full: Bool)?
     /// Refreshes run (tests check launch's triggers share one).
     @ObservationIgnored private(set) var refreshesRun = 0
+    /// What the last refresh ran (tests check a background one skips the foreground-only work).
+    @ObservationIgnored private(set) var lastRefreshScope: RefreshScope?
+    /// False only while the app runs in the background (a BGAppRefresh, a HealthKit delivery, a notification action
+    /// or a launch in the background): a refresh then does only what the background needs (`RefreshScope`).
+    /// `.inactive` counts as foreground: a cold launch's first refresh runs before the scene turns active, and must
+    /// not be trimmed and then repeated. UI tests (and unit tests, unless they set it) count as foreground.
+    @ObservationIgnored var appIsInForeground: @MainActor () -> Bool = { UIApplication.shared.applicationState != .background }
     /// A plain refresh this soon after the last one stands down: launch calls it from sign-in, activation and the Health
     /// import within a second.
     static let refreshDebounce: TimeInterval = 10
 
     /// Called when signed in and whenever the app becomes active. A plain call joins a refresh in flight, or stands down
     /// when one finished within `refreshDebounce`; `force` (pull to refresh, Sync now) skips only the latter. A call
-    /// `afterLocalChange` always runs: the sync engine queues its follow-up push.
+    /// `afterLocalChange` always runs: the sync engine queues its follow-up push. In the foreground, a background-scoped
+    /// refresh (in flight or just finished) does not stand in for a full one.
     func refresh(afterLocalChange: Bool = false, force: Bool = false) async {
         guard auth.userId != nil, syncEngine != nil else { return }
         if !afterLocalChange {
-            if let refreshInFlight {
+            while let refreshInFlight {
                 await refreshInFlight.value
-                return
+                guard appIsInForeground(), lastRefresh?.full == false else { return }
             }
-            if !force, let last = lastRefresh, last.userId == auth.userId,
+            if !force, let last = lastRefresh, last.userId == auth.userId, last.full || !appIsInForeground(),
                Date.now.timeIntervalSince(last.at) < Self.refreshDebounce { return }
-            let task = Task { @MainActor in await self.performRefresh(afterLocalChange: false) }
+            let task = Task { @MainActor in
+                await self.performRefresh(afterLocalChange: false)
+                // Same main-actor step as the end of the run: a caller resuming after this starts a new refresh
+                // instead of joining a finished one.
+                self.refreshInFlight = nil
+            }
             refreshInFlight = task
             await task.value
-            refreshInFlight = nil
         } else {
             await performRefresh(afterLocalChange: true)
         }
@@ -224,33 +265,65 @@ final class AppModel {
 
     private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
+        let scope = RefreshScope(appIsInForeground: appIsInForeground())
+        let signpost = Perf.signposter.beginInterval("refresh", id: Perf.signposter.makeSignpostID(),
+                                                     "\(scope == .full ? "full" : "background", privacy: .public)")
+        defer { Perf.signposter.endInterval("refresh", signpost) }
         refreshesRun += 1
-        defer { lastRefresh = (.now, userId) }
+        lastRefreshScope = scope
+        defer { lastRefresh = (.now, userId, scope == .full) }
         activeSession?.flushPendingEdits()   // typing waiting for its save goes into this run's store
         await claimStore(for: userId)
         ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
         do {
-            // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
-            async let referenceRefreshed = reference.refresh()
-            // Photos added offline upload here too, not only while the photos screen is open (before the sync, which
-            // pushes their rows).
-            await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
-            let report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
-            _ = try await referenceRefreshed
+            let report: SyncReport
+            if scope.includesForegroundWork {
+                // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
+                async let referenceRefreshed = reference.refresh()
+                // Photos added offline upload here too, not only while the photos screen is open (before the sync,
+                // which pushes their rows).
+                photoUploadPasses += 1
+                await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
+                report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+                _ = try await referenceRefreshed
+            } else {
+                // In the background only the sync: a new photo's row is not pushed until its bytes are uploaded, and
+                // the next foreground refresh uploads them and fetches the reference delta.
+                report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            }
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
             // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
-            // fetched while the plan-ready check runs.
-            async let recovery: Void = trainingState.refresh(afterPush: report.pushed > 0)
+            // fetched while the plan-ready check runs. Only the app shows it: the background leaves it to the next
+            // foreground refresh.
+            async let recovery: Void = refreshRecovery(scope, afterPush: report.pushed > 0)
             // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
             if !isUITesting { await notifications.detectPlanReady() }
             await recovery
         } catch {
-            lastSyncError = SyncStatusText.message(for: error)
+            // Cancelled (the background time ran out): not a failure to report; the next refresh picks it up.
+            if !Task.isCancelled { lastSyncError = SyncStatusText.message(for: error) }
         }
+    }
+
+    /// The background time is up (BGAppRefresh or a background-task assertion expired): stop the network work in
+    /// flight. A cancelled sync leaves its rows dirty, and the next sync sends them.
+    func cancelNetworkWork() {
+        refreshInFlight?.cancel()
+        syncEngine?.cancel()
+    }
+
+    /// Photo upload passes and recovery fetches run by refreshes (tests check the background skips them).
+    @ObservationIgnored private(set) var photoUploadPasses = 0
+    @ObservationIgnored private(set) var recoveryRefreshes = 0
+
+    private func refreshRecovery(_ scope: RefreshScope, afterPush: Bool) async {
+        guard scope.includesForegroundWork else { return }
+        recoveryRefreshes += 1
+        await trainingState.refresh(afterPush: afterPush)
     }
 
     func syncNow() async {
@@ -258,21 +331,45 @@ final class AppModel {
     }
 
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in
-    /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground.
+    /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground. It runs under a
+    /// background-task assertion, so leaving the app right after the edit does not cut the push off.
     func requestSync() {
-        Task { await refresh(afterLocalChange: true) }
+        pushInBackground(reason: "edit", reschedulesAfterPull: false)
     }
 
     // MARK: - Workouts
 
+    /// The live workout is minimised: the tabs show with the resume bar above the tab bar.
+    var isWorkoutMinimised: Bool {
+        guard let activeSession else { return false }
+        return activeSession.workout.id == minimisedWorkoutId
+    }
+
+    /// The live workout's full-screen cover is up.
+    var showsLiveWorkout: Bool { activeSession != nil && !isWorkoutMinimised }
+
+    /// ⌄ in the live workout's top bar: the cover goes, the workout, its rest and its Live Activity keep running.
+    /// Typing that waits for its save is saved now (the screen that would save it on leaving the app is gone).
+    func minimiseWorkout() {
+        activeSession?.flushPendingEdits()
+        minimisedWorkoutId = activeSession?.workout.id
+    }
+
+    /// The resume bar, a second Start, or the rest-over notification: the live workout full screen again.
+    func presentWorkout() {
+        minimisedWorkoutId = nil
+    }
+
+    /// With a workout already running, shows it instead.
     func startEmptyWorkout() {
-        guard activeSession == nil else { return }
+        guard activeSession == nil else { presentWorkout(); return }
         activeSession = try? WorkoutSession.startEmpty(profileId: todaysProfileId(), in: context)
         prepareRestTimer()
     }
 
+    /// With a workout already running, shows it instead.
     func startWorkout(routine: Routine) {
-        guard activeSession == nil else { return }
+        guard activeSession == nil else { presentWorkout(); return }
         activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: defaultRestS,
                                                   profileId: todaysProfileId(), in: context)
         prepareRestTimer()
@@ -283,14 +380,16 @@ final class AppModel {
     func finishActiveWorkout() -> WorkoutSummary? {
         guard let session = activeSession else { return nil }
         restTimer.skip()
+        achievements.end()
         let summary = try? session.finish()
         finishWorkoutActivity(session, summary: summary)
         if summary != nil, let planId = session.workout.plannedWorkoutId {
             PlanStatusReconciler.markDone(planId: planId, in: context)
             try? context.save()
         }
-        // If a sync is already running, its outbox predates the finish: queue a follow-up run.
-        Task { await refresh(afterLocalChange: true) }
+        // If a sync is already running, its outbox predates the finish: queue a follow-up run. Under a background-task
+        // assertion: the phone often goes back in the pocket right after Finish.
+        pushInBackground(reason: "workout-finish", reschedulesAfterPull: false)
         return summary
     }
 
@@ -300,6 +399,7 @@ final class AppModel {
 
     func discardActiveWorkout() {
         restTimer.skip()
+        achievements.end()
         workoutActivity.endAll()
         let planId = activeSession?.workout.plannedWorkoutId
         try? activeSession?.discard()
@@ -388,6 +488,7 @@ final class AppModel {
     private func resetAccountState() async {
         restTimer.skip()
         activeSession = nil
+        achievements.end()
         workoutActivity.endAll()
         gtgDayActivity.endAll()
         activityPrevious = [:]

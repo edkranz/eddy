@@ -40,7 +40,7 @@ struct AppShellTests {
         let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first)
         app.startWorkout(routine: routine)
         let session = try #require(app.activeSession)
-        app.startEmptyWorkout()                                  // ignored while one is running
+        app.startEmptyWorkout()                                  // shows the running one instead
         #expect(app.activeSession === session)
         let wex = try #require(session.exercises.first)
         let set = try #require(session.sets(for: wex).first)
@@ -52,6 +52,56 @@ struct AppShellTests {
         app.closeFinishedWorkout()
         #expect(app.activeSession == nil)
         #expect(try Workout.recentFinished(limit: 5, in: app.context).first?.name == UITestSeeder.routineName)
+    }
+
+    /// ⌄ hides the live workout behind the resume bar; the session, its sets and the rest keep running. Starting a
+    /// workout or the rest-over notification's route brings it back.
+    @Test func aMinimisedWorkoutKeepsRunningAndComesBack() throws {
+        let app = AppModel(uiTesting: true)
+        let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first)
+        app.startWorkout(routine: routine)
+        let session = try #require(app.activeSession)
+        #expect(app.showsLiveWorkout && !app.isWorkoutMinimised)
+
+        app.restTimer.start(seconds: 90, detail: "")
+        app.minimiseWorkout()
+        #expect(app.isWorkoutMinimised && !app.showsLiveWorkout)
+        #expect(app.activeSession === session)
+        #expect(app.restTimer.isActive)
+
+        app.presentWorkout()
+        #expect(app.showsLiveWorkout && !app.isWorkoutMinimised)
+
+        app.minimiseWorkout()
+        app.startWorkout(routine: routine)                      // a second start shows the running workout
+        #expect(app.activeSession === session)
+        #expect(app.showsLiveWorkout)
+
+        app.minimiseWorkout()
+        app.startEmptyWorkout()
+        #expect(app.activeSession === session && app.showsLiveWorkout)
+    }
+
+    @Test func aNewWorkoutIsNeverStartedMinimised() throws {
+        let app = AppModel(uiTesting: true)
+        app.startEmptyWorkout()
+        app.minimiseWorkout()
+        app.discardActiveWorkout()
+        #expect(!app.isWorkoutMinimised && !app.showsLiveWorkout)
+        app.startEmptyWorkout()
+        #expect(app.showsLiveWorkout && !app.isWorkoutMinimised)
+    }
+
+    @Test func minimisingSavesTypingThatWaitsForItsSave() throws {
+        let app = AppModel(uiTesting: true)
+        let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first)
+        app.startWorkout(routine: routine)
+        let session = try #require(app.activeSession)
+        let set = try #require(session.exercises.first.flatMap { session.sets(for: $0).first })
+        session.stage(set) { $0.reps = 7 }
+        #expect(session.hasPendingEdits)
+        app.minimiseWorkout()
+        #expect(!session.hasPendingEdits)
     }
 
     @Test func wipeRemovesUserDataButKeepsReference() throws {

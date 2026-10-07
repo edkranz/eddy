@@ -37,7 +37,7 @@ struct LogMeasurementSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     Picker("Metric", selection: $metric) {
                         ForEach(options, id: \.self) { option in
@@ -61,10 +61,11 @@ struct LogMeasurementSheet: View {
             .eddyForm()
             .navigationTitle("Log measurement")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.disabled(parsedValue == nil || selected == nil)
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
             .onAppear {
                 if metric.isEmpty { metric = currentStep?.criterion?.metric ?? options.first?.metric ?? "" }

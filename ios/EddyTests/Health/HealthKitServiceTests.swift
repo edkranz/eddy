@@ -20,6 +20,13 @@ import Testing
         #expect(!share.contains(HKQuantityType(.bodyMass)))
     }
 
+    /// Battery: workouts and weigh-ins wake the app at most hourly.
+    @Test func backgroundDeliveryIsHourly() {
+        let deliveries = HealthKitService.backgroundDeliveries
+        #expect(deliveries.map(\.type) == [HKObjectType.workoutType(), HKQuantityType(.bodyMass)])
+        #expect(deliveries.allSatisfy { $0.frequency == .hourly })
+    }
+
     @Test func anchorDecodingIsTolerant() {
         #expect(HealthKitService.decodeAnchor(nil) == nil)
         #expect(HealthKitService.decodeAnchor(Data([0x01, 0x02, 0x03])) == nil)

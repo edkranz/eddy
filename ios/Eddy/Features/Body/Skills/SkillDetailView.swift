@@ -55,9 +55,11 @@ struct SkillDetailView: View {
                 Menu {
                     Button("Pause goal", systemImage: "pause.circle") { pause() }
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    EddyBarKey { Image(systemName: "ellipsis") }
                 }
+                .accessibilityLabel("More")
             }
+            .eddyBarKeys()
         }
         .sheet(isPresented: $showingLog) {
             if let skill {

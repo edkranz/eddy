@@ -13,7 +13,7 @@ struct QuickAddSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection("Protein") {
                     HStack {
                         TextField("0", text: $proteinText)
@@ -32,7 +32,7 @@ struct QuickAddSheet: View {
             .navigationTitle("Quick add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         guard let protein else { return }
@@ -41,7 +41,8 @@ struct QuickAddSheet: View {
                     }
                     .disabled(protein == nil)
                     .accessibilityIdentifier("quick-add-confirm")
-                }
+                    .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
             .onAppear { focused = true }
         }

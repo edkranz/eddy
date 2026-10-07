@@ -66,8 +66,10 @@ export const NotificationPrefs = z.object({
     rest_alert_lead_s: int('live_workout.rest_alert_lead_s').default(0),
     /** Seconds the Live Activity's +/- rest buttons add or remove. */
     rest_adjust_s: int('live_workout.rest_adjust_s').default(15),
-    /** Minutes the finished-workout Live Activity stays on the lock screen. */
-    finished_dismiss_min: int('live_workout.finished_dismiss_min').default(15),
+    /** Minutes the finished-workout Live Activity stays on the lock screen (0 = it ends with the workout). */
+    finished_dismiss_min: int('live_workout.finished_dismiss_min').default(0),
+    /** A ticked set that beats the exercise's best: a toast in the app, a notification when ticked from the lock screen. */
+    personal_records: z.boolean().default(true),
   }).loose().prefault({}),
   gtg: z.object({
     enabled: z.boolean().default(true),
@@ -139,7 +141,8 @@ export const NotificationPrefsPatch = z.object({
     time_sensitive: nullable(z.boolean()).describe('Rest-over breaks through Focus when iOS allows it'),
     rest_alert_lead_s: nullable(int('live_workout.rest_alert_lead_s')).describe(`Seconds before the rest ends to alert (${rangeDescription('live_workout.rest_alert_lead_s')})`),
     rest_adjust_s: nullable(int('live_workout.rest_adjust_s')).describe(`Seconds the Live Activity rest buttons add or remove (${rangeDescription('live_workout.rest_adjust_s')})`),
-    finished_dismiss_min: nullable(int('live_workout.finished_dismiss_min')).describe(`Minutes the finished-workout Live Activity stays (${rangeDescription('live_workout.finished_dismiss_min')})`),
+    finished_dismiss_min: nullable(int('live_workout.finished_dismiss_min')).describe(`Minutes the finished-workout Live Activity stays (${rangeDescription('live_workout.finished_dismiss_min')}; 0 = it ends with the workout)`),
+    personal_records: nullable(z.boolean()).describe('Celebrate personal records during workouts: an in-app toast, or a notification when the set is ticked from the lock screen'),
   }).strict().optional(),
   gtg: z.object({
     enabled: nullable(z.boolean()).describe('GTG prompts on every device'),

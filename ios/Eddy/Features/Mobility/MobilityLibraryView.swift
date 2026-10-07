@@ -14,11 +14,16 @@ struct MobilityLibraryView: View {
     var body: some View {
         List(templates) { template in
             VStack(alignment: .leading, spacing: 8) {
-                Text(template.name).font(.eddy(.headline))
-                Text(template.description).font(.eddy(.body)).foregroundStyle(.ink2)
-                if let m = minutes[template.id] {
-                    Text("\(m) min").font(.eddy(.caption)).foregroundStyle(.ink2)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(template.name).font(.eddy(.headline))
+                    Spacer(minLength: 8)
+                    if let m = minutes[template.id] {
+                        Text("\(m) min").font(.eddy(.caption)).foregroundStyle(.ink2)
+                    }
                 }
+                // Two lines of the description; VoiceOver reads all of it.
+                Text(template.description).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
+                    .accessibilityLabel(template.description)
                 HStack(spacing: 6) {
                     EddyButton("Start") {
                         start(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))

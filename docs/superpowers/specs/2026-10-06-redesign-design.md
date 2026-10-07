@@ -199,7 +199,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - Replaces `.borderedProminent` ×10.
 
 ### 7.2 Outline button (secondary)
-- 1 pt `ink` border, transparent fill, `ink` label in the same style (`[ SKIP ]`, `[−15]`, `[DISCARD]`).
+- 1 pt `ink` border, transparent fill, `ink` label in the same style (`[ SKIP ]`, `[−15]`, the live workout's `[⌄]`).
 - Pressed: fill `cell`.
 - Paired with an inverse button in a 1.5fr / 1fr grid with a 6 pt gap (`EddyButtonPair`). The row is as tall as the
   taller button; at accessibility sizes the two stack, full width, and a label may take two lines.
@@ -269,6 +269,10 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   superset's leading bracket turns `inverseFg` on it.
 - **Future sets:** `ink2` placeholders.
 - **Done sets:** the green checkbox.
+- **After a tick:** the list scrolls the next set (the Live Activity's cursor: round-robin in a superset, per-side rows
+  together) to the middle of the screen, animated unless Reduce Motion is on. Unticking doesn't scroll.
+- **Number fields:** focus puts the cursor after the value, wherever the tap landed (`NumericField`, every row,
+  the inverse one included), so the next digit extends it.
 - **Swipe-to-delete:** stays as it is.
 - **Add set:** `[+] ADD SET` in `label` `ink`.
 
@@ -278,7 +282,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - A `rule` hairline on top and the `paper` background.
 - Built per decision 1a (§13): a `TabView(selection:)` keeps each tab's state with the system bar hidden
   (`.toolbar(.hidden, for: .tabBar)`), and `EddyTabBar` sits in each tab's bottom safe area (hidden while the keyboard
-  is up). Only the selected tab is on screen, so a tab's `.task` and `.onAppear` run again when it comes back.
+  is up), under the minimised live workout's resume bar. Only the selected tab is on screen, so a tab's `.task` and `.onAppear` run again when it comes back.
 - Re-tapping the selected tab pops it to its root, or scrolls it to the top when it is already there. The tab's own
   state (Train's segment, History's month) is kept.
 - Accessibility: the bar has the tab bar trait, the active tab the selected trait; labels stop growing at xxxLarge and
@@ -295,10 +299,14 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   - a 3 pt `ink` elapsed bar and a triangle marker.
 - Buttons: `[−15]` and `[+15]` outline, `[SKIP]` inverse.
 - Replaces `RestTimerBar`'s `.bar` material and `.bordered` buttons.
+- **Keyboard:** the panel never rides up on the keyboard. While a set is being typed it stays at the bottom, under the
+  keyboard, and the set list keeps the whole space above the keyboard. The first scroll puts the keyboard away
+  (`.scrollDismissesKeyboard(.immediately)`, also in the routine editor), and so does ticking a set, so the rest it
+  starts shows.
 
 ### 7.11 Status tag and warnings
 - Status tag: inverse, `micro`, 2 × 6 padding: PLANNED, IN PROGRESS, DONE, SKIPPED. Skipped uses an outline instead of
-  inverse.
+  inverse; Done takes the ticked checkbox's `check` fill with `checkMark` text (§7.3), so a finished plan reads green.
 - Warnings: `body` `ink` with a leading `!` in a 1 pt square (14 pt, growing with Dynamic Type). No orange.
 
 ### 7.12 Live Activities (`ios/EddyWidgets`, from the notifications branch)
@@ -377,11 +385,21 @@ Top to bottom:
 7. **Protein**: a `stat`-sized number with an `ink` gauge.
 
 ### Live workout (`Features/Workout/LiveWorkoutView.swift`, `SetRowView.swift`)
-- **Top bar:** `[DISCARD]` outline, "PUSH A" `label`, `[FINISH]` inverse.
+- **Top bar:** `[⌄]` outline ("Minimise workout") and the workout's `···` menu (Add exercise, Reorder exercises, and
+  Discard workout behind its confirmation), "PUSH A" `label`, `[FINISH]` inverse.
+- **Minimised:** `[⌄]` takes the full-screen workout down while it keeps running (the clock, the rest timer and the
+  Live Activity carry on). Every tab then shows a resume bar above the tab bar, hidden with it while the keyboard is
+  up: `paper` under a 1 pt `ink` rule, the name in `label`, the workout clock in `caption` `ink2`, "REST" and the
+  countdown in `data` while resting, and a `⌃`. Both clocks are system timer texts, so nothing redraws per second.
+  Tapping the bar brings the workout back; so do Start on a routine or an empty workout while one runs, and the
+  rest-over notification (`AppRoute.liveWorkout`). A workout that starts is never minimised (`AppModel.minimisedWorkoutId`
+  names the one that was).
 - **Telemetry strip:** Time, Vol kg, Sets, Ex.
 - **Per exercise:** an exercise block with the name in `headline` and "Next target 65 kg × 6 · rest 2:00" in
   `caption`, then the set table (§7.8).
 - **Rest panel** (§7.10) at the bottom.
+- **Finish:** finishes at once when every set is ticked. Otherwise it asks, counting what would be dropped ("2 sets
+  aren't ticked. Unticked sets are discarded."); a workout with no sets asks too (`FinishCheck`).
 
 ### Body → Recovery (`Features/Body/Recovery/RecoveryView.swift`)
 - `display` "Recovery": the Body tab's large title names the chosen segment (Recovery, Measurements, Photos).
@@ -438,7 +456,7 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
 - **Dynamic Type.** Mono text is about 15% wider than SF Pro. At accessibility sizes:
   - the set table reflows each set to two lines (§7.8);
   - button pairs stack, and button labels may wrap to two lines;
-  - the live workout's top bar puts the workout name on its own line above `[DISCARD]` and `[FINISH]`;
+  - the live workout's top bar puts the workout name on its own line above `[⌄]`, `···` and `[FINISH]`;
   - the rest panel puts `[SKIP]` on its own line under `[−15]` `[+15]`.
   - A button pair whose labels don't fit side by side (the stretch dose's "Start <routine>") stacks at any size.
 - **Reduce Motion** removes the checkbox pop and draw, the timer animations and the gauge fills.
@@ -460,3 +478,42 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
 5. **The bright current-set row in Dark.** It is an ink (near-white) block. Keep it, or use `ink2` for a softer block
    in Dark only?
 6. **App icon and sign-in wordmark** in Grey Ledger: in scope or later?
+
+## 14. Ledger depth (2026-10-07)
+
+The user keeps Grey Ledger (mono, papers, ink, uppercase micro labels, the inverse current set) but found it flat and
+cluttered. Approved direction: mockup v2 ("more cards, same Book look").
+
+**Depth tokens** (`EddyPalette.Depth`, every theme): the paper goes one step deeper and sections sit on a lighter
+`card` with a 1 pt `cardEdge`, a 1 pt `cardPrint` edge under it and one soft shadow (`shadow` × `shadowOpacity`, 5 pt
+blur, 3 pt down). Keys print a hard 2 pt offset shadow: `keyShadow` under ink (primary) keys, `keyEdge` (border and
+shadow) for secondary keys and the checkbox, `checkShadow` under a ticked box. On inverse blocks keys and fields use
+`inverseRaised` faces with `inverseKeyShadow`; text on inverse is `inverseText` (the card on Book and Light, the paper on
+Dark). Inputs get a `field` face. Increase Contrast draws `cardEdge` and `cardPrint` in `ink2`.
+
+| | Book | Light | Dark |
+|---|---|---|---|
+| paper | `#E8DFCC` | `#E1E3E3` | `#0C0D0E` |
+| card | `#F8F3E7` | `#F6F7F7` | `#18191B` |
+| cardEdge / cardPrint | `#DCD0BA` / `#CDBFA6` | `#D3D6D7` / `#C3C7C9` | `#2E3134` / `#000000` |
+| shadow | ink at 9% | ink at 8% | black at 45% |
+| keyShadow / keyEdge | `#8F806D` / ink | `#7C8083` / ink | `#6B7074` / `#9DA2A5` |
+| field / inverseRaised | `#EFE6D4` / `#3A2F25` | `#ECEDEE` / `#2A2C2E` | `#202225` / `#C9CCCD` |
+
+**Shapes.** Cards and tiles 4 pt corners, keys 3 pt, tags 2 pt, the floating rest card 6 pt (`EddyRadius`); radii and
+shadows stay in `Core/Design` and `Shared/Design` (the design check still bans them elsewhere).
+
+**Components.** `EddySection` is a card (`EddyCard`); `EddySummaryGrid` draws stat tiles; List and Form sections are
+square card groups (`eddyRows`: card fill and side edges per row, the section separators close the top in `cardEdge`
+and the bottom in `cardPrint`; Forms are plain Lists because iOS 26 rounds every Form section). Buttons, chips, the
+checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`, no glass) and `[+ ADD SET]`
+(dashed) are keys; pressed, the face drops onto its shadow, or darkens under Reduce Motion. `EddyStatusTag` gains a
+green DONE tone. The live workout draws one card per exercise across its rows (`EddyCardPiece`; supersets carry a 3 pt
+ink rule) and the rest timer is a floating inverse card with a thin progress bar (no ruler). Live Activities sit on the
+card colour with key blocks; their sizes are unchanged.
+
+**Copy cut.** Today: the plan's rationale (now on the plan's page, opened from its name), "Recovering: …", "As of …",
+"7-day avg", "Log your weight to set a target", GTG's "· N per set", "reps today" and "3 of 15"; Recovery: the As-of
+tile and line, "Tap a muscle · pinch to zoom · double-tap to reset" (now the map's VoiceOver hint); the rest card's long
+"Next: …" line (now "next Bench Press · set 2/3"); long Settings and Notifications footers. Stale recovery data still
+shows its warning; VoiceOver keeps the full counts.

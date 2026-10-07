@@ -28,7 +28,8 @@ struct RootView: View {
                         // The notification explanation waits until Health onboarding is done.
                         HealthOnboardingView().notificationPrimer(presents: false).environment(app)
                     }
-                    .fullScreenCover(isPresented: Binding(get: { app.activeSession != nil }, set: { _ in })) {
+                    // Up while a workout runs, unless it was minimised (⌄): then the tabs show its resume bar.
+                    .fullScreenCover(isPresented: Binding(get: { app.showsLiveWorkout }, set: { _ in })) {
                         if let session = app.activeSession {
                             LiveWorkoutView(session: session)
                                 .environment(app)
@@ -65,22 +66,20 @@ struct RootView: View {
                     if app.auth.userId != nil { await app.health.importAndSync() }
                 }
             case .background:
-                if app.health.hasRequestedAuthorization || app.hasActiveGTGPrograms || app.watchesForPlans {
-                    BackgroundRefresh.schedule()
-                }
+                if app.needsBackgroundRefresh { BackgroundRefresh.schedule() }
             default:
                 break
             }
         }
     }
 
-    /// A notification tap (spec §10.2): the live workout shows itself while open.
+    /// A notification tap (spec §10.2). The rest-over alert brings a minimised live workout back.
     private func follow(_ route: AppRoute) {
         switch route {
         case .today:
             tab = .today
         case .liveWorkout:
-            break
+            app.presentWorkout()
         case .gtgProgram(let id):
             tab = .today
             routedProgram = try? GTGProgram.find(id: id, in: app.context)
@@ -108,10 +107,11 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 
 /// The five tabs under Grey Ledger's flat bar (spec §7.9, decision 1a): a `TabView` keeps each tab's state, and only the
 /// selected tab is on screen (its `.task`s and `.onAppear`s run again when it comes back). The system tab bar is hidden
-/// and `EddyTabBar` sits in each tab's bottom safe area. Tapping the selected tab again pops it to its root, or scrolls
-/// it to the top when it is already there (`EddyTabStack`).
+/// and `EddyTabBar` sits in each tab's bottom safe area, under the minimised workout's resume bar. Tapping the selected
+/// tab again pops it to its root, or scrolls it to the top when it is already there (`EddyTabStack`).
 struct MainTabView: View {
     @Binding var selection: AppTab
+    @Environment(AppModel.self) private var app
     /// Counts re-taps of each tab.
     @State private var reselects: [AppTab: Int] = [:]
     @State private var keyboardShown = false
@@ -123,9 +123,15 @@ struct MainTabView: View {
                     .environment(\.eddyTabReselect, reselects[tab, default: 0])
                     .toolbar(.hidden, for: .tabBar)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        // The bar would ride up on the keyboard: hide it while one is shown.
+                        // The bars would ride up on the keyboard: hide them while one is shown.
                         if !keyboardShown {
-                            EddyTabBar(selection: $selection) { reselects[$0, default: 0] += 1 }
+                            VStack(spacing: 0) {
+                                if app.isWorkoutMinimised, let session = app.activeSession {
+                                    WorkoutResumeBar(name: session.workout.name, startedAt: session.workout.startedAt,
+                                                     rest: app.restTimer.state) { app.presentWorkout() }
+                                }
+                                EddyTabBar(selection: $selection) { reselects[$0, default: 0] += 1 }
+                            }
                         }
                     }
                     .tag(tab)
@@ -212,7 +218,8 @@ extension View {
     }
 }
 
-/// Text-only tabs in `micro`; the active tab is an inverse block. A `rule` hairline on top, paper behind.
+/// Text-only tabs in `micro`; the active tab is an inverse block. The bar is a card sheet with its edge on top and a
+/// soft shadow cast up over the screen (Ledger depth).
 struct EddyTabBar: View {
     @Binding var selection: AppTab
     /// The selected tab was tapped again (back to its root).
@@ -232,7 +239,11 @@ struct EddyTabBar: View {
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(active ? palette.inverseFg : palette.ink2)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(active ? palette.inverseBg : Color.clear)
+                        .background {
+                            if active {
+                                EddyShape.tag.fill(palette.inverseBg)
+                            }
+                        }
                         .frame(minHeight: EddyLayout.minTap)
                         .contentShape(Rectangle())
                 }
@@ -247,8 +258,7 @@ struct EddyTabBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 8)
         .padding(.top, 2)
-        .background(palette.paper)
-        .overlay(alignment: .top) { EddyRule(.rule) }
+        .background { EddyBarSurface(edge: .top).ignoresSafeArea(edges: .bottom) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
         .accessibilityIdentifier("tabBar")

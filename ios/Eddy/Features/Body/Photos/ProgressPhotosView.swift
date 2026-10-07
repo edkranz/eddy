@@ -53,11 +53,15 @@ struct ProgressPhotosView: View {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Label("Add photo", systemImage: "plus")
                 }
+                .eddyBarKey()
             }
+            .eddyBarKeys()
             ToolbarItem(placement: .bottomBar) {
                 Button("Compare (\(selection.count)/2)") { comparing = true }
+                    .eddyBarKey(.primary)
                     .disabled(selection.count != 2)
             }
+            .eddyBarKeys()
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }

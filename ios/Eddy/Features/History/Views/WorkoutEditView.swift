@@ -32,7 +32,7 @@ struct WorkoutEditView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection("Workout") {
                     TextField("Name", text: $name)
                     DatePicker("Started", selection: $startedAt)
@@ -58,8 +58,8 @@ struct WorkoutEditView: View {
             .navigationTitle("Edit workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.eddyBarKey(.primary) }.eddyBarKeys()
             }
             .task { load() }
         }

@@ -82,8 +82,12 @@ struct ExerciseListContent: View {
             ranked = (q, ids)
         }
         .toolbar {
-            Button { creating = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("New custom exercise")
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { creating = true } label: { Image(systemName: "plus") }
+                    .eddyBarKey()
+                    .accessibilityLabel("New custom exercise")
+            }
+            .eddyBarKeys()
         }
         .sheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }
@@ -92,20 +96,20 @@ struct ExerciseListContent: View {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
+            HStack(spacing: 8) {
                 Menu {
                     Button("Any muscle") { query.muscle = nil }
                     ForEach(muscles) { m in Button(m.name) { query.muscle = m.id } }
-                } label: { chip(query.muscle.flatMap { id in muscles.first { $0.id == id }?.name } ?? "Muscle") }
+                } label: { chip(query.muscle.flatMap { id in muscles.first { $0.id == id }?.name } ?? "Muscle", isSet: query.muscle != nil) }
                 Menu {
                     Button("Any equipment") { query.equipment = nil }
                     Button("Bodyweight") { query.equipment = EquipmentCatalog.bodyweightFilter }
                     ForEach(EquipmentCatalog.all, id: \.self) { e in Button(EquipmentCatalog.title(e)) { query.equipment = e } }
-                } label: { chip(query.equipment.map(EquipmentCatalog.title) ?? "Equipment") }
+                } label: { chip(query.equipment.map(EquipmentCatalog.title) ?? "Equipment", isSet: query.equipment != nil) }
                 Menu {
                     Button("Any category") { query.category = nil }
                     ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.title) { query.category = c } }
-                } label: { chip(query.category?.title ?? "Category") }
+                } label: { chip(query.category?.title ?? "Category", isSet: query.category != nil) }
                 if query != ExerciseQuery(text: query.text) {
                     Button("Clear") { query = ExerciseQuery(text: query.text) }.font(.eddy(.body))
                 }
@@ -113,13 +117,9 @@ struct ExerciseListContent: View {
         }
     }
 
-    /// A filter chip: `label` text in a 1 pt hairline square.
-    private func chip(_ title: String) -> some View {
-        Text(title).eddyText(.label)
-            .foregroundStyle(.ink)
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .overlay { Rectangle().strokeBorder(.hairline, lineWidth: EddyStroke.frame) }
-            .frame(minHeight: EddyLayout.minTap)
+    /// A filter chip: a chip key (inverse while the filter is set).
+    private func chip(_ title: String, isSet: Bool = false) -> some View {
+        EddyChipBody(label: Text(title), isSelected: isSet)
     }
 }
 
@@ -162,7 +162,7 @@ struct ExercisePickerView: View {
             }
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }
         }
     }
 }

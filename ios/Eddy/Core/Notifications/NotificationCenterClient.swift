@@ -66,8 +66,15 @@ final class SystemNotificationCenterClient: NotificationCenterClient {
     func deliveredIdentifiers() async -> [String] { await center.deliveredNotifications().map(\.request.identifier) }
     func deliveredRequests() async -> [UNNotificationRequest] { await center.deliveredNotifications().map(\.request) }
     func add(_ request: UNNotificationRequest) async { try? await center.add(request) }
-    func removePending(_ ids: [String]) { center.removePendingNotificationRequests(withIdentifiers: ids) }
-    func removeDelivered(_ ids: [String]) { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    // Most reschedules have nothing to remove: no XPC call for an empty list.
+    func removePending(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+    func removeDelivered(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+    }
     func categories() async -> Set<UNNotificationCategory> { await center.notificationCategories() }
     func setCategories(_ categories: Set<UNNotificationCategory>) { center.setNotificationCategories(categories) }
 }

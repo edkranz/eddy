@@ -56,19 +56,27 @@ extension View {
         modifier(EddyScreenModifier())
     }
 
-    /// A plain List in Grey Ledger: no cards, hairline rows on paper (spec §7.5).
+    /// A plain List in Grey Ledger: each section a card group inset from the screen edges (Ledger depth).
     func eddyList() -> some View {
-        listStyle(.plain).eddyScreen()
+        listStyle(.plain).eddyScreen().eddyCardColumn()
     }
 
-    /// A Form or grouped List that keeps its grouped structure but draws no cards: rows sit on the paper.
+    /// A settings-style List (what was a Form): each section a card group inset from the screen edges. Drawn plain:
+    /// iOS 26 rounds grouped sections (and every Form) with a large radius the ledger doesn't use, so screens use a
+    /// List rather than a Form.
     func eddyForm() -> some View {
-        eddyScreen()
+        listStyle(.plain).eddyScreen().eddyCardColumn()
     }
 
-    /// List rows on paper with hairline separators. Apply to a `Section` or `ForEach` inside a List or Form.
+    /// List rows as a card group: card fill with side edges, hairline separators between rows, the card edge above
+    /// the first row and the print edge under the last. Apply to a `Section` or `ForEach` inside a List or Form.
     func eddyRows() -> some View {
         modifier(EddyRowsModifier())
+    }
+
+    /// Narrows a List's rows to the card column (`cardMargin` from the screen edges).
+    func eddyCardColumn() -> some View {
+        contentMargins(.horizontal, EddyLayout.cardMargin, for: .scrollContent)
     }
 }
 
@@ -87,9 +95,26 @@ struct EddyRowsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .listRowBackground(palette.paper)
+            // Separators run edge to edge inside the card, so the section's top and bottom ones close it.
+            .alignmentGuide(.listRowSeparatorLeading) { _ in -EddyLayout.gutter * 2 }
+            .listRowBackground(EddyCardRowFill())
             .listRowSeparatorTint(palette.hairline)
-            .listSectionSeparatorTint(palette.hairline)
+            .listSectionSeparator(.visible)
+            .listSectionSeparatorTint(palette.cardEdge, edges: .top)
+            .listSectionSeparatorTint(palette.cardPrint, edges: .bottom)
+    }
+}
+
+/// A card group row's background: the card fill between 1 pt side edges. The system draws the top and bottom edges
+/// (section separators) and the separators between rows.
+struct EddyCardRowFill: View {
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        palette.card
+            .overlay(alignment: .leading) { palette.cardEdge.frame(width: 1) }
+            .overlay(alignment: .trailing) { palette.cardEdge.frame(width: 1) }
+            .accessibilityHidden(true)
     }
 }
 

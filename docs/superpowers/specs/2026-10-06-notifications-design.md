@@ -270,7 +270,8 @@ precedent.
     "time_sensitive": true,                          // rest-over breaks through Focus
     "rest_alert_lead_s": 0,                          // 0..30: fire the rest-over alert this early
     "rest_adjust_s": 15,                             // 5..60: the +/- rest step (Live Activity and rest bar)
-    "finished_dismiss_min": 15                       // 0..240: how long the finished Live Activity stays
+    "finished_dismiss_min": 0,                       // 0..240: how long the finished Live Activity stays (0: it ends with the workout)
+    "personal_records": true                         // PR toast in the app; notification when ticked from the lock screen
   },
   "gtg": {
     "enabled": true,
@@ -391,7 +392,7 @@ The plan fields have their own migration (§6.2).
 │ Reminder snooze                            15 min [−+]  │
 │ Rest alert early by                    At the end [−+]  │
 │ Rest +/− buttons                             15 s [−+]  │
-│ Keep finished workout                      15 min [−+]  │
+│ Remove finished workout               Immediately [−+]  │  then "After 5 min" … "After 240 min"
 │ GTG hold before session                       4 h [−+]  │
 │ GTG resume after start                        2 h [−+]  │
 │ GTG snooze                                 15 min [−+]  │
@@ -819,7 +820,8 @@ A pure `WorkoutActivityState.make(session:cursor:timer:formatter:)` builds the s
 - **Rest over.** While resting, `staleDate = restEndsAt`. When the content goes stale the widget shows "Go". The "Rest
   over" notification supplies the sound.
 - **End.**
-  - On finish: a final state, then dismissal `live_workout.finished_dismiss_min` (default 15) minutes later.
+  - On finish: a final state, ended with dismissal `.immediate` when `live_workout.finished_dismiss_min` is 0 (the
+    default), else `.after` that many minutes.
   - On discard or sign-out: immediately.
 - **Reconcile.** Runs at launch, when the app becomes active, and inside every intent.
   - With no active workout, end every activity.
@@ -1245,7 +1247,8 @@ rows pulled by an older build get the columns. Older builds keep their fixed gri
 - **`didReceive`** routes by category prefix:
   - `GTG_PROMPT*` → the GTG flow, plus Snooze;
   - `PLAN_REMINDER` → Start, In 15 min, or Skip today (`PLAN_REMINDER.day_before`: In 15 min or Skip);
-  - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`.
+  - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`;
+    `.liveWorkout` brings a minimised live workout back full screen.
 - **`willPresent`**, in the foreground:
   - GTG prompts show a banner with sound;
   - rest-over, reminders, plan-ready and hold notes are hidden.

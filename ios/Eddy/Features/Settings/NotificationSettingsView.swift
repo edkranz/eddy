@@ -38,7 +38,7 @@ struct NotificationSettingsView: View {
         let prefs = settings.notificationPrefs
         let permission = app.permissions.snapshot
         let activitiesOff = !app.permissions.liveActivitiesEnabled
-        return Form {
+        return List {
             PermissionBanner(snapshot: permission, request: { Task { await app.permissions.request() } }, openSettings: openSettings)
 
             if TimeZone.current.identifier != settings.timezone {
@@ -65,7 +65,7 @@ struct NotificationSettingsView: View {
                 } header: {
                     EddyListHeader("Workouts")
                 } footer: {
-                    Text("Reminders are sent for planned workouts that have a start time and a reminder. Claude sets them when it plans; change them on the plan in Today. Plan ready tells you when Claude writes today's or tomorrow's plan.")
+                    Text("Reminders need a start time on the plan.")
                 }
 
                 EddyListSection {
@@ -79,6 +79,8 @@ struct NotificationSettingsView: View {
                     if permission.timeSensitiveSupported, prefs.restAlert != .off {
                         Toggle("Break through Focus", isOn: bind(store, prefs, \.timeSensitive))
                     }
+                    Toggle("Personal records", isOn: bind(store, prefs, \.personalRecords))
+                        .accessibilityIdentifier("personalRecords")
                 } header: {
                     EddyListHeader("Live workout")
                 } footer: {
@@ -111,7 +113,7 @@ struct NotificationSettingsView: View {
         } else if permission.timeSensitiveSupported, permission.canSchedule, !permission.timeSensitive {
             Text("Time Sensitive is off in iOS Settings, so the rest-over alert waits for Focus.")
         } else {
-            Text("The Live Activity shows the next set and the rest countdown on the lock screen, with Done set, Skip and Pause.")
+            Text("The next set and rest on the lock screen, and a cheer when a set beats your best.")
         }
     }
 
@@ -165,9 +167,10 @@ struct NotificationSettingsView: View {
                     step: 5, text: prefs.restAlertLeadS == 0 ? "At the end" : "\(prefs.restAlertLeadS) s")
             stepper("Rest +/− buttons", value: bind(store, prefs, \.restAdjustS), range: NotificationPrefs.Range.restAdjustS,
                     step: 5, text: "\(prefs.restAdjustS) s")
-            stepper("Keep finished workout", value: bind(store, prefs, \.finishedDismissMin),
+            // The finished workout's Live Activity: gone with the workout (0, the default), or kept a while.
+            stepper("Remove finished workout", value: bind(store, prefs, \.finishedDismissMin),
                     range: NotificationPrefs.Range.finishedDismissMin, step: 5,
-                    text: prefs.finishedDismissMin == 0 ? "Remove at once" : "\(prefs.finishedDismissMin) min")
+                    text: prefs.finishedDismissMin == 0 ? "Immediately" : "After \(prefs.finishedDismissMin) min")
             stepper("GTG hold before session", value: bind(store, prefs, \.gtgPauseLeadH), range: NotificationPrefs.Range.pauseLeadH,
                     step: 1, text: "\(prefs.gtgPauseLeadH) h")
             stepper("GTG resume after start", value: bind(store, prefs, \.gtgResumeAfterH), range: NotificationPrefs.Range.resumeAfterH,
@@ -179,7 +182,7 @@ struct NotificationSettingsView: View {
         } header: {
             EddyListHeader("Timing")
         } footer: {
-            Text("The suggested reminder pre-fills a plan's \"Time and reminder…\"; a reminder Claude set on the plan always wins. iOS keeps at most 64 notifications waiting, so far-ahead GTG prompts are topped up when you open Eddy.")
+            Text("A reminder Claude set on a plan always wins.")
         }
     }
 
@@ -281,7 +284,7 @@ private struct GTGDefaultWindowView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection {
                 DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
                 DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)

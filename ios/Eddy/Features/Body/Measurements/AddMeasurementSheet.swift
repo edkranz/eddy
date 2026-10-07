@@ -19,7 +19,7 @@ struct AddMeasurementSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     Picker("Measurement", selection: $kind) {
                         ForEach(MeasurementKind.allCases) { Text($0.title).tag($0) }
@@ -41,10 +41,11 @@ struct AddMeasurementSheet: View {
             .navigationTitle("Add measurement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.disabled(MeasureUnits.parse(text) == nil)
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
         }
     }

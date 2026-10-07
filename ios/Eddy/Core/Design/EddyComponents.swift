@@ -1,7 +1,8 @@
 import Charts
 import SwiftUI
 
-// Grey Ledger components (spec §7). Ink on paper: no shadows, no radius, rules and whitespace do the grouping.
+// Grey Ledger components (spec §7) with the Ledger depth pass (§14): sections are cards on a deeper paper, pressable
+// things are keys with a hard offset print shadow. Corners stay square-ish (≤ 4 pt); every shadow is static.
 
 extension EnvironmentValues {
     /// True inside an inverse block (the live workout's current set): inputs and glyphs draw in `inverseFg`.
@@ -92,8 +93,10 @@ enum EddyButtonSize: Sendable {
     case small
 }
 
-/// The inverse (primary) and outline (secondary) buttons. Pressed: primary fills `ink2`, secondary fills `cell`.
-/// Disabled: primary fills `muted`, secondary draws a `muted` outline.
+/// The keys: primary is a solid ink face over a hard 2 pt offset print shadow, secondary a `cell` face with a 1.5 pt
+/// ink border over the same offset. Pressed, the face drops onto its shadow (Reduce Motion: it darkens instead).
+/// Disabled keys are flat: primary `muted`, secondary a `muted` border. On an inverse block (the rest card) the faces
+/// flip: primary is the light sheet, secondary a raised ink face.
 struct EddyButtonStyle: ButtonStyle {
     var kind: EddyButtonKind = .primary
     var size: EddyButtonSize = .regular
@@ -102,6 +105,35 @@ struct EddyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         EddyButtonBody(label: configuration.label, isPressed: configuration.isPressed, kind: kind, size: size,
                        fullWidth: fullWidth)
+    }
+}
+
+/// A key's colours for its kind, state and surroundings (pure, so tests can check them).
+struct EddyKeyColors: Equatable {
+    var face: Color
+    var border: Color?
+    var shadow: Color
+    var foreground: Color
+
+    static func resolve(_ kind: EddyButtonKind, palette: EddyPalette, isEnabled: Bool, isPressed: Bool,
+                        reduceMotion: Bool, onInverse: Bool) -> EddyKeyColors {
+        let darken = EddyKeyPress.darkensFace(isPressed: isPressed, reduceMotion: reduceMotion)
+        switch (kind, onInverse) {
+        case (.primary, false):
+            return EddyKeyColors(face: !isEnabled ? palette.muted : darken ? palette.ink2 : palette.inverseBg,
+                                 border: nil, shadow: palette.keyShadow, foreground: palette.inverseFg)
+        case (.secondary, false):
+            return EddyKeyColors(face: darken ? palette.hairline : palette.cell,
+                                 border: isEnabled ? palette.keyEdge : palette.muted, shadow: palette.keyEdge,
+                                 foreground: isEnabled ? palette.ink : palette.ink2)
+        case (.primary, true):
+            return EddyKeyColors(face: !isEnabled ? palette.muted : darken ? palette.cell : palette.inverseFg,
+                                 border: nil, shadow: palette.keyShadow, foreground: palette.ink)
+        case (.secondary, true):
+            return EddyKeyColors(face: darken ? palette.muted : palette.inverseRaised, border: palette.muted,
+                                 shadow: palette.inverseKeyShadow,
+                                 foreground: isEnabled ? palette.inverseFg : palette.muted)
+        }
     }
 }
 
@@ -115,9 +147,15 @@ private struct EddyButtonBody<Label: View>: View {
     @Environment(\.eddyPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.eddyButtonFillsHeight) private var fillsHeight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.eddyOnInverse) private var onInverse
 
     var body: some View {
         let small = size == .small
+        let depth = EddyDepthMetrics.keyOffset
+        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: reduceMotion)
+        let colors = EddyKeyColors.resolve(kind, palette: palette, isEnabled: isEnabled, isPressed: isPressed,
+                                           reduceMotion: reduceMotion, onInverse: onInverse)
         label
             .eddyText(small ? .label : .button, weight: .extraBold)
             // Accessibility sizes: a label may take a second line rather than be cut off.
@@ -125,33 +163,49 @@ private struct EddyButtonBody<Label: View>: View {
             .multilineTextAlignment(.center)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, small ? 10 : 14)
-            .padding(.vertical, small ? 6 : 10)
+            .padding(.vertical, small ? 7 : 10)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: small ? nil : EddyLayout.minTap,
                    maxHeight: fillsHeight ? .infinity : nil)
-            .foregroundStyle(foreground)
-            .background { background }
+            .foregroundStyle(colors.foreground)
+            .offset(x: shift, y: shift)
+            .background {
+                EddyKeySurface(face: colors.face, border: colors.border, shadow: colors.shadow,
+                               shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
+                                                                       reduceMotion: reduceMotion, isEnabled: isEnabled),
+                               faceOffset: shift)
+            }
             .frame(minHeight: EddyLayout.minTap)
             .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
     }
+}
 
-    private var foreground: Color {
-        switch kind {
-        case .primary: palette.inverseFg
-        case .secondary: isEnabled ? palette.ink : palette.ink2
-        }
+/// `[+] ADD SET`: a dashed outline key with `ink2` text, for adding a row inside a card. Pressed, it fills `cell`.
+struct EddyDashedButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        EddyDashedBody(label: configuration.label, isPressed: configuration.isPressed)
     }
+}
 
-    @ViewBuilder
-    private var background: some View {
-        switch kind {
-        case .primary:
-            Rectangle().fill(!isEnabled ? palette.muted : isPressed ? palette.ink2 : palette.inverseBg)
-        case .secondary:
-            ZStack {
-                Rectangle().fill(isPressed ? palette.cell : Color.clear)
-                Rectangle().strokeBorder(isEnabled ? palette.ink : palette.muted, lineWidth: EddyStroke.frame)
+private struct EddyDashedBody<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        label
+            .eddyText(.label)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(palette.ink2)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
+            .background {
+                EddyKeySurface(face: isPressed ? palette.cell : Color.clear, border: palette.dotted, borderWidth: 1.5,
+                               dashed: true)
             }
-        }
+            .frame(minHeight: EddyLayout.minTap)
+            .contentShape(Rectangle())
     }
 }
 
@@ -164,6 +218,11 @@ extension ButtonStyle where Self == EddyButtonStyle {
     static func eddy(_ kind: EddyButtonKind, size: EddyButtonSize = .regular, fullWidth: Bool = false) -> EddyButtonStyle {
         EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth)
     }
+}
+
+extension ButtonStyle where Self == EddyDashedButtonStyle {
+    /// The dashed `[+] ADD …` key.
+    static var eddyDashed: EddyDashedButtonStyle { EddyDashedButtonStyle() }
 }
 
 /// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word.
@@ -259,14 +318,15 @@ struct EddySplitRow: Layout {
 
 // MARK: - Checkbox (§7.3)
 
-/// The tappable fine-line square. Checked fills `check` green with a `checkMark` tick that draws in; unchecking reverses
-/// it. The 20 pt box has a 44 pt hit area; the GTG variant is 46 pt with a caption ("+4") underneath. Reduce Motion
-/// swaps the colour instantly with no pop or draw. VoiceOver: "Set 2, not done", button.
+/// The tappable checkbox key: a 26 pt `cell` box with a 1.5 pt ink border over a hard offset print shadow. Checked
+/// fills `check` green with a `checkMark` tick that draws in; unchecking reverses it. Pressed, the box drops onto its
+/// shadow. The box has a 44 pt hit area; the GTG variant is a 44 pt box with its caption ("+4") inside. Reduce Motion
+/// swaps the colour instantly with no pop, draw or drop. VoiceOver: "Set 2, not done", button.
 struct EddyCheckbox: View {
     enum Variant: Sendable {
-        /// 20 pt, for set rows.
+        /// 26 pt, for set rows.
         case regular
-        /// 46 pt, the GTG tick.
+        /// 44 pt, the GTG tick.
         case large
     }
 
@@ -371,42 +431,50 @@ struct EddyCheckboxBox: View {
     var pop: CGFloat = 1
     var animatesFill = true
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var side: CGFloat { variant == .large ? 46 : 20 }
+    static func side(_ variant: EddyCheckbox.Variant) -> CGFloat { variant == .large ? 44 : 26 }
 
     var body: some View {
-        VStack(spacing: 5) {
-            box
-            if let caption {
-                Text(caption).eddyText(.micro).foregroundStyle(onInverse ? palette.inverseFg : palette.ink)
-            }
-        }
-        .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
-        .contentShape(Rectangle())
+        box
+            .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+            .contentShape(Rectangle())
     }
 
     private var box: some View {
-        let pressedEmpty = isPressed && !isOn
-        let border: Color = isOn ? palette.check
-            : pressedEmpty ? palette.ink
-            : onInverse ? palette.inverseFg : palette.ink2
-        let borderWidth: CGFloat = pressedEmpty ? EddyStroke.checkboxPressed
-            : variant == .large ? EddyStroke.checkboxLarge : EddyStroke.checkbox
-        let fill: Color = isOn ? palette.check : pressedEmpty ? palette.cell : Color.clear
+        let depth = EddyDepthMetrics.keyOffset
+        let still = reduceMotion || !animatesFill
+        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: still)
+        let darken = EddyKeyPress.darkensFace(isPressed: isPressed, reduceMotion: still) && !isOn
+        let face: Color = isOn ? palette.check : darken ? palette.hairline : onInverse ? palette.inverseRaised : palette.cell
+        let border: Color = isOn ? palette.check : onInverse ? palette.inverseFg : palette.keyEdge
+        let shadow: Color = isOn ? palette.checkShadow : onInverse ? palette.inverseKeyShadow : palette.keyEdge
+        let side = Self.side(variant)
         return ZStack {
-            Rectangle().fill(fill)
-            Rectangle().strokeBorder(border, lineWidth: borderWidth)
-            EddyCheckShape()
-                .trim(from: 0, to: drawn)
-                .stroke(palette.checkMark, style: StrokeStyle(lineWidth: variant == .large ? 2.8 : EddyStroke.checkMark,
-                                                              lineCap: .square, lineJoin: .miter))
-                .padding(variant == .large ? 10 : 3)
+            EddyKeySurface(face: face, border: border, shadow: shadow,
+                           shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
+                                                                   reduceMotion: still, isEnabled: true),
+                           faceOffset: shift)
+            Group {
+                if let caption, variant == .large {
+                    // The GTG tick's reps sit inside the empty box and give way to the tick.
+                    Text(caption)
+                        .eddyText(.label)
+                        .foregroundStyle(onInverse ? palette.inverseFg : palette.ink)
+                        .opacity(1 - drawn)
+                }
+                EddyCheckShape()
+                    .trim(from: 0, to: drawn)
+                    .stroke(palette.checkMark, style: StrokeStyle(lineWidth: variant == .large ? 2.8 : EddyStroke.checkMark,
+                                                                  lineCap: .square, lineJoin: .miter))
+                    .padding(variant == .large ? 9 : 4)
+            }
+            .offset(x: shift, y: shift)
         }
         .frame(width: side, height: side)
-        // Reduce Motion (`animatesFill` false): no press shrink either.
-        .scaleEffect(isPressed && animatesFill ? 0.9 : pop)
+        .scaleEffect(pop)
         .animation(animatesFill ? .easeOut(duration: 0.16) : nil, value: isOn)
-        .animation(animatesFill ? .easeOut(duration: 0.12) : nil, value: isPressed)
+        .animation(animatesFill ? .easeOut(duration: 0.08) : nil, value: isPressed)
     }
 }
 
@@ -464,8 +532,8 @@ struct EddyRampSquare: View {
 
 // MARK: - Sections (§7.5)
 
-/// A section of a scrolling screen: a full-bleed `rule` hairline on top, the `label` row (meta or a status tag on the
-/// right), then the content 10 pt below. 20 pt gutters, 16 pt above and 18 pt below.
+/// A section of a scrolling screen, drawn as a card (Ledger depth): the `label` row in `ink2` (meta or a status tag on
+/// the right), then the content 10 pt below, 12 pt inside a card 12 pt from the screen edges, 10 pt above the next.
 struct EddySection<Content: View, Trailing: View>: View {
     let title: String?
     let content: Content
@@ -478,21 +546,47 @@ struct EddySection<Content: View, Trailing: View>: View {
     }
 
     var body: some View {
+        EddyCard(title, content: { content }, trailing: { trailing })
+            .padding(.horizontal, EddyLayout.cardMargin)
+            .padding(.bottom, EddyLayout.cardGap)
+    }
+}
+
+/// A card: an optional `label` title row (in `ink2`, with meta or a tag on the right) over its content, on the card
+/// sheet. `EddySection` places one on a scrolling screen.
+struct EddyCard<Content: View, Trailing: View>: View {
+    let title: String?
+    var padding: CGFloat = EddyLayout.cardPad
+    let content: Content
+    let trailing: Trailing
+
+    init(_ title: String? = nil, padding: CGFloat = EddyLayout.cardPad, @ViewBuilder content: () -> Content,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.padding = padding
+        self.content = content()
+        self.trailing = trailing()
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
             if let title {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).eddyText(.label).accessibilityAddTraits(.isHeader)
+                    Text(title).eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     trailing
                 }
             }
             content
         }
-        .padding(.horizontal, EddyLayout.gutter)
-        .padding(.top, EddyLayout.sectionTop)
-        .padding(.bottom, EddyLayout.sectionBottom)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { EddyRule(.rule) }
+        .eddyCard(padding: padding)
+    }
+}
+
+extension EddyCard where Trailing == EmptyView {
+    init(_ title: String? = nil, padding: CGFloat = EddyLayout.cardPad, @ViewBuilder content: () -> Content) {
+        self.init(title, padding: padding, content: content, trailing: { EmptyView() })
     }
 }
 
@@ -502,8 +596,8 @@ extension EddySection where Trailing == EmptyView {
     }
 }
 
-/// A List or Form section in Grey Ledger: a `label` header under a rule, `caption` footer in `ink2`, rows on paper with
-/// hairline separators.
+/// A List or Form section in Grey Ledger: a `label` header, the rows as one card group (card fill, edges, the print edge
+/// under the last row, hairline separators between rows) and a `caption` footer in `ink2`.
 struct EddyListSection<Content: View, Header: View, Footer: View>: View {
     let content: Content
     let header: Header
@@ -521,7 +615,12 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
             Section {
                 content
             } header: {
-                header.eddyHeaderBackground()
+                if Header.self == EmptyView.self {
+                    // No title: a gap, so this card doesn't touch the one above.
+                    EddyListGap()
+                } else {
+                    header.eddyHeaderBackground()
+                }
             }
             .eddyRows()
         } else {
@@ -570,7 +669,7 @@ extension EddyListSection where Footer == EmptyView {
     }
 }
 
-/// A section header: a `rule` hairline over the `label`.
+/// A section header: the `label` in `ink2` above its card group.
 struct EddyListHeader: View {
     let title: String
 
@@ -579,16 +678,25 @@ struct EddyListHeader: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            EddyRule(.rule)
+        VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .eddyText(.label)
-                .foregroundStyle(.ink)
+                .foregroundStyle(.ink2)
         }
-        .padding(.top, 6)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+        // Full width, so a pinned header's paper covers the rows scrolling under it.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .eddyHeaderBackground()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The space above an untitled card group.
+struct EddyListGap: View {
+    var body: some View {
+        Color.clear.frame(height: EddyLayout.cardGap).accessibilityHidden(true)
     }
 }
 
@@ -612,6 +720,73 @@ extension View {
     }
 }
 
+// MARK: - Cards drawn as List rows
+
+/// A card drawn across List rows (the live workout: one card per exercise). Each row draws its piece: the top piece
+/// has the rounded top and the edge above, the bottom piece the rounded bottom, the print edge and a short soft shadow
+/// under it; middle pieces only the side edges. Rows sit in the list's card column (`eddyCardColumn`), so a piece
+/// fills its row. `accent` draws the superset's 3 pt ink rule down the leading edge; `fill` paints an inset block
+/// (the current set's inverse row).
+struct EddyCardPiece: View {
+    enum Position: Sendable {
+        case top, middle, bottom, single
+    }
+
+    var position: Position
+    /// Clear space above the card (top and single pieces): the gap to the card before.
+    var gapAbove: CGFloat = 0
+    var accent = false
+    var fill: Color?
+    @Environment(\.eddyPalette) private var palette
+
+    private var roundsTop: Bool { position == .top || position == .single }
+    private var roundsBottom: Bool { position == .bottom || position == .single }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if roundsTop && gapAbove > 0 { Color.clear.frame(height: gapAbove) }
+            piece
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var piece: some View {
+        let r = EddyRadius.card
+        let shape = UnevenRoundedRectangle(topLeadingRadius: roundsTop ? r : 0, bottomLeadingRadius: roundsBottom ? r : 0,
+                                           bottomTrailingRadius: roundsBottom ? r : 0, topTrailingRadius: roundsTop ? r : 0,
+                                           style: .continuous)
+        return ZStack {
+            if roundsBottom {
+                // The print edge and a soft shadow under the card, outside the row (nothing else draws there).
+                shape.fill(palette.cardPrint).offset(y: 1)
+                LinearGradient(colors: [palette.cardShadow, palette.cardShadow.opacity(0)], startPoint: .top,
+                               endPoint: .bottom)
+                    .frame(height: EddyDepthMetrics.shadowRadius)
+                    .padding(.horizontal, 2)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .offset(y: EddyDepthMetrics.shadowRadius + 1)
+            }
+            shape.fill(palette.card)
+            if let fill {
+                EddyShape.key.fill(fill).padding(.horizontal, 4).padding(.vertical, 1)
+            }
+            // The edge: a full outline stretched past the open ends and clipped, so only the closed sides show.
+            Color.clear
+                .overlay {
+                    shape.strokeBorder(palette.cardEdge, lineWidth: 1)
+                        .padding(.top, roundsTop ? 0 : -2)
+                        .padding(.bottom, roundsBottom ? 0 : -2)
+                }
+                .clipped()
+            if accent {
+                palette.ink.frame(width: 3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipShape(shape)
+            }
+        }
+    }
+}
+
 // MARK: - Summary grid (§7.6)
 
 struct EddySummaryItem: Identifiable {
@@ -624,8 +799,8 @@ struct EddySummaryItem: Identifiable {
     var id: String { key }
 }
 
-/// A 2 × 2 grid or a 4-up row: `rule` above and below, dotted dividers inside; key in `micro` `ink2`, value in `stat`,
-/// unit in `caption` `ink2`.
+/// Stat tiles (Ledger depth): a 2 × 2 grid or a row, each value its own small card, 8 pt apart; key in `micro` `ink2`,
+/// value in `stat`, unit in `caption` `ink2`.
 struct EddySummaryGrid: View {
     let items: [EddySummaryItem]
     var columns = 2
@@ -634,41 +809,37 @@ struct EddySummaryGrid: View {
         let rows = stride(from: 0, to: items.count, by: max(columns, 1)).map { start in
             Array(items[start..<min(start + columns, items.count)])
         }
-        VStack(spacing: 0) {
-            EddyRule(.rule)
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                if index > 0 { EddyRule(.dotted) }
-                HStack(spacing: 0) {
-                    ForEach(Array(row.enumerated()), id: \.element.id) { column, item in
-                        if column > 0 { EddyRule(.dotted, axis: .vertical).frame(maxHeight: .infinity) }
-                        cell(item, leading: column == 0)
-                    }
+        VStack(spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 8) {
+                    ForEach(row) { item in EddyTile(item: item) }
                     if row.count < columns {
-                        ForEach(row.count..<columns, id: \.self) { _ in
-                            EddyRule(.dotted, axis: .vertical).frame(maxHeight: .infinity)
-                            Color.clear.frame(maxWidth: .infinity)
-                        }
+                        ForEach(row.count..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity) }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            EddyRule(.rule)
         }
     }
+}
 
-    private func cell(_ item: EddySummaryItem, leading: Bool) -> some View {
+/// One stat tile: a small card with the key over the value.
+struct EddyTile: View {
+    let item: EddySummaryItem
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(item.key).eddyText(.micro).foregroundStyle(.ink2)
+            Text(item.key).eddyText(.micro).foregroundStyle(.ink2).lineLimit(1).minimumScaleFactor(0.8)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let square = item.square { EddyRampSquare(color: square) }
                 Text(item.value).eddyText(.stat).lineLimit(1).minimumScaleFactor(0.6)
                 if let unit = item.unit { Text(unit).eddyText(.caption).foregroundStyle(.ink2).lineLimit(1) }
             }
         }
-        .padding(.vertical, 10)
-        .padding(.leading, leading ? 0 : 10)
-        .padding(.trailing, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background { EddyCardSurface() }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
     }
@@ -676,26 +847,54 @@ struct EddySummaryGrid: View {
 
 // MARK: - Status tag and warnings (§7.11)
 
-/// PLANNED, IN PROGRESS, DONE: inverse `micro`. SKIPPED: outlined.
+/// PLANNED, IN PROGRESS: inverse `micro`. DONE: `check` green with a tick. SKIPPED (and CUSTOM): outlined.
 struct EddyStatusTag: View {
+    enum Tone: Sendable {
+        case ink, outlined, done
+    }
+
     let text: String
-    var outlined = false
+    var tone: Tone = .ink
     @Environment(\.eddyPalette) private var palette
 
+    init(text: String, tone: Tone = .ink) {
+        self.text = text
+        self.tone = tone
+    }
+
+    init(text: String, outlined: Bool) {
+        self.init(text: text, tone: outlined ? .outlined : .ink)
+    }
+
     var body: some View {
-        Text(text)
-            .eddyText(.micro)
-            .lineLimit(1)
-            .padding(.vertical, 2)
-            .padding(.horizontal, 6)
-            .foregroundStyle(outlined ? palette.ink : palette.inverseFg)
-            .background {
-                if outlined {
-                    Rectangle().strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
-                } else {
-                    Rectangle().fill(palette.inverseBg)
-                }
+        HStack(spacing: 4) {
+            if tone == .done {
+                EddyCheckShape()
+                    .stroke(palette.checkMark, style: StrokeStyle(lineWidth: 1.6, lineCap: .square, lineJoin: .miter))
+                    .frame(width: 9, height: 9)
+                    .accessibilityHidden(true)
             }
+            Text(text).eddyText(.micro).lineLimit(1)
+        }
+        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .foregroundStyle(foreground)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: EddyRadius.tag, style: .continuous)
+            switch tone {
+            case .ink: shape.fill(palette.inverseBg)
+            case .done: shape.fill(palette.check)
+            case .outlined: shape.strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
+            }
+        }
+    }
+
+    private var foreground: Color {
+        switch tone {
+        case .ink: palette.inverseFg
+        case .done: palette.checkMark
+        case .outlined: palette.ink
+        }
     }
 }
 
@@ -735,8 +934,8 @@ struct EddyBang: View {
 
 // MARK: - Chips (§7.9)
 
-/// A segmented choice as chips: inactive chips have a 1 pt `hairline` border and `ink2` text; the active chip is
-/// inverse. Each has a 44 pt hit area.
+/// A segmented choice as chips (keys): inactive chips are `cell` faces with a `cardEdge` border and `ink2` text, the
+/// active chip is an ink key; both print a small offset shadow. Each has a 44 pt hit area.
 struct EddyChips<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
@@ -755,30 +954,172 @@ struct EddyChip: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
-    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .eddyText(.label)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .foregroundStyle(isSelected ? palette.inverseFg : palette.ink2)
-                .background {
-                    if isSelected {
-                        Rectangle().fill(palette.inverseBg)
-                    } else {
-                        Rectangle().strokeBorder(palette.hairline, lineWidth: EddyStroke.frame)
-                    }
-                }
-                // A 44 × 44 pt target even for a one-letter chip (the GTG editor's weekdays).
-                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(EddyChipStyle(isSelected: isSelected))
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A chip key, also for menus that look like chips (the library's filters).
+struct EddyChipStyle: ButtonStyle {
+    var isSelected = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        EddyChipBody(label: configuration.label, isSelected: isSelected, isPressed: configuration.isPressed)
+    }
+}
+
+/// A chip's face. Usable directly as a `Menu` label (no press state there).
+struct EddyChipBody<Label: View>: View {
+    let label: Label
+    var isSelected = false
+    var isPressed = false
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let depth = EddyDepthMetrics.chipOffset
+        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: reduceMotion)
+        let darken = EddyKeyPress.darkensFace(isPressed: isPressed, reduceMotion: reduceMotion)
+        label
+            .eddyText(.label)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .foregroundStyle(isSelected ? palette.inverseFg : palette.ink)
+            .offset(x: shift, y: shift)
+            .background {
+                EddyKeySurface(face: isSelected ? (darken ? palette.ink2 : palette.inverseBg)
+                                   : (darken ? palette.hairline : palette.cell),
+                               border: isSelected ? nil : palette.cardEdge, borderWidth: 1,
+                               shadow: isSelected ? palette.keyShadow : palette.cardPrint,
+                               shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
+                                                                       reduceMotion: reduceMotion, isEnabled: true),
+                               faceOffset: shift)
+            }
+            // A 44 × 44 pt target even for a one-letter chip (the GTG editor's weekdays).
+            .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+            .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
+    }
+}
+
+/// A key around arbitrary content (a saved meal's name and grams): the chip's `cell` face, edge and small offset
+/// shadow, with no text styling of its own.
+struct EddyTileKeyStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        EddyTileKeyBody(label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct EddyTileKeyBody<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let depth = EddyDepthMetrics.chipOffset
+        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: reduceMotion)
+        label
+            .offset(x: shift, y: shift)
+            .background {
+                EddyKeySurface(face: EddyKeyPress.darkensFace(isPressed: isPressed, reduceMotion: reduceMotion)
+                                   ? palette.hairline : palette.cell,
+                               border: palette.cardEdge, borderWidth: 1, shadow: palette.cardPrint,
+                               shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
+                                                                       reduceMotion: reduceMotion, isEnabled: true),
+                               faceOffset: shift)
+            }
+            .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Top-bar keys
+
+/// The navigation bar's buttons as small ledger keys instead of iOS 26's glass pills: an icon or a short `label` word
+/// on a key face (secondary: `cell` with an ink border; primary, for the confirming action: ink). Put the items in
+/// `.eddyBarKeys()` so the bar draws no glass behind them.
+struct EddyBarKeyStyle: ButtonStyle {
+    var kind: EddyButtonKind = .secondary
+
+    func makeBody(configuration: Configuration) -> some View {
+        EddyBarKey(kind: kind, isPressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+/// A top-bar key's face around its label; a Menu or PhotosPicker label uses it directly.
+struct EddyBarKey<Label: View>: View {
+    var kind: EddyButtonKind = .secondary
+    var isPressed = false
+    @ViewBuilder var label: Label
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let depth = EddyDepthMetrics.keyOffset
+        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: reduceMotion)
+        let colors = EddyKeyColors.resolve(kind, palette: palette, isEnabled: isEnabled, isPressed: isPressed,
+                                           reduceMotion: reduceMotion, onInverse: false)
+        label
+            .labelStyle(.iconOnly)
+            .font(.eddy(.label, weight: .extraBold))
+            .textCase(.uppercase)
+            .tracking(EddyTextStyle.label.tracking)
+            .lineLimit(1)
+            // Glyphs sit at about 15 pt beside 11 pt words.
+            .imageScale(.large)
+            .padding(.horizontal, 9)
+            .frame(minWidth: 32, minHeight: 32)
+            // Its own size whatever the bar proposes, so a word never runs past the face.
+            .fixedSize()
+            .foregroundStyle(colors.foreground)
+            .offset(x: shift, y: shift)
+            .background {
+                EddyKeySurface(face: colors.face, border: colors.border, shadow: colors.shadow,
+                               shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
+                                                                       reduceMotion: reduceMotion, isEnabled: isEnabled),
+                               faceOffset: shift)
+            }
+            // Room for the print shadow inside the bar item.
+            .padding(.trailing, depth)
+            .padding(.bottom, depth)
+            .contentShape(Rectangle())
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
+    }
+}
+
+/// The Edit / Done key for a List in edit mode (EditButton's behaviour, drawn as a key).
+struct EddyEditKey: View {
+    @Environment(\.editMode) private var editMode
+
+    var body: some View {
+        let editing = editMode?.wrappedValue.isEditing == true
+        Button(editing ? "Done" : "Edit") {
+            withAnimation { editMode?.wrappedValue = editing ? .inactive : .active }
+        }
+        .eddyBarKey(editing ? .primary : .secondary)
+    }
+}
+
+extension ToolbarContent {
+    /// No glass behind these items: they draw as ledger keys (`EddyBarKeyStyle`).
+    func eddyBarKeys() -> some ToolbarContent {
+        sharedBackgroundVisibility(.hidden)
+    }
+}
+
+extension View {
+    /// A top-bar button as a ledger key (secondary by default; `.primary` for Save, Done and the like).
+    func eddyBarKey(_ kind: EddyButtonKind = .secondary) -> some View {
+        buttonStyle(EddyBarKeyStyle(kind: kind))
     }
 }
 
@@ -828,7 +1169,7 @@ private struct EddyComponentsPreview: View {
                         EddyButton("Start") {}
                         EddyButton("Skip", kind: .secondary) {}
                     }
-                }, trailing: { EddyStatusTag(text: "Planned") })
+                }, trailing: { HStack { EddyStatusTag(text: "Planned"); EddyStatusTag(text: "Done", tone: .done) } })
                 EddySection("Gauges") {
                     EddyGauge(percent: 52)
                     EddyGauge(percent: 52, fill: EddyPalette.book.recoveryColor(for: 52), showsTarget: true)

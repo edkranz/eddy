@@ -15,8 +15,7 @@ struct SettingsView: View {
     /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Query private var rejected: [RejectedChange]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     private var rejectedChanges: Int { rejected.count }
 
@@ -32,7 +31,7 @@ struct SettingsView: View {
     }
 
     private func form(_ store: SettingsStore, _ s: UserSettings) -> some View {
-        Form {
+        List {
             EddyListSection("Units and profile") {
                 Picker("Units", selection: bind(store, s, \.units)) {
                     Text("Metric (kg)").tag(UnitSystem.metric.rawValue)
@@ -114,8 +113,7 @@ struct SettingsView: View {
             } header: {
                 EddyListHeader("Sounds and haptics")
             } footer: {
-                Text("On this iPhone only. Sounds play when you log a set, when rest is over and when you finish, follow "
-                     + "the silent switch and mix with your music. Off, notifications use the iOS sound.")
+                Text("On this iPhone only.")
             }
             ProteinSettingsSection(gPerKg: s.proteinGPerKg, bodyweightKg: weights.first?.value) { value in
                 try? store.setProteinGPerKg(value)
@@ -172,7 +170,10 @@ struct SettingsView: View {
         }
         .eddyForm()
         .navigationTitle("Settings")
-        .toolbar { Button("Done") { dismiss() } }
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
+                .eddyBarKeys()
+        }
         .task {
             guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }
             let model = AppleLinkModel(api: app.api)
@@ -229,9 +230,8 @@ struct SettingsView: View {
     /// (free signing, or a group that isn't provisioned) they follow the lock screen.
     static var appearanceFooter: String {
         EddySharedAppearance.groupDefaults() != nil
-            ? "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock "
-                + "screen's light or dark look."
-            : "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
+            ? "On this iPhone and its Live Activities."
+            : "On this iPhone only."
     }
 
     /// Binding that writes through SettingsStore (touch + save) on every change.
@@ -323,7 +323,7 @@ struct PlatesView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection("Bar") {
                 LabeledContent("Bar (\(formatter.weightUnit))") {
                     WeightField(label: formatter.weightUnit, kg: $barKg, formatter: formatter)
@@ -367,7 +367,7 @@ struct BandsView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection {
                 ForEach(bands.indices, id: \.self) { i in
                     HStack {
@@ -418,7 +418,12 @@ struct EquipmentProfilesView: View {
         }
         .eddyList()
         .navigationTitle("Equipment profiles")
-        .toolbar { Button { creating = true } label: { Image(systemName: "plus") } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { creating = true } label: { Image(systemName: "plus") }.eddyBarKey().accessibilityLabel("New profile")
+            }
+            .eddyBarKeys()
+        }
         .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
         .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
     }
@@ -443,7 +448,7 @@ struct EquipmentProfileEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     TextField("Name", text: $name)
                 }
@@ -464,7 +469,8 @@ struct EquipmentProfileEditor: View {
             .navigationTitle(profile == nil ? "New profile" : "Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }
+                    .eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         if let profile {
@@ -474,23 +480,23 @@ struct EquipmentProfileEditor: View {
                         }
                         dismiss()
                     }
+                        .eddyBarKey(.primary)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
+                .eddyBarKeys()
             }
         }
     }
 }
 
-/// Toolbar button that opens Settings; shown on Today and Train.
+/// A top-bar key that opens Settings; shown on Today (in its header, with a 44 pt hit area) and Train.
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
         Button { showing = true } label: {
-            // 44 pt hit area: Today places this in its header, outside a toolbar.
             Image(systemName: "gearshape")
-                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
+            .eddyBarKey()
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("openSettings")
         .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }

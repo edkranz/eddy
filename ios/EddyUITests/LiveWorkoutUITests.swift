@@ -40,10 +40,11 @@ final class LiveWorkoutUITests: XCTestCase {
         skip.tap()
         XCTAssertFalse(skip.waitForExistence(timeout: 2))
 
-        // Finish → summary with one set and a PR
+        // Finish (set 2 is unticked, so it asks) → summary with one set and a PR
         app.buttons["finishWorkout"].tap()
         let confirm = app.alerts.buttons["Finish"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["1 set isn't ticked. Unticked sets are discarded."].exists)
         confirm.tap()
         XCTAssertTrue(app.buttons["summaryDone"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["summarySets"].label, "1")          // the unticked set 2 was dropped
@@ -53,5 +54,124 @@ final class LiveWorkoutUITests: XCTestCase {
         // History lists the finished workout
         app.buttons["tab-history"].tap()
         XCTAssertTrue(app.staticTexts["Push Day"].waitForExistence(timeout: 5))
+    }
+
+    /// The rest panel stays under the keyboard instead of riding it up: the set being typed keeps the space above the
+    /// keyboard, and the first scroll puts the keyboard away with the rest still running.
+    func testTypingWhileRestingKeepsTheFieldAboveTheKeyboard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        XCTAssertTrue(app.buttons["skipRest"].waitForExistence(timeout: 5))
+
+        let reps = app.textFields["reps-0-1"]
+        reps.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        reps.typeText("6")
+        XCTAssertEqual(reps.value as? String, "6")
+        XCTAssertTrue(reps.isHittable)
+        XCTAssertLessThanOrEqual(reps.frame.maxY, keyboard.frame.minY)
+        // The panel sits under the keyboard: its Skip button is covered.
+        XCTAssertFalse(app.buttons["skipRest"].isHittable)
+
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(waitUntilGone(keyboard))
+        XCTAssertTrue(app.buttons["skipRest"].isHittable)
+    }
+
+    /// Tapping a number field puts the cursor at the end of its text, on the current (inverse) set and on the others:
+    /// a tap on the left of "62.5" would otherwise put the "0" in front ("062.5").
+    func testTappingANumberFieldPutsTheCursorAtTheEnd() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.textFields["weight-0-0"].waitForExistence(timeout: 10))
+
+        for id in ["weight-0-0", "weight-0-1"] {   // the current set, then the next one
+            let weight = app.textFields[id]
+            weight.tap()
+            weight.typeText("62.5")
+            app.textFields["reps-0-0"].tap()
+            // Off centre, where a thumb might land.
+            weight.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+            weight.typeText("0")
+            XCTAssertEqual(weight.value as? String, "62.50", id)
+        }
+    }
+
+    /// A tick scrolls the next set into view: in Upper A's superset (curls and push-ups) the curl's first set is
+    /// followed by the push-ups' first, further down.
+    func testATickScrollsToTheNextSetOfTheSuperset() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Upper A"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        app.buttons["complete-0-1"].tap()
+        let curl = app.buttons["complete-1-0"]
+        XCTAssertTrue(curl.waitForExistence(timeout: 5))
+        XCTAssertTrue(curl.isHittable)              // scrolled to after bench set 2
+        let pushups = app.buttons["complete-2-0"]
+        curl.tap()
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: pushups)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed)
+    }
+
+    /// ⌄ minimises the workout: the resume bar shows above the tab bar on another tab, with the rest still counting
+    /// down, and tapping it brings back the same workout with its sets as they were.
+    func testMinimiseAndResumeKeepsTheWorkout() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        let weight = app.textFields["weight-0-1"]
+        weight.tap()
+        weight.typeText("70")
+
+        app.buttons["minimiseWorkout"].tap()
+        let resume = app.buttons["resumeWorkout"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertEqual(resume.value as? String, "Push Day")
+        app.buttons["tab-history"].tap()
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab-history"].isHittable)
+        XCTAssertFalse(app.buttons["finishWorkout"].exists)
+
+        resume.tap()
+        XCTAssertTrue(app.buttons["finishWorkout"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")
+        XCTAssertEqual(app.buttons["complete-0-1"].value as? String, "not done")
+        XCTAssertEqual(app.textFields["weight-0-1"].value as? String, "70")
+        XCTAssertTrue(app.otherElements["restTimer"].exists || app.staticTexts["restRemaining"].exists)
+        XCTAssertFalse(resume.exists)
+    }
+
+    private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
     }
 }

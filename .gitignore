@@ -9,3 +9,4 @@ coverage/
 .claude/
 dist/
 ios/build/
+.superpowers/

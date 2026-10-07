@@ -19,6 +19,7 @@ extension AppModel {
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
     func attach(_ session: WorkoutSession) {
         session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        attachAchievements(session)
         refreshWorkoutActivity()
     }
 
@@ -74,7 +75,7 @@ extension AppModel {
         refreshGTGDayActivity()
     }
 
-    /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min`.
+    /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min` (by default 0: at once).
     func finishWorkoutActivity(_ session: WorkoutSession, summary: WorkoutSummary?) {
         guard workoutActivity.activityId != nil else { return }
         var state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
@@ -123,8 +124,9 @@ extension AppModel {
         }
     }
 
-    /// Reminder "Skip today": the plan, or each planned variant. The skip is pushed before this returns (the action
-    /// runs in the background and iOS may suspend the app right after), like `syncAfterGTGLog`.
+    /// Reminder "Skip today": the plan, or each planned variant. Saved and rescheduled before this returns; the push
+    /// runs after it under a background-task assertion (the action runs in the background and iOS would otherwise
+    /// suspend the app right after), like `syncAfterGTGLog`.
     func skipPlansFromReminder(_ ids: [UUID]) async {
         let actions = TodayActions(host: self)
         for id in ids {
@@ -132,8 +134,8 @@ extension AppModel {
             try? actions.skip(plan)
         }
         try? context.save()
-        await refresh(afterLocalChange: true)   // joins the sync `skip` asked for, and waits for it
         await notifications.rescheduleAll(reason: "reminder skipped")
+        pushInBackground(reason: "reminder-skip")
     }
 
     func open(_ route: AppRoute) {
@@ -239,6 +241,7 @@ extension AppModel: LiveWorkoutCommandHandling {
     /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
     /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
     private func settleIntent() async {
+        await achievements.settle()   // a PR set's notification
         await workoutActivity.flushNow()
         await restTimer.alertSettled()
     }

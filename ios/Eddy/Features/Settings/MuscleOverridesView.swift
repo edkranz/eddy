@@ -52,7 +52,7 @@ struct MuscleOverrideEditor: View {
 
     var body: some View {
         let errors = draft.errors(referenceMin: muscle.weeklyTargetMin, referenceMax: muscle.weeklyTargetMax)
-        Form {
+        List {
             OptionalNumberRow(title: "Recovery time τ (h)", value: $draft.tauH, reference: muscle.tauH,
                               range: OverrideDraft.tauRange, step: 1)
             OptionalNumberRow(title: "Capacity C (sets)", value: $draft.capacityC, reference: muscle.capacityC,
@@ -73,7 +73,8 @@ struct MuscleOverrideEditor: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") { save() }.disabled(!errors.isEmpty)
-            }
+                    .eddyBarKey(.primary)
+            }.eddyBarKeys()
         }
         .onAppear {
             guard !loaded else { return }

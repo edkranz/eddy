@@ -22,8 +22,7 @@ struct FuelView: View {
     @Query private var logs: [FoodLog]
     @Query(filter: #Predicate<SavedMeal> { $0.deletedAt == nil }, sort: \SavedMeal.name) private var meals: [SavedMeal]
     @Query private var settings: [UserSettings]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     @State private var sheet: FuelSheet?
     @State private var errorMessage: String?
@@ -31,7 +30,7 @@ struct FuelView: View {
     @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 24
 
     init() {
-        let since = Date.now.addingTimeInterval(-9 * 86_400)
+        let since = QueryWindow.since(daysBefore: 9)   // the same query on every redraw
         _logs = Query(filter: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= since },
                       sort: \FoodLog.at, order: .reverse)
     }
@@ -60,8 +59,8 @@ struct FuelView: View {
                         actionButton("Search", systemImage: "magnifyingglass", id: "fuel-search") { sheet = .search }
                         actionButton("Scan", systemImage: "barcode.viewfinder", id: "fuel-scan") { sheet = .scan }
                     }
+                    .padding(.bottom, 4)
                 }
-                .listRowBackground(Color.clear)
 
                 if !meals.isEmpty {
                     EddyListSection("Saved meals") { mealsRow }
@@ -83,10 +82,9 @@ struct FuelView: View {
                             }
                     }
                 } header: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        EddyRule(.rule)
+                    VStack(alignment: .leading, spacing: 0) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("Today").eddyText(.label).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
+                            Text("Today").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
                             Spacer()
                             if !todayLogs.isEmpty {
                                 Button("Save as meal") { sheet = .saveMeal }
@@ -97,6 +95,7 @@ struct FuelView: View {
                         }
                     }
                     .padding(.top, 6)
+                    .eddyHeaderBackground()
                 }
 
                 EddyListSection("Last 7 days") {
@@ -141,9 +140,9 @@ struct FuelView: View {
                             Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         .padding(10)
-                        .overlay { Rectangle().strokeBorder(.hairline, lineWidth: EddyStroke.frame) }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(EddyTileKeyStyle())
+                    .padding(.vertical, 4)
                     .contextMenu {
                         Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }.eddyMenuTint()
                     }

@@ -69,24 +69,24 @@ struct AppearanceTests {
 }
 
 struct PaletteTokenTests {
-    /// The spec's token table (§3), exactly.
+    /// The spec's token table (§3, with §14's deeper papers), exactly.
     @Test func tokensMatchTheSpec() {
         let book = EddyPalette.book.tokens
-        #expect(book.paper.hex == 0xF3ECDD && book.ink.hex == 0x2A2018 && book.ink2.hex == 0x65584A)
+        #expect(book.paper.hex == 0xE8DFCC && book.ink.hex == 0x2A2018 && book.ink2.hex == 0x65584A)
         #expect(book.muted.hex == 0xA39684 && book.rule.hex == 0x2A2018 && book.hairline.hex == 0xDDD2BE)
         #expect(book.dotted.hex == 0x8F806D && book.cell.hex == 0xE4D9C5)
         #expect(book.check.hex == 0x357A42 && book.checkMark.hex == 0xFFFDF7)
         #expect(book.recovery.low.hex == 0xA9452F && book.recovery.mid.hex == 0x8F650D && book.recovery.high.hex == 0x3F7444)
 
         let light = EddyPalette.light.tokens
-        #expect(light.paper.hex == 0xEBECEC && light.ink.hex == 0x111213 && light.ink2.hex == 0x4F5356)
+        #expect(light.paper.hex == 0xE1E3E3 && light.ink.hex == 0x111213 && light.ink2.hex == 0x4F5356)
         #expect(light.muted.hex == 0x8E9294 && light.rule.hex == 0x111213 && light.hairline.hex == 0xCDD0D1)
         #expect(light.dotted.hex == 0x7C8083 && light.cell.hex == 0xD6D8D9)
         #expect(light.check.hex == 0x2A7D4B && light.checkMark.hex == 0xFFFFFF)
         #expect(light.recovery.low.hex == 0xB03F35 && light.recovery.mid.hex == 0x946A0B && light.recovery.high.hex == 0x2F7650)
 
         let dark = EddyPalette.dark.tokens
-        #expect(dark.paper.hex == 0x101112 && dark.ink.hex == 0xE4E6E6 && dark.ink2.hex == 0x9DA2A5)
+        #expect(dark.paper.hex == 0x0C0D0E && dark.ink.hex == 0xE4E6E6 && dark.ink2.hex == 0x9DA2A5)
         #expect(dark.muted.hex == 0x5A5F62 && dark.rule.hex == 0x9DA2A5 && dark.hairline.hex == 0x2B2E31)
         #expect(dark.dotted.hex == 0x6B7074 && dark.cell.hex == 0x26292C)
         #expect(dark.check.hex == 0x288853 && dark.checkMark.hex == 0xFFFFFF)
@@ -99,8 +99,9 @@ struct PaletteTokenTests {
             let t = palette.tokens
             #expect(t.ink.contrast(with: t.paper) >= 7)
             #expect(t.ink2.contrast(with: t.paper) >= 4.5)
-            #expect(t.paper.contrast(with: t.ink) >= 4.5)   // inverseFg on inverseBg
-            #expect(t.dotted.contrast(with: t.paper) >= 3)
+            #expect(t.depth.inverseText.contrast(with: t.ink) >= 4.5)   // inverseFg on inverseBg
+            // Dotted rules are drawn inside cards (Ledger depth).
+            #expect(t.dotted.contrast(with: t.depth.card) >= 3)
             #expect(t.check.contrast(with: t.paper) >= 3)
             #expect(t.checkMark.contrast(with: t.check) >= 4.3)
             for stop in [t.recovery.low, t.recovery.mid, t.recovery.high] {
@@ -110,11 +111,15 @@ struct PaletteTokenTests {
         }
     }
 
-    @Test func inverseIsInkAndPaper() {
+    /// Inverse is ink with the lightest sheet on Book and Light (the card), the darkest on Dark (the paper).
+    @Test func inverseIsInkAndTheSheet() {
         for palette in [EddyPalette.book, .light, .dark] {
             #expect(palette.resolved(.inverseBg) == palette.tokens.ink)
-            #expect(palette.resolved(.inverseFg) == palette.tokens.paper)
+            #expect(palette.resolved(.inverseFg) == palette.tokens.depth.inverseText)
         }
+        #expect(EddyPalette.book.tokens.depth.inverseText == EddyPalette.book.tokens.depth.card)
+        #expect(EddyPalette.light.tokens.depth.inverseText == EddyPalette.light.tokens.depth.card)
+        #expect(EddyPalette.dark.tokens.depth.inverseText == EddyPalette.dark.tokens.paper)
     }
 
     /// Increase Contrast (§6): ink2 text moves to ink, hairlines become ink2.
@@ -131,6 +136,135 @@ struct PaletteTokenTests {
     @Test func hexRoundTrips() {
         #expect(EddyRGB(hex: 0x357A42).hex == 0x357A42)
         #expect(EddyRGB(hex: 0xFFFFFF).contrast(with: EddyRGB(hex: 0x000000)) > 20.9)
+    }
+}
+
+/// Ledger depth (§14): every theme defines a card sheet, its edges, a shadow and the key shadows; text stays AA on
+/// every surface it is drawn on.
+struct DepthTokenTests {
+    private let themes = [EddyPalette.book, .light, .dark]
+
+    @Test func everyThemeDefinesItsDepth() {
+        for palette in themes {
+            let d = palette.tokens.depth
+            #expect(d.card != palette.tokens.paper, "\(palette.theme): the card must differ from the paper")
+            #expect(d.cardEdge != d.card && d.cardPrint != d.card)
+            #expect(d.shadowOpacity > 0 && d.shadowOpacity <= 0.5)
+            #expect(d.keyShadow != palette.tokens.ink, "\(palette.theme): a primary key's shadow must show under ink")
+            #expect(d.checkShadow != palette.tokens.check)
+            #expect(d.inverseRaised != palette.tokens.ink)
+        }
+    }
+
+    /// The paper sits one step deeper than the card: lighter cards on Book and Light, and on Dark too (dark cards
+    /// lift by being lighter than the near-black paper).
+    @Test func cardsAreLighterThanThePaper() {
+        for palette in themes {
+            #expect(palette.tokens.depth.card.luminance > palette.tokens.paper.luminance, "\(palette.theme)")
+        }
+        // Book and Light papers went one step deeper than the first Grey Ledger papers.
+        #expect(EddyPalette.book.tokens.paper.luminance < EddyRGB(hex: 0xF3ECDD).luminance)
+        #expect(EddyPalette.light.tokens.paper.luminance < EddyRGB(hex: 0xEBECEC).luminance)
+        #expect(EddyPalette.dark.tokens.paper.luminance < EddyRGB(hex: 0x101112).luminance)
+    }
+
+    /// AA (4.5:1) for text on the card, on key faces (`cell`), in fields and on inverse keys and fields.
+    @Test func textOnEverySurfacePassesAA() {
+        for palette in themes {
+            let t = palette.tokens, d = t.depth
+            for surface in [d.card, t.cell, d.field, t.paper] {
+                #expect(t.ink.contrast(with: surface) >= 7, "\(palette.theme) ink on \(surface.hex)")
+                #expect(t.ink2.contrast(with: surface) >= 4.5, "\(palette.theme) ink2 on \(surface.hex)")
+            }
+            #expect(d.inverseText.contrast(with: d.inverseRaised) >= 4.5, "\(palette.theme) text on raised inverse")
+            #expect(t.ink.contrast(with: d.inverseText) >= 4.5, "\(palette.theme) primary key on an inverse block")
+            #expect(t.checkMark.contrast(with: t.check) >= 4.3)
+            // The status tag's DONE: check-mark text on the green.
+            #expect(t.check.contrast(with: d.card) >= 3, "\(palette.theme) green tag and ticked box on a card")
+        }
+    }
+
+    /// Edges and key shadows read as graphics (3:1) where they carry meaning: a secondary key's border on its card,
+    /// the primary key against the card.
+    @Test func keysStandOutOnCards() {
+        for palette in themes {
+            let t = palette.tokens, d = t.depth
+            #expect(d.keyEdge.contrast(with: d.card) >= 3, "\(palette.theme) key border on a card")
+            #expect(t.ink.contrast(with: d.card) >= 3, "\(palette.theme) primary key on a card")
+        }
+    }
+
+    /// Increase Contrast: the card's edge becomes `ink2` and the print edge `ink2`; the fill stays.
+    @Test func increasedContrastStrengthensEdges() {
+        for base in themes {
+            let palette = base.withIncreasedContrast(true)
+            #expect(palette.resolved(.cardEdge) == base.tokens.ink2)
+            #expect(palette.resolved(.cardPrint) == base.tokens.ink2)
+            #expect(palette.resolved(.card) == base.tokens.depth.card)
+            #expect(base.resolved(.cardEdge) == base.tokens.depth.cardEdge)
+            #expect(palette.resolved(.cardEdge).contrast(with: base.tokens.depth.card) >= 3)
+        }
+    }
+}
+
+/// A key's press: the face drops onto its shadow; Reduce Motion darkens it instead; disabled keys are flat.
+@MainActor
+struct KeyPressTests {
+    @Test func pressedFaceDropsOntoItsShadow() {
+        #expect(EddyKeyPress.faceOffset(isPressed: false, depth: 2, reduceMotion: false) == 0)
+        #expect(EddyKeyPress.faceOffset(isPressed: true, depth: 2, reduceMotion: false) == 2)
+        #expect(EddyKeyPress.shadowOffset(isPressed: false, depth: 2, reduceMotion: false, isEnabled: true) == 2)
+        #expect(EddyKeyPress.shadowOffset(isPressed: true, depth: 2, reduceMotion: false, isEnabled: true) == nil)
+        #expect(!EddyKeyPress.darkensFace(isPressed: true, reduceMotion: false))
+    }
+
+    @Test func reduceMotionDarkensInsteadOfMoving() {
+        #expect(EddyKeyPress.faceOffset(isPressed: true, depth: 2, reduceMotion: true) == 0)
+        #expect(EddyKeyPress.shadowOffset(isPressed: true, depth: 2, reduceMotion: true, isEnabled: true) == 2)
+        #expect(EddyKeyPress.darkensFace(isPressed: true, reduceMotion: true))
+        #expect(!EddyKeyPress.darkensFace(isPressed: false, reduceMotion: true))
+    }
+
+    @Test func disabledKeysAreFlat() {
+        #expect(EddyKeyPress.shadowOffset(isPressed: false, depth: 2, reduceMotion: false, isEnabled: false) == nil)
+        #expect(EddyKeyPress.shadowOffset(isPressed: false, depth: 0, reduceMotion: false, isEnabled: true) == nil)
+    }
+
+    @Test func keyColoursFollowKindStateAndSurroundings() {
+        let p = EddyPalette.book
+        let primary = EddyKeyColors.resolve(.primary, palette: p, isEnabled: true, isPressed: false, reduceMotion: false,
+                                            onInverse: false)
+        #expect(primary.face == p.inverseBg && primary.foreground == p.inverseFg && primary.shadow == p.keyShadow)
+        #expect(primary.border == nil)
+        let secondary = EddyKeyColors.resolve(.secondary, palette: p, isEnabled: true, isPressed: false,
+                                              reduceMotion: false, onInverse: false)
+        #expect(secondary.face == p.cell && secondary.border == p.keyEdge && secondary.shadow == p.keyEdge)
+        let disabled = EddyKeyColors.resolve(.primary, palette: p, isEnabled: false, isPressed: false,
+                                             reduceMotion: false, onInverse: false)
+        #expect(disabled.face == p.muted)
+        let darkened = EddyKeyColors.resolve(.primary, palette: p, isEnabled: true, isPressed: true, reduceMotion: true,
+                                             onInverse: false)
+        #expect(darkened.face == p.ink2)
+        // On the rest card: the primary key is the light sheet with ink text, the secondary a raised ink face.
+        let skip = EddyKeyColors.resolve(.primary, palette: p, isEnabled: true, isPressed: false, reduceMotion: false,
+                                         onInverse: true)
+        #expect(skip.face == p.inverseFg && skip.foreground == p.ink)
+        let adjust = EddyKeyColors.resolve(.secondary, palette: p, isEnabled: true, isPressed: false,
+                                           reduceMotion: false, onInverse: true)
+        #expect(adjust.face == p.inverseRaised && adjust.foreground == p.inverseFg)
+    }
+
+    @Test func checkboxIsATwentySixPointKey() {
+        #expect(EddyCheckboxBox.side(.regular) == 26)
+        #expect(EddyCheckboxBox.side(.large) == 44)
+    }
+
+    /// DONE is the green tag; SKIPPED is outlined; the rest are ink.
+    @Test func planStatusTags() {
+        #expect(StatusBadge.tone(.done) == .done)
+        #expect(StatusBadge.tone(.skipped) == .outlined)
+        #expect(StatusBadge.tone(.planned) == .ink)
+        #expect(StatusBadge.tone(.started) == .ink)
     }
 }
 
@@ -213,6 +347,16 @@ struct DesignComponentTests {
     @Test func buttonsAreBracketed() {
         #expect(EddyButton.bracketed("Start") == "[ Start ]")
         #expect(EddyButton.bracketed("Skip", size: .small) == "[Skip]")
+    }
+
+    /// The rest card names the next set briefly; the long line stays in the rest-over alert.
+    @Test func restCardShortensTheNextSet() {
+        #expect(RestTimerBar.shortDetail("Next: Bench Press · set 2/3 · 62.5 kg × 8") == "next Bench Press · set 2/3")
+        #expect(RestTimerBar.shortDetail("Next: Pushups") == "next Pushups")
+        #expect(RestTimerBar.shortDetail("") == "")
+        #expect(RestTimerBar.progress(remaining: 30, total: 120) == 0.75)
+        #expect(RestTimerBar.progress(remaining: 200, total: 120) == 0)
+        #expect(RestTimerBar.progress(remaining: 10, total: 0) == 0)
     }
 
     @Test func clocksAreZeroPadded() {

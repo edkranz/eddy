@@ -96,10 +96,13 @@ struct NotificationLifecycleModifier: ViewModifier {
                     app.workoutActivity.reconcile(liveWorkoutId: app.activeSession?.workout.id.wireString)
                     app.refreshWorkoutActivity()
                     // Like the workout activity: adopt today's GTG activity again, end yesterday's. The reschedule then
-                    // refreshes it (`onRescheduled`). At launch the sign-in trigger has just rescheduled: that stands.
+                    // refreshes it (`onRescheduled`). A recompute in the last minute stands: at launch the sign-in
+                    // trigger has just run one, and a system sheet, Control Center or the permission prompt make the
+                    // app inactive and active again (data changes reschedule on their own; only time passing is left).
                     app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
                     await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true,
-                                                          startsGTGActivity: true, skipIfRanWithin: 5)
+                                                          startsGTGActivity: true,
+                                                          skipIfRanWithin: NotificationCoordinator.activationWindow)
                 }
             }
             .onChange(of: programs.map(\.scheduleSignature)) {

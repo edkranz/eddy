@@ -22,22 +22,40 @@ extension AppModel {
     }
 
     /// Spec §6: push the logged set now (the store already claimed this account's rows, so it syncs as this user).
-    /// Then today's progress in pending prompts and the GTG day activity follow.
+    /// Today's progress in pending prompts and the GTG day activity follow first: they are local, so a notification
+    /// action or the Live Activity's "+N" returns to iOS without waiting on the network. The push runs after, under a
+    /// background-task assertion (`pushInBackground`).
     func syncAfterGTGLog() async {
-        await refresh(afterLocalChange: true)
         await notifications.rescheduleAll(reason: "gtg log")   // refreshes the GTG day activity too
+        pushInBackground(reason: "gtg-log")
     }
 
     /// BGAppRefresh (shared with M6's Health import): import/sync, then recompute every notification and look for
-    /// new plans (spec §7.3, §10.3).
+    /// new plans (spec §7.3, §10.3). Background-scoped (`RefreshScope`): one sync, no photo upload, reference delta or
+    /// recovery fetch. When iOS ends the task early, the sync in flight is cancelled (its rows stay queued) and the
+    /// reschedule, which is local, still runs. The next refresh is asked for only while something needs it.
     func handleAppRefresh() async {
-        if health.hasRequestedAuthorization {
-            await health.backgroundRefresh()   // imports (pushing what changed) and schedules the next refresh
-        } else {
-            BackgroundRefresh.schedule()
+        await Perf.interval("bgRefresh") { await performAppRefresh() }
+    }
+
+    private func performAppRefresh() async {
+        await withTaskCancellationHandler {
+            if health.hasRequestedAuthorization {
+                await health.importAndSync()   // imports, pushing what changed
+            }
+            await refresh()   // the pull (stands down if the import's push just ran one)
+        } onCancel: {
+            Task { @MainActor in self.cancelNetworkWork() }
         }
-        await refresh()   // the pull (stands down if the import's push just ran one)
         await notifications.rescheduleAll(reason: "background refresh")
+        if needsBackgroundRefresh { BackgroundRefresh.schedule() }
+    }
+
+    /// Whether to ask iOS for BGAppRefresh: signed in, and Apple Health is connected, a GTG program can prompt, or
+    /// reminders or plan-ready notes are on. Signed out, or with none of them, the app is not woken at all.
+    var needsBackgroundRefresh: Bool {
+        guard auth.userId != nil else { return false }
+        return health.hasRequestedAuthorization || hasActiveGTGPrograms || watchesForPlans
     }
 
     /// True when a GTG program can prompt, so the app asks for background refresh even without Apple Health.
