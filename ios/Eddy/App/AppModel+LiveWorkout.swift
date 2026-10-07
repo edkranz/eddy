@@ -151,7 +151,10 @@ extension AppModel {
 extension AppModel: LiveWorkoutCommandHandling {
     /// The live session for an intent: the open one, or the one on disk after a cold background launch. Nil for a
     /// stale or mismatched workout id (a finished or discarded workout, or a double tap), after reconciling.
-    private func sessionForIntent(_ workoutId: String) -> WorkoutSession? {
+    /// Reads iOS's notification settings first: after a launch in the background no view has, and the rest-over
+    /// alert would lose Time Sensitive.
+    private func sessionForIntent(_ workoutId: String) async -> WorkoutSession? {
+        await permissions.refresh()
         if activeSession == nil, let resumed = try? WorkoutSession.resume(in: context) {
             activeSession = resumed
             resumeLiveWorkout(resumed)
@@ -164,7 +167,7 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func completeSet(workoutId: String, setId: String) async {
-        if let session = sessionForIntent(workoutId), let id = UUID(uuidString: setId) {
+        if let session = await sessionForIntent(workoutId), let id = UUID(uuidString: setId) {
             complete(id, in: session)
         }
         await settleIntent()
@@ -191,7 +194,7 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func skip(workoutId: String, setId: String?) async {
-        if let session = sessionForIntent(workoutId) {
+        if let session = await sessionForIntent(workoutId) {
             if restTimer.isActive {
                 restTimer.skip()
             } else if let setId, let id = UUID(uuidString: setId) {
@@ -203,12 +206,12 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func adjustRest(workoutId: String, seconds: Int) async {
-        if sessionForIntent(workoutId) != nil { restTimer.adjust(by: seconds) }
+        if await sessionForIntent(workoutId) != nil { restTimer.adjust(by: seconds) }
         await settleIntent()
     }
 
     func toggleRestPause(workoutId: String) async {
-        if sessionForIntent(workoutId) != nil { restTimer.togglePause() }
+        if await sessionForIntent(workoutId) != nil { restTimer.togglePause() }
         await settleIntent()
     }
 
