@@ -246,4 +246,25 @@ describe('a prompt answered on two devices with different adaptive schedules (§
     ]);
     expect(retry.rejected).toEqual([]);
   });
+
+  it('accepts an overlapping answer pushed with the tombstone of the set that answered first, in either order', async () => {
+    const deletedAt = '2026-10-02T00:00:00.000Z';
+    for (const [n, tombstoneFirst] of [true, false].entries()) {
+      const { accessToken } = await createTestUser(env);
+      const programId = `01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8de${n}`;
+      const [a, b] = [`${SET_A.slice(0, -2)}e${n}`, `${SET_B.slice(0, -2)}f${n}`];
+      await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ id: programId }) }]);
+      const first = { program_id: programId, prompt_at: '2026-10-01T23:20:00.000Z', at: '2026-10-01T23:21:00.000Z' };
+      await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: a, ...first }) }]);
+      // Offline, the user deleted A and answered an overlapping prompt with B; both reach the server in one push.
+      const tombstone = { table: 'gtg_sets', row: wireGtgSet({ id: a, ...first, updated_at: deletedAt, deleted_at: deletedAt }) };
+      const answer = { table: 'gtg_sets', row: wireGtgSet({
+        id: b, program_id: programId, prompt_at: '2026-10-01T23:00:00.000Z', at: '2026-10-01T23:21:30.000Z', updated_at: deletedAt,
+      }) };
+      const res = await syncRows(accessToken, tombstoneFirst ? [tombstone, answer] : [answer, tombstone]);
+      expect(res.rejected).toEqual([]);
+      const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE program_id = ? AND deleted_at IS NULL').bind(programId).all<{ id: string }>();
+      expect(live.results).toEqual([{ id: b }]);
+    }
+  });
 });

@@ -6,10 +6,11 @@ const DAY_MS = 86_400_000;
  * Notifications §9.3: the id of a live set of the same program that already answered the prompt a NEW pushed
  * `gtg_sets` row answers (`gtgAnswersConflict`), or null. Only live rows with a `prompt_at`, a `program_id` and an `at`
  * are checked; sets logged without a prompt (Today, the Live Activity, MCP) are never rejected. The exact same prompt is
- * the natural key's job (checked first, and backed by the unique index).
+ * the natural key's job (checked first, and backed by the unique index). Sets in `ignore` are skipped: tombstones in
+ * the same push, which no longer answer anything.
  */
 export async function findAnsweredPrompt(
-  db: D1Database, userId: string, id: string, values: Map<string, unknown>,
+  db: D1Database, userId: string, id: string, values: Map<string, unknown>, ignore: ReadonlySet<string> = new Set(),
 ): Promise<string | null> {
   const promptAtRaw = values.get('prompt_at');
   const atRaw = values.get('at');
@@ -26,6 +27,7 @@ export async function findAnsweredPrompt(
     .bind(userId, programId, id, new Date(promptAt - 2 * DAY_MS).toISOString())
     .all<{ id: string; at: string; prompt_at: string | null }>();
   for (const r of results) {
+    if (ignore.has(r.id)) continue;
     const xAt = Date.parse(r.at);
     const xPrompt = r.prompt_at === null ? null : Date.parse(r.prompt_at);
     if (!Number.isFinite(xAt) || (xPrompt !== null && !Number.isFinite(xPrompt))) continue;

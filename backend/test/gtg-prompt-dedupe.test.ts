@@ -85,6 +85,33 @@ describe('gtg_sets.prompt_at natural key', () => {
     expect(restore.rejected).toEqual([{ table: 'gtg_sets', id: SET_A, reason: `duplicate: program_id,prompt_at already used by ${SET_B}` }]);
   });
 
+  it('accepts an answer pushed with the tombstone of the set that held its prompt, in either order', async () => {
+    const deletedAt = '2026-10-02T04:00:00.000Z';
+    for (const [n, tombstoneFirst] of [true, false].entries()) {
+      const { accessToken } = await createTestUser(env);
+      const [a, b] = [`${SET_A.slice(0, -2)}e${n}`, `${SET_B.slice(0, -2)}f${n}`];
+      await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: a, prompt_at: PROMPT }) }]);
+      // Offline, the user deleted A and logged B for the same prompt; both reach the server in one push.
+      const tombstone = { table: 'gtg_sets', row: wireGtgSet({ id: a, prompt_at: PROMPT, updated_at: deletedAt, deleted_at: deletedAt }) };
+      const answer = { table: 'gtg_sets', row: wireGtgSet({ id: b, prompt_at: PROMPT, updated_at: deletedAt }) };
+      const res = await syncRows(accessToken, tombstoneFirst ? [tombstone, answer] : [answer, tombstone]);
+      expect(res.rejected).toEqual([]);
+      const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE id IN (?, ?) AND deleted_at IS NULL').bind(a, b).all<{ id: string }>();
+      expect(live.results).toEqual([{ id: b }]);
+    }
+  });
+
+  it('still rejects the answer when the pushed tombstone loses to a newer server copy', async () => {
+    const { accessToken } = await createTestUser(env);
+    await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: '2026-10-02T05:00:00.000Z' }) }]);
+    const deletedAt = '2026-10-02T04:00:00.000Z';
+    const res = await syncRows(accessToken, [
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: deletedAt, deleted_at: deletedAt }) },
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_B, prompt_at: PROMPT, updated_at: deletedAt }) },
+    ]);
+    expect(res.rejected).toEqual([{ table: 'gtg_sets', id: SET_B, reason: `duplicate: program_id,prompt_at already used by ${SET_A}` }]);
+  });
+
   it('keeps users apart and validates the instant', async () => {
     const a = await createTestUser(env);
     const b = await createTestUser(env);

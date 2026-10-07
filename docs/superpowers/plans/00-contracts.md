@@ -676,7 +676,8 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   answered prompt; `SYNC_TABLES.gtg_sets.naturalKey = ['program_id', 'prompt_at']`, rows with a null key are never
   compared; validator `invalid_prompt_at`; backed by the partial UNIQUE index `idx_gtg_sets_prompt`, and a unique-index
   failure on a natural-key table is reported as the same `duplicate:` rejection). The key is live-only
-  (`SyncTableDef.naturalKeyLiveOnly`): tombstones neither block nor claim it, and the index is
+  (`SyncTableDef.naturalKeyLiveOnly`): tombstones neither block nor claim it, a winning tombstone in the same push
+  frees its row's key for the rest of that push (and is written first), and the index is
   `WHERE prompt_at IS NOT NULL AND deleted_at IS NULL`. `activities.hk_uuid` still counts tombstones (a deleted
   HealthKit workout stays deleted when re-imported under a new id). Both ISO columns are normalised on
   push, so the key compares across devices.

@@ -980,7 +980,10 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
   a `RejectedChange`, but only when that set has a `prompt_at` (any other set is kept as a `RejectedChange`). The
   winning row arrives on the next pull.
 - A deleted set (tombstone) holds no key: the server's lookup skips deleted rows and the unique index covers only
-  live ones, so deleting an answer on one device never turns another device's answer into a duplicate.
+  live ones, so deleting an answer on one device never turns another device's answer into a duplicate. This holds
+  within one push too: a tombstone in the push that wins last-writer-wins frees its set's key and prompt for the other
+  rows of that push (both checks below skip it), and it is written before them in the batch, so a set the user
+  deleted offline never makes the set logged in its place a duplicate.
 - `GTGLogStore` also refuses a second `(programId, promptAt)` that is already stored locally, for example from the
   Watch and the phone.
 - A snooze (§9.2) and an "Other reps…" retry carry the original prompt's `prompt_at`, so answering them still keeps
