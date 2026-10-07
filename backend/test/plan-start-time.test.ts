@@ -196,10 +196,49 @@ describe('server validation places timed plans at their start_time (§6.5)', () 
       method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: '18:00' }),
     });
     expect(res.status).toBe(200);
+    // null means untimed, as on a stored plan: validated at preferred_training_time.
+    const untimed = await apiFetch('/v1/plans/validate', accessToken, {
+      method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: null }),
+    });
+    expect(untimed.status).toBe(200);
     const bad = await apiFetch('/v1/plans/validate', accessToken, {
       method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: '6pm' }),
     });
     expect(bad.status).toBe(400);
+  });
+
+  async function insertPlan(userId: string, date: string, doc: unknown, extra: Record<string, unknown> = {}): Promise<string> {
+    const id = crypto.randomUUID();
+    await writeSyncedRow(env.DB, userId, 'planned_workouts', {
+      id, date, name: 'P', status: 'planned', created_by: 'claude', rationale: 'r', equipment_profile_id: null,
+      variant_group: null, doc, engine_warnings: [], start_time: null, remind_before_min: null, ...extra,
+    });
+    return id;
+  }
+  const codes = (w: { code: string; muscle_id?: string }[]) => w.map((x) => `${x.code}:${x.muscle_id ?? ''}`);
+
+  it('projects an earlier session on the same day, but not the plan itself or its alternatives', async () => {
+    const { userId, ex } = await setup('UTC');
+    const date = '2026-10-05';
+    const candidate = { date, doc: planDoc(ex.bench, 3), profile: null, startTime: '18:00' };
+    const morning = await insertPlan(userId, date, planDoc(ex.bench, 8), { start_time: '07:00', variant_group: 'home-or-gym' });
+    expect(codes((await validatePlanForUser(env.DB, userId, candidate, NOW)).warnings)).toContain('under_recovered:chest');
+    // Moving the morning plan itself to 18:00, or adding an alternative to it, must not count it against itself.
+    expect(codes((await validatePlanForUser(env.DB, userId, { ...candidate, excludePlanId: morning }, NOW)).warnings))
+      .not.toContain('under_recovered:chest');
+    expect(codes((await validatePlanForUser(env.DB, userId, { ...candidate, variantGroup: 'home-or-gym' }, NOW)).warnings))
+      .not.toContain('under_recovered:chest');
+    // A later session that day is not projected into the candidate's fatigue.
+    expect(codes((await validatePlanForUser(env.DB, userId, { ...candidate, startTime: '06:00' }, NOW)).warnings))
+      .not.toContain('under_recovered:chest');
+  });
+
+  it('checks straight-arm spacing against a later session on the same day', async () => {
+    const { userId } = await setup('UTC');
+    const lever = { v: 1 as const, blocks: [{ kind: 'main' as const, items: [{ exercise_id: 'tuck-front-lever', sets: [{ type: 'normal' as const, hold_s: 10 }] }] }] };
+    await insertPlan(userId, '2026-10-05', lever, { start_time: '18:00' });
+    const r = await validatePlanForUser(env.DB, userId, { date: '2026-10-05', doc: lever, profile: null, startTime: '07:00' }, NOW);
+    expect(r.warnings.map((w) => w.code)).toContain('straight_arm_spacing');
   });
 
   it('feeds GTG warnings the plan start_time', async () => {

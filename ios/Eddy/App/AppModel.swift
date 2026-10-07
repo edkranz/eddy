@@ -122,7 +122,7 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
-        let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter()
+        let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
         restTimer = RestTimerController(presenter: presenter, endAlert: uiTesting ? nil : SystemRestEndAlert())
@@ -318,6 +318,9 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             _ = try? await syncEngine.sync()
         }
+        // No reschedule may add this account's notifications back between their removal and the wipe.
+        notifications.holdsReschedules = true
+        defer { notifications.holdsReschedules = false }
         await resetAccountState()
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()

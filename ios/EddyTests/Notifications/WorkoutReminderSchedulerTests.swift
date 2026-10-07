@@ -53,6 +53,28 @@ import UserNotifications
         #expect(dayBefore.fireDate == GTGTestSupport.utc("2026-10-05T06:30:00Z"))
     }
 
+    /// Finding: "Start" on a reminder that fires the day before started tomorrow's plan there and then. A day-before
+    /// reminder uses a category without Start.
+    @Test func aDayBeforeReminderOffersNoStart() throws {
+        let dayBefore = try #require(WorkoutReminderScheduler.requests(
+            plans: [plan(date: "2026-10-06", remind: 1440)], now: now, timeZone: tz).first)
+        #expect(dayBefore.isDayBefore)
+        let content = WorkoutReminderScheduler.notificationRequest(for: dayBefore, timeZone: tz).content
+        #expect(content.categoryIdentifier == NotificationIdentifiers.planReminderDayBeforeCategory)
+        let sameDay = try #require(WorkoutReminderScheduler.requests(plans: [plan()], now: now, timeZone: tz).first)
+        #expect(!sameDay.isDayBefore)
+        #expect(WorkoutReminderScheduler.notificationRequest(for: sameDay, timeZone: tz).content.categoryIdentifier
+                == NotificationIdentifiers.planReminderCategory)
+
+        let categories = WorkoutReminderScheduler.categories(snoozeMin: 20)
+        let ahead = try #require(categories.first { $0.identifier == NotificationIdentifiers.planReminderDayBeforeCategory })
+        #expect(ahead.actions.map(\.identifier) == [WorkoutReminderScheduler.snoozeActionID, WorkoutReminderScheduler.skipActionID])
+        #expect(categories.contains { $0.identifier == NotificationIdentifiers.planReminderCategory })
+        #expect(NotificationIdentifiers.isPlanReminderCategory(NotificationIdentifiers.planReminderDayBeforeCategory))
+        #expect(NotificationIdentifiers.isPlanReminderCategory(NotificationIdentifiers.planReminderCategory))
+        #expect(!NotificationIdentifiers.isPlanReminderCategory(NotificationIdentifiers.gtgCategory))
+    }
+
     @Test func variantsShareOneReminderAtTheEarliestTime() throws {
         let gym = plan("Pull", start: "17:30", remind: 30, group: "2026-10-05", profile: "Gym")
         let home = plan("Pull", start: "18:00", remind: 60, group: "2026-10-05", profile: "Home")

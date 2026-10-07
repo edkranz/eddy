@@ -34,6 +34,8 @@ enum NotificationIdentifiers {
     // MARK: Categories
     static let gtgCategory = "GTG_PROMPT"
     static let planReminderCategory = "PLAN_REMINDER"
+    /// A reminder that fires the day before its plan: no Start.
+    static let planReminderDayBeforeCategory = "PLAN_REMINDER.day_before"
 
     static let allPrefixes = [
         restTimer, guidedPrefix, gtgPrompt, gtgRetry, gtgTest, gtgSnooze, gtgHold, planReminder, planReady, test,
@@ -53,5 +55,10 @@ enum NotificationIdentifiers {
     /// and `GTG_PROMPT.multi`.
     static func isGTGCategory(_ category: String) -> Bool {
         category.hasPrefix(gtgCategory)
+    }
+
+    /// Workout reminder categories: `PLAN_REMINDER` and `PLAN_REMINDER.day_before`.
+    static func isPlanReminderCategory(_ category: String) -> Bool {
+        category.hasPrefix(planReminderCategory)
     }
 }

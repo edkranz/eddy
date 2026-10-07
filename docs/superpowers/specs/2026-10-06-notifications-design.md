@@ -223,11 +223,11 @@ This spec adds four things:
 | Rest over | Rest timer ends | iOS, time interval | `eddy.rest-timer` (unchanged) | `.timeSensitive` with the entitlement, otherwise `.active` | `live_workout.rest_alert` |
 | Live workout | Workout start to finish | ActivityKit, local updates | activity `WorkoutActivityAttributes` | n/a | `live_workout.live_activity` |
 | Guided cue | Step boundaries | iOS, time interval | `eddy.guided.N` (unchanged) | `.active` | `live_workout.rest_alert` is not `off` |
-| GTG prompt | Program schedule | iOS, calendar | `gtg.<epoch>` (unchanged) | `.active` | `gtg.enabled` |
+| GTG prompt | Program schedule | iOS, time interval (rebuilt on every reschedule; a calendar trigger would fire the second 02:30 of a fall-back night at the first) | `gtg.<epoch>` (unchanged) | `.active` | `gtg.enabled` |
 | GTG snooze | Snooze action | iOS, time interval | `gtgsnooze.<epoch>` | `.active` | `gtg.enabled` |
 | GTG retry | Bad "Other reps…" reply | iOS, after 1 s | `gtgretry.<uuid>` (unchanged) | `.active` | `gtg.enabled` |
 | GTG day | GTG window | ActivityKit | activity `GTGDayAttributes` | n/a | `gtg.live_activity` |
-| GTG held | A hold before a session starts | iOS, calendar | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
+| GTG held | A hold before a session starts | iOS, time interval | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
 | Workout reminder | `start_time − remind_before_min` (§6) | iOS, calendar | `plan.remind.<plan id>`, or `plan.remind.<date>.<variant_group>` for a group | `.active` | `workout_reminders.enabled` |
 | Plan ready | Sync pulls a new or changed Claude plan for today or tomorrow | iOS, immediate | `plan.ready.<plan id>` | `.passive` | `plan_ready.enabled` |
 
@@ -566,7 +566,8 @@ The same rules apply in zod (MCP), in the sync validator (app writes) and in the
     .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = 24 hours before). Needs start_time. Omit for no reminder.'),
   ```
 - `UpdatePlanInput`: the same two fields, `.nullable().optional()`. Null clears a field (§6.3).
-- `ValidatePlanRequest` (`backend/src/shared/plans.ts`, `POST /v1/plans/validate`) gains an optional `start_time`.
+- `ValidatePlanRequest` (`backend/src/shared/plans.ts`, `POST /v1/plans/validate`) gains an optional `start_time`
+  (`.nullable().optional()`: null or omitted validates at `preferred_training_time`, like an untimed plan).
 
 **DTO.** `PlannedWorkoutDto` and `get_planned_workouts` return:
 
@@ -585,7 +586,10 @@ Server validation runs only inside existing requests: it adds no server-initiate
 on it.
 
 - Wherever validation places a session, a plan's own `start_time` replaces `preferred_training_time` when set:
-  - `validation-service.ts:68` (the candidate plan) and `earlierSessions`;
+  - `validation-service.ts` (the candidate plan) and `plannedSessions`. With per-plan times, the earlier sessions
+    (fatigue projection) run from today to the candidate's date and the later ones (straight-arm spacing) from its
+    date to two days after; each keeps only the sessions before or after the candidate's start, so two plans on one
+    day see each other. The candidate itself and its alternatives (its `variant_group` on its date) are left out;
   - `other-planned.ts:45`;
   - `gtg/repo.ts` `listUpcomingPlannedSessions`, which feeds `TrainingState.gtg[].warning`.
 - `preferred_training_time` stays the fallback **for validation only**. Recovery warnings and the stored
@@ -653,10 +657,13 @@ an evening lift) therefore remind separately.
 **Category `PLAN_REMINDER`.** Actions:
 
 - **Start** (`.foreground`): opens Today and starts the plan through `TodayActions.start`. For a variant group it
-  opens Today without starting, so the user can pick.
+  opens Today without starting, so the user can pick; for a plan dated another day (in the settings time zone) too.
 - **In N min** (`workout_reminders.snooze_min`, default 15): a one-off `plan.remind.<id>.snooze` notification.
 - **Skip today** (`.destructive`, runs in the background): `TodayActions.skip` for the plan or each variant, then
-  `requestSync()`.
+  a sync that the action waits for (iOS may suspend the app as soon as it returns).
+
+**Category `PLAN_REMINDER.day_before`.** A reminder that fires on an earlier local date than its plan (e.g.
+`remind_before_min` 1440) uses it: **In N min** and **Skip**, no Start, which would start tomorrow's session now.
 
 | Case | Title | Body |
 |---|---|---|
@@ -697,7 +704,7 @@ ios/Eddy/Core/Notifications/
   NotificationPermissionService.swift  §5.3
   NotificationCenterClient.swift       protocol + System impl + (tests) fake; replaces GTGNotificationCenter
   NotificationBudget.swift             pure: splits the 64-request cap across categories (§7.4)
-  NotificationCoordinator.swift        @MainActor; serialised rescheduleAll() → each scheduler; one tail Task
+  NotificationCoordinator.swift        @MainActor; serialised rescheduleAll() → each scheduler; one SerialJobQueue
   EddyNotificationDelegate.swift       replaces GTGNotificationDelegate; routes by category
   PlanTime.swift                       pure: (date, HH:MM, tz) → instant, DST rule = server's planStartEpoch
   WorkoutReminderScheduler.swift       pure: plans + prefs + tz → [ReminderRequest]   (§6.7)
@@ -724,8 +731,13 @@ ios/EddyWidgets/
 
 ### 7.3 When schedules are recomputed
 
-`NotificationCoordinator.rescheduleAll(reason:)` runs one recompute at a time, extending the tail-task pattern in
-`GTGNotificationService.serialized`. Each scheduler replaces only its own identifier prefix.
+`NotificationCoordinator.rescheduleAll(reason:)` runs one recompute at a time, on the one `SerialJobQueue` that
+`GTGNotificationService` also uses for snoozes and sign-out removal. It is the app's only way to reschedule: GTG logs,
+pauses, program edits and guided sessions call it too, so reminders and GTG never run side by side (each would size
+its budget without the other's requests, and overlapping category writes could drop one). One recompute writes the
+reminder and GTG categories in a single `setNotificationCategories` call, then reschedules reminders, then GTG. Each
+scheduler replaces only its own identifier prefix. While signing out, reschedules do nothing, so none can add the old
+account's notifications back between `removeAll()` and the wipe.
 
 | Trigger | Today | New |
 |---|---|---|
@@ -883,10 +895,12 @@ launches the app in the background when needed, so no App Group store is require
 
 **Plan ready** (`PlanReadyDetector`, pure).
 
-- After every sync pull (in the foreground or during background refresh), it compares today's and tomorrow's
-  `planned_workouts` snapshot (`id → updatedAt, createdBy, status, startTime, content`) with the last one, stored
-  in UserDefaults. `content` is a SHA-256 fingerprint of the plan's name and doc (keys sorted).
-- A Claude plan with status `planned` that is new, or whose content changed, produces **one** notification
+- After every sync pull (in the foreground or during background refresh), it compares a snapshot of every
+  `planned_workouts` row dated today or later (`id → updatedAt, createdBy, status, startTime, content`) with the last
+  one, stored in UserDefaults. `content` is a SHA-256 fingerprint of the plan's name and doc (keys sorted). The
+  snapshot reaches past tomorrow so that a plan written days ahead is already known when it rolls into tomorrow at
+  midnight, and is not announced as new then.
+- A Claude plan for today or tomorrow with status `planned` that is new, or whose content changed, produces **one** notification
   (`plan.ready.<plan id>`; sending it again replaces it). A time, reminder or status edit alone (often the user's own,
   from another device) is not news and sends nothing; neither does a snapshot stored by an earlier build.
 - Nothing is sent when the plan's own reminder fires within 15 minutes, or when the app is in the foreground.
@@ -931,7 +945,8 @@ These extend `GTGNotificationContent`.
 - `GTG_PROMPT` stays registered for prompts already pending.
 - New single-program prompts use `GTG_PROMPT.r<reps>`, so the action reads **Done · 5 reps**.
 - Merged prompts (two programs due at the same time) use `GTG_PROMPT.multi`, which reads **Done (both)**.
-- Categories are registered again during `rescheduleAll`. The delegate matches the `GTG_PROMPT` prefix.
+- Categories are registered again during `rescheduleAll`, in the same call as the reminder categories. The delegate
+  matches the `GTG_PROMPT` prefix.
 
 **Actions, in order:**
 
@@ -969,7 +984,8 @@ skipped when:
 - it would land inside a hold (§9.5) or a manual pause;
 - it would land after the window end plus half the interval.
 
-Only one snooze is pending at a time, and a new one replaces the old. A snooze logs nothing.
+Only one snooze is pending at a time, and a new one replaces the old. A skipped snooze leaves a pending one in place.
+A snooze logs nothing.
 
 ### 9.3 Logging twice from two devices
 
@@ -980,7 +996,10 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
   a `RejectedChange`, but only when that set has a `prompt_at` (any other set is kept as a `RejectedChange`). The
   winning row arrives on the next pull.
 - A deleted set (tombstone) holds no key: the server's lookup skips deleted rows and the unique index covers only
-  live ones, so deleting an answer on one device never turns another device's answer into a duplicate.
+  live ones, so deleting an answer on one device never turns another device's answer into a duplicate. This holds
+  within one push too: a tombstone in the push that wins last-writer-wins frees its set's key and prompt for the other
+  rows of that push (both checks below skip it), and it is written before them in the batch, so a set the user
+  deleted offline never makes the set logged in its place a duplicate.
 - `GTGLogStore` also refuses a second `(programId, promptAt)` that is already stored locally, for example from the
   Watch and the phone.
 - A snooze (§9.2) and an "Other reps…" retry carry the original prompt's `prompt_at`, so answering them still keeps
@@ -1006,7 +1025,11 @@ natural key alone would keep both answers. The decision:
   `duplicate: prompt already answered by <id>`. The iOS `SyncEngine` already deletes the local copy on any
   `duplicate:` for a set with a `prompt_at`; the winner arrives on the next pull. Sets without a prompt are never
   rejected (that check is order-dependent only for them, and at worst keeps the double count the natural key alone
-  would have kept).
+  would have kept). The check reads before the write, so two pushes at the same moment (or two answers in one push)
+  could both pass it; after the write, each new answer is checked again against the sets written before it (lower
+  `server_seq`), and a conflicting one is tombstoned and reported with the same `duplicate:` reason
+  (`dropRacedAnswers`). D1 serialises writes, so the later writer always sees the earlier set and the earlier set
+  stays.
 - **Device:** `GTGLogStore` refuses the same answers locally (any set this device knows, logged since the prompt). On
   every GTG reschedule, including the one after a sync brings another device's set, delivered prompts and pending
   snoozes whose programs all have a set logged at or after their `prompt_at` are removed
@@ -1221,7 +1244,7 @@ rows pulled by an older build get the columns. Older builds keep their fixed gri
 
 - **`didReceive`** routes by category prefix:
   - `GTG_PROMPT*` → the GTG flow, plus Snooze;
-  - `PLAN_REMINDER` → Start, In 15 min, or Skip today;
+  - `PLAN_REMINDER` → Start, In 15 min, or Skip today (`PLAN_REMINDER.day_before`: In 15 min or Skip);
   - a plain tap → an `AppRoute` (`.today`, `.liveWorkout` or `.gtgProgram(id)`), consumed by `RootView`.
 - **`willPresent`**, in the foreground:
   - GTG prompts show a banner with sound;
@@ -1252,13 +1275,14 @@ All of these store, validate and return data. None adds server-initiated work.
 - `user_settings`:
   - add `notifications` to the columns, as JSON;
   - validator: null or `NotificationPrefs`, with lenient unknown keys; failure reason `invalid_notifications`.
-- `gtg_programs`: add `paused_until`. Validator: null or an ISO instant.
+- `gtg_programs`: add `paused_until`. Validator: null or a full ISO-8601 instant (date, time with seconds, and `Z`
+  or a `±HH:MM` offset; a bare date, a local time or a number is rejected), stored normalised to UTC.
 - `gtg_programs` (§9.8, migration `0015_gtg_schedule_mode.sql`): add `schedule_mode` (`'rest'` | `'fit_window'`,
   NOT NULL DEFAULT `'rest'`; reason `invalid_schedule_mode`) and `min_spacing_min` (integer 10–240, NOT NULL DEFAULT
   30; reason `invalid_min_spacing`). A row that omits them keeps the stored values.
 - `gtg_sets`:
   - add `prompt_at`, and set `naturalKey: ['program_id', 'prompt_at']`;
-  - validator: null or an ISO instant;
+  - validator: null or a full ISO-8601 instant, as for `paused_until`;
   - a new answer to a prompt another live set already answered is rejected as `duplicate: prompt already answered by
     <id>` (§9.3, `sync/gtg-prompts.ts`).
 - `planned_workouts`: add `start_time` and `remind_before_min`. Validator per §6.3.

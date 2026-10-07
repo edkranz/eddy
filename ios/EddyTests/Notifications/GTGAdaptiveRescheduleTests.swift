@@ -84,10 +84,9 @@ import UserNotifications
     @Test func promptsALaterSetAnsweredAreClearedFromTheLockScreen() async throws {
         let (context, program) = try setUp(mode: .rest)
         let snapshot = program.snapshot(exerciseName: "Pull-ups")
-        let tz = GTGTestSupport.sydney
         let tenOClock = minutes(after: wedNine, 60)
         let delivered = try #require(GTGNotificationContent.request(for: GTGPrompt(fireDate: tenOClock, programIDs: [program.id]),
-                                                                    programs: [program.id: snapshot], timeZone: tz))
+                                                                    programs: [program.id: snapshot], now: tenOClock))
         let items = [GTGPromptProgram(programId: program.id, exerciseId: "pullups", exerciseName: "Pull-ups", reps: 5)]
         let snooze = try #require(GTGNotificationContent.snoozeRequest(programs: items, promptAt: tenOClock,
                                                                        fireDate: minutes(after: wedNine, 76), now: tenOClock))

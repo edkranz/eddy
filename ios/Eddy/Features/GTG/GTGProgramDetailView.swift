@@ -29,7 +29,7 @@ struct GTGProgramDetailView: View {
                 LabeledContent("Sets", value: "\(today.sets)")
                 LabeledContent("Reps", value: "\(today.reps)")
                 if program.active,
-                   let next = (try? GTGScheduleInput.load(from: context))?.nextPrompt(now: .now, programIds: [program.id]) {
+                   let next = model.gtgScheduleInput()?.nextPrompt(now: .now, programIds: [program.id]) {
                     LabeledContent("Next prompt", value: next.formatted(date: .omitted, time: .shortened))
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }

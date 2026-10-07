@@ -8,7 +8,10 @@ import Foundation
 final class GTGDayActivityController {
     private(set) var activityId: String?
     private var date: String?
+    /// The last queued ActivityKit call; each waits for the one before, so they reach iOS in order.
+    private var queue: Task<Void, Never>?
     var isEnabled: @MainActor () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled }
+    var client: LiveActivityClient<GTGDayAttributes> = .live
     static let maxPrograms = 3
 
     /// Today's first window start and last window end over the programs that prompt today, or nil.
@@ -54,6 +57,7 @@ final class GTGDayActivityController {
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
         guard allowed, !input.programs.isEmpty, let window = Self.window(programs: input.programs, now: now, timeZone: input.timeZone)
         else { endAll(); return }
+        forgetIfNotLive()
         if activityId != nil, date != today { endAll() }
         var state = Self.state(input: input, now: now)
         if now >= window.end {
@@ -65,58 +69,60 @@ final class GTGDayActivityController {
             activityId = nil
             date = nil
             let content = ActivityContent(state: state, staleDate: nil)
-            Task { await Self.end(id, content) }
+            enqueue { client in await client.end(id, content, .default) }
             return
         }
         // Stale when the hold ends or the next prompt is due, so the widget redraws: the countdown starts, or turns
         // into "Prompt due" until the next update.
         let content = ActivityContent(state: state, staleDate: state.heldUntil ?? state.nextPromptAt)
         if let id = activityId {
-            Task { await Self.update(id, content) }
+            enqueue { client in await client.update(id, content) }
         } else if canStart, now >= window.start, isEnabled() {
-            activityId = try? Activity.request(attributes: GTGDayAttributes(date: today, timezone: input.timeZone.identifier),
-                                               content: content, pushType: nil).id
+            activityId = try? client.request(GTGDayAttributes(date: today, timezone: input.timeZone.identifier), content)
             date = activityId == nil ? nil : today
         }
     }
 
-    /// Adopts today's activity after a launch and ends any other.
+    /// Adopts today's activity after a launch or on activation, and ends any other (ended ones are left to their
+    /// dismissal policy: yesterday's "Today: 9 sets" stays until iOS removes it).
     func reconcile(today: String) {
-        let activities = Self.currentActivities()
-        let keep = activities.last { $0.date == today }?.id
+        let live = client.activities().filter(\.isLive)
+        let keep = live.last { $0.attributes.date == today }?.id
         activityId = keep
         date = keep == nil ? nil : today
-        let ending = activities.map(\.id).filter { $0 != keep }
-        Task { for id in ending { await Self.end(id, nil) } }
+        let ending = live.map(\.id).filter { $0 != keep }
+        enqueue { client in for id in ending { await client.end(id, nil, .immediate) } }
     }
 
-    /// A workout started, the setting was turned off, or sign-out.
+    /// A workout started, the setting was turned off, sign-out, or a new day (`refresh` then starts today's).
     func endAll() {
-        guard activityId != nil || !Self.currentActivities().isEmpty else { return }
+        // The ids are taken now: listed when the queued call runs, they would include the activity `refresh` starts
+        // right after this, and end it too.
+        let ids = client.activities().map(\.id)
+        guard activityId != nil || !ids.isEmpty else { return }
         activityId = nil
         date = nil
-        Task { await Self.endEvery() }
+        enqueue { client in for id in ids { await client.end(id, nil, .immediate) } }
     }
 
-    // MARK: ActivityKit (nonisolated: the Activity stays local to each function)
-
-    private nonisolated static func currentActivities() -> [(id: String, date: String)] {
-        Activity<GTGDayAttributes>.activities.map { (id: $0.id, date: $0.attributes.date) }
+    /// The user swiped the activity away, or iOS ended it: forget it, so it can start again from the foreground.
+    private func forgetIfNotLive() {
+        guard let id = activityId, !client.activities().contains(where: { $0.id == id && $0.isLive }) else { return }
+        activityId = nil
+        date = nil
     }
 
-    private nonisolated static func update(_ id: String, _ content: ActivityContent<GTGDayAttributes.ContentState>) async {
-        guard let activity = Activity<GTGDayAttributes>.activities.first(where: { $0.id == id }) else { return }
-        await activity.update(content)
+    /// Waits for the queued ActivityKit calls.
+    func settled() async {
+        await queue?.value
     }
 
-    private nonisolated static func end(_ id: String, _ content: ActivityContent<GTGDayAttributes.ContentState>?) async {
-        guard let activity = Activity<GTGDayAttributes>.activities.first(where: { $0.id == id }) else { return }
-        await activity.end(content, dismissalPolicy: content == nil ? .immediate : .default)
-    }
-
-    private nonisolated static func endEvery() async {
-        for activity in Activity<GTGDayAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
+    private func enqueue(_ work: @escaping @MainActor (LiveActivityClient<GTGDayAttributes>) async -> Void) {
+        let previous = queue
+        let client = self.client
+        queue = Task { @MainActor in
+            await previous?.value
+            await work(client)
         }
     }
 }

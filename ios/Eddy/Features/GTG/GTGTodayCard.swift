@@ -37,7 +37,7 @@ struct GTGTodayCard: View {
         let snapshots = programs.map { $0.snapshot(exerciseName: names[$0.id] ?? $0.exerciseId) }
         let due = GTGStats.dueToday(snapshots, now: .now, timeZone: timeZone)
         let dueIds = Set(due.map(\.id))
-        let input = try? GTGScheduleInput.load(from: context)
+        let input = model.gtgScheduleInput()
         let sets = recent.map(\.snapshot)
         if !due.isEmpty {
             // The rows (today's counts, holds, pauses) move on once a minute; only the countdown and the "Next prompt"

@@ -33,8 +33,8 @@ export const ValidatePlanRequest = z.object({
   date: LocalDate,
   doc: TemplateDoc,
   equipment_profile_id: z.string().min(1).optional(),
-  /** Notifications §6.4: validate at this local time instead of preferred_training_time. */
-  start_time: StartTime.optional(),
+  /** Notifications §6.4: validate at this local time instead of preferred_training_time (null or omitted: untimed). */
+  start_time: StartTime.nullable().optional(),
 });
 
 export interface PlannedWorkoutDto {

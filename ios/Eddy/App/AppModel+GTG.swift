@@ -25,8 +25,7 @@ extension AppModel {
     /// Then today's progress in pending prompts and the GTG day activity follow.
     func syncAfterGTGLog() async {
         await refresh(afterLocalChange: true)
-        await notifications.gtg.reschedule()
-        refreshGTGDayActivity()
+        await notifications.rescheduleAll(reason: "gtg log")   // refreshes the GTG day activity too
     }
 
     /// BGAppRefresh (shared with M6's Health import): import/sync, then recompute every notification and look for
@@ -77,10 +76,7 @@ extension AppModel {
         program.touch()
         try? context.save()
         requestSync()
-        Task {
-            await notifications.gtg.reschedule()
-            refreshGTGDayActivity()
-        }
+        Task { await notifications.rescheduleAll(reason: "gtg pause") }
     }
 
     /// The next local midnight in the settings time zone.
@@ -90,9 +86,15 @@ extension AppModel {
         return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
     }
 
+    /// The GTG schedule's input as the notifications see it: a guided session playing counts like a workout, so the
+    /// countdowns show the prompt that will really fire.
+    func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
+        try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: gtg.guidedSessionStartedAt)
+    }
+
     /// Updates (or, with `canStart` from the foreground, starts) the GTG day Live Activity.
     func refreshGTGDayActivity(canStart: Bool = false) {
-        guard !isUITesting, auth.userId != nil, let input = try? GTGScheduleInput.load(from: context) else { return }
+        guard !isUITesting, auth.userId != nil, let input = gtgScheduleInput() else { return }
         let allowed = input.prefs.showsGTGActivity && permissions.liveActivitiesEnabled && activeSession == nil
             && NotificationDeviceSettings.deliversOnThisDevice(defaults)
         gtgDayActivity.refresh(input: input, now: .now, canStart: canStart, allowed: allowed)

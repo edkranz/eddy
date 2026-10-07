@@ -85,6 +85,33 @@ describe('gtg_sets.prompt_at natural key', () => {
     expect(restore.rejected).toEqual([{ table: 'gtg_sets', id: SET_A, reason: `duplicate: program_id,prompt_at already used by ${SET_B}` }]);
   });
 
+  it('accepts an answer pushed with the tombstone of the set that held its prompt, in either order', async () => {
+    const deletedAt = '2026-10-02T04:00:00.000Z';
+    for (const [n, tombstoneFirst] of [true, false].entries()) {
+      const { accessToken } = await createTestUser(env);
+      const [a, b] = [`${SET_A.slice(0, -2)}e${n}`, `${SET_B.slice(0, -2)}f${n}`];
+      await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: a, prompt_at: PROMPT }) }]);
+      // Offline, the user deleted A and logged B for the same prompt; both reach the server in one push.
+      const tombstone = { table: 'gtg_sets', row: wireGtgSet({ id: a, prompt_at: PROMPT, updated_at: deletedAt, deleted_at: deletedAt }) };
+      const answer = { table: 'gtg_sets', row: wireGtgSet({ id: b, prompt_at: PROMPT, updated_at: deletedAt }) };
+      const res = await syncRows(accessToken, tombstoneFirst ? [tombstone, answer] : [answer, tombstone]);
+      expect(res.rejected).toEqual([]);
+      const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE id IN (?, ?) AND deleted_at IS NULL').bind(a, b).all<{ id: string }>();
+      expect(live.results).toEqual([{ id: b }]);
+    }
+  });
+
+  it('still rejects the answer when the pushed tombstone loses to a newer server copy', async () => {
+    const { accessToken } = await createTestUser(env);
+    await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: '2026-10-02T05:00:00.000Z' }) }]);
+    const deletedAt = '2026-10-02T04:00:00.000Z';
+    const res = await syncRows(accessToken, [
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: PROMPT, updated_at: deletedAt, deleted_at: deletedAt }) },
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_B, prompt_at: PROMPT, updated_at: deletedAt }) },
+    ]);
+    expect(res.rejected).toEqual([{ table: 'gtg_sets', id: SET_B, reason: `duplicate: program_id,prompt_at already used by ${SET_A}` }]);
+  });
+
   it('keeps users apart and validates the instant', async () => {
     const a = await createTestUser(env);
     const b = await createTestUser(env);
@@ -93,6 +120,19 @@ describe('gtg_sets.prompt_at natural key', () => {
     expect(other.rejected).toEqual([]);
     const bad = await syncRows(a.accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: '01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8da3', prompt_at: 'soon' }) }]);
     expect(bad.rejected.map((r) => r.reason)).toEqual(['invalid_prompt_at']);
+  });
+
+  it('accepts only a full ISO instant with seconds and Z or an offset', async () => {
+    const { accessToken } = await createTestUser(env);
+    const id = '01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8da3';
+    // Strings Date() would read anyway: an epoch-ish number, a bare date, a local time with no offset, no seconds.
+    for (const prompt_at of ['1', '2026-10-02', '2026-10-02T03:00:00', '2026-10-02T03:00Z', '2026-10-02 03:00:00Z', '2026-02-30T03:00:00Z', 1759374000000]) {
+      const res = await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id, prompt_at }) }]);
+      expect(res.rejected.map((r) => r.reason), String(prompt_at)).toEqual(['invalid_prompt_at']);
+    }
+    const ok = await syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id, prompt_at: '2026-10-02T13:00:00+10:00' }) }]);
+    expect(ok.rejected).toEqual([]);
+    expect(ok.changes.find((c) => c.table === 'gtg_sets')?.row.prompt_at).toBe(PROMPT);
   });
 });
 
@@ -119,8 +159,10 @@ describe('gtg_programs.paused_until', () => {
     const ok = await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ paused_until: '2026-10-03T00:00:00+10:00' }) }]);
     expect(ok.rejected).toEqual([]);
     expect(ok.changes.find((c) => c.table === 'gtg_programs')?.row.paused_until).toBe('2026-10-02T14:00:00.000Z');
-    const bad = await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ paused_until: 'tomorrow', updated_at: '2026-10-02T01:00:00.000Z' }) }]);
-    expect(bad.rejected.map((r) => r.reason)).toEqual(['invalid_paused_until']);
+    for (const paused_until of ['tomorrow', '2026-10-03', '2026-10-03T00:00:00', '1']) {
+      const bad = await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ paused_until, updated_at: '2026-10-02T01:00:00.000Z' }) }]);
+      expect(bad.rejected.map((r) => r.reason), paused_until).toEqual(['invalid_paused_until']);
+    }
   });
 
   it('is set by update_gtg_program as an instant, "tomorrow" or null, and shown by get_gtg_summary', async () => {

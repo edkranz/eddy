@@ -5,7 +5,8 @@ import UserNotifications
 struct GTGScheduleInput {
     let programs: [GTGProgramSnapshot]
     let timeZone: TimeZone
-    /// Start of the newest unfinished app workout (live or guided), if any.
+    /// Start of the newest unfinished app workout, or of a guided session playing (it has no workout row until its
+    /// first hold), if any.
     let activeWorkoutStartedAt: Date?
     /// The synced notification settings (defaults when no settings row exists yet).
     var prefs = NotificationPrefs()
@@ -17,7 +18,8 @@ struct GTGScheduleInput {
     /// GTG sets of the last 36 hours, for today's progress.
     var recentSets: [GTGSetSnapshot] = []
 
-    static func load(from context: ModelContext, now: Date = .now) throws -> GTGScheduleInput {
+    /// `guidedSessionStartedAt`: `GTGNotificationService.guidedSessionStartedAt` (`AppModel.gtgScheduleInput` passes it).
+    static func load(from context: ModelContext, now: Date = .now, guidedSessionStartedAt: Date? = nil) throws -> GTGScheduleInput {
         let programs = try context.fetch(FetchDescriptor<GTGProgram>(
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil },
             sortBy: [SortDescriptor(\.createdAt)]))
@@ -27,7 +29,7 @@ struct GTGScheduleInput {
             predicate: #Predicate { $0.endedAt == nil && $0.deletedAt == nil && $0.source == "app" },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         open.fetchLimit = 1
-        let workoutStartedAt = try context.fetch(open).first?.startedAt
+        let workoutStartedAt = [try context.fetch(open).first?.startedAt, guidedSessionStartedAt].compactMap { $0 }.max()
 
         let planned = PlannedWorkoutStatus.planned.rawValue
         let plans = try context.fetch(FetchDescriptor<PlannedWorkout>(
@@ -80,9 +82,8 @@ final class GTGNotificationService {
     weak var permissions: NotificationPermissionService?
     /// Set while a guided mobility session plays (M7): GTG prompts pause like they do for a live workout.
     var guidedSessionStartedAt: Date?
-    /// The last queued schedule change. Each change waits for the one before it, so a reschedule that started with
-    /// an older program list can never add its requests after a newer one (or after sign-out) cleared them.
-    private var tail: Task<Void, Never>?
+    /// Every schedule change runs here, one at a time; `NotificationCoordinator` queues its reschedules on it too.
+    let queue = SerialJobQueue()
 
     init(container: ModelContainer, center: any NotificationCenterClient = SystemNotificationCenterClient(),
          defaults: UserDefaults = .standard) {
@@ -101,6 +102,7 @@ final class GTGNotificationService {
     }
 
     /// Registers the GTG categories (one per rep count, so "Done · 5 reps"), keeping categories registered elsewhere.
+    /// The app's reschedules go through `NotificationCoordinator`, which writes every category at once instead.
     func registerCategory(repCounts: Set<Int> = [], snoozeMin: Int = NotificationPrefs.defaults.gtgSnoozeMin) async {
         var categories = await center.categories()
         categories = categories.filter { !NotificationIdentifiers.isGTGCategory($0.identifier) }
@@ -114,22 +116,17 @@ final class GTGNotificationService {
     /// under iOS's 64 pending requests (`NotificationBudget`).
     /// `requestPermissionIfNeeded` is for foreground triggers only (app open): a program created by Claude over MCP
     /// arrives by sync without the editor ever asking, so the explanation screen appears then.
+    /// The app reschedules through `NotificationCoordinator.rescheduleAll`, which runs reminders and then this.
     func reschedule(now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
-        await serialized { await self.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded) }
-    }
-
-    private func serialized(_ work: @escaping @MainActor () async -> Void) async {
-        let previous = tail
-        let task = Task { @MainActor in
-            await previous?.value
-            await work()
+        await queue.run {
+            await self.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded, registersCategories: true)
         }
-        tail = task
-        await task.value
     }
 
-    private func performReschedule(now: Date, requestPermissionIfNeeded: Bool) async {
-        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now) else { return }
+    /// Runs inside a `queue` job. `registersCategories` false: the caller writes the GTG categories itself.
+    func performReschedule(now: Date, requestPermissionIfNeeded: Bool, registersCategories: Bool) async {
+        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now,
+                                                     guidedSessionStartedAt: guidedSessionStartedAt) else { return }
         let status = await center.authorizationStatus()
         if status == .notDetermined, requestPermissionIfNeeded, !input.programs.isEmpty, input.prefs.schedulesGTG {
             await permissions?.requestIfUndetermined(reason: .gtgProgram)
@@ -160,8 +157,7 @@ final class GTGNotificationService {
             ? GTGHoldPlanner.noteRequests(holds, muscleNames: input.muscleNames, now: now, timeZone: input.timeZone,
                                           limit: budget.holdNotes)
             : []
-        let activeSince = [input.activeWorkoutStartedAt, guidedSessionStartedAt].compactMap { $0 }.max()
-        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeSince,
+        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: input.activeWorkoutStartedAt,
                                                            now: now, timeZone: input.timeZone)
         let prompts = NotificationScheduler.prompts(for: input.programs, from: now, timeZone: input.timeZone,
                                                     horizon: Double(input.prefs.gtgHorizonH) * 3600,
@@ -171,12 +167,14 @@ final class GTGNotificationService {
         let progress = input.prefs.gtgShowProgress ? todaysProgress(input, now: now) : [:]
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
 
-        await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
+        if registersCategories {
+            await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
+        }
         center.removePending(ours)
         for note in notes { await center.add(note) }
         for prompt in prompts {
             let sameDay = TodayPlanner.localDateString(prompt.fireDate, timeZone: input.timeZone) == today
-            if let request = GTGNotificationContent.request(for: prompt, programs: byID, timeZone: input.timeZone,
+            if let request = GTGNotificationContent.request(for: prompt, programs: byID, now: now,
                                                             progress: sameDay ? progress : [:]) {
                 await center.add(request)
             }
@@ -190,28 +188,31 @@ final class GTGNotificationService {
     }
 
     /// Notifications §9.2: the Snooze action. One snooze is pending at a time; a new one replaces it. Nothing is
-    /// scheduled when a regular prompt comes soon anyway, or the snooze would land in a hold, a pause or after the window.
+    /// scheduled (and a pending snooze stays) when a regular prompt comes soon anyway, or the snooze would land in a
+    /// hold, a pause or after the window.
     func snooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date = .now) async {
-        await serialized { await self.performSnooze(items, promptAt: promptAt, now: now) }
+        await queue.run { await self.performSnooze(items, promptAt: promptAt, now: now) }
     }
 
     private func performSnooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date) async {
-        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now), input.prefs.schedulesGTG else { return }
+        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now,
+                                                     guidedSessionStartedAt: guidedSessionStartedAt),
+              input.prefs.schedulesGTG else { return }
         let ids = Set(items.map(\.programId))
         let programs = input.programs.filter { ids.contains($0.id) }
         let windows = GTGHoldPlanner.windows(input.holds(now: now))
-        let previous = await center.pendingRequests().map(\.identifier).filter { $0.hasPrefix(NotificationIdentifiers.gtgSnooze) }
-        center.removePending(previous)
         guard let fire = NotificationScheduler.snoozeFireDate(for: programs, now: now, snoozeMin: input.prefs.gtgSnoozeMin,
                                                               timeZone: input.timeZone, holds: windows, sets: input.recentSets),
               let request = GTGNotificationContent.snoozeRequest(programs: items, promptAt: promptAt, fireDate: fire, now: now)
-        else { return }
+        else { return }   // no new snooze: a pending one stays
+        let previous = await center.pendingRequests().map(\.identifier).filter { $0.hasPrefix(NotificationIdentifiers.gtgSnooze) }
+        center.removePending(previous)
         await center.add(request)
     }
 
     /// Sign-out: no GTG prompt (pending or still on the lock screen) may log for the next account.
     func removeAll() async {
-        await serialized { await self.performRemoveAll() }
+        await queue.run { await self.performRemoveAll() }
     }
 
     private func performRemoveAll() async {

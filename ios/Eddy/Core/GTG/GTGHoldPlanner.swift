@@ -146,7 +146,7 @@ enum GTGHoldPlanner {
             content.body = "\(first.planName) at \(first.startsAt.formatted(style)) trains your \(muscles). Prompts resume after it."
             content.threadIdentifier = GTGNotificationContent.threadID
             content.interruptionLevel = .passive
-            let trigger = WorkoutReminderScheduler.calendarTrigger(at: first.interval.start, timeZone: timeZone)
+            let trigger = GTGNotificationContent.trigger(at: first.interval.start, now: now)
             return (first.interval.start, UNNotificationRequest(identifier: NotificationIdentifiers.gtgHold + first.planId.wireString,
                                                                 content: content, trigger: trigger))
         }

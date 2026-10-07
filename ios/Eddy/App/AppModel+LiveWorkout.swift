@@ -26,10 +26,15 @@ extension AppModel {
     }
 
     /// A workout found on disk (at launch, or by a Live Activity button after a cold background launch): the rest
-    /// timer's name, the activity adopted again instead of a second one, the rest that activity still counts down
-    /// (the timer lived in memory, so Pause, +N s and Skip rest act on it), and the session hooked to the activity.
+    /// timer's name, last time's sets for every exercise (the live screen, which loads them, may never show), the
+    /// activity adopted again instead of a second one, the rest that activity still counts down (the timer lived in
+    /// memory, so Pause, +N s and Skip rest act on it), and the session hooked to the activity.
     func resumeLiveWorkout(_ session: WorkoutSession) {
         restTimer.workoutName = session.workout.name
+        for wex in session.exercises where activityPrevious[wex.exerciseId] == nil {
+            activityPrevious[wex.exerciseId] = (try? PreviousPerformance.lastSets(
+                exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id, in: context)) ?? []
+        }
         workoutActivity.reconcile(liveWorkoutId: session.workout.id.wireString)
         if let shown = workoutActivity.adoptedState() {
             let restored = RestTimerState.restored(
@@ -90,9 +95,11 @@ extension AppModel {
 
     // MARK: Plan reminders (notification actions)
 
-    /// Reminder "Start": a single plan starts like Today's Start button; a variant group opens Today to pick.
+    /// Reminder "Start": a single plan starts like Today's Start button; a variant group opens Today to pick. So does
+    /// a plan for another day (a day-before reminder from an older build, or its snooze, has Start too).
     func startPlanFromReminder(_ ids: [UUID], isVariantGroup: Bool) async {
-        guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context) else {
+        guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context),
+              plan.date == TodayPlanner.localDateString(.now, timeZone: timeZone) else {
             open(.today)
             return
         }
@@ -104,7 +111,8 @@ extension AppModel {
         }
     }
 
-    /// Reminder "Skip today": the plan, or each planned variant.
+    /// Reminder "Skip today": the plan, or each planned variant. The skip is pushed before this returns (the action
+    /// runs in the background and iOS may suspend the app right after), like `syncAfterGTGLog`.
     func skipPlansFromReminder(_ ids: [UUID]) async {
         let actions = TodayActions(host: self)
         for id in ids {
@@ -112,6 +120,7 @@ extension AppModel {
             try? actions.skip(plan)
         }
         try? context.save()
+        await refresh(afterLocalChange: true)   // joins the sync `skip` asked for, and waits for it
         await notifications.rescheduleAll(reason: "reminder skipped")
     }
 
@@ -151,7 +160,10 @@ extension AppModel {
 extension AppModel: LiveWorkoutCommandHandling {
     /// The live session for an intent: the open one, or the one on disk after a cold background launch. Nil for a
     /// stale or mismatched workout id (a finished or discarded workout, or a double tap), after reconciling.
-    private func sessionForIntent(_ workoutId: String) -> WorkoutSession? {
+    /// Reads iOS's notification settings first: after a launch in the background no view has, and the rest-over
+    /// alert would lose Time Sensitive.
+    private func sessionForIntent(_ workoutId: String) async -> WorkoutSession? {
+        await permissions.refresh()
         if activeSession == nil, let resumed = try? WorkoutSession.resume(in: context) {
             activeSession = resumed
             resumeLiveWorkout(resumed)
@@ -164,7 +176,13 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func completeSet(workoutId: String, setId: String) async {
-        guard let session = sessionForIntent(workoutId), let id = UUID(uuidString: setId) else { return }
+        if let session = await sessionForIntent(workoutId), let id = UUID(uuidString: setId) {
+            complete(id, in: session)
+        }
+        await settleIntent()
+    }
+
+    private func complete(_ id: UUID, in session: WorkoutSession) {
         for wex in session.exercises {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
@@ -185,23 +203,32 @@ extension AppModel: LiveWorkoutCommandHandling {
     }
 
     func skip(workoutId: String, setId: String?) async {
-        guard let session = sessionForIntent(workoutId) else { return }
-        if restTimer.isActive {
-            restTimer.skip()
-        } else if let setId, let id = UUID(uuidString: setId) {
-            session.skipSet(id)
+        if let session = await sessionForIntent(workoutId) {
+            if restTimer.isActive {
+                restTimer.skip()
+            } else if let setId, let id = UUID(uuidString: setId) {
+                session.skipSet(id)
+            }
+            refreshWorkoutActivity()
         }
-        refreshWorkoutActivity()
+        await settleIntent()
     }
 
     func adjustRest(workoutId: String, seconds: Int) async {
-        guard sessionForIntent(workoutId) != nil else { return }
-        restTimer.adjust(by: seconds)
+        if await sessionForIntent(workoutId) != nil { restTimer.adjust(by: seconds) }
+        await settleIntent()
     }
 
     func toggleRestPause(workoutId: String) async {
-        guard sessionForIntent(workoutId) != nil else { return }
-        restTimer.togglePause()
+        if await sessionForIntent(workoutId) != nil { restTimer.togglePause() }
+        await settleIntent()
+    }
+
+    /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
+    /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
+    private func settleIntent() async {
+        await workoutActivity.flushNow()
+        await restTimer.alertSettled()
     }
 
     func logGTGSet(programId: String) async {

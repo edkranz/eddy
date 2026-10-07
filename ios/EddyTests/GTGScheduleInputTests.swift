@@ -15,6 +15,10 @@ final class FakeGTGCenter: NotificationCenterClient {
     /// Delivered requests with content (`deliveredRequests`), for the stale-prompt cleanup (§9.8).
     var deliveredRequestList: [UNNotificationRequest] = []
     var categorySet: Set<UNNotificationCategory> = []
+    /// Every `setCategories` call, in order.
+    var categoryWrites: [Set<UNNotificationCategory>] = []
+    /// The most requests pending at once.
+    var maxPending = 0
     /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
     var yieldOnAdd = false
     var authorizationRequests = 0
@@ -32,6 +36,7 @@ final class FakeGTGCenter: NotificationCenterClient {
         if yieldOnAdd { await Task.yield() }
         pending.removeAll { $0.identifier == request.identifier }
         pending.append(request)
+        maxPending = max(maxPending, pending.count)
     }
     func removePending(_ ids: [String]) { pending.removeAll { ids.contains($0.identifier) } }
     func removeDelivered(_ ids: [String]) {
@@ -39,7 +44,10 @@ final class FakeGTGCenter: NotificationCenterClient {
         deliveredRequestList.removeAll { ids.contains($0.identifier) }
     }
     func categories() async -> Set<UNNotificationCategory> { categorySet }
-    func setCategories(_ categories: Set<UNNotificationCategory>) { categorySet = categories }
+    func setCategories(_ categories: Set<UNNotificationCategory>) {
+        categorySet = categories
+        categoryWrites.append(categories)
+    }
 
     var gtgIDs: [String] { pending.map(\.identifier).filter { $0.hasPrefix(GTGNotificationContent.identifierPrefix) } }
 }
@@ -127,6 +135,20 @@ final class FakeGTGCenter: NotificationCenterClient {
         service.guidedSessionStartedAt = nil
         await service.reschedule(now: now)
         #expect(center.gtgIDs.contains(GTGNotificationContent.identifier(for: GTGTestSupport.utc("2026-10-02T01:00:00Z"))))
+    }
+
+    /// Finding: the countdowns (Today card, GTG screens, Live Activity) ignored a guided session that had logged
+    /// nothing yet (its workout row starts with the first hold), so they showed a prompt that would not fire.
+    @Test func theNextPromptFollowsAGuidedSessionToo() throws {
+        let context = try GTGTestSupport.container().mainContext
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
+                                  weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        sydneySettings(context)
+        try context.save()
+        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // Fri 10:30 local
+        #expect(try GTGScheduleInput.load(from: context, now: now).nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let guided = try GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: now)
+        #expect(guided.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))   // Sat 09:00, as scheduled
     }
 
     @Test func removeAllClearsPendingAndDeliveredGTGOnly() async throws {

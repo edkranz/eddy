@@ -121,7 +121,7 @@ struct GTGProgramEditorView: View {
         try? context.save()
         Task {
             await model.permissions.requestIfUndetermined(reason: .gtgProgram)
-            await model.gtg.reschedule()
+            await model.notifications.rescheduleAll(reason: "program saved")
             await model.syncAfterGTGLog()
         }
         dismiss()
