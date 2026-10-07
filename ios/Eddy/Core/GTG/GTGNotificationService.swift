@@ -5,7 +5,8 @@ import UserNotifications
 struct GTGScheduleInput {
     let programs: [GTGProgramSnapshot]
     let timeZone: TimeZone
-    /// Start of the newest unfinished app workout (live or guided), if any.
+    /// Start of the newest unfinished app workout, or of a guided session playing (it has no workout row until its
+    /// first hold), if any.
     let activeWorkoutStartedAt: Date?
     /// The synced notification settings (defaults when no settings row exists yet).
     var prefs = NotificationPrefs()
@@ -17,7 +18,8 @@ struct GTGScheduleInput {
     /// GTG sets of the last 36 hours, for today's progress.
     var recentSets: [GTGSetSnapshot] = []
 
-    static func load(from context: ModelContext, now: Date = .now) throws -> GTGScheduleInput {
+    /// `guidedSessionStartedAt`: `GTGNotificationService.guidedSessionStartedAt` (`AppModel.gtgScheduleInput` passes it).
+    static func load(from context: ModelContext, now: Date = .now, guidedSessionStartedAt: Date? = nil) throws -> GTGScheduleInput {
         let programs = try context.fetch(FetchDescriptor<GTGProgram>(
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil },
             sortBy: [SortDescriptor(\.createdAt)]))
@@ -27,7 +29,7 @@ struct GTGScheduleInput {
             predicate: #Predicate { $0.endedAt == nil && $0.deletedAt == nil && $0.source == "app" },
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         open.fetchLimit = 1
-        let workoutStartedAt = try context.fetch(open).first?.startedAt
+        let workoutStartedAt = [try context.fetch(open).first?.startedAt, guidedSessionStartedAt].compactMap { $0 }.max()
 
         let planned = PlannedWorkoutStatus.planned.rawValue
         let plans = try context.fetch(FetchDescriptor<PlannedWorkout>(
@@ -123,7 +125,8 @@ final class GTGNotificationService {
 
     /// Runs inside a `queue` job. `registersCategories` false: the caller writes the GTG categories itself.
     func performReschedule(now: Date, requestPermissionIfNeeded: Bool, registersCategories: Bool) async {
-        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now) else { return }
+        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now,
+                                                     guidedSessionStartedAt: guidedSessionStartedAt) else { return }
         let status = await center.authorizationStatus()
         if status == .notDetermined, requestPermissionIfNeeded, !input.programs.isEmpty, input.prefs.schedulesGTG {
             await permissions?.requestIfUndetermined(reason: .gtgProgram)
@@ -154,8 +157,7 @@ final class GTGNotificationService {
             ? GTGHoldPlanner.noteRequests(holds, muscleNames: input.muscleNames, now: now, timeZone: input.timeZone,
                                           limit: budget.holdNotes)
             : []
-        let activeSince = [input.activeWorkoutStartedAt, guidedSessionStartedAt].compactMap { $0 }.max()
-        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeSince,
+        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: input.activeWorkoutStartedAt,
                                                            now: now, timeZone: input.timeZone)
         let prompts = NotificationScheduler.prompts(for: input.programs, from: now, timeZone: input.timeZone,
                                                     horizon: Double(input.prefs.gtgHorizonH) * 3600,
@@ -193,7 +195,9 @@ final class GTGNotificationService {
     }
 
     private func performSnooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date) async {
-        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now), input.prefs.schedulesGTG else { return }
+        guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now,
+                                                     guidedSessionStartedAt: guidedSessionStartedAt),
+              input.prefs.schedulesGTG else { return }
         let ids = Set(items.map(\.programId))
         let programs = input.programs.filter { ids.contains($0.id) }
         let windows = GTGHoldPlanner.windows(input.holds(now: now))

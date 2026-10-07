@@ -86,9 +86,15 @@ extension AppModel {
         return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
     }
 
+    /// The GTG schedule's input as the notifications see it: a guided session playing counts like a workout, so the
+    /// countdowns show the prompt that will really fire.
+    func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
+        try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: gtg.guidedSessionStartedAt)
+    }
+
     /// Updates (or, with `canStart` from the foreground, starts) the GTG day Live Activity.
     func refreshGTGDayActivity(canStart: Bool = false) {
-        guard !isUITesting, auth.userId != nil, let input = try? GTGScheduleInput.load(from: context) else { return }
+        guard !isUITesting, auth.userId != nil, let input = gtgScheduleInput() else { return }
         let allowed = input.prefs.showsGTGActivity && permissions.liveActivitiesEnabled && activeSession == nil
             && NotificationDeviceSettings.deliversOnThisDevice(defaults)
         gtgDayActivity.refresh(input: input, now: .now, canStart: canStart, allowed: allowed)

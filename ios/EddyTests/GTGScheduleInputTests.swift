@@ -137,6 +137,20 @@ final class FakeGTGCenter: NotificationCenterClient {
         #expect(center.gtgIDs.contains(GTGNotificationContent.identifier(for: GTGTestSupport.utc("2026-10-02T01:00:00Z"))))
     }
 
+    /// Finding: the countdowns (Today card, GTG screens, Live Activity) ignored a guided session that had logged
+    /// nothing yet (its workout row starts with the first hold), so they showed a prompt that would not fire.
+    @Test func theNextPromptFollowsAGuidedSessionToo() throws {
+        let context = try GTGTestSupport.container().mainContext
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
+                                  weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        sydneySettings(context)
+        try context.save()
+        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // Fri 10:30 local
+        #expect(try GTGScheduleInput.load(from: context, now: now).nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let guided = try GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: now)
+        #expect(guided.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))   // Sat 09:00, as scheduled
+    }
+
     @Test func removeAllClearsPendingAndDeliveredGTGOnly() async throws {
         let context = try GTGTestSupport.container().mainContext
         let center = FakeGTGCenter()

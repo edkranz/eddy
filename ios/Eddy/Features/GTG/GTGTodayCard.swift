@@ -36,7 +36,7 @@ struct GTGTodayCard: View {
         let snapshots = programs.map { $0.snapshot(exerciseName: names[$0.id] ?? $0.exerciseId) }
         let due = GTGStats.dueToday(snapshots, now: .now, timeZone: timeZone)
         let dueIds = Set(due.map(\.id))
-        let input = try? GTGScheduleInput.load(from: context)
+        let input = model.gtgScheduleInput()
         let holds = input?.holds(now: .now) ?? []
         let sets = recent.map(\.snapshot)
         if !due.isEmpty {

@@ -105,8 +105,8 @@ enum GTGStats {
 
 extension GTGScheduleInput {
     /// The next prompt for `programIds` (all programs when nil) from the adaptive schedule (§9.8: today's logged sets),
-    /// honouring pauses, holds and an open workout, so the Today card, the GTG Live Activity and the GTG screens show
-    /// the time the pending notifications really use.
+    /// honouring pauses, holds and an open workout or guided session (`activeWorkoutStartedAt`), so the Today card, the
+    /// GTG Live Activity and the GTG screens show the time the pending notifications really use.
     func nextPrompt(now: Date, programIds: Set<UUID>? = nil) -> Date? {
         let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
