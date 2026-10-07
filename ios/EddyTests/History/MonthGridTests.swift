@@ -46,4 +46,13 @@ struct MonthGridTests {
         let lateUTC = try RepoFixtures.isoDate("2026-09-01T22:00:00.000Z") // 2 Sep in Sydney
         #expect(HistoryIndex.dayKeys([lateUTC], calendar: calendar) == ["2026-09-02"])
     }
+
+    /// Perf: History keys only the shown month's workouts; the month is the user's local month.
+    @Test func theMonthRangeIsTheLocalMonth() throws {
+        let range = HistoryIndex.monthRange(date(2026, 9, 15), calendar: calendar)
+        #expect(range.contains(try RepoFixtures.isoDate("2026-08-31T14:00:00.000Z")))    // 1 Sep 00:00 Sydney
+        #expect(!range.contains(try RepoFixtures.isoDate("2026-08-31T13:59:00.000Z")))   // 31 Aug 23:59 Sydney
+        #expect(range.contains(try RepoFixtures.isoDate("2026-09-30T13:59:00.000Z")))    // 30 Sep 23:59 Sydney
+        #expect(!range.contains(try RepoFixtures.isoDate("2026-09-30T14:00:00.000Z")))   // 1 Oct 00:00 Sydney
+    }
 }

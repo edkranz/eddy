@@ -31,4 +31,11 @@ enum HistoryIndex {
     static func dayKeys(_ starts: [Date], calendar: Calendar) -> Set<String> {
         Set(starts.map { EddyCalendar.dayKey($0, calendar: calendar) })
     }
+
+    /// The instants of `month`'s calendar month: the calendar only marks (and the list only shows) those days, so the
+    /// day keys are built for that month's workouts, not every workout ever, on each History redraw.
+    static func monthRange(_ month: Date, calendar: Calendar) -> Range<Date> {
+        guard let interval = calendar.dateInterval(of: .month, for: month) else { return month..<month }
+        return interval.start..<interval.end
+    }
 }
