@@ -161,8 +161,6 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * same change that adds the column to the iOS model.
  */
 export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
-  // Rest days and planned runs (migration 0016): the iOS pass adds them to PlannedWorkout, then removes this entry.
-  planned_workouts: ['kind', 'activity_id', 'match_locked'],
 };
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */
