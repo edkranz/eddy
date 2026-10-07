@@ -455,17 +455,27 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
     }
 
     var body: some View {
-        Section {
-            content
-        } header: {
-            header
-        } footer: {
-            footer
-                .font(.eddy(.caption))
-                .foregroundStyle(.ink2)
-                .textCase(nil)
+        // A styled EmptyView is no longer an EmptyView: SwiftUI would reserve footer space under every section.
+        if Footer.self == EmptyView.self {
+            Section {
+                content
+            } header: {
+                header
+            }
+            .eddyRows()
+        } else {
+            Section {
+                content
+            } header: {
+                header
+            } footer: {
+                footer
+                    .font(.eddy(.caption))
+                    .foregroundStyle(.ink2)
+                    .textCase(nil)
+            }
+            .eddyRows()
         }
-        .eddyRows()
     }
 }
 

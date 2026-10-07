@@ -105,7 +105,7 @@ enum EddyUIKitAppearance {
         nav.compactScrollEdgeAppearance = navigationAppearance(palette, transparent: true)
         nav.tintColor = palette.tokens.ink.uiColor
         configure(UISegmentedControl.appearance(), palette)
-        UIRefreshControl.appearance().tintColor = palette.tokens.ink2.uiColor
+        UIRefreshControl.appearance().tintColor = palette.resolved(.ink2).uiColor
         UIPageControl.appearance().currentPageIndicatorTintColor = palette.tokens.ink.uiColor
         UIPageControl.appearance().pageIndicatorTintColor = palette.tokens.muted.uiColor
         refreshVisibleViews(palette)
