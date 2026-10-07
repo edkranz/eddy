@@ -26,10 +26,20 @@ struct SettingsStore {
 
     /// "Log effort (RIR)": merged into the synced preferences so Claude sees it too.
     func setTracksRIR(_ on: Bool) throws {
+        try setPreference("track_rir", .bool(on))
+    }
+
+    /// Settings › Strava "Upload workouts automatically": synced so the server knows before it uploads.
+    func setStravaAutoUpload(_ on: Bool) throws {
+        try setPreference(UserSettings.stravaAutoUploadKey, .bool(on))
+    }
+
+    /// Sets one key of the synced preferences object, keeping every other key (including ones a newer build added).
+    private func setPreference(_ key: String, _ value: JSONValue) throws {
         try update { s in
             var prefs: [String: JSONValue] = [:]
             if case .object(let current)? = try? JSONDecoder().decode(JSONValue.self, from: s.preferences) { prefs = current }
-            prefs["track_rir"] = .bool(on)
+            prefs[key] = value
             s.preferences = (try? JSONEncoder().encode(JSONValue.object(prefs))) ?? s.preferences
         }
     }

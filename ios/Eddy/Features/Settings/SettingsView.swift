@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var confirmSignOut = false
     @State private var showTrainingStatusInfo = false
     @State private var appleLink: AppleLinkModel?
+    @State private var strava: StravaSettingsModel?
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
@@ -72,6 +73,12 @@ struct SettingsView: View {
             EddyListSection("Health") {
                 NavigationLink("Apple Health & heart rate") { HealthSettingsView(store: store, settings: s) }
                     .accessibilityIdentifier("healthSettings")
+            }
+            if let strava {
+                StravaSettingsSection(model: strava, autoUpload: s.stravaAutoUpload, setAutoUpload: { on in
+                    try? store.setStravaAutoUpload(on)
+                    app.requestSync()
+                }, isUITesting: app.isUITesting)
             }
             EddyListSection("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
@@ -173,6 +180,13 @@ struct SettingsView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
                 .eddyBarKeys()
+        }
+        .task {
+            // Once per Settings visit: the connection only changes from here (or on strava.com), so nothing polls.
+            guard strava == nil else { return }
+            let model = StravaSettingsModel(api: app.isUITesting ? UITestStravaService() : app.api)
+            strava = model
+            await model.load()
         }
         .task {
             guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }

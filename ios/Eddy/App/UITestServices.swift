@@ -38,3 +38,30 @@ struct UITestAPIKeysService: APIKeysService {
 
     func revoke(id: String) async throws {}
 }
+
+/// Strava for UI-test runs (no network): disconnected, unless launched with `-eddy-ui-strava-connected`. Connecting
+/// succeeds at once as "Eddie" (the Settings section skips the browser in UI tests).
+actor UITestStravaService: StravaAPI {
+    static let connectedArgument = "-eddy-ui-strava-connected"
+    static let connectedCallback = URL(string: "eddy://strava/connected?status=connected&athlete=1&name=Eddie")!
+
+    private var connected: Bool
+
+    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        connected = arguments.contains(Self.connectedArgument)
+    }
+
+    func stravaStatus(refresh: Bool) async throws -> StravaStatus {
+        StravaStatus(available: true, connected: connected, athleteName: connected ? "Eddie" : nil,
+                     connectedAt: connected ? "2026-10-01T09:00:00.000Z" : nil, needsReconnect: false)
+    }
+
+    func stravaConnectURL() async throws -> URL {
+        connected = true   // as if the athlete agreed on Strava
+        return URL(string: "https://strava.eddy.au/connect?ticket=ui-test")!
+    }
+
+    func stravaDisconnect() async throws {
+        connected = false
+    }
+}
