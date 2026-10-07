@@ -145,4 +145,38 @@ import Testing
         #expect(tombstone.hrAvg == nil)
         #expect(tombstone.needsSync == false)
     }
+
+    /// perf: a first import brings years of workouts; their local rows are looked up in one fetch per batch (chunked),
+    /// not one per workout. A workout delivered twice in one batch still updates the row it just inserted, and a
+    /// deletion in the same batch finds it.
+    @Test func aBatchLooksUpItsRowsInOneFetch() async throws {
+        let runs = (0..<120).map { i in
+            var run = HealthWorkout.sampleRun
+            run.uuid = UUID()
+            run.start = run.start.addingTimeInterval(Double(i) * 86_400)
+            run.end = run.end.addingTimeInterval(Double(i) * 86_400)
+            return run
+        }
+        var again = runs[0]
+        again.hrAvg = 150
+        fake.workoutBatches = [HealthWorkoutBatch(added: runs + [again], deleted: [runs[1].uuid], newAnchor: Data([1]))]
+        let importer = importer()
+
+        let result = try await importer.importWorkouts()
+
+        #expect(importer.activityFetches == 1)
+        #expect(result.added == 120)
+        #expect(result.updated == 1)
+        #expect(result.deleted == 1)
+        let rows = try activities()
+        #expect(rows.count == 120)
+        #expect(rows.first { $0.hkUuid == runs[0].uuid.uuidString.lowercased() }?.hrAvg == 150)
+        #expect(rows.first { $0.hkUuid == runs[1].uuid.uuidString.lowercased() }?.deletedAt != nil)
+
+        // 1,200 more in the next delivery: three chunks, not 1,200 fetches.
+        let more = (0..<1_200).map { _ in var run = HealthWorkout.sampleRun; run.uuid = UUID(); return run }
+        fake.workoutBatches = [HealthWorkoutBatch(added: more, deleted: [], newAnchor: Data([2]))]
+        _ = try await importer.importWorkouts()
+        #expect(importer.activityFetches == 1 + 3)
+    }
 }
