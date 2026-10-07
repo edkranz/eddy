@@ -14,7 +14,7 @@ enum AppRoute: Equatable, Sendable {
 /// Routes actions by category, including when iOS launches the app in the background, and decides what shows while
 /// the app is in the foreground: GTG prompts as banners with sound; rest over, reminders, plan-ready and hold notes
 /// stay hidden (the app is open, and plays its own rest sound and haptic, `SystemRestEndAlert`).
-final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
+final class EddyNotificationDelegate: NSObject, @preconcurrency UNUserNotificationCenterDelegate, Sendable {
     /// What the delegate asks the app to do. Every closure runs on the main actor's terms inside the app.
     struct Handlers: Sendable {
         /// A GTG set was written (push it now).
@@ -68,6 +68,12 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
         return nil
     }
 
+    // Both async delegate methods (and the handlers they call) are @MainActor: iOS's completion handler, which their
+    // @objc thunks call when they return, must run on the main thread. Nonisolated, the thunk called it from the
+    // generic executor and UIKit's state-restoration snapshot asserted (TestFlight build 12 crash,
+    // `NotificationDelegateThreadingTests`). The conformance is @preconcurrency because the UserNotifications types
+    // they receive aren't Sendable; iOS calls the delegate on the main thread.
+    @MainActor
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         Self.foregroundOptions(identifier: notification.request.identifier,
@@ -79,6 +85,7 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
         Task { await handlers.route(.notificationSettings) }
     }
 
+    @MainActor
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let request = response.notification.request
         let category = request.content.categoryIdentifier
@@ -92,7 +99,7 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
         }
     }
 
-    private func handleGTG(_ response: UNNotificationResponse, center: UNUserNotificationCenter) async {
+    @MainActor private func handleGTG(_ response: UNNotificationResponse, center: UNUserNotificationCenter) async {
         let content = response.notification.request.content
         guard let programs = GTGNotificationContent.programs(from: content.userInfo) else { return }
         let promptAt = GTGNotificationContent.promptAt(from: content.userInfo)
@@ -128,7 +135,7 @@ final class EddyNotificationDelegate: NSObject, UNUserNotificationCenterDelegate
         }
     }
 
-    private func handleReminder(_ response: UNNotificationResponse, center: UNUserNotificationCenter) async {
+    @MainActor private func handleReminder(_ response: UNNotificationResponse, center: UNUserNotificationCenter) async {
         let request = response.notification.request
         let planIds = WorkoutReminderScheduler.planIds(from: request.content.userInfo)
         let isVariant = request.content.userInfo[WorkoutReminderScheduler.variantKey] as? Bool ?? false
