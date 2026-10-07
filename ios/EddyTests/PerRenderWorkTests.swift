@@ -23,4 +23,19 @@ struct PerRenderWorkTests {
         #expect(plan.warnings.isEmpty)
         #expect(plan.warningsDecodes == 3)
     }
+
+    /// The protein totals keep their day boundaries with one calendar per summary.
+    @Test func proteinDaysFollowTheTimeZone() {
+        let tz = TimeZone(identifier: "Australia/Sydney")!
+        let now = GTGTestSupport.utc("2026-10-07T01:00:00Z")          // 12:00 Sydney, 7 Oct
+        let entries = [
+            ProteinEntry(at: GTGTestSupport.utc("2026-10-06T13:30:00Z"), proteinG: 40),   // 00:30 7 Oct: today
+            ProteinEntry(at: GTGTestSupport.utc("2026-10-06T12:30:00Z"), proteinG: 30),   // 23:30 6 Oct: yesterday
+            ProteinEntry(at: GTGTestSupport.utc("2026-10-05T02:00:00Z"), proteinG: 50),   // 5 Oct
+        ]
+        let summary = ProteinMath.summary(entries: entries, now: now, timeZone: tz, gPerKg: 1.6, bodyweightKg: 80)
+        #expect(summary.todayG == 40)
+        #expect(summary.avg7dG == 40)
+        #expect(ProteinMath.lastDays(3, entries: entries, now: now, timeZone: tz).map(\.totalG) == [50, 30, 40])
+    }
 }
