@@ -67,6 +67,30 @@ import UserNotifications
         #expect(clock.schedule(from: now).entries(from: now, mode: .normal).map { $0 } == [now, first])
     }
 
+    /// Perf: the card's body runs on every Today redraw; its schedule lookups (each up to 8 days of simulated prompts,
+    /// one per row with several programs) run once per minute and schedule input.
+    @MainActor @Test func theCardLooksUpTheScheduleOncePerMinuteAndInput() {
+        let other = GTGProgramSnapshot(id: UUID(), exerciseId: "dips", exerciseName: "Dips", repsPerSet: 8,
+                                       windowStart: "09:00", windowEnd: "17:00", intervalMin: 30, weekdays: Set(1...7))
+        let input = GTGScheduleInput(programs: [program(), other], timeZone: tz, activeWorkoutStartedAt: nil)
+        let ids: Set<UUID> = [id, other.id]
+        let memo = RenderMemo<GTGTodayLookups.Key, GTGTodayLookups.Values>()
+        func values(version: Int, minute: Date) -> GTGTodayLookups.Values {
+            memo.value(for: .init(inputVersion: version, minute: minute, programIds: ids, perProgram: true)) {
+                GTGTodayLookups.compute(input: input, now: minute, programIds: ids, perProgram: true)
+            }
+        }
+        let first = values(version: 1, minute: now)
+        for _ in 0..<50 { _ = values(version: 1, minute: now) }   // redraws
+        #expect(memo.computes == 1)
+        #expect(first.next == input.nextPrompt(now: now, programIds: ids))
+        #expect(first.nextByProgram[id] == input.nextPrompt(now: now, programIds: [id]))
+        #expect(first.targets[id] == GTGStats.dailyTarget(program(), now: now, timeZone: tz))
+        _ = values(version: 1, minute: now.addingTimeInterval(60))   // the next minute
+        _ = values(version: 2, minute: now.addingTimeInterval(60))   // a set was logged: the input reloaded
+        #expect(memo.computes == 3)
+    }
+
     /// The fix for "Next ignores holds": the schedule input's next prompt comes after a hold before a planned session.
     @Test func scheduleInputNextPromptSkipsAHoldBeforeAPlannedSession() {
         let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",
