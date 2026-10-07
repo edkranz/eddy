@@ -18,7 +18,7 @@ struct EddyApp: App {
             RootView()
                 .modifier(NotificationLifecycleModifier())
                 // Grey Ledger: Settings → Appearance (Book by default), JetBrains Mono, ink tint, UIKit bars.
-                .eddyThemeRoot()
+                .eddyThemeRoot(onShare: { app.redrawLiveActivities() })
                 .environment(app)
                 .modelContainer(app.container)
                 // UI tests get a throwaway suite, so @AppStorage flags never leak between runs.

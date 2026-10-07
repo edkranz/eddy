@@ -6,6 +6,8 @@ import UIKit
 /// tints everything ink, sets JetBrains Mono as the default font, restyles the UIKit bars and shares the choice with
 /// the widget extension through the App Group when the build has one.
 struct EddyThemeRoot: ViewModifier {
+    /// The shared choice changed: running Live Activities redraw in the new paper.
+    var onShare: @MainActor () -> Void = {}
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -24,8 +26,10 @@ struct EddyThemeRoot: ViewModifier {
             .onChange(of: EddyUIKitAppearance.Key(palette: palette, typeSize: typeSize), initial: true) { _, new in
                 EddyUIKitAppearance.apply(new.palette, typeSize: new.typeSize)
             }
-            .onChange(of: appearance, initial: true) { _, new in
-                Self.share(new, to: EddySharedAppearance.groupDefaults(), uiTesting: AppConfig.isUITesting)
+            .onChange(of: appearance, initial: true) { old, new in
+                let changed = Self.share(new, to: EddySharedAppearance.groupDefaults(), uiTesting: AppConfig.isUITesting)
+                // A Live Activity reads the paper only when it is drawn: update the running ones so they redraw.
+                if changed && old != new { onShare() }
             }
     }
 
@@ -39,9 +43,10 @@ struct EddyThemeRoot: ViewModifier {
 }
 
 extension View {
-    /// Applies Settings → Appearance to this hierarchy (the app's root only).
-    func eddyThemeRoot() -> some View {
-        modifier(EddyThemeRoot())
+    /// Applies Settings → Appearance to this hierarchy (the app's root only). `onShare` runs when a new choice has
+    /// been shared with the widget extension.
+    func eddyThemeRoot(onShare: @escaping @MainActor () -> Void = {}) -> some View {
+        modifier(EddyThemeRoot(onShare: onShare))
     }
 
     /// A screen's paper: hides List and Form backgrounds and fills the screen, safe areas included.

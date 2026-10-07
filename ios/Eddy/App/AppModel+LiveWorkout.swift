@@ -62,6 +62,13 @@ extension AppModel {
         workoutActivity.startOrUpdate(attributes, state: state)
     }
 
+    /// Settings → Appearance changed: update the running workout and GTG Live Activities with their current content, so
+    /// the widget redraws them in the newly shared paper.
+    func redrawLiveActivities() {
+        refreshWorkoutActivity()
+        refreshGTGDayActivity()
+    }
+
     /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min`.
     func finishWorkoutActivity(_ session: WorkoutSession, summary: WorkoutSummary?) {
         guard workoutActivity.activityId != nil else { return }
