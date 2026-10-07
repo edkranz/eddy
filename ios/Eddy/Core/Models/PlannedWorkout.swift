@@ -50,6 +50,8 @@ final class PlannedWorkout {
     @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
     /// `templateDoc`/`doc` decoded once per `docData` (not stored).
     @Transient private var docMemo = TemplateDocMemo()
+    /// `warnings` decoded once per `engineWarningsData` (not stored).
+    @Transient private var warningsMemo = DecodedJSONMemo<[PlanWarning]>()
 
     init(
         id: UUID = UUIDv7.make(), date: String, name: String, status: PlannedWorkoutStatus = .planned,
@@ -80,8 +82,11 @@ final class PlannedWorkout {
     }
 
     var warnings: [PlanWarning] {
-        (try? JSONDecoder().decode([PlanWarning].self, from: engineWarningsData)) ?? []
+        warningsMemo.value(for: engineWarningsData, fallback: [])
     }
+
+    /// Decodes `warnings` made (tests).
+    var warningsDecodes: Int { warningsMemo.decodes }
 
     var templateDoc: TemplateDoc? {
         docMemo.doc(for: docData)

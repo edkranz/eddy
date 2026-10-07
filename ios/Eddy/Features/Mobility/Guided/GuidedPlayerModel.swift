@@ -110,14 +110,22 @@ final class GuidedPlayerModel {
         speaker.isMuted = !on
     }
 
+    /// The phone was locked or the app left: the scheduled notifications cue the next steps, and the 4 Hz tick stops
+    /// (nothing on screen to update; it would only keep waking the app until iOS suspends it).
     func enteredBackground() {
+        stopTicking()
         background.schedule(machine.upcomingBoundaries(limit: GuidedBackgroundCues.maxPending), now: clock())
     }
 
+    /// Back in front: catch up on the time spent away, then tick again while the routine runs.
     func becameActive() {
         background.cancel()
         tick()
+        if autoTick, machine.phase == .running || machine.phase == .paused, tickTask == nil { startTicking() }
     }
+
+    /// True while the tick loop runs (tests).
+    var isTicking: Bool { tickTask != nil }
 
     private func apply(_ effects: [GuidedEffect]) {
         for effect in effects {

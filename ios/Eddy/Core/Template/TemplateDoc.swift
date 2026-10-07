@@ -102,6 +102,26 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// A model's decoded JSON column, kept while its bytes are unchanged (a plan's engine warnings: read by Today's plan
+/// card and "This week" on every redraw). Main-context models only. The first stored property is an `Int` on purpose:
+/// build 14 (Swift 6.4, -O) miscompiled a small class whose first stored property was a resilient type.
+final class DecodedJSONMemo<Value: Decodable> {
+    /// Decodes made (tests).
+    private(set) var decodes = 0
+    private var data: Data?
+    private var value: Value?
+
+    /// The decoded value, or `fallback` when the bytes do not decode.
+    func value(for data: Data, fallback: Value) -> Value {
+        if let cached = self.data, cached == data { return value ?? fallback }
+        decodes += 1
+        let decoded = try? JSONDecoder().decode(Value.self, from: data)
+        self.data = data
+        value = decoded
+        return decoded ?? fallback
+    }
+}
+
 /// A model's decoded `TemplateDoc`, kept while its JSON bytes are unchanged: views read a plan's or a routine's doc
 /// several times per render, and decoding is far dearer than comparing the bytes. Main-context models only.
 final class TemplateDocMemo {

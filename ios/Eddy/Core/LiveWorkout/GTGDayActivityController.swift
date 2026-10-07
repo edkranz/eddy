@@ -81,6 +81,7 @@ final class GTGDayActivityController {
         if let id = activityId {
             guard state != lastSent else { return }
             lastSent = state
+            Perf.event("liveActivity.update")
             enqueue { client in await client.update(id, content) }
         } else if canStart, now >= window.start, isEnabled() {
             activityId = try? client.request(GTGDayAttributes(date: today, timezone: input.timeZone.identifier), content)

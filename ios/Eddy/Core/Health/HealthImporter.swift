@@ -34,28 +34,37 @@ final class HealthImporter {
         return summary
     }
 
+    /// Fetches made to look up the local rows of a batch (tests check one per batch, not one per workout).
+    private(set) var activityFetches = 0
+    static let lookupChunk = 500
+
     func importWorkouts() async throws -> (added: Int, updated: Int, deleted: Int) {
         let batch = try await service.workouts(after: defaults.data(forKey: HealthDefaults.workoutAnchor))
         var added = 0, updated = 0, deleted = 0
+        // One fetch for the whole batch (a first import brings years of workouts), not one per workout.
+        let hkUuids = batch.added.map { $0.uuid.uuidString.lowercased() } + batch.deleted.map { $0.uuidString.lowercased() }
+        var rows = try activities(hkUuids: hkUuids)
         for workout in batch.added {
             let hk = workout.uuid.uuidString.lowercased()
-            if let existing = try activity(hkUuid: hk) {
+            if let existing = rows[hk] {
                 if existing.update(from: workout) {
                     existing.touch()
                     updated += 1
                 }
             } else {
-                context.insert(ImportedActivity(
+                let activity = ImportedActivity(
                     id: UUIDv7.make(), hkUuid: hk, type: workout.type.rawValue,
                     startedAt: workout.start, endedAt: workout.end,
                     distanceM: workout.distanceM, hrAvg: workout.hrAvg, hrMax: workout.hrMax,
                     ascentM: workout.ascentM, descentM: workout.descentM, meta: workout.meta?.jsonValue
-                ))
+                )
+                context.insert(activity)
+                rows[hk] = activity   // a workout delivered twice in one batch updates the row just inserted
                 added += 1
             }
         }
         for uuid in batch.deleted {
-            if let existing = try activity(hkUuid: uuid.uuidString.lowercased()), existing.deletedAt == nil {
+            if let existing = rows[uuid.uuidString.lowercased()], existing.deletedAt == nil {
                 existing.deletedAt = .now
                 existing.touch()
                 deleted += 1
@@ -115,11 +124,22 @@ final class HealthImporter {
         return changed
     }
 
-    /// The row for a HealthKit workout. After a sync merge (Task 11) a local-only tombstone can share the hk_uuid
-    /// with the server's live row, so the live row wins.
-    private func activity(hkUuid: String) throws -> ImportedActivity? {
-        let rows = try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { $0.hkUuid == hkUuid }))
-        return rows.first { $0.deletedAt == nil } ?? rows.first
+    /// The row for each HealthKit workout among `hkUuids`, in one fetch. After a sync merge (Task 11) a local-only
+    /// tombstone can share the hk_uuid with the server's live row, so the live row wins.
+    private func activities(hkUuids: [String]) throws -> [String: ImportedActivity] {
+        let unique = Array(Set(hkUuids))
+        var byUuid: [String: ImportedActivity] = [:]
+        // In chunks, well under SQLite's bound-variable limit.
+        for start in stride(from: 0, to: unique.count, by: Self.lookupChunk) {
+            let wanted = Array(unique[start..<min(start + Self.lookupChunk, unique.count)])
+            activityFetches += 1
+            let rows = try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { wanted.contains($0.hkUuid) }))
+            for row in rows {
+                if let kept = byUuid[row.hkUuid], kept.deletedAt == nil || row.deletedAt != nil { continue }
+                byUuid[row.hkUuid] = row
+            }
+        }
+        return byUuid
     }
 
     private static func weightKey(at: Date, kg: Double) -> String {

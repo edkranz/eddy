@@ -28,6 +28,15 @@ final class BodyMeasurement {
         d.fetchLimit = 1
         return try context.fetch(d).first
     }
+
+    /// The latest live weigh-in, as one row: Today, Fuel and Settings only read the newest, and a Health import can
+    /// bring years of daily weigh-ins that each `@Query` would otherwise load (and reload on every save).
+    static var latestWeight: FetchDescriptor<BodyMeasurement> {
+        var d = FetchDescriptor<BodyMeasurement>(predicate: #Predicate { $0.kind == "weight" && $0.deletedAt == nil },
+                                                 sortBy: [SortDescriptor(\.at, order: .reverse)])
+        d.fetchLimit = 1
+        return d
+    }
 }
 
 extension BodyMeasurement: SyncRecord {

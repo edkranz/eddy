@@ -220,6 +220,18 @@ final class HealthKitService: HealthService, @unchecked Sendable {
 
     // MARK: Observing
 
+    /// What wakes the app in the background, and how often at most. Hourly for workouts too (was `.immediate`):
+    /// `.immediate` woke the app for every workout any app saved, edited or deleted (each wake a launch, an import
+    /// and a sync); hourly caps that at one wake an hour and coalesces several changes into it. Nothing waits on it:
+    /// opening the app imports straight away, and the server's view (recovery, Claude's plans) is at most an hour
+    /// behind instead of minutes.
+    static var backgroundDeliveries: [(type: HKSampleType, frequency: HKUpdateFrequency)] {
+        [
+            (HKObjectType.workoutType(), .hourly),
+            (HKQuantityType(.bodyMass), .hourly),
+        ]
+    }
+
     func startObserving(onChange: @escaping @Sendable () async -> Void) async {
         guard isAvailable else { return }
         let alreadyObserving = observing.withLock { started -> Bool in
@@ -227,11 +239,7 @@ final class HealthKitService: HealthService, @unchecked Sendable {
             return started
         }
         guard !alreadyObserving else { return }
-        let types: [(HKSampleType, HKUpdateFrequency)] = [
-            (HKObjectType.workoutType(), .immediate),
-            (HKQuantityType(.bodyMass), .hourly),
-        ]
-        for (type, frequency) in types {
+        for (type, frequency) in Self.backgroundDeliveries {
             let query = HKObserverQuery(sampleType: type, predicate: nil) { _, completionHandler, error in
                 let done = ObserverCompletion(completionHandler)
                 guard error == nil else {

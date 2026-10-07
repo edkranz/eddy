@@ -53,13 +53,12 @@ struct TodaySummaryGrid: View {
     @Query(sort: \Muscle.id) private var muscles: [Muscle]
     @Query private var logs: [FoodLog]
     @Query private var settings: [UserSettings]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     @Query private var workouts: [Workout]
 
     init() {
-        let since = Date.now.addingTimeInterval(-9 * 86_400)
+        let since = QueryWindow.since(daysBefore: 9)   // the same query on every Today redraw
         _logs = Query(filter: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= since })
         _workouts = Query(filter: #Predicate<Workout> { $0.endedAt != nil && $0.deletedAt == nil && $0.startedAt >= since })
     }

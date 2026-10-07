@@ -169,6 +169,7 @@ final class WorkoutActivityController {
         }
         guard activityId == nil else { update(build); return }
         guard isEnabled(), let state = build() else { return }
+        Perf.event("liveActivity.request")
         activityId = try? client.request(attributes, Self.content(state))
         workoutId = attributes.workoutId
         lastUpdate = .now
@@ -203,6 +204,7 @@ final class WorkoutActivityController {
         lastSent = state
         lastUpdate = .now
         let content = Self.content(state)
+        Perf.event("liveActivity.update")
         enqueue { client in await client.update(id, content) }
     }
 

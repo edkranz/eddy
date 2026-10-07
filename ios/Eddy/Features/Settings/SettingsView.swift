@@ -15,8 +15,7 @@ struct SettingsView: View {
     /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Query private var rejected: [RejectedChange]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     private var rejectedChanges: Int { rejected.count }
 

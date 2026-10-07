@@ -5,6 +5,17 @@ import Testing
 struct APIClientTests {
     let base = URL(string: "http://localhost:8787")!
 
+    /// Battery: the app's API session gives up on a stalled request after 30 s, never waits for connectivity, and
+    /// keeps no URL cache or cookies.
+    @Test func theDefaultSessionIsTunedForTheBackground() {
+        let configuration = APIClient.defaultSession.configuration
+        #expect(configuration.timeoutIntervalForRequest == 30)
+        #expect(configuration.waitsForConnectivity == false)
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(configuration.httpCookieStorage == nil)
+    }
+
     @Test func sendsBearerTokenAndDecodes() async throws {
         let tokens = InMemoryTokenStore(AuthTokens(accessToken: "A1", refreshToken: "R1", expiresIn: 900, userId: "u"))
         let session = MockURLProtocol.session { request, _ in

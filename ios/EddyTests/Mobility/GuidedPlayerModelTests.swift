@@ -13,14 +13,15 @@ import Testing
         let box: FinishedBox
     }
 
-    func rig(steps: [GuidedStep] = [StepFactory.prepare("X"), StepFactory.work("X", 20)], voice: Bool = true) -> Rig {
+    func rig(steps: [GuidedStep] = [StepFactory.prepare("X"), StepFactory.work("X", 20)], voice: Bool = true,
+             autoTick: Bool = false) -> Rig {
         let output = FakeSpeechOutput(), session = FakeAudioSession(), notifications = FakeNotifications()
         let sink = FakeSink(), clock = TestClock(t0), box = FinishedBox()
         let model = GuidedPlayerModel(
             title: "Test", steps: steps,
             speaker: GuidedCueSpeaker(session: session, output: output),
             background: GuidedBackgroundCues(center: notifications),
-            recorder: sink, voiceEnabled: voice, autoTick: false,
+            recorder: sink, voiceEnabled: voice, autoTick: autoTick,
             clock: { clock.now },
             keepAwake: { box.awake.append($0) },
             onFinished: { box.workout = $0 },
@@ -52,6 +53,20 @@ import Testing
         #expect(r.model.summaryText == "1 set · 0.3 min")
         await r.model.finishTask?.value
         #expect(r.box.workout === workout)
+    }
+
+    /// Battery: locked or in the background, the 4 Hz tick stops (the scheduled cues take over); it starts again in
+    /// front while the routine runs.
+    @Test func theTickStopsInTheBackgroundAndResumesInFront() {
+        let r = rig(autoTick: true)
+        r.model.startIfNeeded()
+        #expect(r.model.isTicking)
+        r.model.enteredBackground()
+        #expect(r.model.isTicking == false)
+        r.model.becameActive()
+        #expect(r.model.isTicking)
+        r.model.viewDisappeared()
+        #expect(r.model.isTicking == false)
     }
 
     @Test func backgroundSchedulesCuesAndForegroundCancelsThem() {
