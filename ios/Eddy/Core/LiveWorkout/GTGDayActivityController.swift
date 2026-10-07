@@ -5,7 +5,8 @@ import Foundation
 /// so it starts when the app becomes active inside an active program's window today; it is updated after every GTG
 /// log and reschedule, hidden while a workout runs, and ended when the day's last window closes. It counts down to
 /// today's prompts only (`GTGStats.today`): once today's GTG is done it shows the day's summary until the window
-/// closes (a deleted set brings the countdown back), never a countdown to a later day.
+/// closes (a deleted set brings the countdown back), never a countdown to a later day. With
+/// `gtg.pause_on_rest_days` on, a rest day has none.
 @MainActor
 final class GTGDayActivityController {
     private(set) var activityId: String?
@@ -62,7 +63,9 @@ final class GTGDayActivityController {
     /// activity for today.
     func refresh(input: GTGScheduleInput, now: Date, canStart: Bool, allowed: Bool) {
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
-        guard allowed, !input.programs.isEmpty, let window = Self.window(programs: input.programs, now: now, timeZone: input.timeZone)
+        // A rest day with `pause_on_rest_days` on has no GTG day activity (rest-and-run spec §5).
+        guard allowed, !input.programs.isEmpty, !input.pausesForRest(on: today),
+              let window = Self.window(programs: input.programs, now: now, timeZone: input.timeZone)
         else { endAll(); return }
         forgetIfNotLive()
         if activityId != nil, date != today { endAll() }

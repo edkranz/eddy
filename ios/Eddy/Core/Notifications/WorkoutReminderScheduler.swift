@@ -15,15 +15,36 @@ struct ReminderPlan: Equatable, Sendable {
     let exerciseCount: Int
     let setCount: Int
     let profileName: String?
+    /// Strength, run or rest; nil for a kind this build doesn't know (it reminds and announces nothing).
+    var kind: PlanKind? = .strength
+    /// A run's targets (runs only).
+    var run: RunDoc? = nil
+    /// A rest day's note (rest days only).
+    var restNote: String? = nil
+    /// Distances in run copy.
+    var units: UnitSystem = .metric
+
+    /// The session in notification copy: the plan's name, "Easy run 8 km" for a run, "Rest day" for a rest day.
+    var headline: String {
+        switch kind {
+        case .run:
+            let title = run?.title ?? "Run"
+            guard let km = run?.distanceKm else { return title }
+            return "\(title) \(RunFormat.distance(meters: km * 1000, units: units, maxFractionDigits: 1))"
+        case .rest: return "Rest day"
+        case .strength, nil: return name
+        }
+    }
 }
 
 extension PlannedWorkout {
-    func reminderPlan(profileName: String?) -> ReminderPlan {
+    func reminderPlan(profileName: String?, units: UnitSystem = .metric) -> ReminderPlan {
         let items = templateDoc?.allItems ?? []
         return ReminderPlan(id: id, name: name, date: date, status: statusValue, startTime: startTime,
                             remindBeforeMin: remindBeforeMin, variantGroup: variantGroup, rationale: rationale,
                             exerciseCount: items.count, setCount: items.reduce(0) { $0 + $1.sets.count },
-                            profileName: profileName)
+                            profileName: profileName, kind: kindValue, run: runDoc, restNote: restDoc?.trimmedNote,
+                            units: units)
     }
 }
 
@@ -53,6 +74,11 @@ struct ReminderRequest: Equatable, Sendable {
     let isVariantGroup: Bool
     /// Fires on an earlier local date than the plan's, so it offers no Start.
     var isDayBefore = false
+    /// A planned run: there is nothing to start in Eddy, so it offers no Start either (In N min and Skip).
+    var isRun = false
+
+    /// The reminder offers only "In N min" and "Skip" (the day-before category).
+    var offersNoStart: Bool { isDayBefore || isRun }
 }
 
 /// Workout reminders from each plan's own `start_time` and `remind_before_min` (notifications spec §6.7). Pure.
@@ -66,8 +92,9 @@ enum WorkoutReminderScheduler {
         let last = TodayPlanner.addDays(today, lookaheadDays)
         // Once one variant of a group is started or done, the session is happening: the other variants remind nothing.
         let settled = PlanVariantGroups.settledKeys(plans.map { ($0.date, $0.variantGroup, $0.status) })
+        // Rest days remind nothing (rest-and-run spec §5), nor does a kind this build doesn't know.
         let live = plans.filter {
-            $0.status == .planned && $0.date >= today && $0.date <= last
+            $0.status == .planned && ($0.kind == .strength || $0.kind == .run) && $0.date >= today && $0.date <= last
                 && !settled.contains(PlanVariantGroups.key(date: $0.date, group: $0.variantGroup) ?? "")
         }
 
@@ -92,9 +119,10 @@ enum WorkoutReminderScheduler {
             out.append(ReminderRequest(
                 identifier: NotificationIdentifiers.planReminder + plan.id.wireString,
                 fireDate: timing.fire, startsAt: timing.start,
-                title: title(name: plan.name, plan: plan, fire: timing.fire, timeZone: timeZone),
+                title: title(name: plan.headline, plan: plan, fire: timing.fire, timeZone: timeZone),
                 body: body(for: plan), planIds: [plan.id], isVariantGroup: false,
-                isDayBefore: isDayBefore(timing.fire, date: plan.date, timeZone: timeZone)))
+                isDayBefore: isDayBefore(timing.fire, date: plan.date, timeZone: timeZone),
+                isRun: plan.kind == .run))
         }
         for members in groups.values {
             let timed = members.compactMap { plan in timing(of: plan, timeZone: timeZone).map { (plan, $0) } }
@@ -128,9 +156,14 @@ enum WorkoutReminderScheduler {
         return "\(name) at \(time)"
     }
 
-    /// The plan's rationale, else "6 exercises · 18 sets".
+    /// The plan's rationale, else "6 exercises · 18 sets" (a run: "8 km · 45 min · 5:15–5:30/km", else its
+    /// description).
     static func body(for plan: ReminderPlan) -> String {
         if let rationale = plan.rationale?.trimmingCharacters(in: .whitespacesAndNewlines), !rationale.isEmpty { return rationale }
+        if plan.kind == .run {
+            let description = plan.run?.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return plan.run.flatMap { RunFormat.targets($0, units: plan.units) } ?? (description.isEmpty ? "Planned run" : description)
+        }
         let exercises = plan.exerciseCount == 1 ? "1 exercise" : "\(plan.exerciseCount) exercises"
         let sets = plan.setCount == 1 ? "1 set" : "\(plan.setCount) sets"
         return "\(exercises) · \(sets)"
@@ -167,7 +200,8 @@ enum WorkoutReminderScheduler {
                                       intentIdentifiers: [], options: [])
     }
 
-    /// A reminder the day before its plan: Start would start tomorrow's session now, so it only snoozes or skips.
+    /// A reminder the day before its plan: Start would start tomorrow's session now, so it only snoozes or skips. A
+    /// planned run's reminder uses it too: a run has nothing to start in Eddy.
     static func dayBeforeCategory(snoozeMin: Int) -> UNNotificationCategory {
         UNNotificationCategory(identifier: NotificationIdentifiers.planReminderDayBeforeCategory,
                                actions: [snoozeAction(snoozeMin), skipAction(title: "Skip")], intentIdentifiers: [], options: [])
@@ -188,7 +222,7 @@ enum WorkoutReminderScheduler {
         content.title = request.title
         content.body = request.body
         content.sound = .default
-        content.categoryIdentifier = request.isDayBefore
+        content.categoryIdentifier = request.offersNoStart
             ? NotificationIdentifiers.planReminderDayBeforeCategory : NotificationIdentifiers.planReminderCategory
         content.threadIdentifier = "plan"
         content.interruptionLevel = .active

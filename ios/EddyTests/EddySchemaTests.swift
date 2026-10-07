@@ -177,6 +177,11 @@ struct EddySchemaTests {
         #expect(try context.fetchCount(FetchDescriptor<WorkoutExercise>()) == 1)
         #expect(try context.fetchCount(FetchDescriptor<GTGSet>()) == 1)
         #expect(try context.fetchCount(FetchDescriptor<PlannedWorkout>()) == 1)
+        // Rest-and-run spec §3.1: a plan stored before `kind` existed migrates as a strength plan, unmatched.
+        let plan = try #require(try context.fetch(FetchDescriptor<PlannedWorkout>()).first)
+        #expect(plan.kindValue == .strength)
+        #expect(plan.activityId == nil)
+        #expect(plan.matchLocked == false)
         #expect(try context.fetchCount(FetchDescriptor<ImportedActivity>()) == 1)
         #expect(try context.fetchCount(FetchDescriptor<UserSettings>()) == 1)
         let wexId = try #require(try context.fetch(FetchDescriptor<WorkoutExercise>()).first?.id)

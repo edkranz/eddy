@@ -17,6 +17,8 @@ struct GTGScheduleInput {
     var muscleNames: [String: String] = [:]
     /// GTG sets of the last 36 hours, for today's progress.
     var recentSets: [GTGSetSnapshot] = []
+    /// Local dates (YYYY-MM-DD) with a live rest plan that isn't skipped (rest-and-run spec §5).
+    var restDates: Set<String> = []
 
     /// `guidedSessionStartedAt`: `GTGNotificationService.guidedSessionStartedAt` (`AppModel.gtgScheduleInput` passes it).
     static func load(from context: ModelContext, now: Date = .now, guidedSessionStartedAt: Date? = nil) throws -> GTGScheduleInput {
@@ -52,6 +54,12 @@ struct GTGScheduleInput {
                                      uniquingKeysWith: { first, _ in first })
         let since = now.addingTimeInterval(-36 * 3600)
         let sets = try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { $0.at >= since && $0.deletedAt == nil }))
+        let rest = PlanKind.rest.rawValue
+        let skipped = PlannedWorkoutStatus.skipped.rawValue
+        let firstRestDate = TodayPlanner.addDays(TodayPlanner.localDateString(now, timeZone: timeZone), -1)
+        let restDates = try context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.kind == rest && $0.status != skipped && $0.date >= firstRestDate
+        })).map(\.date)
         return GTGScheduleInput(
             programs: programs.map { $0.snapshot(exerciseName: names[$0.exerciseId] ?? $0.exerciseId) },
             timeZone: timeZone,
@@ -60,7 +68,8 @@ struct GTGScheduleInput {
             holdPlans: holdPlans,
             primaryMuscles: primary,
             muscleNames: muscleNames,
-            recentSets: sets.map(\.snapshot))
+            recentSets: sets.map(\.snapshot),
+            restDates: Set(restDates))
     }
 
     /// Holds before timed sessions (empty when `pause_before_sessions` is off).
@@ -68,6 +77,29 @@ struct GTGScheduleInput {
         guard prefs.gtgPauseBeforeSessions else { return [] }
         return GTGHoldPlanner.holds(plans: holdPlans, programs: programs, primaryMuscles: primaryMuscles,
                                     settings: GTGHoldPlanner.Settings(prefs), now: now, timeZone: timeZone)
+    }
+
+    /// GTG pauses for the whole of local `date`: it is a rest day and `gtg.pause_on_rest_days` is on.
+    func pausesForRest(on date: String) -> Bool {
+        prefs.gtgPauseOnRestDays && restDates.contains(date)
+    }
+
+    /// Every window in which a program's prompts are dropped: the holds before sessions (`holds`) and, with
+    /// `pause_on_rest_days`, each rest day from midnight to midnight for every program. Prompts, snoozes, the countdowns
+    /// and the GTG day activity all read these, so they agree.
+    func heldWindows(now: Date) -> [UUID: [DateInterval]] {
+        var windows = GTGHoldPlanner.windows(holds(now: now))
+        guard prefs.gtgPauseOnRestDays, !restDates.isEmpty else { return windows }
+        let days = restDates.sorted().compactMap { date -> DateInterval? in
+            guard let start = PlanTime.localDay(date, timeZone: timeZone),
+                  let end = PlanTime.localDay(TodayPlanner.addDays(date, 1), timeZone: timeZone), end > start else { return nil }
+            return DateInterval(start: start, end: end)
+        }
+        guard !days.isEmpty else { return windows }
+        for program in programs {
+            windows[program.id] = ((windows[program.id] ?? []) + days).sorted { $0.start < $1.start }
+        }
+        return windows
     }
 }
 
@@ -150,7 +182,7 @@ final class GTGNotificationService {
         }
 
         let holds = input.holds(now: now)
-        let windows = GTGHoldPlanner.windows(holds)
+        let windows = input.heldWindows(now: now)
         let budget = NotificationBudget.allocate(pendingOutsideScheduler: pending.count - ours.count, wantedReminders: 0,
                                                  wantedHoldNotes: input.prefs.gtgNotifyPauses ? NotificationBudget.maxHoldNotes : 0)
         let notes = input.prefs.gtgNotifyPauses
@@ -204,7 +236,7 @@ final class GTGNotificationService {
               input.prefs.schedulesGTG else { return }
         let ids = Set(items.map(\.programId))
         let programs = input.programs.filter { ids.contains($0.id) }
-        let windows = GTGHoldPlanner.windows(input.holds(now: now))
+        let windows = input.heldWindows(now: now)
         guard let fire = NotificationScheduler.snoozeFireDate(for: programs, now: now, snoozeMin: input.prefs.gtgSnoozeMin,
                                                               timeZone: input.timeZone, holds: windows, sets: input.recentSets),
               let request = GTGNotificationContent.snoozeRequest(programs: items, promptAt: promptAt, fireDate: fire, now: now)

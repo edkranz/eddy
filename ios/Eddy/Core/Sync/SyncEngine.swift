@@ -20,7 +20,10 @@ final class SyncEngine {
     /// 2: notifications (user_settings.notifications, planned_workouts.start_time/remind_before_min,
     /// gtg_programs.paused_until, gtg_sets.prompt_at).
     /// 3: adaptive GTG schedules (gtg_programs.schedule_mode, min_spacing_min).
-    static let contractVersion = 3
+    /// 4: rest days and planned runs (planned_workouts.kind, activity_id, match_locked). Sent in every request
+    /// (`SyncRequest.contract`): the server leaves run and rest plans out of pulls for clients below 4, so the re-pull
+    /// brings the ones it withheld.
+    nonisolated static let contractVersion = 4
     nonisolated static let contractVersionKey = "eddy.sync.contractVersion"
     static let pushBatchSize = 500
 

@@ -21,7 +21,8 @@ struct PlanWarning: Codable, Hashable, Sendable {
 
 /// Table `planned_workouts` (0004_claude.sql). Claude writes plans on the server; the app shows them on Today and
 /// changes `status` (started, done, skipped) and, from "Time and reminder…", `startTime` and `remindBeforeMin`.
-/// The doc and warnings are stored as JSON bytes so they round-trip.
+/// The doc and warnings are stored as JSON bytes so they round-trip. Since 0016_plan_kinds.sql a plan is a strength
+/// session, a run or a rest day (`kind`), and the doc's shape follows the kind (TemplateDoc, RunDoc or RestDoc).
 @Model
 final class PlannedWorkout {
     #Index<PlannedWorkout>([\.date], [\.status], [\.needsSync])
@@ -34,7 +35,7 @@ final class PlannedWorkout {
     var rationale: String?
     var equipmentProfileId: UUID?
     var variantGroup: String?
-    /// TemplateDoc JSON, exactly as synced.
+    /// The doc's JSON (TemplateDoc, RunDoc or RestDoc by `kind`), exactly as synced.
     var docData: Data
     /// [PlanWarning] JSON, exactly as synced.
     var engineWarningsData: Data
@@ -43,6 +44,12 @@ final class PlannedWorkout {
     var startTime: String?
     /// Minutes before `startTime` for the reminder (0...1440), or nil. Requires `startTime`.
     var remindBeforeMin: Int?
+    /// `PlanKind` raw value (0016_plan_kinds.sql). The default migrates rows stored by earlier builds as strength.
+    var kind: String = PlanKind.strength.rawValue
+    /// A run's matched Health activity (`activities.id`), set by the server's auto-match or by "Link to a run…".
+    var activityId: String?
+    /// The user linked or unlinked by hand (or marked the run done): the server's auto-match leaves the plan alone.
+    var matchLocked: Bool = false
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -50,6 +57,10 @@ final class PlannedWorkout {
     @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
     /// `templateDoc`/`doc` decoded once per `docData` (not stored).
     @Transient private var docMemo = TemplateDocMemo()
+    /// `runDoc` decoded once per `docData` (not stored).
+    @Transient private var runMemo = DecodedJSONMemo<RunDoc?>()
+    /// `restDoc` decoded once per `docData` (not stored).
+    @Transient private var restMemo = DecodedJSONMemo<RestDoc?>()
     /// `warnings` decoded once per `engineWarningsData` (not stored).
     @Transient private var warningsMemo = DecodedJSONMemo<[PlanWarning]>()
 
@@ -57,7 +68,7 @@ final class PlannedWorkout {
         id: UUID = UUIDv7.make(), date: String, name: String, status: PlannedWorkoutStatus = .planned,
         createdBy: String = "user", rationale: String? = nil, equipmentProfileId: UUID? = nil,
         variantGroup: String? = nil, docData: Data, engineWarningsData: Data = Data("[]".utf8),
-        createdAt: Date = .now, updatedAt: Date = .now
+        kind: PlanKind = .strength, createdAt: Date = .now, updatedAt: Date = .now
     ) {
         self.id = id
         self.date = date
@@ -69,6 +80,9 @@ final class PlannedWorkout {
         self.variantGroup = variantGroup
         self.docData = docData
         self.engineWarningsData = engineWarningsData
+        self.kind = kind.rawValue
+        self.activityId = nil
+        self.matchLocked = false
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = nil
@@ -88,9 +102,29 @@ final class PlannedWorkout {
     /// Decodes `warnings` made (tests).
     var warningsDecodes: Int { warningsMemo.decodes }
 
+    /// The plan's kind, or nil for a kind this build doesn't know (such a plan is not shown).
+    var kindValue: PlanKind? { PlanKind(rawValue: kind) }
+
+    /// A strength plan's exercises; nil for runs and rest days (their docs are never decoded as a TemplateDoc).
     var templateDoc: TemplateDoc? {
-        docMemo.doc(for: docData)
+        guard kindValue == .strength else { return nil }
+        return docMemo.doc(for: docData)
     }
+
+    /// A run plan's targets; nil for other kinds or a doc that isn't an object.
+    var runDoc: RunDoc? {
+        guard kindValue == .run else { return nil }
+        return runMemo.value(for: docData, fallback: nil)
+    }
+
+    /// A rest day's note; nil for other kinds or a doc that isn't an object.
+    var restDoc: RestDoc? {
+        guard kindValue == .rest else { return nil }
+        return restMemo.value(for: docData, fallback: nil)
+    }
+
+    /// A run matched to a Health activity (by the server or by hand).
+    var isMatchedRun: Bool { kindValue == .run && activityId != nil }
 
     static func find(id: UUID, in context: ModelContext) throws -> PlannedWorkout? {
         var d = FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.id == id })
@@ -116,6 +150,9 @@ extension PlannedWorkout: SyncRecord {
         row["engine_warnings"] = (try? JSONDecoder().decode(JSONValue.self, from: engineWarningsData)) ?? .array([])
         row["start_time"] = .from(startTime)
         row["remind_before_min"] = .from(remindBeforeMin)
+        row["kind"] = .string(kind)
+        row["activity_id"] = .from(activityId)
+        row["match_locked"] = .number(matchLocked ? 1 : 0)   // an INTEGER 0/1 column, not a bool column
         return row
     }
 
@@ -144,6 +181,10 @@ extension PlannedWorkout: SyncRecord {
         // A row from a server without these columns leaves them alone.
         if let v = row["start_time"] { p.startTime = v.stringValue }
         if let v = row["remind_before_min"] { p.remindBeforeMin = v.intValue }
+        // 0016_plan_kinds.sql: a server without these columns sends strength plans only.
+        if let v = row["kind"] { p.kind = v.stringValue ?? PlanKind.strength.rawValue }
+        if let v = row["activity_id"] { p.activityId = v.stringValue }
+        if let v = row["match_locked"] { p.matchLocked = v.boolValue ?? false }
         p.applySyncColumns(row)
     }
 

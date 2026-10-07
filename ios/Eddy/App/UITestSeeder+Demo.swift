@@ -73,9 +73,13 @@ extension UITestSeeder {
         }
         context.insert(GTGProgram(exerciseId: "pushups", repsPerSet: 10, active: false, now: now - 6 * day))
         let today = TodayPlanner.localDateString(now, timeZone: .current)
-        context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
-                                      rationale: "Chest is recovered and under its weekly target, so today leads with a heavy press.\n\nLegs are still recovering from Saturday's run: no squats or lunges.\nKeep the push-ups crisp and stop two reps short of failure.",
-                                      docData: (try? JSONEncoder().encode(doc)) ?? Data()))
+        let planKinds = planKindsVariant()
+        if planKinds != "rest" {   // a rest day has no other plan
+            context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",
+                                          rationale: "Chest is recovered and under its weekly target, so today leads with a heavy press.\n\nLegs are still recovering from Saturday's run: no squats or lunges.\nKeep the push-ups crisp and stop two reps short of failure.",
+                                          docData: (try? JSONEncoder().encode(doc)) ?? Data()))
+        }
+        seedPlanKinds(planKinds, today: today, context: context, now: now)
 
         // Food: today and the last week.
         context.insert(FoodLog(at: now.addingTimeInterval(-3 * 3_600), proteinG: 32, note: "Protein shake"))
@@ -106,5 +110,63 @@ extension UITestSeeder {
         copy.duplicateOf = run.id.wireString
         context.insert(copy)
         try context.save()
+    }
+
+    /// With `-eddy-demo-data`: `-eddy-demo-plan-kinds rest` makes today a rest day (GTG paused on rest days);
+    /// `-eddy-demo-plan-kinds run` adds a morning easy run matched to this morning's Health run and an evening
+    /// interval session still planned, with another Health run of today to link.
+    static let planKindsArgument = "-eddy-demo-plan-kinds"
+
+    static func planKindsVariant(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: planKindsArgument), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    @MainActor
+    static func seedPlanKinds(_ variant: String?, today: String, context: ModelContext, now: Date) {
+        let encoder = JSONEncoder()
+        switch variant {
+        case "rest":
+            context.insert(PlannedWorkout(date: today, name: "Rest", createdBy: "claude",
+                                          rationale: "Four training days in a row: legs and back need a full day.",
+                                          docData: (try? encoder.encode(RestDoc(note: "Walk 30 min, mobility optional"))) ?? Data(),
+                                          kind: .rest))
+            if let settings = try? context.fetch(FetchDescriptor<UserSettings>()).first {
+                var prefs = settings.notificationPrefs
+                prefs.gtgPauseOnRestDays = true
+                settings.notifications = prefs.merged(into: settings.notifications)
+            }
+        case "run":
+            let morning = Calendar.current.startOfDay(for: now).addingTimeInterval(6.5 * 3_600)
+            let health = ImportedActivity(hkUuid: "demo-run-today", type: "run", startedAt: morning,
+                                          endedAt: morning.addingTimeInterval(2_530), distanceM: 8_200, hrAvg: 148, now: now)
+            health.needsSync = false
+            context.insert(health)
+            let lunch = Calendar.current.startOfDay(for: now).addingTimeInterval(12.25 * 3_600)
+            let extra = ImportedActivity(hkUuid: "demo-run-lunch", type: "run", startedAt: lunch,
+                                         endedAt: lunch.addingTimeInterval(1_500), distanceM: 5_000, now: now)
+            extra.needsSync = false
+            context.insert(extra)
+            let easy = PlannedWorkout(
+                date: today, name: "Easy run", createdBy: "claude",
+                docData: (try? encoder.encode(RunDoc(type: .easy, distanceKm: 8, durationMin: 45,
+                                                     pace: .init(from: "5:15", to: "5:30"), notes: "Flat route"))) ?? Data(),
+                kind: .run, createdAt: now - 3_600)
+            easy.startTime = "06:30"
+            easy.statusValue = .done
+            easy.activityId = health.id.wireString
+            context.insert(easy)
+            let intervals = PlannedWorkout(
+                date: today, name: "Intervals", createdBy: "claude",
+                docData: (try? encoder.encode(RunDoc(type: .intervals, durationMin: 50, hrZone: 4,
+                                                     description: "6 × 800 m @ 5k pace, 2 min jog",
+                                                     notes: "Track or flat loop"))) ?? Data(),
+                kind: .run, createdAt: now - 3_000)
+            intervals.startTime = "18:00"
+            intervals.remindBeforeMin = 30
+            context.insert(intervals)
+        default:
+            break
+        }
     }
 }

@@ -65,6 +65,9 @@ struct NotificationPrefs: Equatable, Sendable {
     var gtgResumeAfterH = 2
     var gtgFatigueHoldAllDay = true
     var gtgNotifyPauses = false
+    /// Rest-and-run spec §5: on a date with a rest plan, no GTG prompts, snoozes or GTG day Live Activity (programs and
+    /// logging stay available). Off by default: prompts continue.
+    var gtgPauseOnRestDays = false
     var gtgSnoozeMin = 15
     var gtgHorizonH = 72
     var gtgDefaultWindow = Window()
@@ -121,6 +124,7 @@ struct NotificationPrefs: Equatable, Sendable {
         gtgResumeAfterH = int(gtg, "resume_after_h", Range.resumeAfterH, d.gtgResumeAfterH)
         gtgFatigueHoldAllDay = bool(gtg, "fatigue_hold_all_day", d.gtgFatigueHoldAllDay)
         gtgNotifyPauses = bool(gtg, "notify_pauses", d.gtgNotifyPauses)
+        gtgPauseOnRestDays = bool(gtg, "pause_on_rest_days", d.gtgPauseOnRestDays)
         gtgSnoozeMin = int(gtg, "snooze_min", Range.gtgSnoozeMin, d.gtgSnoozeMin)
         gtgHorizonH = int(gtg, "horizon_h", Range.horizonH, d.gtgHorizonH)
         let window = gtg["default_window"]?.objectValue ?? [:]
@@ -174,6 +178,7 @@ struct NotificationPrefs: Equatable, Sendable {
             "resume_after_h": .from(gtgResumeAfterH),
             "fatigue_hold_all_day": .bool(gtgFatigueHoldAllDay),
             "notify_pauses": .bool(gtgNotifyPauses),
+            "pause_on_rest_days": .bool(gtgPauseOnRestDays),
             "snooze_min": .from(gtgSnoozeMin),
             "horizon_h": .from(gtgHorizonH),
             "default_window": .object(window),

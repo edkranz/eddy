@@ -141,6 +141,8 @@ struct NotificationSettingsView: View {
                     Toggle("Whole day when Eddy flags GTG fatigue", isOn: bind(store, prefs, \.gtgFatigueHoldAllDay))
                 }
                 Toggle("Tell me when prompts are held", isOn: bind(store, prefs, \.gtgNotifyPauses))
+                Toggle("Pause on rest days", isOn: bind(store, prefs, \.gtgPauseOnRestDays))
+                    .accessibilityIdentifier("gtgPauseOnRestDays")
                 NavigationLink {
                     GTGDefaultWindowView(window: prefs.gtgDefaultWindow) { window in
                         try? store.setNotificationPrefs { $0.gtgDefaultWindow = window }

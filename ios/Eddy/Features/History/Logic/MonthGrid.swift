@@ -27,7 +27,47 @@ enum MonthGrid {
     }
 }
 
+/// A planned run or rest day on the History calendar (rest-and-run spec §5): ● a run (filled once done or matched,
+/// outlined while planned), – a rest day.
+struct PlanDayMarker: Equatable, Sendable {
+    enum Run: Equatable, Sendable { case planned, done }
+    var run: Run?
+    var rest = false
+
+    /// VoiceOver's reading of the day's markers.
+    var spoken: [String] {
+        var out: [String] = []
+        switch run {
+        case .done: out.append("Run done")
+        case .planned: out.append("Run planned")
+        case nil: break
+        }
+        if rest { out.append("Rest day") }
+        return out
+    }
+}
+
 enum HistoryIndex {
+    /// The run and rest markers of `month`'s days, by day key. Skipped plans and strength sessions mark nothing (a
+    /// strength session shows as a logged workout); a day with a done run among several shows it done.
+    static func planMarkers(_ plans: [(date: String, kind: PlanKind?, status: PlannedWorkoutStatus)], month: Date,
+                            calendar: Calendar) -> [String: PlanDayMarker] {
+        let prefix = String(EddyCalendar.dayKey(month, calendar: calendar).prefix(8))   // "2026-10-"
+        var out: [String: PlanDayMarker] = [:]
+        for plan in plans where plan.status != .skipped && plan.date.hasPrefix(prefix) {
+            switch plan.kind {
+            case .run:
+                let mark: PlanDayMarker.Run = plan.status == .done ? .done : .planned
+                if out[plan.date, default: PlanDayMarker()].run != .done { out[plan.date, default: PlanDayMarker()].run = mark }
+            case .rest:
+                out[plan.date, default: PlanDayMarker()].rest = true
+            case .strength, nil:
+                continue
+            }
+        }
+        return out
+    }
+
     static func dayKeys(_ starts: [Date], calendar: Calendar) -> Set<String> {
         Set(starts.map { EddyCalendar.dayKey($0, calendar: calendar) })
     }
