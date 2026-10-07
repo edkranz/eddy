@@ -25,8 +25,16 @@ struct EddyThemeRoot: ViewModifier {
                 EddyUIKitAppearance.apply(new.palette, typeSize: new.typeSize)
             }
             .onChange(of: appearance, initial: true) { _, new in
-                EddySharedAppearance.publish(new, to: EddySharedAppearance.groupDefaults())
+                Self.share(new, to: EddySharedAppearance.groupDefaults(), uiTesting: AppConfig.isUITesting)
             }
+    }
+
+    /// Shares the choice with the widget extension through the App Group; true when that changed it. UI tests share
+    /// nothing: their throwaway themes (`-eddy-appearance`) must not reach the real App Group.
+    @discardableResult
+    static func share(_ appearance: EddyAppearance, to defaults: UserDefaults?, uiTesting: Bool) -> Bool {
+        guard !uiTesting else { return false }
+        return EddySharedAppearance.publish(appearance, to: defaults)
     }
 }
 

@@ -269,9 +269,12 @@ enum EddySharedAppearance {
         return UserDefaults(suiteName: appGroup)
     }
 
-    static func publish(_ appearance: EddyAppearance, to defaults: UserDefaults?) {
-        guard let defaults, defaults.string(forKey: EddyAppearance.storageKey) != appearance.rawValue else { return }
+    /// Writes the choice; true when it changed what was shared.
+    @discardableResult
+    static func publish(_ appearance: EddyAppearance, to defaults: UserDefaults?) -> Bool {
+        guard let defaults, defaults.string(forKey: EddyAppearance.storageKey) != appearance.rawValue else { return false }
         defaults.set(appearance.rawValue, forKey: EddyAppearance.storageKey)
+        return true
     }
 
     /// What the app shared, or nil when nothing was (free signing, or the app never ran this version).

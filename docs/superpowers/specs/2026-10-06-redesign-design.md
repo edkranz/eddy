@@ -47,7 +47,8 @@ this iPhone's widget extension through the App Group, so the Live Activities dra
 - This is the same "on this iPhone only" pattern as the Sounds and Haptics toggles on the notifications branch.
 - The root also writes the choice to the App Group's defaults (`group.au.eddy.app`, key `eddy.appearance`) whenever it
   changes (`EddySharedAppearance.publish`). Free (Personal Team) builds have no App Group: `groupDefaults()` is nil and
-  nothing is written.
+  nothing is written. UI-test runs (`-eddy-ui-testing`) write nothing either, so their throwaway themes never reach
+  the real App Group.
 - The Appearance section goes next to "Sounds and haptics" in `Features/Settings/SettingsView.swift`.
 - Each row shows the theme name and a one-line description; the selected row gets an ink ✓.
 - Footer, paid build: "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock
