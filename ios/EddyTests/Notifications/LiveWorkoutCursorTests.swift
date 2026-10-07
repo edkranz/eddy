@@ -31,6 +31,37 @@ import Testing
         #expect(order == [split.sets[0].id, split.sets[1].id, curl.sets[0].id, split.sets[2].id, split.sets[3].id, curl.sets[1].id])
     }
 
+    /// The live workout scrolls to this row after a tick. The input may predate the tick, so the ticked set counts as
+    /// done either way.
+    @Test func afterATickTheListScrollsToTheCursorsNextSet() {
+        let a = ex(nil, [set(done: true), set(), set()])
+        let b = ex(nil, [set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: a.sets[1].id, [a, b]) == a.sets[2].id)
+        // The last set of an exercise: the next exercise's first.
+        let doneA = ex(nil, [set(done: true), set(done: true)])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: doneA.sets[1].id, [doneA, b]) == b.sets[0].id)
+        // An earlier set still open: back up to it, like the inverse row.
+        let earlier = ex(nil, [set(), set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: a.sets[2].id, [earlier, a]) == earlier.sets[0].id)
+    }
+
+    @Test func afterATickInASupersetTheListScrollsToTheOtherExercise() {
+        let a = ex("A", [set(), set()])
+        let b = ex("A", [set(), set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: a.sets[0].id, [a, b]) == b.sets[0].id)
+        let a1Done = ex("A", [set(done: true), set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: b.sets[0].id, [a1Done, b]) == a1Done.sets[1].id)
+        // Per-side rows stay together: left, then right, then the partner.
+        let split = ex("B", [set(side: .left), set(side: .right)])
+        let curl = ex("B", [set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: split.sets[0].id, [split, curl]) == split.sets[1].id)
+    }
+
+    @Test func noScrollAfterTheLastSet() {
+        let a = ex(nil, [set(done: true), set()])
+        #expect(LiveWorkoutCursor.scrollTarget(afterTicking: a.sets[1].id, [a]) == nil)
+    }
+
     @Test func nilWhenEverySetIsDoneOrSkipped() {
         let a = ex(nil, [set(done: true), set()])
         #expect(LiveWorkoutCursor.next([a], skipped: [a.sets[1].id]) == nil)

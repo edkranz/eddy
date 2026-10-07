@@ -112,6 +112,29 @@ final class LiveWorkoutUITests: XCTestCase {
         }
     }
 
+    /// A tick scrolls the next set into view: in Upper A's superset (curls and push-ups) the curl's first set is
+    /// followed by the push-ups' first, further down.
+    func testATickScrollsToTheNextSetOfTheSuperset() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Upper A"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        app.buttons["complete-0-1"].tap()
+        let curl = app.buttons["complete-1-0"]
+        XCTAssertTrue(curl.waitForExistence(timeout: 5))
+        XCTAssertTrue(curl.isHittable)              // scrolled to after bench set 2
+        let pushups = app.buttons["complete-2-0"]
+        curl.tap()
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: pushups)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed)
+    }
+
     private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed

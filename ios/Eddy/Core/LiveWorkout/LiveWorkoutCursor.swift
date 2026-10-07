@@ -59,6 +59,12 @@ enum LiveWorkoutCursor {
         return Array(order(exercises).filter { pending.contains($0.setId) }.dropFirst()).first
     }
 
+    /// The row the live workout scrolls to after `ticked` is ticked: the cursor's next set, counting `ticked` as done
+    /// (the input may be read before the tick lands). Nil when nothing is left.
+    static func scrollTarget(afterTicking ticked: UUID, _ exercises: [CursorExercise], skipped: Set<UUID> = []) -> UUID? {
+        next(exercises, skipped: skipped.union([ticked]))?.setId
+    }
+
     private static func pendingIds(_ exercises: [CursorExercise], skipped: Set<UUID>) -> Set<UUID> {
         Set(exercises.flatMap(\.sets).filter { !$0.completed && !skipped.contains($0.id) }.map(\.id))
     }

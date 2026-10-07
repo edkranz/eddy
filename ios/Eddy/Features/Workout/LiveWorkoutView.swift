@@ -27,6 +27,9 @@ struct LiveWorkoutView: View {
     /// The screen's height without the keyboard, and how much of it the keyboard takes now.
     @State private var fullHeight: CGFloat = 0
     @State private var keyboardOverlap: CGFloat = 0
+    /// The row to scroll to after a tick; `serial` makes a repeat of the same target scroll again.
+    @State private var rowScroll: RowScroll?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.eddyPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -35,6 +38,11 @@ struct LiveWorkoutView: View {
 
     struct ExercisePageTarget: Identifiable {
         let id: String
+    }
+
+    struct RowScroll: Equatable {
+        let target: UUID
+        let serial: Int
     }
 
     struct PlateTarget: Identifiable {
@@ -61,25 +69,32 @@ struct LiveWorkoutView: View {
         let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands,
                                skillBadges: skillBadges.byExercise)
         return NavigationStack {
-            List {
-                ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                    exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows,
-                                    continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
-                }
-                Section {
-                    Button { addingExercise = true } label: { Text("[+] Add exercise").eddyText(.label) }
-                        .foregroundStyle(.ink)
-                        .frame(minHeight: EddyLayout.minTap)
-                        .accessibilityLabel("Add exercise")
-                        .accessibilityIdentifier("addExercise")
-                    if exercises.count > 1 {
-                        Button { reordering = true } label: { Text("Reorder exercises").eddyText(.label) }
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
+                        exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows,
+                                        continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
+                    }
+                    Section {
+                        Button { addingExercise = true } label: { Text("[+] Add exercise").eddyText(.label) }
                             .foregroundStyle(.ink)
                             .frame(minHeight: EddyLayout.minTap)
+                            .accessibilityLabel("Add exercise")
+                            .accessibilityIdentifier("addExercise")
+                        if exercises.count > 1 {
+                            Button { reordering = true } label: { Text("Reorder exercises").eddyText(.label) }
+                                .foregroundStyle(.ink)
+                                .frame(minHeight: EddyLayout.minTap)
+                        }
                     }
+                    .listRowBackground(SupersetRowBackground(label: nil, topRule: true))
+                    .listRowSeparatorTint(palette.hairline)
                 }
-                .listRowBackground(SupersetRowBackground(label: nil, topRule: true))
-                .listRowSeparatorTint(palette.hairline)
+                // A tick scrolls the next set (the inverse row) into the middle of the screen.
+                .onChange(of: rowScroll) { _, scroll in
+                    guard let scroll else { return }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(scroll.target, anchor: .center) }
+                }
             }
             .eddyList()
             .environment(\.defaultMinListRowHeight, 0)
@@ -234,11 +249,21 @@ struct LiveWorkoutView: View {
 
     /// The next set to do (the Live Activity's cursor): drawn as the inverse row.
     private func currentSetId(_ exercises: [WorkoutExercise]) -> UUID? {
-        let input = exercises.map { wex in
+        LiveWorkoutCursor.next(cursorInput(exercises), skipped: session.skippedSetIds)?.setId
+    }
+
+    private func cursorInput(_ exercises: [WorkoutExercise]) -> [CursorExercise] {
+        exercises.map { wex in
             CursorExercise(id: wex.id, superset: wex.superset,
                            sets: session.sets(for: wex).map { CursorSet(id: $0.id, completed: $0.isCompleted, side: $0.setSide) })
         }
-        return LiveWorkoutCursor.next(input, skipped: session.skippedSetIds)?.setId
+    }
+
+    /// After `set` is ticked: scroll to the set the cursor moves to (round-robin in a superset), if any.
+    private func scrollToNext(after set: WorkoutSet) {
+        guard let target = LiveWorkoutCursor.scrollTarget(afterTicking: set.id, cursorInput(session.exercises),
+                                                          skipped: session.skippedSetIds) else { return }
+        rowScroll = RowScroll(target: target, serial: (rowScroll?.serial ?? 0) + 1)
     }
 
     @ViewBuilder
@@ -282,14 +307,17 @@ struct LiveWorkoutView: View {
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
                            supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
-                    // The set is logged: the keyboard goes, so the rest panel under it shows.
+                    // The set is logged: the keyboard goes, so the rest panel under it shows, and the next set scrolls
+                    // into view.
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    scrollToNext(after: set)
                     // The rest-over alert names the next set by the Live Activity's cursor (notifications §8.3).
                     app.startRest(after: wex, in: session)
                 }
                 .swipeActions {
                     Button("Delete", role: .destructive) { try? session.removeSet(set) }.eddySwipeTint()
                 }
+                .id(set.id)   // the scroll target after a tick
             }
             Button { _ = try? session.addSet(to: wex) } label: {
                 Text("[+] Add set").eddyText(.label)

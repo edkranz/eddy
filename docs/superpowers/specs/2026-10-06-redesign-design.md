@@ -269,6 +269,8 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   superset's leading bracket turns `inverseFg` on it.
 - **Future sets:** `ink2` placeholders.
 - **Done sets:** the green checkbox.
+- **After a tick:** the list scrolls the next set (the Live Activity's cursor: round-robin in a superset, per-side rows
+  together) to the middle of the screen, animated unless Reduce Motion is on. Unticking doesn't scroll.
 - **Number fields:** focus puts the cursor after the value, wherever the tap landed (`NumericField`, every row,
   the inverse one included), so the next digit extends it.
 - **Swipe-to-delete:** stays as it is.
