@@ -65,7 +65,7 @@ struct PRToastCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .eddyRaised()
+        .background { EddyCardSurface(radius: EddyRadius.floating, floating: true) }   // Ledger depth, like the rest card
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(toast.announcement)

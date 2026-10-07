@@ -65,6 +65,8 @@ enum EddyKeyPress {
 struct EddyCardSurface: View {
     var radius: CGFloat = EddyRadius.card
     var raised = true
+    /// Floats over the page (the live workout's PR toast): the floating card's stronger shadow instead of the card's.
+    var floating = false
     /// Overrides the `card` fill.
     var fill: Color?
     var edge: Color?
@@ -73,7 +75,11 @@ struct EddyCardSurface: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            if raised {
+            if floating {
+                shape.fill(palette.cardPrint).offset(y: 1)
+                    .shadow(color: palette.floatingShadow, radius: EddyDepthMetrics.floatingRadius, x: 0,
+                            y: EddyDepthMetrics.floatingY)
+            } else if raised {
                 shape.fill(palette.cardPrint).offset(y: 1)
                     .shadow(color: palette.cardShadow, radius: EddyDepthMetrics.shadowRadius, x: 0,
                             y: EddyDepthMetrics.shadowY)
@@ -145,8 +151,8 @@ struct EddyFloatingSurface: View {
         let shape = RoundedRectangle(cornerRadius: EddyRadius.floating, style: .continuous)
         ZStack {
             shape.fill(palette.inverseKeyShadow).offset(y: 2)
-                .shadow(color: palette.tokens.depth.shadow.color.opacity(min(1, palette.tokens.depth.shadowOpacity * 3.5)),
-                        radius: EddyDepthMetrics.floatingRadius, x: 0, y: EddyDepthMetrics.floatingY)
+                .shadow(color: palette.floatingShadow, radius: EddyDepthMetrics.floatingRadius, x: 0,
+                        y: EddyDepthMetrics.floatingY)
             shape.fill(palette.inverseBg)
         }
         .accessibilityHidden(true)
