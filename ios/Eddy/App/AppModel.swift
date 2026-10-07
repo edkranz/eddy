@@ -387,5 +387,6 @@ final class AppModel {
         await notifications.removeAll()
         trainingState.clear()
         skillProgress.clear()
+        PhotoDecoding.thumbnails.removeAll()   // decoded progress photos of the previous account
     }
 }
