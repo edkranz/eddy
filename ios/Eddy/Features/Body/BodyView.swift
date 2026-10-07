@@ -19,13 +19,13 @@ struct BodyView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Section", selection: $segment) {
-                    ForEach(BodySegment.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-                .accessibilityIdentifier("bodySegment")
+                // Grey Ledger §7.9: the segments as chips (inactive hairline-bordered, active inverse).
+                EddyChips(options: BodySegment.allCases, selection: $segment) { $0.title }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, EddyLayout.gutter)
+                    .padding(.bottom, 4)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("bodySegment")
                 Group {
                     switch segment {
                     case .recovery: RecoveryView()
@@ -33,11 +33,10 @@ struct BodyView: View {
                     case .photos: ProgressPhotosView()
                     }
                 }
-                // Segment content sits close under the picker, the same on every segment.
+                // Segment content sits close under the chips, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
             }
-            // Measurements is a grouped list; the picker area matches it.
-            .background(segment == .measurements ? Color(.systemGroupedBackground) : Color(.systemBackground))
+            .eddyScreen()
             .navigationTitle("Body")
         }
     }

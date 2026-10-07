@@ -88,11 +88,24 @@ struct BodyMapScrollViewTests {
 
     @Test func drawsNeutralUntilTrainingStateArrivesThenRecolours() {
         let view = makeMap()
-        let grey = view.fillColor(ofRegion: "chest", side: .front)
-        #expect(grey?.components?.count == 2) // grey colour space: no data yet
+        // No data yet: the theme's `muted` token (Grey Ledger §8).
+        #expect(view.fillColor(ofRegion: "chest", side: .front) == EddyPalette.light.tokens.muted.cgColor())
         let index = BodyMapIndex(muscles: Self.mappings)
         view.update(index: index, names: [:], recovery: ["chest": 40], selected: [], options: BodyMapOptions())
         #expect(view.fillColor(ofRegion: "chest", side: .front) == RecoveryColor.cgColor(for: 40))
+    }
+
+    /// Each theme fills with its own ramp stops and its own `muted`.
+    @Test func fillsFollowThePalette() {
+        let view = makeMap()
+        let index = BodyMapIndex(muscles: Self.mappings)
+        for palette in [EddyPalette.book, .light, .dark] {
+            view.update(index: index, names: [:], recovery: ["chest": 40], selected: [], options: BodyMapOptions(),
+                        palette: palette)
+            #expect(view.fillColor(ofRegion: "chest", side: .front)
+                == RecoveryColor.cgColor(for: 40, stops: palette.recovery))
+            #expect(view.fillColor(ofRegion: "biceps", side: .front) == palette.tokens.muted.cgColor())
+        }
     }
 
     @Test func nonInteractiveMapIgnoresTouches() {

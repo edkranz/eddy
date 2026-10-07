@@ -23,6 +23,8 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
     private var recovery: [String: Double] = [:]
     private var selected: [String] = []
     private(set) var options = BodyMapOptions()
+    /// Grey Ledger tokens: strokes, silhouette and the recovery ramp's stops (spec §8).
+    private(set) var palette: EddyPalette = .light
 
     /// The zoomed view: shape layers for each figure plus the label views, in content coordinates.
     let contentView = UIView()
@@ -84,6 +86,7 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: BodyMapScrollView, _) in
             view.applyColors()
+            view.applyLabelColors()
         }
     }
 
@@ -93,9 +96,11 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
     // MARK: - Inputs
 
     func update(index: BodyMapIndex, names: [String: String], recovery: [String: Double], selected: [String],
-                options: BodyMapOptions) {
+                options: BodyMapOptions, palette: EddyPalette = .light) {
         let relayout = options != self.options || figures.isEmpty
-        let recolour = relayout || index != self.index || recovery != self.recovery || selected != self.selected
+        let repaint = palette != self.palette
+        let recolour = relayout || repaint || index != self.index || recovery != self.recovery || selected != self.selected
+        self.palette = palette
         let relabel = recolour || names != self.names
         self.index = index
         self.names = names
@@ -110,6 +115,7 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
             setNeedsLayout()
         }
         if recolour { applyColors() }
+        if repaint { applyLabelColors() }
         if relabel { updateLabels(animated: false) }
     }
 
@@ -154,31 +160,34 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
 
     // MARK: - Drawing
 
-    private struct Palette {
+    /// The map's layers in a theme's tokens (spec §8): silhouette `cell`, outline `ink`, details `ink2`, inactive parts
+    /// `hairline`, seams `paper`, selection `ink`, and `muted` for a muscle with no data yet.
+    struct Palette {
         let body: CGColor
         let outline: CGColor
         let details: CGColor
         let inactive: CGColor
-        let noData: CGFloat
+        let noData: EddyRGB
         let seam: CGColor
         let selection: CGColor
+        let stops: RecoveryStops
 
-        init(dark: Bool) {
-            func white(_ w: CGFloat, _ a: CGFloat = 1) -> CGColor { CGColor(gray: w, alpha: a) }
-            body = dark ? white(0.16) : white(0.925)
-            outline = dark ? white(0.34) : white(0.74)
-            details = dark ? white(0.34, 0.7) : white(0.74, 0.7)
-            inactive = dark ? white(0.21) : white(0.86)
-            noData = dark ? 0.30 : 0.78
-            seam = dark ? white(0, 0.35) : white(1, 0.55)
-            selection = dark ? white(1) : white(0.08)
+        init(palette: EddyPalette) {
+            body = palette.tokens.cell.cgColor()
+            outline = palette.tokens.ink.cgColor()
+            details = palette.resolved(.ink2).cgColor()
+            inactive = palette.resolved(.hairline).cgColor()
+            noData = palette.tokens.muted
+            seam = palette.tokens.paper.cgColor()
+            selection = palette.tokens.ink.cgColor()
+            stops = palette.recovery
         }
     }
 
-    /// Fills each muscle with its recovery colour (neutral grey until training state arrives) and outlines
-    /// the selection. Only colours change: the paths were set when the layers were built.
+    /// Fills each muscle with its recovery colour (`muted` until training state arrives) and outlines the selection.
+    /// Only colours change: the paths were set when the layers were built.
     func applyColors() {
-        let colors = Palette(dark: traitCollection.userInterfaceStyle == .dark)
+        let colors = Palette(palette: palette)
         let hasSelection = !selected.isEmpty
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -194,8 +203,8 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
             for (i, (id, layer)) in layers.regions.enumerated() {
                 let dimmed = hasSelection && !highlighted.contains(id)
                 let alpha = dimmed ? 0.45 : 1
-                layer.fillColor = fills[id].map { RecoveryColor.cgColor(for: $0, alpha: alpha) }
-                    ?? CGColor(gray: colors.noData, alpha: alpha)
+                layer.fillColor = fills[id].map { RecoveryColor.cgColor(for: $0, alpha: alpha, stops: colors.stops) }
+                    ?? colors.noData.cgColor(alpha: alpha)
                 layer.strokeColor = colors.seam
                 if highlighted.contains(id) { selection.addPath(figure.regions[i].path.cgPath) }
             }
@@ -205,16 +214,21 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
         CATransaction.commit()
     }
 
+    /// Muscle names: ink on paper.
+    private func applyLabelColors() {
+        for label in labelViews.values { label.apply(palette) }
+    }
+
     /// Outlines keep a constant on-screen width: set once per layout and once per settled zoom.
     private func applyLineWidths() {
         let unit = 1 / pointsPerUnit
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for layers in figures.values {
-            layers.silhouette.lineWidth = 1 * unit
-            layers.details.lineWidth = 0.6 * unit
-            for (_, layer) in layers.regions { layer.lineWidth = 0.5 * unit }
-            layers.selection.lineWidth = 2.5 * unit
+            layers.silhouette.lineWidth = EddyStroke.BodyMap.outline * unit
+            layers.details.lineWidth = EddyStroke.BodyMap.details * unit
+            for (_, layer) in layers.regions { layer.lineWidth = EddyStroke.BodyMap.seam * unit }
+            layers.selection.lineWidth = EddyStroke.BodyMap.selection * unit
         }
         CATransaction.commit()
     }
@@ -266,6 +280,7 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
             return label
         }
         let label = BodyMapLabelView()
+        label.apply(palette)
         label.setText(text)
         label.alpha = 0
         contentView.addSubview(label)
@@ -370,18 +385,15 @@ final class BodyMapScrollView: UIScrollView, UIScrollViewDelegate {
     }
 }
 
-/// A muscle name in a small capsule. Sized once per text; positioned by the map.
+/// A muscle name on a paper tag (no radius). Sized once per text; positioned by the map.
 final class BodyMapLabelView: UILabel {
     private static let padding = CGSize(width: 6, height: 3)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        font = .systemFont(ofSize: 11, weight: .semibold)
-        textColor = .label
+        font = UIFont(name: EddyWeight.semibold.postScriptName, size: 11) ?? .systemFont(ofSize: 11, weight: .semibold)
         textAlignment = .center
-        backgroundColor = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor.black.withAlphaComponent(0.72) : UIColor.white.withAlphaComponent(0.88) }
-        layer.masksToBounds = true
+        apply(.light)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
     }
@@ -389,12 +401,16 @@ final class BodyMapLabelView: UILabel {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    func apply(_ palette: EddyPalette) {
+        textColor = palette.tokens.ink.uiColor
+        backgroundColor = palette.tokens.paper.uiColor.withAlphaComponent(0.88)
+    }
+
     func setText(_ value: String) {
         guard value != text else { return }
         text = value
         let fit = sizeThatFits(CGSize(width: 200, height: 40))
         bounds.size = CGSize(width: ceil(fit.width) + 2 * Self.padding.width,
                              height: ceil(fit.height) + 2 * Self.padding.height)
-        layer.cornerRadius = bounds.height / 2
     }
 }

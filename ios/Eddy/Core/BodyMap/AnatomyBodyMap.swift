@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Eddy's body map: front and back figures side by side, each muscle filled with its recovery colour.
+/// Eddy's body map: front and back figures side by side, each muscle filled with the theme's recovery ramp.
 /// Tap a muscle to select it, pinch to zoom (names appear), drag to pan while zoomed, double-tap to zoom
 /// in or reset. Rendering, zoom and pan are UIKit (BodyMapScrollView) so they feel native; until training
-/// state arrives every muscle is drawn in a neutral grey, so the map never waits on the network.
+/// state arrives every muscle is drawn in `muted`, so the map never waits on the network.
 struct AnatomyBodyMap: BodyMapView {
     let index: BodyMapIndex
     let names: [String: String]
@@ -13,6 +13,7 @@ struct AnatomyBodyMap: BodyMapView {
     let onSelect: ([String]) -> Void
     /// The settled zoom, for VoiceOver (updated when a pinch or double-tap ends, not per frame).
     @State private var zoom: CGFloat = 1
+    @Environment(\.eddyPalette) private var palette
 
     init(muscles: [MuscleMapping], recovery: [String: Double], selected: [String] = [],
          options: BodyMapOptions = BodyMapOptions(), onSelect: @escaping ([String]) -> Void = { _ in }) {
@@ -25,7 +26,7 @@ struct AnatomyBodyMap: BodyMapView {
     }
 
     var body: some View {
-        Representable(map: self) { zoom = $0 }
+        Representable(map: self, palette: palette) { zoom = $0 }
             .aspectRatio(BodyMapLayout.aspectRatio(sides: options.sides.count), contentMode: .fit)
             .sensoryFeedback(.selection, trigger: selected)
             .accessibilityElement()
@@ -36,6 +37,7 @@ struct AnatomyBodyMap: BodyMapView {
 
     private struct Representable: UIViewRepresentable {
         let map: AnatomyBodyMap
+        let palette: EddyPalette
         let onZoom: (CGFloat) -> Void
 
         func makeUIView(context: Context) -> BodyMapScrollView {
@@ -46,7 +48,7 @@ struct AnatomyBodyMap: BodyMapView {
             view.onSelect = map.onSelect
             view.onZoom = onZoom
             view.update(index: map.index, names: map.names, recovery: map.recovery, selected: map.selected,
-                        options: map.options)
+                        options: map.options, palette: palette)
         }
     }
 }
