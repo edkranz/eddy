@@ -87,4 +87,30 @@ struct ReferenceLoaderTests {
         #expect(payload.version >= 0)
         #expect(!(payload.exercises ?? []).isEmpty)
     }
+
+    // MARK: perf LOW
+
+    /// The app ships data/version.json beside reference.json; they must name the same version, or launch would skip a
+    /// newer bundled reference (or re-read it every time).
+    @Test func theBundledVersionSidecarMatchesTheBundledReference() throws {
+        let shipped = try #require(ReferenceLoader.bundledReferenceVersion())
+        let data = try ReferenceLoader.bundledReferenceData()
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["version"] as? Int == shipped)
+    }
+
+    /// With the shipped version already loaded, launch never reads the 2 MB file.
+    @MainActor @Test func anUpToDateLaunchSkipsTheBundledFile() throws {
+        let defaults = makeDefaults()
+        defaults.set(15, forKey: ReferenceLoader.versionKey)
+        var reads = 0
+        let loader = ReferenceLoader(context: try makeContext(), api: nil, defaults: defaults,
+                                     bundled: { reads += 1; return Self.bundled }, bundledVersion: { 15 })
+        #expect(try loader.loadBundledIfNeeded() == false)
+        #expect(reads == 0)
+        let stale = ReferenceLoader(context: try makeContext(), api: nil, defaults: defaults,
+                                    bundled: { reads += 1; return Self.bundled }, bundledVersion: { 16 })
+        _ = try stale.loadBundledIfNeeded()
+        #expect(reads == 1)
+    }
 }
