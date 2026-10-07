@@ -7,6 +7,8 @@
 # The full log is written to $TMPDIR/eddy-test.log.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# Grey Ledger lock-in: no hard-coded hues, system text styles or rounded corners outside Core/Design.
+bash scripts/check-design.sh || exit 1
 xcodegen generate --spec project.yml --quiet || exit 1
 args=()
 for t in "$@"; do args+=("-only-testing:$t"); done

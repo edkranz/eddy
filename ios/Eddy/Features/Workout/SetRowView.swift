@@ -25,8 +25,14 @@ struct SetTableHeader: View {
     let tracking: TrackingType
     let formatter: UnitFormatter
     var showRIR = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At accessibility sizes the rows wrap, so the column header would mislead.
+        if !typeSize.isAccessibilitySize { header }
+    }
+
+    private var header: some View {
         HStack(spacing: SetTable.spacing) {
             Text("Set").frame(width: SetTable.set, alignment: .leading)
             Text("Previous").frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
@@ -66,6 +72,7 @@ struct SetRowView: View {
     var isCurrent = false
     let onCompleted: () -> Void
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Same rule as the engine's load grid (backend/src/engine/progression.ts loadGrid): barbell wins.
     static func isDumbbellTotal(equipment: [String]?) -> Bool {
@@ -79,12 +86,30 @@ struct SetRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: SetTable.spacing) {
-            typeMenu
-            previousText
-            inputs
-            if showRIR { rirMenu }
-            doneButton
+        Group {
+            // Accessibility text sizes: each set reflows to two lines (Grey Ledger §12).
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: SetTable.spacing) {
+                        typeMenu
+                        previousText
+                    }
+                    HStack(spacing: SetTable.spacing) {
+                        inputs
+                        if showRIR { rirMenu }
+                        Spacer(minLength: 0)
+                        doneButton
+                    }
+                }
+            } else {
+                HStack(spacing: SetTable.spacing) {
+                    typeMenu
+                    previousText
+                    inputs
+                    if showRIR { rirMenu }
+                    doneButton
+                }
+            }
         }
         .eddyText(.data)
         .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)

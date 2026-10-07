@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Grey Ledger lock-in (docs/superpowers/specs/2026-10-06-redesign-design.md §11, phase 8): hue only where it means
+# intensity, JetBrains Mono roles instead of system text styles, and no rounded corners. Tokens, type and components
+# live in Core/Design and Shared/Design, which are exempt.
+# Usage: ios/scripts/check-design.sh   (exits non-zero and lists each offending line)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+paths=(Eddy EddyWidgets Shared)
+exclude='(/Core/Design/|/Shared/Design/|BodyMapArtwork\.swift)'
+patterns=(
+  # Hard-coded hues and system greys.
+  '\.(red|orange|green|blue|yellow|purple|pink|teal|mint|cyan|indigo|brown)\b'
+  'Color\.(red|orange|green|blue|yellow|purple|pink|teal|gray|accentColor|secondary|primary)\b'
+  'foregroundStyle\(\.(secondary|tertiary|quaternary|primary)\)'
+  '\.(tertiary|quaternary)\b'
+  'accentColor'
+  'system(Grouped)?Background'
+  # System text styles and fonts: use Font.eddy / .eddyText.
+  '\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b'
+  '\.font\(\.system\('
+  # Eddy draws no radius, cards or materials.
+  'cornerRadius'
+  'RoundedRectangle'
+  'Capsule\('
+  'Material\b'
+  'ContentUnavailableView'
+  '\.borderedProminent'
+  '\.buttonStyle\(\.bordered\)'
+)
+
+failures=0
+for pattern in "${patterns[@]}"; do
+  while IFS= read -r hit; do
+    [[ -z "$hit" ]] && continue
+    # Comments may name the old styles.
+    [[ "$hit" =~ ^[^:]+:[0-9]+:[[:space:]]*/// ]] && continue
+    [[ "$hit" =~ ^[^:]+:[0-9]+:[[:space:]]*// ]] && continue
+    echo "$hit"
+    failures=$((failures + 1))
+  done < <(grep -rnE --include='*.swift' "$pattern" "${paths[@]}" | grep -vE "$exclude")
+done
+
+if [[ $failures -gt 0 ]]; then
+  echo "$failures Grey Ledger design check(s) failed: use EddyPalette tokens, Font.eddy roles and Eddy components."
+  exit 1
+fi
+echo "design checks passed"
