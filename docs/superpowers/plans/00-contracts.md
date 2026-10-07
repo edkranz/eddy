@@ -261,7 +261,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = { /* one entry per sync
 **Protocol:** `POST /v1/sync`.
 
 ```ts
-SyncRequest  = { cursor: number /* int >= 0 */, changes: { table: string, row: Record<string, unknown> }[] /* max 500 */ }
+SyncRequest  = { cursor: number /* int >= 0 */, changes: { table: string, row: Record<string, unknown> }[] /* max 500 */,
+                 contract?: number /* client sync contract version; absent = 3 (§19) */ }
 SyncResponse = { cursor: number, has_more: boolean,
                  changes: { table: string, row: Record<string, unknown> }[],   // max 1000 per page
                  rejected: { table: string, id: string, reason: string }[] }
@@ -727,3 +728,57 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `WorkoutActivityAttributes` (the old type stays only to end leftover activities), `AppModel.shared` exists, and the
   GTG hold before planned sessions is computed on the device (`GTGHoldPlanner`). Notification identifiers live in
   `NotificationIdentifiers`; `NotificationPermissionService` is the only caller of `requestAuthorization`.
+
+## 19. Rest days and planned runs (docs/superpowers/specs/2026-10-08-rest-and-run-plans-design.md)
+
+- **Migration `0016_plan_kinds.sql`:** `planned_workouts.kind TEXT NOT NULL DEFAULT 'strength'` (`strength` | `run` |
+  `rest`), `activity_id TEXT` (a run plan's matched or hand-linked `activities.id`, NULL = none) and
+  `match_locked INTEGER NOT NULL DEFAULT 0` (1 = the user linked, unlinked or marked the run done by hand; auto-matching
+  leaves it alone). Existing rows read as unmatched, unlocked strength plans. All three are sync columns;
+  `match_locked` is an INTEGER 0/1 on the wire (not in `bool`). Until the iOS models add them they are listed in
+  `IOS_PENDING_COLUMNS` (pushes that omit them keep the stored value). `SyncTableDef.defaults` gives server-side writes
+  (`writeSyncedRows`) `kind = 'strength'` and `match_locked = 0` for a row that leaves them out.
+- **`doc` by kind** (`backend/src/shared/plan-docs.ts`): strength keeps the TemplateDoc (§8). Run and rest:
+
+  ```ts
+  RunDoc = { v: 1,
+    type: 'easy' | 'recovery' | 'tempo' | 'intervals' | 'long' | 'race',
+    distance_km?: number,            // 0.1–100
+    duration_min?: number,           // 1–600
+    pace?: { from: 'm:ss', to: 'm:ss' },  // per km, from <= to; not with hr_zone
+    hr_zone?: 1 | 2 | 3 | 4 | 5,
+    description?: string,            // <= 500
+    notes?: string }                 // <= 500; needs distance_km, duration_min or description
+  RestDoc = { v: 1, note?: string }  // <= 300
+  ```
+- **Rules (§3.4):** a rest plan is the only live, non-skipped plan on its date; `create/update_planned_workout`
+  return `409 rest_conflict` (ApiError details `{ other_plans }`) either way. Run and rest plans have no variant group
+  and no equipment profile; rest plans have no start time or reminder. Engine warning `run_leg_spacing`
+  (`engine/run-spacing.ts`): a hard run (tempo, intervals, long, race) less than 24 h from a planned (planned/started,
+  at `planStartEpoch`, else preferred_training_time) or logged heavy leg session (>= 6 hard leg sets), on whichever plan is
+  written last. Strength-only readers (recovery projection, interference neighbours, GTG upcoming sessions,
+  `log_workout(planned_workout_id)`) ignore or refuse run and rest plans.
+- **Sync (§6):** reasons `invalid_kind`, `invalid_match_locked`, `invalid_doc` (the doc does not fit the row's kind, or
+  the stored kind when the row omits kind), `invalid_variant_group` (run or rest in a group) and `invalid_activity` (a
+  newly set `activity_id` that is not the user's live `run` activity on the plan's local date, or any `activity_id` on a
+  plan that is not a run). A null `kind` or `match_locked` keeps the stored value. Rest exclusivity is not enforced on
+  sync. User actions are plain pushes: Unlink = `activity_id: null, match_locked: 1, status: 'planned'`; Mark done =
+  `status: 'done', match_locked: 1`; Link = `activity_id: <run>, match_locked: 1` (and `status: 'done'`).
+- **Run matching (§3.5, `plans/run-matching.ts`):** after every push that writes activities or plans (after the
+  duplicate refresh), and after `create/update_planned_workout` of a run, the run plans on the touched local dates are
+  reconciled: an unlocked plan whose activity is deleted, a duplicate, not a run or on another date goes back to
+  `planned` with `activity_id` NULL; then each free live non-duplicate run of that date, in start order, takes the
+  nearest eligible plan (status planned/started, no activity, not locked; untimed = 12:00 local; tie = earlier
+  `created_at`) and sets `activity_id` and `status = 'done'`. Only `activity_id`, `status` and `server_seq` change;
+  `updated_at` stays the client's (like `duplicate_of`).
+- **Contract version 4:** `SyncRequest.contract` (optional int, absent = 3). Pulls for `contract < 4` leave out run and
+  rest plans (the cursor still moves past them). iOS `SyncEngine.contractVersion` becomes 4 and sends it on every sync;
+  the bump re-pulls from cursor 0, so rows skipped while the build was older arrive then.
+- **MCP:** `create/update_planned_workout` take `kind` (default strength), `run` (RunDoc fields, `v` optional) and
+  `rest` (`{ note }`); `doc` and `name` are needed only for strength (run names default to the type, rest to "Rest").
+  Responses add top-level `kind`; `PlannedWorkoutDto` adds `kind`, `activity_id`, `match_locked` (boolean) and, from
+  `get_planned_workouts`, `actual: { activity_id, distance_km, duration_min, pace_min_per_km, hr_avg }` for runs
+  holding a live activity. `get_training_state` adds `upcoming` (today + 6 days, by date and start time, with kind,
+  the run doc and activity_id for runs, the note for rest days); `GET /v1/training-state` is unchanged.
+- **Prefs:** `NotificationPrefs.gtg.pause_on_rest_days` (bool, default false): the app suppresses GTG prompts, snoozes
+  and the GTG day Live Activity on dates with a rest plan.
