@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored let gtgDayActivity = GTGDayActivityController()
     /// Last time's sets per exercise for the Live Activity's "Last:" line (filled as the live workout loads them).
     @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
+    /// How many times the workout activity's state was built (tests check a burst builds it once).
+    @ObservationIgnored var workoutActivityBuilds = 0
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
 

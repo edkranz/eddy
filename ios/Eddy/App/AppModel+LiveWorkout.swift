@@ -43,20 +43,28 @@ extension AppModel {
         attach(session)
     }
 
-    /// Starts or updates the workout Live Activity from the live session and the rest timer.
+    /// Starts or updates the workout Live Activity from the live session and the rest timer. Cheap to call often: the
+    /// state is built only when the throttled update is sent (once per burst), and an unchanged one is not sent.
     func refreshWorkoutActivity() {
         guard let session = activeSession, session.workout.endedAt == nil else { return }
-        let prefs = notificationPrefs
-        guard prefs.showsWorkoutActivity, permissions.liveActivitiesEnabled else {
+        guard notificationPrefs.showsWorkoutActivity, permissions.liveActivitiesEnabled else {
             workoutActivity.endAll()
             return
         }
-        let state = WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
-                                              restAdjustS: prefs.restAdjustS, previous: activityPrevious,
-                                              showRIR: tracksRIR)
         let attributes = WorkoutActivityAttributes(workoutId: session.workout.id.wireString, workoutName: session.workout.name,
                                                    startedAt: session.workout.startedAt)
-        workoutActivity.startOrUpdate(attributes, state: state)
+        workoutActivity.startOrUpdate(attributes) { [weak self, weak session] in
+            guard let self, let session, self.activeSession === session, session.workout.endedAt == nil else { return nil }
+            return self.workoutActivityState(for: session)
+        }
+    }
+
+    /// The workout activity's state now (the rest timer, the cursor, last time's sets).
+    func workoutActivityState(for session: WorkoutSession) -> WorkoutActivityAttributes.ContentState {
+        workoutActivityBuilds += 1
+        return WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
+                                         restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
+                                         showRIR: tracksRIR)
     }
 
     /// Finish: a final "Workout done" state, dismissed after `finished_dismiss_min`.
