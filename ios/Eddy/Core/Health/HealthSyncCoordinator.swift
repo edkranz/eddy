@@ -71,15 +71,19 @@ final class HealthSyncCoordinator {
         isRunning = true
         defer { isRunning = false }
         if defaults.integer(forKey: HealthDefaults.syncCursor) == 0 { await syncNow() }
+        var imported = false
         do {
-            _ = try await importer.run()
+            let summary = try await importer.run()
+            imported = summary != HealthImportSummary()
             lastImportAt = .now
             lastError = nil
         } catch {
             lastError = error.localizedDescription
         }
-        _ = await exporter.exportPending()
-        await syncNow()
+        let exported = await exporter.exportPending()
+        // Push only when the import changed rows (a run with nothing new no longer costs a sync; the app's own
+        // refresh pulls on activation and in background refresh).
+        if imported || exported > 0 { await syncNow() }
     }
 
     func workoutFinished() async {

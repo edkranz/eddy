@@ -32,11 +32,11 @@ extension AppModel {
     /// new plans (spec §7.3, §10.3).
     func handleAppRefresh() async {
         if health.hasRequestedAuthorization {
-            await health.backgroundRefresh()   // imports, syncs and schedules the next refresh
+            await health.backgroundRefresh()   // imports (pushing what changed) and schedules the next refresh
         } else {
             BackgroundRefresh.schedule()
-            await refresh()
         }
+        await refresh()   // the pull (stands down if the import's push just ran one)
         await notifications.rescheduleAll(reason: "background refresh")
     }
 

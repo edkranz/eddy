@@ -12,7 +12,11 @@ final class TrainingStateStore {
         URL.applicationSupportDirectory.appending(path: "training-state.json")
     }
 
+    /// The engine's state. Reassigned only when its content changes (not for a new `as_of` alone), so the views that
+    /// read it do not redraw after every refresh.
     private(set) var state: TrainingState?
+    /// When the server computed the state shown (`state.asOf` of the latest response).
+    private(set) var asOf: Date?
     private(set) var isRefreshing = false
     private(set) var lastError: String?
 
@@ -28,6 +32,7 @@ final class TrainingStateStore {
     func loadCached() {
         guard let data = try? Data(contentsOf: cacheURL) else { return }
         state = try? TrainingState.decode(data)
+        asOf = state?.asOf
     }
 
     @ObservationIgnored private var inFlight: Task<Void, Never>?
@@ -36,11 +41,11 @@ final class TrainingStateStore {
     @ObservationIgnored private var generation = 0
 
     /// Fetch, decode, cache. On failure the cached state is kept and `lastError` is set.
-    /// A call made while a fetch is in flight queues one more fetch (the running one may predate a push)
-    /// and returns when that one finishes.
-    func refresh() async {
+    /// A call made while a fetch is in flight joins it; with `afterPush` it queues one more fetch (the running one may
+    /// predate the push) and returns when that one finishes.
+    func refresh(afterPush: Bool = false) async {
         if let inFlight {
-            followUp = true
+            if afterPush { followUp = true }
             await inFlight.value
             return
         }
@@ -65,8 +70,9 @@ final class TrainingStateStore {
             let data = try await fetch()
             guard started == generation else { return } // signed out meanwhile
             let decoded = try TrainingState.decode(data)
-            state = decoded
-            lastError = nil
+            if !Self.sameContent(state, decoded) { state = decoded }
+            if asOf != decoded.asOf { asOf = decoded.asOf }
+            if lastError != nil { lastError = nil }
             try? FileManager.default.createDirectory(
                 at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: cacheURL, options: .atomic)
@@ -81,13 +87,21 @@ final class TrainingStateStore {
         generation += 1
         followUp = false
         state = nil
+        asOf = nil
         lastError = nil
         try? FileManager.default.removeItem(at: cacheURL)
     }
 
+    /// Equal apart from `as_of`.
+    static func sameContent(_ old: TrainingState?, _ new: TrainingState) -> Bool {
+        guard var old else { return false }
+        old.asOf = new.asOf
+        return old == new
+    }
+
     func isStale(now: Date = .now) -> Bool {
-        guard let state else { return true }
-        return now.timeIntervalSince(state.asOf) > Self.staleAfter
+        guard let asOf else { return true }
+        return now.timeIntervalSince(asOf) > Self.staleAfter
     }
 
     var recoveryById: [String: Double] {

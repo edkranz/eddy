@@ -189,33 +189,67 @@ final class AppModel {
 
     // MARK: - Lifecycle
 
-    /// Called when signed in and whenever the app becomes active.
-    func refresh(afterLocalChange: Bool = false) async {
+    @ObservationIgnored private var refreshInFlight: Task<Void, Never>?
+    /// When a refresh last completed (successfully or not), and for which account.
+    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID)?
+    /// Refreshes run (tests check launch's triggers share one).
+    @ObservationIgnored private(set) var refreshesRun = 0
+    /// A plain refresh this soon after the last one stands down: launch calls it from sign-in, activation and the Health
+    /// import within a second.
+    static let refreshDebounce: TimeInterval = 10
+
+    /// Called when signed in and whenever the app becomes active. A plain call joins a refresh in flight, or stands down
+    /// when one finished within `refreshDebounce`; `force` (pull to refresh, Sync now) skips only the latter. A call
+    /// `afterLocalChange` always runs: the sync engine queues its follow-up push.
+    func refresh(afterLocalChange: Bool = false, force: Bool = false) async {
+        guard auth.userId != nil, syncEngine != nil else { return }
+        if !afterLocalChange {
+            if let refreshInFlight {
+                await refreshInFlight.value
+                return
+            }
+            if !force, let last = lastRefresh, last.userId == auth.userId,
+               Date.now.timeIntervalSince(last.at) < Self.refreshDebounce { return }
+            let task = Task { @MainActor in await self.performRefresh(afterLocalChange: false) }
+            refreshInFlight = task
+            await task.value
+            refreshInFlight = nil
+        } else {
+            await performRefresh(afterLocalChange: true)
+        }
+    }
+
+    private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
+        refreshesRun += 1
+        defer { lastRefresh = (.now, userId) }
         activeSession?.flushPendingEdits()   // typing waiting for its save goes into this run's store
         await claimStore(for: userId)
         ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
         do {
-            try await reference.refresh()
-            // Photos added offline upload here too, not only while the photos screen is open.
+            // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
+            async let referenceRefreshed = reference.refresh()
+            // Photos added offline upload here too, not only while the photos screen is open (before the sync, which
+            // pushes their rows).
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
-            try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            let report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            _ = try await referenceRefreshed
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
             // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
             if !isUITesting { await notifications.detectPlanReady() }
-            // The server recomputes recovery from what was just pushed.
-            await trainingState.refresh()
+            // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push).
+            await trainingState.refresh(afterPush: report.pushed > 0)
         } catch {
             lastSyncError = SyncStatusText.message(for: error)
         }
     }
 
     func syncNow() async {
-        await refresh()
+        await refresh(force: true)
     }
 
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in

@@ -101,9 +101,20 @@ final class ObservationFlag: @unchecked Sendable {
     @Test func importWithExistingCursorSyncsOnceAfterImport() async {
         defaults.set(true, forKey: HealthDefaults.requested)
         defaults.set(42, forKey: HealthDefaults.syncCursor)
+        fake.workoutBatches = [HealthWorkoutBatch(added: [.sampleRun], deleted: [], newAnchor: Data([1]))]
         let log = SyncLog()
         await make(log).importAndSync()
         #expect(log.workoutQueriesAtSync == [1])
+    }
+
+    /// perf M3: an import that found nothing new pushes nothing (it ran a full sync on every activation).
+    @Test func anImportWithNothingNewDoesNotSync() async {
+        defaults.set(true, forKey: HealthDefaults.requested)
+        defaults.set(42, forKey: HealthDefaults.syncCursor)
+        let log = SyncLog()
+        await make(log).importAndSync()
+        #expect(log.workoutQueriesAtSync.isEmpty)
+        #expect(fake.workoutAnchorsSeen.count == 1)     // the import itself still ran
     }
 
     @Test func reauthorizingKeepsTheOriginalExportSince() async {
