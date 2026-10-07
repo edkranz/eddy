@@ -21,6 +21,7 @@ struct LiveWorkoutView: View {
     @State private var pageTarget: ExercisePageTarget?
     @State private var supersetTarget: WorkoutExercise?
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
 
     struct ExercisePageTarget: Identifiable {
         let id: String
@@ -46,10 +47,12 @@ struct LiveWorkoutView: View {
     private var workoutBody: some View {
         let exercises = session.exercises
         let current = currentSetId(exercises)
+        // Read once per body, not once per row.
+        let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands)
         return NavigationStack {
             List {
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                    exerciseSection(wex, exIndex: exIndex, currentSetId: current,
+                    exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows,
                                     continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                 }
                 Section {
@@ -75,8 +78,8 @@ struct LiveWorkoutView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     topBar
-                    WorkoutStatsBar(startedAt: session.workout.startedAt, volumeKg: volumeKg(exercises),
-                                    sets: completedCount(exercises), exercises: exercises.count, formatter: app.formatter)
+                    WorkoutStatsBar(startedAt: session.workout.startedAt, sets: exercises.flatMap { session.sets(for: $0) },
+                                    exercises: exercises.count, formatter: rows.formatter)
                 }
                 .background(palette.paper)
             }
@@ -85,6 +88,10 @@ struct LiveWorkoutView: View {
             }
             .notificationPrimer()
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
+            // Typing is saved after a pause; leaving the app saves it now.
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { session.flushPendingEdits() }
+            }
             .alert("Finish workout?", isPresented: $confirmFinish) {
                 Button("Finish") {
                     summary = app.finishActiveWorkout()
@@ -172,7 +179,7 @@ struct LiveWorkoutView: View {
 
     @ViewBuilder
     /// `continuesSuperset`: the exercise before is in the same superset, so this block sits tight under it, unlabelled.
-    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, currentSetId: UUID?,
+    private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, currentSetId: UUID?, rows: RowSettings,
                                  continuesSuperset: Bool) -> some View {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
@@ -191,13 +198,13 @@ struct LiveWorkoutView: View {
                     exerciseMenu(wex, exIndex: exIndex, tracking: tracking, sets: sets, prev: prev)
                 }
                 Group {
-                    NextTargetHint(exerciseId: wex.exerciseId, units: app.formatter)
+                    NextTargetHint(exerciseId: wex.exerciseId, units: rows.formatter)
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
                     SkillStepBadgeView(exerciseId: wex.exerciseId)
                     if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }
                 }
                 .padding(.leading, 56)
-                SetTableHeader(tracking: tracking, formatter: app.formatter, showRIR: app.tracksRIR)
+                SetTableHeader(tracking: tracking, formatter: rows.formatter, showRIR: rows.showRIR)
                     .padding(.top, 8)
             }
             .padding(.top, 8)
@@ -207,10 +214,10 @@ struct LiveWorkoutView: View {
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
-                           formatter: app.formatter, bands: app.settingsSnapshot.bands,
+                           formatter: rows.formatter, bands: rows.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset, showRIR: app.tracksRIR, isCurrent: set.id == currentSetId) {
+                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
                     // The rest-over alert names the next set by the Live Activity's cursor (notifications §8.3).
                     app.startRest(after: wex, in: session)
                 }
@@ -277,12 +284,11 @@ struct LiveWorkoutView: View {
         app.refreshWorkoutActivity()
     }
 
-    private func completedCount(_ exercises: [WorkoutExercise]) -> Int {
-        exercises.reduce(0) { $0 + session.sets(for: $1).filter(\.isCompleted).count }
-    }
-
-    private func volumeKg(_ exercises: [WorkoutExercise]) -> Double {
-        WorkoutStatsBar.volumeKg(exercises.flatMap { session.sets(for: $0) })
+    /// The settings every row uses, read once per body.
+    struct RowSettings {
+        let formatter: UnitFormatter
+        let showRIR: Bool
+        let bands: [BandSpec]
     }
 
     /// Position of the set among sets of the same kind (warm-ups vs everything else).
@@ -299,11 +305,11 @@ struct LiveWorkoutView: View {
     }
 }
 
-/// The telemetry strip under the top bar: Time, Vol, Sets, Ex in a 4-up summary row (Grey Ledger §7.6).
+/// The telemetry strip under the top bar: Time, Vol, Sets, Ex in a 4-up summary row (Grey Ledger §7.6). It sums the
+/// sets itself, so a weight typed into a set redraws this strip and that row, not the whole workout.
 struct WorkoutStatsBar: View {
     let startedAt: Date
-    let volumeKg: Double
-    let sets: Int
+    let sets: [WorkoutSet]
     var exercises: Int = 0
     let formatter: UnitFormatter
 
@@ -313,6 +319,8 @@ struct WorkoutStatsBar: View {
     }
 
     var body: some View {
+        let volumeKg = Self.volumeKg(sets)
+        let completed = sets.reduce(0) { $0 + ($1.isCompleted ? 1 : 0) }
         VStack(spacing: 0) {
             EddyRule(.rule)
             HStack(spacing: 0) {
@@ -320,7 +328,7 @@ struct WorkoutStatsBar: View {
                 EddyRule(.dotted, axis: .vertical)
                 stat("Vol \(formatter.weightUnit)") { Text(UnitFormatter.trim(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
                 EddyRule(.dotted, axis: .vertical)
-                stat("Sets") { Text("\(sets)") }
+                stat("Sets") { Text("\(completed)") }
                 EddyRule(.dotted, axis: .vertical)
                 stat("Ex") { Text("\(exercises)") }
             }

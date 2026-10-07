@@ -187,6 +187,7 @@ final class AppModel {
     /// Called when signed in and whenever the app becomes active.
     func refresh(afterLocalChange: Bool = false) async {
         guard let userId = auth.userId, let syncEngine else { return }
+        activeSession?.flushPendingEdits()   // typing waiting for its save goes into this run's store
         await claimStore(for: userId)
         ensureSettingsRow()
         isSyncing = true
