@@ -254,9 +254,12 @@ async function warningsFor(
   return [];
 }
 
-/** §3.5: a run plan written by Claude is matched against runs already imported on its date (and its old date). */
-async function matchAfterWrite(db: D1Database, userId: string, kind: PlanKind, dates: string[]): Promise<boolean> {
-  if (kind !== 'run') return false;
+/**
+ * §3.5: after Claude writes a run plan, or turns a run into another kind, the plan's date and its old date are
+ * re-matched: the plan may take a run already imported, and a run it gave up may go to another plan on the old date.
+ */
+async function matchAfterWrite(db: D1Database, userId: string, kinds: PlanKind[], dates: string[]): Promise<boolean> {
+  if (!kinds.includes('run')) return false;
   return (await reconcileRunMatches(db, userId, dates)) > 0;
 }
 
@@ -285,7 +288,7 @@ export async function createPlannedWorkout(
     equipment_profile_id: profile?.id ?? null, variant_group: input.variant_group ?? null, doc, engine_warnings: warnings,
     start_time: startTime, remind_before_min: remindBeforeMin, kind, activity_id: null, match_locked: 0,
   });
-  if (await matchAfterWrite(db, userId, kind, [input.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', id))!;
+  if (await matchAfterWrite(db, userId, [kind], [input.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', id))!;
   const others = (await listPlannedWorkouts(db, userId, input.date, input.date)).filter((p) => p.id !== id);
   return {
     kind,
@@ -367,7 +370,7 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     }, profile, now);
   }
   let row = await writeSyncedRow(db, userId, 'planned_workouts', toRow({ ...next, engine_warnings: warnings }));
-  if (await matchAfterWrite(db, userId, kind, [next.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', current.id))!;
+  if (await matchAfterWrite(db, userId, [current.kind, kind], [current.date, next.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', current.id))!;
   return {
     kind,
     planned_workout: toDto(row, timezone),

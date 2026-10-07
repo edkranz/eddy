@@ -57,16 +57,16 @@ async function setup(timezone = 'UTC') {
 }
 
 describe('assignRuns (spec 3.5 step 2)', () => {
-  it('takes activities in start order, nearest plan first, ties to the earlier-created plan', () => {
+  it('gives each activity its nearest plan, ties to the earlier-created plan', () => {
     const plans = [
-      { id: 'p-evening', at: 18 * 3600_000, createdAt: '2026-01-01T00:00:01Z' },
-      { id: 'p-morning', at: 6 * 3600_000, createdAt: '2026-01-01T00:00:02Z' },
+      { id: 'p-evening', at: 18 * 3600_000, createdAt: '2026-01-01T00:00:01Z', timed: true },
+      { id: 'p-morning', at: 6 * 3600_000, createdAt: '2026-01-01T00:00:02Z', timed: true },
     ];
     expect(assignRuns(plans, [{ id: 'a-pm', startedAt: 17 * 3600_000 }, { id: 'a-am', startedAt: 7 * 3600_000 }]))
       .toEqual(new Map([['a-am', 'p-morning'], ['a-pm', 'p-evening']]));
     const tied = [
-      { id: 'p-late', at: 12 * 3600_000, createdAt: '2026-01-01T00:00:02Z' },
-      { id: 'p-early', at: 12 * 3600_000, createdAt: '2026-01-01T00:00:01Z' },
+      { id: 'p-late', at: 12 * 3600_000, createdAt: '2026-01-01T00:00:02Z', timed: false },
+      { id: 'p-early', at: 12 * 3600_000, createdAt: '2026-01-01T00:00:01Z', timed: false },
     ];
     expect(assignRuns(tied, [{ id: 'a', startedAt: 10 * 3600_000 }])).toEqual(new Map([['a', 'p-early']]));
     expect(assignRuns([], [{ id: 'a', startedAt: 0 }])).toEqual(new Map());
@@ -103,7 +103,8 @@ describe('run matching on sync (spec 3.5)', () => {
     const evening = uuidv7();
     await push(accessToken, plans(runPlan(morning, { start_time: '06:30' }), runPlan(evening, { start_time: '18:00' })));
     const pm = uuidv7();
-    await push(accessToken, acts(run(pm, `${DATE}T13:00:00.000Z`)));
+    // 15:30 is within 3 h of the 18:00 plan only.
+    await push(accessToken, acts(run(pm, `${DATE}T15:30:00.000Z`)));
     expect(await plan(evening)).toMatchObject({ status: 'done', activity_id: pm });
     expect(await plan(morning)).toMatchObject({ status: 'planned', activity_id: null });
     const am = uuidv7();
@@ -208,7 +209,8 @@ describe('run matching on sync (spec 3.5)', () => {
     const b = uuidv7();
     const planRow = runPlan(p);
     await push(accessToken, plans(planRow));
-    await push(accessToken, acts(run(a, `${DATE}T07:00:00.000Z`), run(b, `${DATE}T16:00:00.000Z`)));
+    // The untimed plan counts as noon: the 07:00 run is nearer than the 18:00 one.
+    await push(accessToken, acts(run(a, `${DATE}T07:00:00.000Z`), run(b, `${DATE}T18:00:00.000Z`)));
     expect(await plan(p)).toMatchObject({ activity_id: a });
     // Unlink: stays unlinked although two runs are free that day.
     await push(accessToken, plans({ ...planRow, updated_at: stamp(), activity_id: null, match_locked: 1, status: 'planned' }));
