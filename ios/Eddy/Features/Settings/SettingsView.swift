@@ -114,8 +114,7 @@ struct SettingsView: View {
             } header: {
                 EddyListHeader("Sounds and haptics")
             } footer: {
-                Text("On this iPhone only. Sounds play when you log a set, when rest is over and when you finish, follow "
-                     + "the silent switch and mix with your music. Off, notifications use the iOS sound.")
+                Text("On this iPhone only.")
             }
             ProteinSettingsSection(gPerKg: s.proteinGPerKg, bodyweightKg: weights.first?.value) { value in
                 try? store.setProteinGPerKg(value)
@@ -232,9 +231,8 @@ struct SettingsView: View {
     /// (free signing, or a group that isn't provisioned) they follow the lock screen.
     static var appearanceFooter: String {
         EddySharedAppearance.groupDefaults() != nil
-            ? "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock "
-                + "screen's light or dark look."
-            : "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
+            ? "On this iPhone and its Live Activities."
+            : "On this iPhone only."
     }
 
     /// Binding that writes through SettingsStore (touch + save) on every change.

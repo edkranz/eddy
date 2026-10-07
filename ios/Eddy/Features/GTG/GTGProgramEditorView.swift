@@ -44,8 +44,7 @@ struct GTGProgramEditorView: View {
             } header: {
                 EddyListHeader("Window")
             } footer: {
-                Text("\(draft.promptsPerDay) prompts a day. Prompts pause during a workout"
-                     + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
+                Text("\(draft.promptsPerDay) prompts a day.")
             }
             EddyListSection {
                 Picker("Schedule", selection: $draft.scheduleMode) {

@@ -23,10 +23,6 @@ struct MuscleDetailSheet: View {
                         if muscleIds.count > 1 { EddyListHeader(names[id] ?? id) }
                     }
                 }
-                EddyListSection {
-                    Text(RecoverySummary.asOfText(asOf, failed: false, timeZone: timeZone))
-                        .eddyText(.caption).foregroundStyle(.ink2)
-                }
             }
             .eddyList()
             .navigationTitle(muscleIds.count == 1 ? (names[muscleIds[0]] ?? "Muscle") : "Muscles")
