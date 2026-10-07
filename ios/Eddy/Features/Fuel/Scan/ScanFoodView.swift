@@ -81,9 +81,13 @@ struct ScanFoodView: View {
 
     private var manualEntry: some View {
         HStack {
-            TextField("Type barcode", text: $manualCode)
+            // Grey Ledger input: `data` type over a 1 pt underline, no rounded box.
+            TextField("Type barcode", text: $manualCode, prompt: Text("Type barcode").foregroundStyle(.ink2))
                 .keyboardType(.numberPad)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(.eddy(.data))
+                .padding(.vertical, 6)
+                .overlay(alignment: .bottom) { Rectangle().fill(.ink2).frame(height: 1) }
                 .accessibilityIdentifier("manual-barcode")
             Button("Look up") { Task { await lookup(manualCode) } }
                 .disabled(BarcodeNormalizer.normalize(manualCode) == nil)

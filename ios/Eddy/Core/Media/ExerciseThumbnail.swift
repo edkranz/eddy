@@ -25,7 +25,7 @@ struct ExerciseThumbnailView: View {
             if let url {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().scaledToFill()
+                        image.resizable().scaledToFill().grayscale(1)
                     } else if phase.error != nil {
                         placeholder
                     }
@@ -35,7 +35,6 @@ struct ExerciseThumbnailView: View {
             }
         }
         .frame(width: size, height: size)
-        .grayscale(1)
         .clipped()
         .accessibilityHidden(true)
     }
