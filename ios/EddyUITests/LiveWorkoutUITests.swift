@@ -14,7 +14,7 @@ final class LiveWorkoutUITests: XCTestCase {
         app.launch()
 
         // Train → Push Day → Start routine
-        app.tabBars.buttons["Train"].tap()
+        app.buttons["tab-train"].tap()
         let routine = app.buttons["routine-Push Day"]
         XCTAssertTrue(routine.waitForExistence(timeout: 10))
         routine.tap()
@@ -51,7 +51,7 @@ final class LiveWorkoutUITests: XCTestCase {
         app.buttons["summaryDone"].tap()
 
         // History lists the finished workout
-        app.tabBars.buttons["History"].tap()
+        app.buttons["tab-history"].tap()
         XCTAssertTrue(app.staticTexts["Push Day"].waitForExistence(timeout: 5))
     }
 }

@@ -23,8 +23,8 @@ final class BodyMapUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Body"].waitForExistence(timeout: 10))
-        app.tabBars.buttons["Body"].tap()
+        XCTAssertTrue(app.buttons["tab-body"].waitForExistence(timeout: 10))
+        app.buttons["tab-body"].tap()
         let map = app.descendants(matching: .any)["bodyMap"].firstMatch
         XCTAssertTrue(map.waitForExistence(timeout: 5))
         XCTAssertEqual(map.value as? String, "Zoom 100%")

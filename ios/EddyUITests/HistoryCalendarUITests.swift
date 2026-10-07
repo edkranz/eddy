@@ -12,7 +12,7 @@ final class HistoryCalendarUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
         app.launch()
-        app.tabBars.buttons["History"].tap()
+        app.buttons["tab-history"].tap()
 
         let title = app.staticTexts["calendarMonth"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))

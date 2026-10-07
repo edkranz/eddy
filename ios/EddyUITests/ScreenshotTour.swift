@@ -2,7 +2,9 @@ import XCTest
 
 /// Walks every tab and main sub-screen with demo data and saves a PNG of each.
 /// Skipped unless the runner gets `EDDY_SCREENSHOT_DIR` (pass `TEST_RUNNER_EDDY_SCREENSHOT_DIR=… xcodebuild test`).
-/// Optional: `EDDY_SCREENSHOT_APPEARANCE` = light | dark (file suffix), `EDDY_SCREENSHOT_TEXT_SIZE` = a UICTContentSizeCategory name.
+/// Optional: `EDDY_SCREENSHOT_THEME` = book | light | dark | system (Settings → Appearance, default book; file suffix),
+/// `EDDY_SCREENSHOT_APPEARANCE` = light | dark (the simulator's look, named in the file for `system`),
+/// `EDDY_SCREENSHOT_TEXT_SIZE` = a UICTContentSizeCategory name.
 @MainActor
 final class ScreenshotTour: XCTestCase {
     private var app: XCUIApplication!
@@ -17,11 +19,13 @@ final class ScreenshotTour: XCTestCase {
         }
         directory = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // Set the simulator's appearance first (`xcrun simctl ui booted appearance dark`); this only names the files.
+        // Grey Ledger themes: Book, Light and Dark are forced by the app; System follows the simulator's appearance
+        // (`xcrun simctl ui booted appearance dark`), which then only names the files.
+        let theme = env["EDDY_SCREENSHOT_THEME"] ?? "book"
         let appearance = env["EDDY_SCREENSHOT_APPEARANCE"] ?? "light"
-        suffix = "-" + appearance
+        suffix = "-" + theme + (theme == "system" ? "-" + appearance : "")
         app = XCUIApplication()
-        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-appearance", theme]
         if let size = env["EDDY_SCREENSHOT_TEXT_SIZE"], !size.isEmpty {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
             suffix += "-" + size
@@ -50,12 +54,12 @@ final class ScreenshotTour: XCTestCase {
     }
 
     private func tab(_ name: String) {
-        app.tabBars.buttons[name].tap()
+        app.buttons["tab-\(name.lowercased())"].tap()
     }
 
     func testTour() {
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
 
         // Today
         snap("today")
@@ -148,7 +152,7 @@ final class ScreenshotTour: XCTestCase {
     /// v1.1: exercise demos (GIF and YouTube), duplicate activities, the activity intensity picker and the dumbbell step.
     func testV11Screens() {
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
 
         tab("Train")
         open(app.buttons["Library"].firstMatch)
@@ -199,7 +203,7 @@ final class ScreenshotTour: XCTestCase {
     /// Train → GTG: the program list, a row's long-press menu and the editor from "+".
     func testGTGScreens() {
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
         tab("Train")
         snap("train-picker")
         open(app.buttons["GTG"].firstMatch)
@@ -220,7 +224,7 @@ final class ScreenshotTour: XCTestCase {
     /// UX overhaul: Today's plan, exercise cards and pages, the live workout, supersets, swap, Train → Skills.
     func testUXScreens() {
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
 
         // Today's plan
         app.swipeUp()
@@ -293,7 +297,7 @@ final class ScreenshotTour: XCTestCase {
     /// The body map: both views, pinch-zoomed with labels, panned, a tapped muscle's sheet and the Today card.
     func testBodyMap() {
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
         snap("bodymap-today")
 
         tab("Body")

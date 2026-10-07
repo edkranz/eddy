@@ -1,5 +1,7 @@
+import Combine
 import SwiftData
 import SwiftUI
+import UIKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
@@ -84,20 +86,100 @@ struct RootView: View {
     }
 }
 
-enum AppTab: Hashable {
+enum AppTab: String, Hashable, CaseIterable, Identifiable {
     case today, train, body, history, fuel
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .today: "Today"
+        case .train: "Train"
+        case .body: "Body"
+        case .history: "History"
+        case .fuel: "Fuel"
+        }
+    }
 }
 
+/// The five tabs under Grey Ledger's flat bar (spec §7.9, decision 1a). Each tab is built the first time it is shown
+/// and then kept alive (like `TabView`), so its navigation stack and scroll position survive switching tabs.
 struct MainTabView: View {
     @Binding var selection: AppTab
+    @State private var loaded: Set<AppTab> = [.today]
+    @State private var keyboardShown = false
 
     var body: some View {
-        TabView(selection: $selection) {
-            Tab("Today", systemImage: "sun.max", value: AppTab.today) { TodayView() }
-            Tab("Train", systemImage: "dumbbell", value: AppTab.train) { TrainView() }
-            Tab("Body", systemImage: "figure.arms.open", value: AppTab.body) { BodyView() }
-            Tab("History", systemImage: "clock.arrow.circlepath", value: AppTab.history) { HistoryView() }
-            Tab("Fuel", systemImage: "fork.knife", value: AppTab.fuel) { FuelView() }
+        ZStack {
+            ForEach(AppTab.allCases) { tab in
+                if loaded.contains(tab) {
+                    content(tab)
+                        .opacity(selection == tab ? 1 : 0)
+                        .allowsHitTesting(selection == tab)
+                        .accessibilityHidden(selection != tab)
+                }
+            }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !keyboardShown {
+                EddyTabBar(selection: $selection)
+            }
+        }
+        .eddyScreen()
+        .onChange(of: selection, initial: true) { _, tab in loaded.insert(tab) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardShown = false
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ tab: AppTab) -> some View {
+        switch tab {
+        case .today: TodayView()
+        case .train: TrainView()
+        case .body: BodyView()
+        case .history: HistoryView()
+        case .fuel: FuelView()
+        }
+    }
+}
+
+/// Text-only tabs in `micro`; the active tab is an inverse block. A `rule` hairline on top, paper behind.
+struct EddyTabBar: View {
+    @Binding var selection: AppTab
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases) { tab in
+                let active = tab == selection
+                Button {
+                    selection = tab
+                } label: {
+                    Text(tab.title)
+                        .eddyText(.micro)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(active ? palette.inverseFg : palette.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .background(active ? palette.inverseBg : Color.clear)
+                        .frame(minHeight: EddyLayout.minTap)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
+                .accessibilityIdentifier("tab-\(tab.rawValue)")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 2)
+        .background(palette.paper)
+        .overlay(alignment: .top) { EddyRule(.rule) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("tabBar")
     }
 }
