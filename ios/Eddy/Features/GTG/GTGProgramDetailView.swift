@@ -83,6 +83,7 @@ struct GTGProgramDetailView: View {
                                 try? context.save()
                                 Task { await model.syncAfterGTGLog() }
                             }
+                            .eddySwipeTint()
                         }
                 }
             }
@@ -96,8 +97,12 @@ struct GTGProgramDetailView: View {
         }
         .eddyList()
         .navigationTitle(name)
-        .sheet(isPresented: $editing) { NavigationStack { GTGProgramEditorView(program: program) } }
-        .sheet(isPresented: $testingMax) { NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) } }
+        .sheet(isPresented: $editing) {
+            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
+        }
+        .sheet(isPresented: $testingMax) {
+            NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) }.presentationBackground(.paper)
+        }
     }
 
     private func logNow() {

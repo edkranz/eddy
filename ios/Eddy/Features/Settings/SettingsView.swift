@@ -208,6 +208,7 @@ struct SettingsView: View {
                         Image(systemName: "checkmark")
                             .font(.eddy(.body, weight: .bold))
                             .opacity(choice == appearance ? 1 : 0)
+                            .accessibilityHidden(true)
                     }
                     .foregroundStyle(.ink)
                     .frame(minHeight: EddyLayout.minTap)
@@ -223,12 +224,14 @@ struct SettingsView: View {
         }
     }
 
-    #if FREE_SIGNING
-    static let appearanceFooter = "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
-    #else
-    static let appearanceFooter = "Saved on this iPhone only. Live Activities use the same paper; with System they "
-        + "follow the lock screen's light or dark look."
-    #endif
+    /// True to what the Live Activities can see: the App Group (paid signing) shares the choice with them; without it
+    /// (free signing, or a group that isn't provisioned) they follow the lock screen.
+    static var appearanceFooter: String {
+        EddySharedAppearance.groupDefaults() != nil
+            ? "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock "
+                + "screen's light or dark look."
+            : "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
+    }
 
     /// Binding that writes through SettingsStore (touch + save) on every change.
     private func bind<T>(_ store: SettingsStore, _ s: UserSettings, _ kp: ReferenceWritableKeyPath<UserSettings, T>) -> Binding<T> {
@@ -415,8 +418,8 @@ struct EquipmentProfilesView: View {
         .eddyList()
         .navigationTitle("Equipment profiles")
         .toolbar { Button { creating = true } label: { Image(systemName: "plus") } }
-        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
-        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
+        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
+        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
     }
 }
 
@@ -481,9 +484,14 @@ struct EquipmentProfileEditor: View {
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
-        Button { showing = true } label: { Image(systemName: "gearshape") }
-            .accessibilityLabel("Settings")
-            .accessibilityIdentifier("openSettings")
-            .sheet(isPresented: $showing) { SettingsView() }
+        Button { showing = true } label: {
+            // 44 pt hit area: Today places this in its header, outside a toolbar.
+            Image(systemName: "gearshape")
+                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("openSettings")
+        .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
     }
 }

@@ -57,7 +57,7 @@ struct SignInView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paper)
-        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet() }
+        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet().presentationBackground(.paper) }
     }
 }
 
@@ -84,8 +84,11 @@ struct AccessKeySignInSheet: View {
                     Text("From Settings › API keys on another device, or the bootstrap-owner script.")
                 }
                 if let error = app.auth.lastError {
-                    EddyWarning(error, style: .caption)
-                        .accessibilityIdentifier("accessKeyError")
+                    // In a section, so the row sits on paper like the others.
+                    EddyListSection {
+                        EddyWarning(error, style: .caption)
+                            .accessibilityIdentifier("accessKeyError")
+                    }
                 }
             }
             .eddyForm()

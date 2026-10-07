@@ -65,7 +65,7 @@ struct MuscleOverrideEditor: View {
                 EddyListSection { ForEach(errors, id: \.self) { EddyWarning($0, style: .caption) } }
             }
             if existing != nil {
-                EddyListSection { Button("Reset to defaults", role: .destructive) { reset() } }
+                EddyListSection { Button("Reset to defaults", role: .destructive) { reset() }.foregroundStyle(.ink) }
             }
         }
         .eddyForm()

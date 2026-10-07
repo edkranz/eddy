@@ -62,16 +62,19 @@ struct RecoveryView: View {
             }
             .padding(.bottom, 24)
         }
+        // Paper here too: Today pushes this screen outside the Body tab's background.
+        .eddyScreen()
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
         .sheet(item: $selection) { sel in
             MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.state?.asOf,
                               timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
+                .presentationBackground(.paper)
         }
     }
 
-    /// Ready, Recovering and Fatigued (with their ramp squares) and the time of the data.
+    /// Ready, Recovering and Fatigued with the ramp's stops (spec §3: high, mid, low) and the time of the data.
     private func counts(_ states: [TrainingState.MuscleState], asOf: Date?) -> [EddySummaryItem] {
         let ready = states.filter { $0.recoveryPct >= 90 }.count
         let recovering = states.filter { $0.recoveryPct >= 70 && $0.recoveryPct < 90 }.count
@@ -79,7 +82,7 @@ struct RecoveryView: View {
         let time = asOf.map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: app.timeZone)) }
         return [
             EddySummaryItem(key: "Ready", value: "\(ready)", square: palette.recoveryHigh, identifier: "countReady"),
-            EddySummaryItem(key: "Recovering", value: "\(recovering)", square: palette.recoveryColor(for: 75),
+            EddySummaryItem(key: "Recovering", value: "\(recovering)", square: palette.recoveryMid,
                             identifier: "countRecovering"),
             EddySummaryItem(key: "Fatigued", value: "\(fatigued)", square: palette.recoveryLow, identifier: "countFatigued"),
             EddySummaryItem(key: "As of", value: time ?? "–", identifier: "countAsOf"),

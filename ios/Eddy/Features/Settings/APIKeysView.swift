@@ -20,7 +20,7 @@ struct APIKeysView: View {
                 ForEach(model.activeKeys) { key in
                     APIKeyRow(key: key)
                         .swipeActions {
-                            Button("Revoke", role: .destructive) { pendingRevoke = key }
+                            Button("Revoke", role: .destructive) { pendingRevoke = key }.eddySwipeTint()
                         }
                 }
             } header: {
@@ -58,6 +58,7 @@ struct APIKeysView: View {
         }
         .sheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
             NewAPIKeySheet(key: key) { model.dismissNewKey() }
+                .presentationBackground(.paper)
         }
         .alert(
             "Something went wrong",

@@ -29,7 +29,10 @@ struct UpcomingPlansView: View {
                                     }
                                     Spacer()
                                     if !plan.warnings.isEmpty {
-                                        EddyBang().accessibilityLabel("\(plan.warnings.count) warnings")
+                                        EddyBang()
+                                            // EddyBang hides itself from VoiceOver: a new element carries the count.
+                                            .accessibilityElement(children: .ignore)
+                                            .accessibilityLabel("\(plan.warnings.count) warnings")
                                     }
                                     StatusBadge(status: plan.statusValue)
                                 }

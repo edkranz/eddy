@@ -31,13 +31,17 @@ struct PlanRationaleView: View {
                 line(parts.joined(separator: " "), limit: 2)
             }
             if PlanRationale.isLong(text) {
-                Button(expanded ? "Less" : "More") {
+                Button {
                     withAnimation(reduceMotion ? nil : .snappy) { expanded.toggle() }
+                } label: {
+                    // The 44 pt frame inside the label, so the whole of it is the hit area.
+                    Text(expanded ? "Less" : "More")
+                        .eddyText(.label)
+                        .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .eddyText(.label)
                 .buttonStyle(.borderless)
                 .foregroundStyle(.ink)
-                .frame(minHeight: EddyLayout.minTap)
                 .accessibilityIdentifier("rationaleMore")
             }
         }

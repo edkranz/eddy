@@ -111,23 +111,27 @@ struct LiveWorkoutView: View {
                 ExercisePickerView { e in
                     _ = try? session.addExercise(e.id, restS: app.settings?.defaultRestS ?? 120)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $swapTarget) { wex in
                 SwapExerciseView(exerciseId: wex.exerciseId, profileId: session.workout.equipmentProfileId) { newId in
                     try? session.swapExercise(wex, to: newId)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $plateTarget) { target in
                 PlateCalculatorView(initialKg: target.kg, settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium, .large])
+                    .presentationBackground(.paper)
             }
             .sheet(item: $warmupTarget) { wex in
                 WarmupSheet(session: session, wex: wex, previous: previous[wex.exerciseId] ?? [],
                             settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium])
+                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
-            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session).presentationBackground(.paper) }
+            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id).presentationBackground(.paper) }
             .sheet(item: $supersetTarget) { wex in
                 SupersetPickerSheet(
                     candidates: session.exercises.filter { $0.id != wex.id }.map {
@@ -135,6 +139,7 @@ struct LiveWorkoutView: View {
                     },
                     selected: session.supersetMembers(of: wex)
                 ) { members in try? session.setSuperset(wex, members: members) }
+                .presentationBackground(.paper)
             }
         }
     }
@@ -210,7 +215,7 @@ struct LiveWorkoutView: View {
                     app.startRest(after: wex, in: session)
                 }
                 .swipeActions {
-                    Button("Delete", role: .destructive) { try? session.removeSet(set) }
+                    Button("Delete", role: .destructive) { try? session.removeSet(set) }.eddySwipeTint()
                 }
             }
             Button { _ = try? session.addSet(to: wex) } label: {

@@ -31,9 +31,11 @@ struct GTGProgramListView: View {
                     row(program, name: names[program.id] ?? program.exerciseId, sets: snapshots)
                         .swipeActions(edge: .trailing) {
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                .eddySwipeTint()
                         }
                         .swipeActions(edge: .leading) {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
+                                .eddySwipeTint()
                         }
                         .contextMenu {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
@@ -56,10 +58,11 @@ struct GTGProgramListView: View {
             }
         }
         .sheet(item: $editing) { program in
-            NavigationStack { GTGProgramEditorView(program: program) }
+            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
         }
         .sheet(item: $testingMax) { program in
             NavigationStack { GTGMaxTestSheet(program: program, exerciseName: GTGExerciseNames.name(for: program.exerciseId, in: context)) }
+                .presentationBackground(.paper)
         }
     }
 
