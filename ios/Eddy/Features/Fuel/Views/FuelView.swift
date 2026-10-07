@@ -22,8 +22,7 @@ struct FuelView: View {
     @Query private var logs: [FoodLog]
     @Query(filter: #Predicate<SavedMeal> { $0.deletedAt == nil }, sort: \SavedMeal.name) private var meals: [SavedMeal]
     @Query private var settings: [UserSettings]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     @State private var sheet: FuelSheet?
     @State private var errorMessage: String?

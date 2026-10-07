@@ -6,8 +6,7 @@ struct ProteinRingCard: View {
     var size: CGFloat = 120
     @Query private var logs: [FoodLog]
     @Query private var settings: [UserSettings]
-    @Query(filter: #Predicate<BodyMeasurement> { $0.kind == "weight" && $0.deletedAt == nil },
-           sort: \BodyMeasurement.at, order: .reverse)
+    @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
 
     init(size: CGFloat = 120) {
