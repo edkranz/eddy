@@ -173,3 +173,29 @@ import Testing
         #expect(NotificationScheduler.snoozeFireDate(for: [program()], now: ok, snoozeMin: 15, timeZone: tz) != nil)
     }
 }
+
+@MainActor
+@Suite struct GTGSnoozeServiceTests {
+    /// Finding: a snooze that couldn't be scheduled (a regular prompt comes soon) still removed the pending one.
+    @Test func aSnoozeThatIsNotScheduledKeepsThePendingOne() async throws {
+        let context = try GTGTestSupport.container().mainContext
+        let settings = UserSettings(id: UUID())
+        settings.timezone = "Australia/Sydney"
+        context.insert(settings)
+        let program = GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
+                                 intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7], now: GTGTestSupport.utc("2026-09-01T00:00:00Z"))
+        context.insert(program)
+        try context.save()
+        let items = [GTGPromptProgram(programId: program.id, exerciseId: "pullups", exerciseName: "Pull-ups", reps: 5)]
+        let center = FakeGTGCenter()
+        let service = GTGNotificationService(container: context.container, center: center)
+        let early = GTGTestSupport.utc("2026-10-04T23:05:00Z")   // Mon 10:05; next prompt 11:00
+        await service.snooze(items, promptAt: early, now: early)
+        let pending = center.pending.map(\.identifier)
+        #expect(pending.count == 1)
+
+        await service.snooze(items, promptAt: early, now: GTGTestSupport.utc("2026-10-04T23:45:00Z"))   // 10:45
+
+        #expect(center.pending.map(\.identifier) == pending)
+    }
+}

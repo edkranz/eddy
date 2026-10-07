@@ -186,7 +186,8 @@ final class GTGNotificationService {
     }
 
     /// Notifications §9.2: the Snooze action. One snooze is pending at a time; a new one replaces it. Nothing is
-    /// scheduled when a regular prompt comes soon anyway, or the snooze would land in a hold, a pause or after the window.
+    /// scheduled (and a pending snooze stays) when a regular prompt comes soon anyway, or the snooze would land in a
+    /// hold, a pause or after the window.
     func snooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date = .now) async {
         await queue.run { await self.performSnooze(items, promptAt: promptAt, now: now) }
     }
@@ -196,12 +197,12 @@ final class GTGNotificationService {
         let ids = Set(items.map(\.programId))
         let programs = input.programs.filter { ids.contains($0.id) }
         let windows = GTGHoldPlanner.windows(input.holds(now: now))
-        let previous = await center.pendingRequests().map(\.identifier).filter { $0.hasPrefix(NotificationIdentifiers.gtgSnooze) }
-        center.removePending(previous)
         guard let fire = NotificationScheduler.snoozeFireDate(for: programs, now: now, snoozeMin: input.prefs.gtgSnoozeMin,
                                                               timeZone: input.timeZone, holds: windows, sets: input.recentSets),
               let request = GTGNotificationContent.snoozeRequest(programs: items, promptAt: promptAt, fireDate: fire, now: now)
-        else { return }
+        else { return }   // no new snooze: a pending one stays
+        let previous = await center.pendingRequests().map(\.identifier).filter { $0.hasPrefix(NotificationIdentifiers.gtgSnooze) }
+        center.removePending(previous)
         await center.add(request)
     }
 

@@ -984,7 +984,8 @@ skipped when:
 - it would land inside a hold (§9.5) or a manual pause;
 - it would land after the window end plus half the interval.
 
-Only one snooze is pending at a time, and a new one replaces the old. A snooze logs nothing.
+Only one snooze is pending at a time, and a new one replaces the old. A skipped snooze leaves a pending one in place.
+A snooze logs nothing.
 
 ### 9.3 Logging twice from two devices
 
