@@ -123,7 +123,8 @@ async function reconcileDay(
     .bind(userId, ...chunk).all<ActivityRow>()).results)) byId.set(a.id, a);
 
   const usable = (a: ActivityRow | undefined): a is ActivityRow =>
-    a !== undefined && a.deleted_at === null && a.duplicate_of === null && a.type === 'run' && localDate(a.started_at, tz) === day;
+    a !== undefined && a.deleted_at === null && a.duplicate_of === null && a.type === 'run'
+    && Number.isFinite(Date.parse(a.started_at)) && localDate(a.started_at, tz) === day;
 
   const out: { id: string; activityId: string | null; status: string }[] = [];
   const state = plans.map((p) => ({ ...p }));
