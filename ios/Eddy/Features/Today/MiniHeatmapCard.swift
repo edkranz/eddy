@@ -1,8 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Today's recovery section (spec §10, Grey Ledger §9): the small front and back map in the recovery ramp and a
-/// recovering line. Tapping opens Recovery.
+/// Today's recovery card (spec §10, Grey Ledger §9): the small front and back map in the recovery ramp and the ready
+/// count; a warning only when the data is stale. Tapping opens Recovery.
 struct MiniHeatmapCard: View {
     @Environment(AppModel.self) private var app
     @Query(sort: \Muscle.id) private var muscles: [Muscle]
@@ -20,20 +20,15 @@ struct MiniHeatmapCard: View {
                     .allowsHitTesting(false)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(RecoverySummary.headline(store.state?.muscles ?? [])).eddyText(.body, weight: .semibold)
-                    let tired = RecoverySummary.mostFatigued(store.state?.muscles ?? [], names: names)
-                    if !tired.isEmpty {
-                        Text("Recovering: \(tired.joined(separator: ", "))")
-                            .eddyText(.caption).foregroundStyle(.ink2)
-                    }
-                    let asOf = RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil,
-                                                        timeZone: app.timeZone)
                     if store.state != nil && store.isStale() {
-                        EddyWarning(asOf, style: .caption)
-                    } else {
-                        Text(asOf).eddyText(.caption).foregroundStyle(.ink2)
+                        EddyWarning(RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil,
+                                                             timeZone: app.timeZone), style: .caption)
                     }
                 }
                 .foregroundStyle(.ink)
+                // The most fatigued muscles stay with VoiceOver.
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(Self.fatiguedHint(RecoverySummary.mostFatigued(store.state?.muscles ?? [], names: names)))
                 Spacer(minLength: 0)
                 Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
             }
@@ -42,6 +37,10 @@ struct MiniHeatmapCard: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("miniHeatmapCard")
         .task { await store.refresh() }
+    }
+
+    static func fatiguedHint(_ tired: [String]) -> String {
+        tired.isEmpty ? "Opens Recovery" : "Recovering: \(tired.joined(separator: ", ")). Opens Recovery"
     }
 }
 

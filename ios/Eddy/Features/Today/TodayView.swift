@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 /// Today (Grey Ledger §9): the GTG section, a summary grid, Claude's planned workout(s) with Start / Skip and their
-/// exercises, recovery, protein, the week ahead and recent workouts, as ruled sections on paper.
+/// exercises, recovery, protein, the week ahead and recent workouts, as cards on paper (stats as tiles).
 struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -61,9 +61,8 @@ struct TodayView: View {
                             .onAppear { SoundEffects.shared.preload() }
                     }
                     TodaySummaryGrid()
-                        .padding(.horizontal, EddyLayout.gutter)
-                        .padding(.top, showsGTG ? 0 : 8)
-                        .padding(.bottom, EddyLayout.sectionBottom)
+                        .padding(.horizontal, EddyLayout.cardMargin)
+                        .padding(.bottom, EddyLayout.cardGap)
                     if groups.isEmpty {
                         EddySection("Plan") {
                             Text("No plan yet. Ask Claude, then pull to refresh.")
@@ -107,7 +106,7 @@ struct TodayView: View {
                                 linkRow("This week")
                             }
                             .buttonStyle(.plain)
-                            EddyRule(.hairline)
+                            EddyRule(.dotted)
                             Button {
                                 app.startEmptyWorkout()
                             } label: {
@@ -123,7 +122,7 @@ struct TodayView: View {
                                 Text("No workouts yet").eddyText(.body).foregroundStyle(.ink2)
                             }
                             ForEach(Array(recent.enumerated()), id: \.element.id) { index, w in
-                                if index > 0 { EddyRule(.hairline) }
+                                if index > 0 { EddyRule(.dotted) }
                                 NavigationLink(value: w.id) {
                                     HStack {
                                         WorkoutRow(workout: w, timeZone: timeZone)
@@ -174,16 +173,15 @@ struct TodayView: View {
                     .foregroundStyle(.ink2)
                 Spacer()
                 SettingsToolbarButton()
-                    .font(.eddy(.headline))
-                    .foregroundStyle(.ink)
                     .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                    .contentShape(Rectangle())
             }
             Text("Today")
                 .eddyText(.display)
                 .accessibilityAddTraits(.isHeader)
         }
         .padding(.horizontal, EddyLayout.gutter)
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
     }
 
     /// A link row: `body` text and a trailing glyph, 44 pt tall.

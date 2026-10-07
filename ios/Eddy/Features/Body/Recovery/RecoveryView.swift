@@ -6,8 +6,9 @@ struct MuscleSelection: Identifiable, Equatable {
     var id: String { ids.joined(separator: ",") }
 }
 
-/// Body → Recovery (spec §10, Grey Ledger §9): the 4-up counts, the front and back map in the theme's recovery ramp,
-/// the legend strip, and the recovery table sorted from least recovered. Tap a muscle for details.
+/// Body → Recovery (spec §10, Grey Ledger §9): the counts as three tiles, the front and back map in the theme's
+/// recovery ramp on a card with its legend strip, and the recovery table card sorted from least recovered. Tap a
+/// muscle for details (the map's accessibility hint says how; a stale warning shows only when the data is old).
 struct RecoveryView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.eddyPalette) private var palette
@@ -21,37 +22,30 @@ struct RecoveryView: View {
         let sorted = sortedStates(states)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                EddySummaryGrid(items: counts(sorted, asOf: store.asOf), columns: 4)
-                    .padding(.horizontal, EddyLayout.gutter)
-                    .padding(.bottom, 12)
+                EddySummaryGrid(items: counts(sorted), columns: 3)
+                    .padding(.horizontal, EddyLayout.cardMargin)
+                    .padding(.bottom, EddyLayout.cardGap)
 
-                DefaultBodyMap(muscles: muscles.map(MuscleMapping.init), recovery: store.recoveryById,
-                               selected: selection?.ids ?? [], options: BodyMapOptions()) { ids in
-                    selection = MuscleSelection(ids: ids)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, EddyLayout.gutter)
-                .accessibilityIdentifier("bodyMap")
+                EddySection {
+                    DefaultBodyMap(muscles: muscles.map(MuscleMapping.init), recovery: store.recoveryById,
+                                   selected: selection?.ids ?? [], options: BodyMapOptions()) { ids in
+                        selection = MuscleSelection(ids: ids)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("bodyMap")
+                    .accessibilityHint("Tap a muscle for details. Pinch to zoom, double-tap to reset.")
 
-                legend
-                    .padding(.horizontal, EddyLayout.gutter)
-                    .padding(.vertical, 12)
-
-                let asOf = RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil, timeZone: app.timeZone)
-                Group {
+                    legend
                     if store.isStale() {
-                        EddyWarning(asOf, style: .caption)
-                    } else {
-                        Text(asOf).eddyText(.caption).foregroundStyle(.ink2)
+                        EddyWarning(RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil,
+                                                             timeZone: app.timeZone), style: .caption)
                     }
                 }
-                .padding(.horizontal, EddyLayout.gutter)
-                .padding(.bottom, 8)
 
                 EddySection("Muscles") {
                     VStack(spacing: 0) {
                         ForEach(Array(sorted.enumerated()), id: \.element.id) { index, s in
-                            if index > 0 { EddyRule(.hairline) }
+                            if index > 0 { EddyRule(.dotted) }
                             Button { selection = MuscleSelection(ids: [s.id]) } label: {
                                 RecoveryTableRow(name: names[s.id] ?? s.id, state: s)
                             }
@@ -74,18 +68,16 @@ struct RecoveryView: View {
         }
     }
 
-    /// Ready, Recovering and Fatigued with the ramp's stops (spec §3: high, mid, low) and the time of the data.
-    private func counts(_ states: [TrainingState.MuscleState], asOf: Date?) -> [EddySummaryItem] {
+    /// Ready, Recovering and Fatigued with the ramp's stops (spec §3: high, mid, low).
+    private func counts(_ states: [TrainingState.MuscleState]) -> [EddySummaryItem] {
         let ready = states.filter { $0.recoveryPct >= 90 }.count
         let recovering = states.filter { $0.recoveryPct >= 70 && $0.recoveryPct < 90 }.count
         let fatigued = states.filter { $0.recoveryPct < 70 }.count
-        let time = asOf.map { $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: app.timeZone)) }
         return [
             EddySummaryItem(key: "Ready", value: "\(ready)", square: palette.recoveryHigh, identifier: "countReady"),
             EddySummaryItem(key: "Recovering", value: "\(recovering)", square: palette.recoveryMid,
                             identifier: "countRecovering"),
             EddySummaryItem(key: "Fatigued", value: "\(fatigued)", square: palette.recoveryLow, identifier: "countFatigued"),
-            EddySummaryItem(key: "As of", value: time ?? "–", identifier: "countAsOf"),
         ]
     }
 
@@ -107,10 +99,6 @@ struct RecoveryView: View {
             }
             .eddyText(.micro)
             .foregroundStyle(.ink2)
-            Text("Tap a muscle · pinch to zoom · double-tap to reset")
-                .eddyText(.caption)
-                .foregroundStyle(.ink2)
-                .padding(.top, 2)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Colour key: fatigued, recovering, ready, from low to high recovery")

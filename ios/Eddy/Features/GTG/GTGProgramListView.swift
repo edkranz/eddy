@@ -88,7 +88,7 @@ struct GTGProgramListView: View {
                         }
                         Text(GTGProgramSummary.today(today))
                     }
-                    .font(.eddy(.body))
+                    .font(.eddy(.caption))
                     .foregroundStyle(.ink2)
                 }
             }

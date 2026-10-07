@@ -229,7 +229,11 @@ final class ScreenshotTour: XCTestCase {
         // Today's plan
         app.swipeUp()
         snap("today-plan")
-        if open(app.buttons["rationaleMore"].firstMatch) { snap("today-plan-more") }
+        // The plan card lists its exercises; Claude's reasons are on the plan's page.
+        if open(app.buttons["planDetail"].firstMatch) {
+            snap("today-plan-detail")
+            back()
+        }
         if open(app.buttons["planExercise-barbell-bench-press-medium-grip"].firstMatch) {
             Thread.sleep(forTimeInterval: 2)
             snap("exercise-page")

@@ -124,6 +124,9 @@ import UserNotifications
         let day = GTGDaySummary(date: "2026-10-02", sets: 4, reps: 20, skipped: 0)
         #expect(GTGTodayCard.progress(day, target: 9, repsPerSet: 5) == "4/9 sets · 20/45 reps today")
         #expect(GTGTodayCard.progress(day, target: 0, repsPerSet: 5) == "4 sets · 20 reps today")
+        // Today's card shows only the sets; VoiceOver keeps the full line.
+        #expect(GTGTodayCard.shortProgress(day, target: 9) == "4/9 sets")
+        #expect(GTGTodayCard.shortProgress(day, target: 0) == "4 sets")
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: tz)
         let later = GTGTestSupport.utc("2026-10-02T04:00:00Z")
         #expect(GTGTodayCard.when(later, now: now, timeZone: tz) == later.formatted(style))
