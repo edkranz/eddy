@@ -123,7 +123,7 @@ struct BackgroundWorkTests {
     @Test func aCancelledAppRefreshStopsTheSyncAndStillReschedules() async {
         let api = HangingSyncAPI()
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: FakeGTGCenter(), syncAPI: api)
-        app.appIsActive = { false }
+        app.appIsInForeground = { false }
         let refresh = Task { await app.handleAppRefresh() }
         while api.requests == 0 { await Task.yield() }
         refresh.cancel()
@@ -137,7 +137,7 @@ struct BackgroundWorkTests {
     @Test func anAppRefreshOnlySyncs() async {
         let api = FakeSyncAPI(responses: [Self.ok, Self.ok])
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: FakeGTGCenter(), syncAPI: api)
-        app.appIsActive = { false }
+        app.appIsInForeground = { false }
         await app.handleAppRefresh()
         #expect(api.requests.count == 1)
         #expect(app.photoUploadPasses == 0)

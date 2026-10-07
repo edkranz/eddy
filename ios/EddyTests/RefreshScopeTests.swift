@@ -21,7 +21,7 @@ struct RefreshScopeTests {
     @Test func aBackgroundRefreshOnlySyncs() async {
         let api = FakeSyncAPI(responses: [Self.ok, Self.ok])
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)
-        app.appIsActive = { false }
+        app.appIsInForeground = { false }
         await app.refresh()
         #expect(app.lastRefreshScope == .background)
         #expect(app.photoUploadPasses == 0)
@@ -42,12 +42,12 @@ struct RefreshScopeTests {
     @Test func openingTheAppRightAfterABackgroundRefreshStillRunsAFullOne() async {
         let api = FakeSyncAPI(responses: [Self.ok, Self.ok, Self.ok])
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)
-        app.appIsActive = { false }
+        app.appIsInForeground = { false }
         await app.refresh()
         await app.refresh()                        // still in the background: stands down
         #expect(app.refreshesRun == 1)
 
-        app.appIsActive = { true }
+        app.appIsInForeground = { true }
         await app.refresh()
         #expect(app.refreshesRun == 2)
         #expect(app.lastRefreshScope == .full)
@@ -60,10 +60,10 @@ struct RefreshScopeTests {
     @Test func theForegroundDoesNotSettleForAJoinedBackgroundRefresh() async {
         let gated = GatedSyncAPI(FakeSyncAPI(responses: [Self.ok, Self.ok]))
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: gated)
-        app.appIsActive = { false }
+        app.appIsInForeground = { false }
         async let background: Void = app.refresh()
         while !gated.isWaiting { await Task.yield() }
-        app.appIsActive = { true }
+        app.appIsInForeground = { true }
         async let activation: Void = app.refresh()
         await Task.yield()
         gated.open()

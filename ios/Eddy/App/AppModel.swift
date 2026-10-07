@@ -18,7 +18,7 @@ enum RefreshScope: Equatable, Sendable {
     case full
     case background
 
-    init(appIsActive: Bool) { self = appIsActive ? .full : .background }
+    init(appIsInForeground: Bool) { self = appIsInForeground ? .full : .background }
 
     var includesForegroundWork: Bool { self == .full }
 }
@@ -155,7 +155,7 @@ final class AppModel {
         if uiTesting { skillProgress.clear() }
 
         backgroundTasks = uiTesting ? NoBackgroundTasks() : SystemBackgroundTasks()
-        if uiTesting { appIsActive = { true } }
+        if uiTesting { appIsInForeground = { true } }
         let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
@@ -221,9 +221,11 @@ final class AppModel {
     @ObservationIgnored private(set) var refreshesRun = 0
     /// What the last refresh ran (tests check a background one skips the foreground-only work).
     @ObservationIgnored private(set) var lastRefreshScope: RefreshScope?
-    /// True while the app is in the foreground. A refresh outside it does only what the background needs
-    /// (`RefreshScope`). UI tests (and unit tests, unless they set it) count as foreground.
-    @ObservationIgnored var appIsActive: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
+    /// False only while the app runs in the background (a BGAppRefresh, a HealthKit delivery, a notification action
+    /// or a launch in the background): a refresh then does only what the background needs (`RefreshScope`).
+    /// `.inactive` counts as foreground: a cold launch's first refresh runs before the scene turns active, and must
+    /// not be trimmed and then repeated. UI tests (and unit tests, unless they set it) count as foreground.
+    @ObservationIgnored var appIsInForeground: @MainActor () -> Bool = { UIApplication.shared.applicationState != .background }
     /// A plain refresh this soon after the last one stands down: launch calls it from sign-in, activation and the Health
     /// import within a second.
     static let refreshDebounce: TimeInterval = 10
@@ -237,9 +239,9 @@ final class AppModel {
         if !afterLocalChange {
             while let refreshInFlight {
                 await refreshInFlight.value
-                guard appIsActive(), lastRefresh?.full == false else { return }
+                guard appIsInForeground(), lastRefresh?.full == false else { return }
             }
-            if !force, let last = lastRefresh, last.userId == auth.userId, last.full || !appIsActive(),
+            if !force, let last = lastRefresh, last.userId == auth.userId, last.full || !appIsInForeground(),
                Date.now.timeIntervalSince(last.at) < Self.refreshDebounce { return }
             let task = Task { @MainActor in
                 await self.performRefresh(afterLocalChange: false)
@@ -256,7 +258,7 @@ final class AppModel {
 
     private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
-        let scope = RefreshScope(appIsActive: appIsActive())
+        let scope = RefreshScope(appIsInForeground: appIsInForeground())
         let signpost = Perf.signposter.beginInterval("refresh", id: Perf.signposter.makeSignpostID(),
                                                      "\(scope == .full ? "full" : "background", privacy: .public)")
         defer { Perf.signposter.endInterval("refresh", signpost) }
