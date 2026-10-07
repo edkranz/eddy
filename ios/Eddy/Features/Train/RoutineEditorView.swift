@@ -112,7 +112,7 @@ struct RoutineEditorView: View {
                     }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
-                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.tint(EddyToken.ink)
+                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.eddyMenuTint()
                 } label: { Image(systemName: "ellipsis").font(.eddy(.headline)).frame(width: EddyLayout.minTap, height: EddyLayout.minTap) }
                 .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }

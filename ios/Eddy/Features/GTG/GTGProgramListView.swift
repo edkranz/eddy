@@ -41,6 +41,7 @@ struct GTGProgramListView: View {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
                             Button("Edit", systemImage: "pencil") { editing = program }
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                .eddyMenuTint()
                         }
                 }
             } header: {

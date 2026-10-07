@@ -255,6 +255,7 @@ struct LiveWorkoutView: View {
                 Button("Remove from superset") { try? session.removeFromSuperset(wex) }
             }
             Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
+                .eddyMenuTint()
         } label: {
             Image(systemName: "ellipsis")
                 .font(.eddy(.headline))

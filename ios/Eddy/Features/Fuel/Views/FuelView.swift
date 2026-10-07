@@ -144,7 +144,7 @@ struct FuelView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }.tint(EddyToken.ink)
+                        Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }.eddyMenuTint()
                     }
                 }
             }

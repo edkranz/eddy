@@ -34,7 +34,7 @@ struct ProgressPhotosView: View {
                         }
                         .onTapGesture { selection = PhotoSelection.toggle(photo.id, in: selection) }
                         .contextMenu {
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(photo) }.tint(EddyToken.ink)
+                            Button("Delete", systemImage: "trash", role: .destructive) { delete(photo) }.eddyMenuTint()
                         }
                         .accessibilityAddTraits(selection.contains(photo.id) ? [.isButton, .isSelected] : .isButton)
                 }

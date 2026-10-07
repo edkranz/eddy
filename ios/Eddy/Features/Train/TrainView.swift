@@ -124,7 +124,7 @@ struct TrainView: View {
                 routineSection(title: folder.name, folderId: folder.id)
                     .contextMenu {
                         Button("Rename folder") { folderName = folder.name; folderPrompt = FolderPrompt(folder: folder) }
-                        Button("Delete folder", role: .destructive) { try? store.deleteFolder(folder) }.tint(EddyToken.ink)
+                        Button("Delete folder", role: .destructive) { try? store.deleteFolder(folder) }.eddyMenuTint()
                     }
             }
         }
@@ -151,7 +151,7 @@ struct TrainView: View {
                         Button("No folder") { try? store.move(r, toFolder: nil) }
                         ForEach(folders) { f in Button(f.name) { try? store.move(r, toFolder: f.id) } }
                     }
-                    Button("Delete", role: .destructive) { try? store.deleteRoutine(r) }.tint(EddyToken.ink)
+                    Button("Delete", role: .destructive) { try? store.deleteRoutine(r) }.eddyMenuTint()
                 }
             }
             .onMove { from, to in try? store.moveRoutines(in: folderId, from: from, to: to) }

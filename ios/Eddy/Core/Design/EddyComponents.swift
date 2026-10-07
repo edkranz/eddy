@@ -797,3 +797,42 @@ extension View {
         }
     }
 }
+
+// MARK: - Swipe and menu actions
+
+extension EddyPalette {
+    /// Swipe-action buttons draw a white label on their tint: ink on Book and Light; on Dark the ink is near-white, so
+    /// `muted` keeps the label readable. No system red (Grey Ledger: colour only for intensity and the checkbox).
+    var swipeTint: Color { theme == .dark ? muted : ink }
+}
+
+/// A swipe action's button in the palette's `swipeTint` instead of the system red or grey.
+struct EddySwipeTint: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.tint(palette.swipeTint)
+    }
+}
+
+/// A menu or context-menu item in plain ink (a resolved `Color`: UIKit-drawn menus don't resolve custom shape
+/// styles). iOS may still draw destructive items red; that is system UI, like alerts.
+struct EddyMenuTint: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.tint(palette.ink)
+    }
+}
+
+extension View {
+    /// Tints a swipe action's button ink (see `EddyPalette.swipeTint`).
+    func eddySwipeTint() -> some View {
+        modifier(EddySwipeTint())
+    }
+
+    /// Tints a menu or context-menu item ink.
+    func eddyMenuTint() -> some View {
+        modifier(EddyMenuTint())
+    }
+}

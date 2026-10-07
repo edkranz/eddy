@@ -41,7 +41,7 @@ struct SkillsView: View {
                     Button("Delete", role: .destructive) { delete(goal) }.eddySwipeTint()
                 }
                 .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }.tint(EddyToken.ink)
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }.eddyMenuTint()
                 }
             }
             .eddyRows()

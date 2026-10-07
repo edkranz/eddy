@@ -94,25 +94,3 @@ struct SupersetPickerSheet: View {
         .presentationDetents([.medium, .large])
     }
 }
-
-extension EddyPalette {
-    /// Swipe-action buttons draw a white label on their tint: ink on Book and Light; on Dark the ink is near-white, so
-    /// `muted` keeps the label readable. No system red (Grey Ledger: colour only for intensity and the checkbox).
-    var swipeTint: Color { theme == .dark ? muted : ink }
-}
-
-/// A swipe action's button in the palette's `swipeTint` instead of the system red or grey.
-struct EddySwipeTint: ViewModifier {
-    @Environment(\.eddyPalette) private var palette
-
-    func body(content: Content) -> some View {
-        content.tint(palette.swipeTint)
-    }
-}
-
-extension View {
-    /// Tints a swipe action's button ink (see `EddyPalette.swipeTint`).
-    func eddySwipeTint() -> some View {
-        modifier(EddySwipeTint())
-    }
-}
