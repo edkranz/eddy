@@ -38,7 +38,7 @@ struct NotificationSettingsView: View {
         let prefs = settings.notificationPrefs
         let permission = app.permissions.snapshot
         let activitiesOff = !app.permissions.liveActivitiesEnabled
-        return Form {
+        return List {
             PermissionBanner(snapshot: permission, request: { Task { await app.permissions.request() } }, openSettings: openSettings)
 
             if TimeZone.current.identifier != settings.timezone {
@@ -281,7 +281,7 @@ private struct GTGDefaultWindowView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection {
                 DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
                 DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)

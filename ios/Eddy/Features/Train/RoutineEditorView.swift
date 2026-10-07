@@ -28,7 +28,7 @@ struct RoutineEditorView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     TextField("Routine name", text: $draft.name)
                         .accessibilityIdentifier("routineName")
@@ -58,11 +58,12 @@ struct RoutineEditorView: View {
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { save() }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
                         .accessibilityIdentifier("routineSave")
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in

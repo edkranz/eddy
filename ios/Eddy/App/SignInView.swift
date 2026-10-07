@@ -70,7 +70,7 @@ struct AccessKeySignInSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     SecureField("eddy_…", text: $key)
                         .textContentType(.password)
@@ -96,7 +96,7 @@ struct AccessKeySignInSheet: View {
             .navigationTitle("Access key")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     if working {
                         ProgressView()
@@ -112,10 +112,12 @@ struct AccessKeySignInSheet: View {
                                 }
                             }
                         }
+                            .eddyBarKey(.primary)
                         .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("accessKeySubmit")
                     }
                 }
+                .eddyBarKeys()
             }
         }
     }

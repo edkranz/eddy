@@ -31,7 +31,7 @@ struct MuscleDetailSheet: View {
             .eddyList()
             .navigationTitle(muscleIds.count == 1 ? (names[muscleIds[0]] ?? "Muscle") : "Muscles")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }.eddyBarKeys() }
         }
     }
 }

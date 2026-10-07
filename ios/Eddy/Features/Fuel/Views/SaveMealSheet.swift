@@ -16,7 +16,7 @@ struct SaveMealSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection("Name") {
                     TextField("e.g. Usual breakfast", text: $name)
                 }
@@ -38,7 +38,7 @@ struct SaveMealSheet: View {
             .navigationTitle("Save as meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         do {
@@ -50,7 +50,8 @@ struct SaveMealSheet: View {
                             errorText = error.localizedDescription
                         }
                     }
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
         }
     }

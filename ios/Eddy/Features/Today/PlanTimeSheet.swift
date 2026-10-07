@@ -55,7 +55,7 @@ struct PlanTimeSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     Toggle("Set a start time", isOn: Binding(get: { draft.hasTime }, set: { draft.setHasTime($0) }))
                         .accessibilityIdentifier("planHasTime")
@@ -83,8 +83,8 @@ struct PlanTimeSheet: View {
             .navigationTitle("Time and reminder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("savePlanTime") }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("savePlanTime").eddyBarKey(.primary) }.eddyBarKeys()
             }
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

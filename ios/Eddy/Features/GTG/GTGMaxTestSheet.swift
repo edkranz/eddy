@@ -17,7 +17,7 @@ struct GTGMaxTestSheet: View {
     }
 
     var body: some View {
-        Form {
+        List {
             if let saved {
                 EddyListSection("Saved") {
                     Text("Max \(saved.maxReps) \(exerciseName). Suggested GTG sets: \(saved.suggestedRepsPerSet) reps (about 50%).")
@@ -41,7 +41,7 @@ struct GTGMaxTestSheet: View {
         .eddyForm()
         .navigationTitle("Max test")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.eddyBarKey() }.eddyBarKeys()
         }
     }
 }

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// A List row background on paper (Grey Ledger: no hue): a superset's members carry a 2 pt ink bracket on the leading
-/// edge (`inverseFg` on a filled row); `fill` paints the row (the current set's inverse block); `topRule` draws the
-/// full-bleed section rule above an exercise.
+/// A List row background in a card group (Grey Ledger: no hue): a superset's members carry a 2 pt ink bracket on the
+/// leading edge (`inverseFg` on a filled row); `fill` paints the row; `topRule` draws the card's edge above an exercise.
 struct SupersetRowBackground: View {
     let label: String?
     var fill: Color?
@@ -11,12 +10,12 @@ struct SupersetRowBackground: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            palette.paper
+            EddyCardRowFill()
             if let fill { fill }
             if label != nil { Self.bracket(palette, onInverse: fill != nil).frame(width: 2) }
         }
         .overlay(alignment: .top) {
-            if topRule { EddyRule(.rule) }
+            if topRule { palette.cardEdge.frame(height: 1) }
         }
     }
 
@@ -88,14 +87,15 @@ struct SupersetPickerSheet: View {
             .navigationTitle("Superset")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         onDone(selected)
                         dismiss()
                     }
                     .accessibilityIdentifier("supersetDone")
-                }
+                    .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
         }
         .presentationDetents([.medium, .large])

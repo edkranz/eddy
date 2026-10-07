@@ -63,7 +63,10 @@ struct ExerciseDetailView: View {
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if exercise.isCustom { Button("Edit") { editing = true } }
+            if exercise.isCustom {
+                ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
+                    .eddyBarKeys()
+            }
         }
         .sheet(isPresented: $editing) { ExerciseEditorView(exercise: exercise, initialName: "") { _ in } }
         .task(id: exercise.id) {
@@ -96,7 +99,7 @@ struct ExercisePageSheet: View {
         NavigationStack {
             ExercisePageView(exerciseId: exerciseId)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }.eddyBarKeys()
                 }
         }
     }

@@ -22,7 +22,7 @@ struct EditLogSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection(log.displayTitle) {
                     HStack {
                         TextField("0", text: $text)
@@ -48,7 +48,7 @@ struct EditLogSheet: View {
             .navigationTitle("Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         guard let value else { return }

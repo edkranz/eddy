@@ -19,7 +19,7 @@ struct GTGProgramEditorView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection("Exercise") {
                 NavigationLink {
                     GTGExercisePicker(selection: $draft.exerciseId)
@@ -92,10 +92,12 @@ struct GTGProgramEditorView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save", action: save).disabled(draft.validationMessage != nil)
-            }
+                    .eddyBarKey(.primary)
+            }.eddyBarKeys()
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
-            }
+                    .eddyBarKey()
+            }.eddyBarKeys()
         }
     }
 

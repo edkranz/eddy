@@ -56,10 +56,11 @@ struct FoodSearchView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDone) }
+                ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDone).eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .primaryAction) {
                     Button { showingCustomEditor = true } label: { Label("New custom food", systemImage: "plus") }
-                }
+                        .eddyBarKey()
+                }.eddyBarKeys()
             }
             .sheet(isPresented: $showingCustomEditor) {
                 CustomFoodEditor(existing: nil, prefillBarcode: nil) { draft in

@@ -11,7 +11,7 @@ struct NewPhotoSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     if let preview {
                         Image(uiImage: preview)
@@ -30,13 +30,14 @@ struct NewPhotoSheet: View {
             .navigationTitle("New photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         onSave(pose.rawValue, at)
                         dismiss()
                     }
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
             .task { preview = UIImage(data: data) }
         }

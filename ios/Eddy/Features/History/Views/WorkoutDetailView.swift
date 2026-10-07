@@ -49,12 +49,16 @@ struct WorkoutDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {
-                Menu {
-                    Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
-                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
-                } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
+                        Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
+                    } label: {
+                        EddyBarKey { Image(systemName: "ellipsis") }
+                    }
+                    .accessibilityLabel("More")
                 }
+                .eddyBarKeys()
             }
         }
         .sheet(isPresented: $editing, onDismiss: reload) {

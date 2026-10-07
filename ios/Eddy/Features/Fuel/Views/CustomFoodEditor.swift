@@ -17,7 +17,7 @@ struct CustomFoodEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection("Food") {
                     TextField("Name", text: $draft.name)
                     TextField("Brand (optional)", text: $draft.brand)
@@ -49,7 +49,7 @@ struct CustomFoodEditor: View {
             .navigationTitle(existing == nil ? "New food" : "Edit food")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         do {
@@ -62,7 +62,8 @@ struct CustomFoodEditor: View {
                             errorText = error.localizedDescription
                         }
                     }
-                }
+                        .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
         }
     }

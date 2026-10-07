@@ -73,22 +73,28 @@ struct TrainView: View {
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
                 if segment == .routines {
-                    ToolbarItem(placement: .topBarLeading) { EditButton() }
+                    ToolbarItem(placement: .topBarLeading) { EddyEditKey() }
+                        .eddyBarKeys()
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
                             Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
-                        } label: { Image(systemName: "plus") }
+                        } label: { EddyBarKey { Image(systemName: "plus") } }
+                        .accessibilityLabel("Add")
                         .accessibilityIdentifier("trainAddMenu")
                     }
+                    .eddyBarKeys()
                 }
                 if segment == .gtg {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Add GTG program", systemImage: "plus") { addingGTG = true }
+                            .eddyBarKey()
                             .accessibilityIdentifier("gtgAdd")
                     }
+                    .eddyBarKeys()
                 }
                 ToolbarItem(placement: .topBarTrailing) { SettingsToolbarButton() }
+                    .eddyBarKeys()
             }
             .sheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
@@ -211,7 +217,8 @@ struct RoutineDetailView: View {
                     EddyListSection(block.kind.title) {
                         ForEach(block.items) { item in
                             PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
-                                            lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []))
+                                            lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []),
+                                            showsChevron: false)
                         }
                     }
                 }
@@ -219,7 +226,10 @@ struct RoutineDetailView: View {
         }
         .eddyList()
         .navigationTitle(routine?.name ?? "Routine")
-        .toolbar { Button("Edit") { editing = true } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
+                .eddyBarKeys()
+        }
         .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }
         .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
         .guidedStartAlert($guidedError)
