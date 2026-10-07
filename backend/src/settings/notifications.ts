@@ -91,6 +91,8 @@ export const NotificationPrefs = z.object({
     horizon_h: int('gtg.horizon_h').default(72),
     /** Prefills new programs in the app and create_gtg_program's omitted window. */
     default_window: DefaultWindow.prefault({}),
+    /** Rest days and planned runs §5: no GTG prompts, snoozes or GTG day Live Activity on dates with a rest plan. */
+    pause_on_rest_days: z.boolean().default(false),
   }).loose().prefault({}),
 }).loose();
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
@@ -155,6 +157,7 @@ export const NotificationPrefsPatch = z.object({
     notify_pauses: nullable(z.boolean()).describe('Send one quiet note when prompts are held'),
     snooze_min: nullable(int('gtg.snooze_min')).describe(`Snooze length (${rangeDescription('gtg.snooze_min')})`),
     horizon_h: nullable(int('gtg.horizon_h')).describe(`Hours of prompts the app schedules ahead (${rangeDescription('gtg.horizon_h')})`),
+    pause_on_rest_days: nullable(z.boolean()).describe('No GTG prompts on dates that have a rest plan (programs and logging stay available)'),
     default_window: z.object({
       start: nullable(HhMm),
       end: nullable(HhMm),
