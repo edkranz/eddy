@@ -695,12 +695,14 @@ struct EddyWarning: View {
     }
 }
 
-/// The `!` in a 1 pt square.
+/// The `!` in a 1 pt square, 14 pt at the default text size and growing with its glyph.
 struct EddyBang: View {
+    @ScaledMetric(relativeTo: .caption) private var side: CGFloat = 14
+
     var body: some View {
         Text("!")
             .font(.eddy(.caption, weight: .extraBold))
-            .frame(width: 14, height: 14)
+            .frame(width: side, height: side)
             .overlay { Rectangle().strokeBorder(.ink, lineWidth: EddyStroke.frame) }
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
             .accessibilityHidden(true)
@@ -746,7 +748,8 @@ struct EddyChip: View {
                         Rectangle().strokeBorder(palette.hairline, lineWidth: EddyStroke.frame)
                     }
                 }
-                .frame(minHeight: EddyLayout.minTap)
+                // A 44 × 44 pt target even for a one-letter chip (the GTG editor's weekdays).
+                .frame(minWidth: EddyLayout.minTap, minHeight: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

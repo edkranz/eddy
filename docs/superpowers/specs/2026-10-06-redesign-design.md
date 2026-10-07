@@ -293,7 +293,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 ### 7.11 Status tag and warnings
 - Status tag: inverse, `micro`, 2 × 6 padding: PLANNED, IN PROGRESS, DONE, SKIPPED. Skipped uses an outline instead of
   inverse.
-- Warnings: `body` `ink` with a leading `!` in a 1 pt square. No orange.
+- Warnings: `body` `ink` with a leading `!` in a 1 pt square (14 pt, growing with Dynamic Type). No orange.
 
 ### 7.12 Live Activities (`ios/EddyWidgets`, from the notifications branch)
 - **Paper (decision 3, resolved):** the lock screen uses the paper chosen in the app. The widget extension reads it

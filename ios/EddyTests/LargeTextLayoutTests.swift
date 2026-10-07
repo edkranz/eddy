@@ -44,6 +44,21 @@ struct LargeTextLayoutTests {
         #expect(Self.size(card(suggestion), width: 335).height >= EddyLayout.minTap * 2 + 6)
     }
 
+    // MARK: Chips and warnings
+
+    /// A one-letter weekday chip (GTG editor) is still a 44 × 44 pt target.
+    @Test func chipsAreAtLeastATapTarget() {
+        let chip = Self.size(EddyChip(title: "M", isSelected: false) {}, width: 300)
+        #expect(chip.width >= EddyLayout.minTap)
+        #expect(chip.height >= EddyLayout.minTap)
+    }
+
+    /// The warning's "!" box grows with its glyph.
+    @Test func warningBangScalesWithText() {
+        #expect(Self.size(EddyBang(), width: 300).width == 14)
+        #expect(Self.size(EddyBang(), width: 300, typeSize: .accessibility3).width > 14)
+    }
+
     // MARK: Inputs
 
     /// A number field widens for its figure at large sizes instead of clipping it.
