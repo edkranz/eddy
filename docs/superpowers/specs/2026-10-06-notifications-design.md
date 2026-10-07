@@ -1013,7 +1013,11 @@ natural key alone would keep both answers. The decision:
   `duplicate: prompt already answered by <id>`. The iOS `SyncEngine` already deletes the local copy on any
   `duplicate:` for a set with a `prompt_at`; the winner arrives on the next pull. Sets without a prompt are never
   rejected (that check is order-dependent only for them, and at worst keeps the double count the natural key alone
-  would have kept).
+  would have kept). The check reads before the write, so two pushes at the same moment (or two answers in one push)
+  could both pass it; after the write, each new answer is checked again against the sets written before it (lower
+  `server_seq`), and a conflicting one is tombstoned and reported with the same `duplicate:` reason
+  (`dropRacedAnswers`). D1 serialises writes, so the later writer always sees the earlier set and the earlier set
+  stays.
 - **Device:** `GTGLogStore` refuses the same answers locally (any set this device knows, logged since the prompt). On
   every GTG reschedule, including the one after a sync brings another device's set, delivered prompts and pending
   snoozes whose programs all have a set logged at or after their `prompt_at` are removed

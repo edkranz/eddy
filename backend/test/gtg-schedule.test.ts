@@ -247,6 +247,39 @@ describe('a prompt answered on two devices with different adaptive schedules (§
     expect(retry.rejected).toEqual([]);
   });
 
+  it('keeps one of two overlapping answers pushed at the same time from two devices', async () => {
+    for (let n = 0; n < 5; n++) {
+      const { accessToken } = await createTestUser(env);
+      const programId = `01928f3e-5c1a-7b2c-8d3e-4f5a6b7c8d${(0xa0 + n).toString(16)}`;
+      const [a, b] = [`${SET_A.slice(0, -2)}a${n}`, `${SET_B.slice(0, -2)}b${n}`];
+      await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ id: programId }) }]);
+      const [phone, watch] = await Promise.all([
+        syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: a, program_id: programId, prompt_at: '2026-10-01T23:20:00.000Z', at: '2026-10-01T23:21:00.000Z' }) }]),
+        syncRows(accessToken, [{ table: 'gtg_sets', row: wireGtgSet({ id: b, program_id: programId, prompt_at: '2026-10-01T23:00:00.000Z', at: '2026-10-01T23:21:30.000Z' }) }]),
+      ]);
+      const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE program_id = ? AND deleted_at IS NULL').bind(programId).all<{ id: string }>();
+      expect(live.results).toHaveLength(1);
+      // The device whose answer lost is told so (and drops its copy, §9.3); the other's answer stands.
+      const kept = live.results[0]!.id;
+      const lost = kept === a ? b : a;
+      expect([...phone.rejected, ...watch.rejected]).toEqual([{ table: 'gtg_sets', id: lost, reason: `duplicate: prompt already answered by ${kept}` }]);
+    }
+  });
+
+  it('keeps the first of two overlapping answers in one push', async () => {
+    const { accessToken } = await createTestUser(env);
+    await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram() }]);
+    const res = await syncRows(accessToken, [
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_A, prompt_at: '2026-10-01T23:20:00.000Z', at: '2026-10-01T23:21:00.000Z' }) },
+      { table: 'gtg_sets', row: wireGtgSet({ id: SET_B, prompt_at: '2026-10-01T23:00:00.000Z', at: '2026-10-01T23:21:30.000Z' }) },
+    ]);
+    expect(res.rejected).toEqual([{ table: 'gtg_sets', id: SET_B, reason: `duplicate: prompt already answered by ${SET_A}` }]);
+    // The dropped answer is a tombstone in the same response's pull, so every device converges on one set.
+    expect(res.changes.find((c) => c.table === 'gtg_sets' && c.row.id === SET_B)?.row.deleted_at).toEqual(expect.any(String));
+    const live = await env.DB.prepare('SELECT id FROM gtg_sets WHERE program_id = ? AND deleted_at IS NULL').bind(PROGRAM_ID).all<{ id: string }>();
+    expect(live.results).toEqual([{ id: SET_A }]);
+  });
+
   it('accepts an overlapping answer pushed with the tombstone of the set that answered first, in either order', async () => {
     const deletedAt = '2026-10-02T00:00:00.000Z';
     for (const [n, tombstoneFirst] of [true, false].entries()) {

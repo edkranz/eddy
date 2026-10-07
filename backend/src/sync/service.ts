@@ -9,7 +9,7 @@ import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
 import { TemplateDoc } from '../shared/template-doc';
 import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
-import { findAnsweredPrompt } from './gtg-prompts';
+import { dropRacedAnswers, findAnsweredPrompt } from './gtg-prompts';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
@@ -212,7 +212,7 @@ export async function applyChanges(
       // Notifications §9.3: a new answer to a prompt that another set already answered (adaptive schedules can show
       // two devices different prompts for one slot until they sync).
       if (table === 'gtg_sets' && !cur) {
-        const answeredBy = await findAnsweredPrompt(db, userId, c.id, c.values, released);
+        const answeredBy = await findAnsweredPrompt(db, userId, c.id, c.values, { ignore: released });
         if (answeredBy) {
           rejected.push({ table, id: c.id, reason: `duplicate: prompt already answered by ${answeredBy}` });
           continue;
@@ -250,8 +250,25 @@ export async function applyChanges(
       }
     }
   }
+  const inserted = new Set(accepted.filter((a) => !a.exists).map((a) => a.c.id));
+  const raced = await dropRacedGtgAnswers(db, userId, written.filter((c) => c.table === 'gtg_sets' && inserted.has(c.id)));
+  for (const r of raced) rejected.push({ table: 'gtg_sets', id: r.id, reason: `duplicate: prompt already answered by ${r.answeredBy}` });
   await refreshActivityDuplicates(db, userId, written);
-  return { applied: written.length, rejected };
+  return { applied: written.length - raced.length, rejected };
+}
+
+/**
+ * Notifications §9.3: re-checks new GTG answers after the write (see dropRacedAnswers). The rows are already
+ * committed, so a failure is logged and does not fail the push; at worst a raced double answer stays, as before.
+ */
+async function dropRacedGtgAnswers(db: D1Database, userId: string, inserted: Candidate[]): Promise<{ id: string; answeredBy: string }[]> {
+  if (inserted.length === 0) return [];
+  try {
+    return await dropRacedAnswers(db, userId, inserted);
+  } catch (err) {
+    console.error('gtg prompt re-check failed', err);
+    return [];
+  }
 }
 
 /**
