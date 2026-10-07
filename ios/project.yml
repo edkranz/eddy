@@ -53,6 +53,14 @@ targets:
         NSCameraUsageDescription: "Eddy uses the camera to scan food barcodes."
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [au.eddy.app.refresh]
+        # Grey Ledger: JetBrains Mono (OFL 1.1), bundled from Shared/Fonts into the app and the widget extension.
+        UIAppFonts:
+          - JetBrainsMono-Light.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-SemiBold.ttf
+          - JetBrainsMono-Bold.ttf
+          - JetBrainsMono-ExtraBold.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_APP_BUNDLE_ID)
@@ -84,6 +92,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        UIAppFonts:
+          - JetBrainsMono-Light.ttf
+          - JetBrainsMono-Regular.ttf
+          - JetBrainsMono-Medium.ttf
+          - JetBrainsMono-SemiBold.ttf
+          - JetBrainsMono-Bold.ttf
+          - JetBrainsMono-ExtraBold.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(EDDY_WIDGETS_BUNDLE_ID)

@@ -17,7 +17,7 @@ struct AcknowledgementsTests {
     @Test func listsEveryBundledDataSource() {
         #expect(AcknowledgementsView.entries.map(\.name) == [
             "free-exercise-db", "ExerciseDB", "Australian Food Composition Database (AFCD)",
-            "Open Food Facts", "USDA FoodData Central", "MuscleMap",
+            "Open Food Facts", "USDA FoodData Central", "MuscleMap", "JetBrains Mono",
         ])
         let off = AcknowledgementsView.entries.first { $0.name == "Open Food Facts" }
         #expect(off?.detail.contains("Open Database License") == true)
@@ -30,5 +30,13 @@ struct AcknowledgementsTests {
         #expect(text.contains("Limitation of Data Statement: There are limitations associated with food composition databases."))
         #expect(text.contains("https://www.foodstandards.gov.au/science-data/monitoringnutrients/afcd/datauserlicenceagreement"))
         #expect(text.contains("may not be appropriate for use in other countries"))
+    }
+
+    /// OFL 1.1: the font's copyright notice and the licence travel with it.
+    @Test func jetBrainsMonoShipsTheOFL() throws {
+        let entry = try #require(AcknowledgementsView.entries.first { $0.name == "JetBrains Mono" })
+        let text = try #require(entry.license)
+        #expect(text.contains("Copyright 2020 The JetBrains Mono Project Authors"))
+        #expect(text.contains("SIL OPEN FONT LICENSE Version 1.1"))
     }
 }
