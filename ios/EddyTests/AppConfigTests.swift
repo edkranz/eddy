@@ -32,6 +32,12 @@ struct AppConfigTests {
         #expect(url([], ["EDDY_API_BASE_URL": "not a url"], debug: true, simulator: true) == local)
     }
 
+    @Test func agentSetupPageLivesOnTheAPIOrigin() {
+        #expect(AppConfig.agentSetupURL(base: URL(string: prod)!).absoluteString == "https://api.eddy.au/docs/mcp")
+        #expect(AppConfig.agentSetupURL(base: URL(string: "\(prod)/")!).absoluteString == "https://api.eddy.au/docs/mcp")
+        #expect(AppConfig.agentSetupURL().absoluteString == "\(local)/docs/mcp")
+    }
+
     @Test func devSignInIsOnlyOfferedInDebugSimulatorBuilds() {
         #expect(AppConfig.showsDevSignIn(isDebug: true, isSimulator: true))
         #expect(!AppConfig.showsDevSignIn(isDebug: true, isSimulator: false))

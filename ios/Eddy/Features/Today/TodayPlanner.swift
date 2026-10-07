@@ -33,18 +33,37 @@ enum TodayPlanner {
         return localDateString(shifted, timeZone: utc)
     }
 
+    /// The day's sessions (strength, runs and rest), one group per session, in start-time order: untimed sessions
+    /// last, ties in the order they were created. Plans of a kind this build doesn't know are left out.
     static func groups(on date: String, from plans: [PlannedWorkout]) -> [PlanGroup] {
         var order: [String] = []
         var buckets: [String: [PlannedWorkout]] = [:]
         let day = plans
-            .filter { $0.date == date && $0.deletedAt == nil }
+            .filter { $0.date == date && $0.deletedAt == nil && $0.kindValue != nil }
             .sorted { $0.createdAt < $1.createdAt }
         for plan in day {
             let key = plan.variantGroup ?? plan.id.uuidString
             if buckets[key] == nil { order.append(key) }
             buckets[key, default: []].append(plan)
         }
-        return order.map { PlanGroup(id: $0, variants: buckets[$0] ?? []) }
+        let groups = order.map { PlanGroup(id: $0, variants: buckets[$0] ?? []) }
+        let starts = groups.map { group in
+            group.variants.compactMap { $0.startTime.flatMap(NotificationScheduler.minutes(fromHHMM:)) }.min()
+        }
+        return groups.indices.sorted { a, b in
+            switch (starts[a], starts[b]) {
+            case let (x?, y?) where x != y: x < y
+            case (.some, nil): true
+            case (nil, .some): false
+            default: a < b
+            }
+        }.map { groups[$0] }
+    }
+
+    /// `date` has a live rest day (not deleted, not skipped). A rest day stands alone, so a skipped plan on that date
+    /// can't be restored (the server refuses it with `rest_conflict`).
+    static func hasLiveRestDay(on date: String, in plans: [PlannedWorkout]) -> Bool {
+        plans.contains { $0.date == date && $0.deletedAt == nil && $0.kindValue == .rest && $0.statusValue != .skipped }
     }
 
     /// A started or finished variant wins, then the user's last chosen profile, then the first plan.

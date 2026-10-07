@@ -7,6 +7,7 @@ import { APPLE_CALLBACK_PATH, appleWeb, appleWebConfigured, buildAppleAuthorizeU
 import { APPLE_NOT_CONFIGURED } from '../oauth/pages';
 import { mcpResource } from '../oauth/provider';
 import { findUserIdByAppleSub } from '../oauth/users';
+import { mcpDocsPage } from './mcp-docs';
 import { keysPage, signedOutPage, webHtml, webMessagePage } from './pages';
 import {
   clearWebSessionCookie, csrfMatches, csrfTokenFor, readCookie, signWebSession, verifyWebSession, WEB_SESSION_COOKIE,
@@ -75,9 +76,16 @@ webRoutes.get('/', async (c) => {
   return webHtml((nonce) => signedOutPage(nonce), 200, headers);
 });
 
+/** The public, client-agnostic MCP setup page. No session: anyone may read it. */
+webRoutes.get('/docs/mcp', (c) => {
+  const res = webHtml((nonce) => mcpDocsPage(nonce, mcpResource(c.env.PUBLIC_BASE_URL)));
+  res.headers.set('Cache-Control', 'public, max-age=300');
+  return res;
+});
+
 webRoutes.get('/web/login', async (c) => {
   if (!appleWebConfigured(c.env)) {
-    return message(APPLE_NOT_CONFIGURED, 'This Eddy server has no Sign in with Apple web credentials yet. Manage API keys in the Eddy app (Settings, Claude) instead.', 503);
+    return message(APPLE_NOT_CONFIGURED, 'This Eddy server has no Sign in with Apple web credentials yet. Manage API keys in the Eddy app (Settings, Agent) instead.', 503);
   }
   if (await currentSession(c)) return redirect('/', 302);
   const state = WEB_STATE_PREFIX + randomToken();
@@ -103,7 +111,7 @@ export async function webAppleCallback(c: WebContext): Promise<Response> {
   const code = url.searchParams.get('code');
   if (url.searchParams.get('error') || !code) return redirect('/', 303, headers);
   if (!appleWebConfigured(c.env)) {
-    return message(APPLE_NOT_CONFIGURED, 'Manage API keys in the Eddy app (Settings, Claude) instead.', 503, headers);
+    return message(APPLE_NOT_CONFIGURED, 'Manage API keys in the Eddy app (Settings, Agent) instead.', 503, headers);
   }
   let sub: string;
   try {

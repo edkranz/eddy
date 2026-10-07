@@ -198,7 +198,10 @@
       "doc",
       "engine_warnings",
       "start_time",
-      "remind_before_min"
+      "remind_before_min",
+      "kind",
+      "activity_id",
+      "match_locked"
     ],
     "json": [
       "doc",

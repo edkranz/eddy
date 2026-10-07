@@ -6,6 +6,8 @@ struct HistoryView: View {
            sort: \Workout.startedAt, order: .reverse)
     private var workouts: [Workout]
     @Query private var settings: [UserSettings]
+    /// Planned runs and rest days, for the calendar's ● and – markers (strength sessions show as logged workouts).
+    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil && $0.kind != "strength" }) private var kindPlans: [PlannedWorkout]
     @State private var month = Date.now
     @State private var selectedDay: Date?
 
@@ -44,6 +46,8 @@ struct HistoryView: View {
                 EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
                                       workoutDays: HistoryIndex.dayKeys(inMonth.map(\.startedAt), calendar: calendar),
+                                      planMarkers: HistoryIndex.planMarkers(kindPlans.map { ($0.date, $0.kindValue, $0.statusValue) },
+                                                                            month: month, calendar: calendar),
                                       calendar: calendar)
                 }
                 EddyListSection(sectionTitle(calendar)) {

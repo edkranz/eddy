@@ -24,7 +24,7 @@ export function consentPage(d: ConsentDescription, handle: string, devAuth: bool
     : '';
   const apple = appleConfigured
     ? ''
-    : `<p class="warn"><strong>${APPLE_NOT_CONFIGURED}.</strong> This Eddy server cannot sign you in on the web until its owner adds the Apple web credentials. To connect Claude Code now, create an API key in the Eddy app (Settings, Claude) instead.</p>`;
+    : `<p class="warn"><strong>${APPLE_NOT_CONFIGURED}.</strong> This Eddy server cannot sign you in on the web until its owner adds the Apple web credentials. To connect an agent now, create an API key in the Eddy app (Settings, Agent) instead.</p>`;
   const dev = devAuth
     ? '<fieldset><legend>Development sign-in</legend><label>Apple subject<input name="dev_sub" autocomplete="off"></label><p><button name="decision" value="approve" class="secondary">Dev sign-in</button></p></fieldset>'
     : '';

@@ -62,7 +62,7 @@ struct PlanSummaryRow: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Opens the plan and Claude's reasons")
+                        .accessibilityHint("Opens the plan and your agent's reasons")
                         .accessibilityIdentifier("planDetail")
                     } else {
                         Text(plan.name).eddyText(.title)
@@ -269,7 +269,8 @@ struct PlanGroupSections: View {
     let onSelectProfile: (UUID?) -> Void
     let onStart: (PlannedWorkout) -> Void
     let onSkip: (PlannedWorkout) -> Void
-    let onRestore: (PlannedWorkout) -> Void
+    /// nil hides Restore (the date has a rest day).
+    let onRestore: ((PlannedWorkout) -> Void)?
     var onEditTime: ((PlannedWorkout) -> Void)?
 
     @State private var selectedId: UUID?
@@ -312,7 +313,7 @@ struct PlanGroupSections: View {
                 profileName: profileName,
                 onStart: { onStart(plan) },
                 onSkip: { onSkip(plan) },
-                onRestore: { onRestore(plan) },
+                onRestore: onRestore.map { restore in { restore(plan) } },
                 onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) },
                 showsStatus: false,
                 showsRationale: false,

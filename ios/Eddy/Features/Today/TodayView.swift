@@ -52,6 +52,8 @@ struct TodayView: View {
             let timeZone = app.timeZone
             let preferredProfileId = groups.isEmpty ? nil : app.todaysProfileId()
             let showsGTG = hasGTGToday
+            // A skipped plan can't come back on a rest day (the server refuses it: `rest_conflict`).
+            let restDay = TodayPlanner.hasLiveRestDay(on: today, in: plans)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -65,26 +67,46 @@ struct TodayView: View {
                         .padding(.bottom, EddyLayout.cardGap)
                     if groups.isEmpty {
                         EddySection("Plan") {
-                            Text("No plan yet. Ask Claude, then pull to refresh.")
-                                .eddyText(.body)
-                                .foregroundStyle(.ink2)
-                                .accessibilityIdentifier("noPlanToday")
+                            AskAgentRow()
                         }
                     }
                     ForEach(groups) { group in
-                        PlanGroupSections(
-                            group: group,
-                            title: groups.count > 1 ? "Plan" : "Today's plan",
-                            preferredProfileId: preferredProfileId,
-                            exerciseNames: names,
-                            profileNames: profileNames,
-                            formatter: formatter,
-                            onSelectProfile: { app.pickTodaysProfile($0) },
-                            onStart: perform { try start($0) },
-                            onSkip: perform { try actions.skip($0) },
-                            onRestore: perform { actions.restore($0) },
-                            onEditTime: { timeTarget = $0 }
-                        )
+                        let title = groups.count > 1 ? "Plan" : "Today's plan"
+                        let first = group.variants[0]
+                        switch first.kindValue {
+                        case .rest:
+                            RestPlanCard(plan: first, title: title, gtgPaused: app.notificationPrefs.gtgPauseOnRestDays)
+                        case .run:
+                            RunPlanCardContainer(plan: first, plans: plans, timeZone: timeZone) { activity, candidates in
+                                RunPlanCard(
+                                    plan: first,
+                                    title: title,
+                                    activity: activity,
+                                    candidates: candidates,
+                                    units: formatter.system,
+                                    timeZone: timeZone,
+                                    onMarkDone: { perform { try actions.markRunDone($0) }(first) },
+                                    onSkip: { perform { try actions.skip($0) }(first) },
+                                    onRestore: restDay ? nil : { perform { try actions.restore($0) }(first) },
+                                    onLink: { run in perform { try actions.linkRun($0, to: run, timeZone: timeZone) }(first) },
+                                    onUnlink: { perform { try actions.unlinkRun($0) }(first) },
+                                    onEditTime: { timeTarget = first })
+                            }
+                        case .strength, nil:
+                            PlanGroupSections(
+                                group: group,
+                                title: title,
+                                preferredProfileId: preferredProfileId,
+                                exerciseNames: names,
+                                profileNames: profileNames,
+                                formatter: formatter,
+                                onSelectProfile: { app.pickTodaysProfile($0) },
+                                onStart: perform { try start($0) },
+                                onSkip: perform { try actions.skip($0) },
+                                onRestore: restDay ? nil : perform { try actions.restore($0) },
+                                onEditTime: { timeTarget = $0 }
+                            )
+                        }
                     }
                     if let suggestion = mobilitySuggestion {
                         EddySection("Stretch dose") {
@@ -247,6 +269,17 @@ enum TodayQueries {
                                                  timeZone: calendar.timeZone)
         return FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil && $0.date >= first },
                                                sortBy: [SortDescriptor(\.date)])
+    }
+
+    /// Live Health runs from the day before yesterday on (the same day-granular bound as `plans`, so every init builds
+    /// the same query).
+    static var runs: FetchDescriptor<ImportedActivity> {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let since = calendar.date(byAdding: .day, value: -2, to: today) ?? today
+        return FetchDescriptor<ImportedActivity>(
+            predicate: #Predicate { $0.deletedAt == nil && $0.type == "run" && $0.startedAt >= since },
+            sortBy: [SortDescriptor(\.startedAt)])
     }
 
     static var recent: FetchDescriptor<Workout> {

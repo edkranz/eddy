@@ -13,6 +13,8 @@ export interface SyncTableDef {
    * same hk_uuid is imported again under a new id.
    */
   naturalKeyLiveOnly?: boolean;
+  /** Values server-side writes (writeSyncedRows) store for a NOT NULL column the row leaves out or sets to null. */
+  defaults?: Readonly<Record<string, unknown>>;
 }
 
 export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
@@ -80,9 +82,13 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings',
       // Notifications: local 'HH:MM' start and minutes-before reminder (migration 0014).
       'start_time', 'remind_before_min',
+      // Rest days and planned runs (migration 0016): 'strength' | 'run' | 'rest'; a run's matched activities.id (or
+      // null); match_locked 0/1 (an INTEGER on the wire, not a bool: 1 = the user linked or unlinked by hand).
+      'kind', 'activity_id', 'match_locked',
     ],
     json: ['doc', 'engine_warnings'],
     bool: [],
+    defaults: { kind: 'strength', match_locked: 0 },
   },
   // M5
   user_skill_goals: {
@@ -154,7 +160,8 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * leaves the server value unchanged (contracts §12.5). Remove an entry here, then run `pnpm sync-tables:export`, in the
  * same change that adds the column to the iOS model.
  */
-export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {};
+export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
+};
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */
 export function iosSyncContract(): Record<string, { columns: readonly string[]; json: readonly string[]; bool: readonly string[] }> {

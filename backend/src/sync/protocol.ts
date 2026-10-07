@@ -7,6 +7,11 @@ export const SyncChange = z.object({ table: z.string().min(1), row: z.record(z.s
 export const SyncRequest = z.object({
   cursor: z.number().int().min(0),
   changes: z.array(SyncChange).max(MAX_PUSH),
+  /**
+   * The client's sync contract version (iOS SyncEngine.contractVersion). Absent = 3, the last version before clients
+   * sent it. From 4 the pull includes run and rest plans (rest days and planned runs §3.1).
+   */
+  contract: z.number().int().min(0).optional(),
 });
 export const Rejection = z.object({ table: z.string(), id: z.string(), reason: z.string() });
 export const SyncResponse = z.object({

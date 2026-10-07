@@ -5,7 +5,7 @@ import { TemplateDoc } from '../shared/template-doc';
 import { loadPlanSettings } from './settings';
 
 /**
- * Planned sessions (status planned|started) on date−1..date+1 for the interference rule, excluding `excludeId` and
+ * Planned strength sessions (status planned|started) on date−1..date+1 for the interference rule, excluding `excludeId` and
  * alternatives in the same variant group (only one variant of a day is ever done). Each `at` is its date at its own
  * start_time, else at preferred_training_time. With `now`, days before today are skipped and no session is placed before `now`
  * (like M4's projection of earlier plans).
@@ -25,7 +25,7 @@ export async function loadOtherPlanned(
   const { results } = await db
     .prepare(
       `SELECT id, date, start_time, doc FROM planned_workouts
-        WHERE user_id = ? AND deleted_at IS NULL AND status IN ('planned', 'started')
+        WHERE user_id = ? AND deleted_at IS NULL AND status IN ('planned', 'started') AND kind = 'strength'
           AND date >= ? AND date <= ? AND id <> ?
           AND (? IS NULL OR variant_group IS NULL OR variant_group <> ?)
         ORDER BY date, created_at`,

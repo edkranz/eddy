@@ -170,7 +170,14 @@ function checkSets(path: string, sets: SetInput[], exercise: CatalogExercise, er
 }
 
 async function requirePlan(db: D1Database, userId: string, id: string): Promise<WireRow> {
-  return requireLiveRow(db, userId, 'planned_workouts', id, `planned workout '${id}' not found; call get_planned_workouts(from, to) to list plan ids`);
+  const plan = await requireLiveRow(db, userId, 'planned_workouts', id, `planned workout '${id}' not found; call get_planned_workouts(from, to) to list plan ids`);
+  const kind = (plan.kind as string | null) ?? 'strength';
+  if (kind !== 'strength') {
+    throw new ApiError(400, 'bad_request', kind === 'run'
+      ? `planned workout '${id}' is a run: runs are not logged as workouts. It is marked done when the user's Apple Health run on that date syncs, or by the user in the app. Omit planned_workout_id.`
+      : `planned workout '${id}' is a rest day; omit planned_workout_id`);
+  }
+  return plan;
 }
 
 async function requireRoutine(db: D1Database, userId: string, id: string): Promise<void> {

@@ -12,7 +12,7 @@ enum NotificationPermissionReason: String, Sendable, Identifiable {
         switch self {
         case .workout: "Eddy tells you when your rest is over, even with the phone locked."
         case .gtgProgram: "Grease-the-groove prompts arrive as notifications you log from the lock screen."
-        case .reminder: "Claude set a reminder for a planned workout. Eddy needs notifications to send it."
+        case .reminder: "Your agent set a reminder for a planned workout. Eddy needs notifications to send it."
         case .settings: "Eddy sends rest alerts, workout reminders and grease-the-groove prompts."
         }
     }

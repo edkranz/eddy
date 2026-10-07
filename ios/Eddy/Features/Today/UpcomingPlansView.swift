@@ -17,12 +17,22 @@ struct UpcomingPlansView: View {
                     ForEach(day.groups) { group in
                         ForEach(group.variants) { plan in
                             NavigationLink {
-                                PlanDetailView(plan: plan, exerciseNames: exerciseNames,
-                                               profileName: plan.equipmentProfileId.flatMap { profileNames[$0] }, formatter: formatter)
+                                if plan.kindValue == .strength {
+                                    PlanDetailView(plan: plan, exerciseNames: exerciseNames,
+                                                   profileName: plan.equipmentProfileId.flatMap { profileNames[$0] }, formatter: formatter)
+                                } else {
+                                    PlanKindDetailView(plan: plan, units: formatter.system)
+                                }
                             } label: {
                                 HStack(alignment: .firstTextBaseline) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(plan.name).eddyText(.body, weight: .semibold)
+                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                            // ● a run, – a rest day (the History calendar's markers).
+                                            if let glyph = PlanKindMarker.glyph(plan.kindValue) {
+                                                Text(glyph).eddyText(.body, weight: .semibold).accessibilityHidden(true)
+                                            }
+                                            Text(PlanKindMarker.title(plan)).eddyText(.body, weight: .semibold)
+                                        }
                                         if let profile = plan.equipmentProfileId.flatMap({ profileNames[$0] }) {
                                             Text(profile).eddyText(.caption).foregroundStyle(.ink2)
                                         }
@@ -34,7 +44,11 @@ struct UpcomingPlansView: View {
                                             .accessibilityElement(children: .ignore)
                                             .accessibilityLabel("\(plan.warnings.count) warnings")
                                     }
-                                    StatusBadge(status: plan.statusValue)
+                                    if plan.kindValue == .rest, plan.statusValue != .skipped {
+                                        EddyStatusTag(text: "Rest", tone: .outlined).accessibilityLabel("Rest day")
+                                    } else {
+                                        StatusBadge(status: plan.statusValue)
+                                    }
                                 }
                                 .padding(.vertical, 4)
                             }

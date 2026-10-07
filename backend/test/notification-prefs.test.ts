@@ -21,6 +21,7 @@ const DEFAULTS = {
     enabled: true, live_activity: true, show_progress: true, pause_before_sessions: true, pause_lead_h: 4, resume_after_h: 2,
     fatigue_hold_all_day: true, notify_pauses: false, snooze_min: 15, horizon_h: 72,
     default_window: { start: '09:00', end: '17:00', interval_min: 60 },
+    pause_on_rest_days: false,
   },
 };
 
@@ -89,6 +90,17 @@ describe('NotificationPrefs', () => {
     const reset = applyNotificationPatch(off, NotificationPrefsPatch.parse({ live_workout: { personal_records: null } }));
     expect(reset.live_workout.personal_records).toBe(true);
     expect(validNotificationsColumn({ live_workout: { personal_records: 1 } })).toBe(false);
+  });
+
+  it('has gtg.pause_on_rest_days, off by default, settable, resettable and keeping unknown GTG keys', () => {
+    expect(resolveNotificationPrefs(null).gtg.pause_on_rest_days).toBe(false);
+    expect(resolveNotificationPrefs({ gtg: { pause_on_rest_days: 'yes' } }).gtg.pause_on_rest_days).toBe(false);
+    const on = applyNotificationPatch({ gtg: { future_flag: 1 } }, NotificationPrefsPatch.parse({ gtg: { pause_on_rest_days: true } }));
+    expect(on.gtg).toMatchObject({ pause_on_rest_days: true, pause_lead_h: 4, future_flag: 1 });
+    const reset = applyNotificationPatch(on, NotificationPrefsPatch.parse({ gtg: { pause_on_rest_days: null } }));
+    expect(reset.gtg.pause_on_rest_days).toBe(false);
+    expect(validNotificationsColumn({ gtg: { pause_on_rest_days: true } })).toBe(true);
+    expect(validNotificationsColumn({ gtg: { pause_on_rest_days: 1 } })).toBe(false);
   });
 
   it('rejects unknown patch keys and out-of-range values', () => {

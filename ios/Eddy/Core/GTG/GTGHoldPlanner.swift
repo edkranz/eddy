@@ -16,9 +16,10 @@ struct GTGHoldPlan: Equatable, Sendable {
 }
 
 extension PlannedWorkout {
-    /// The hold planner's view of this plan, or nil when it is not `planned` or has no start time.
+    /// The hold planner's view of this plan, or nil when it is not `planned`, has no start time or is not a strength
+    /// session (rest-and-run spec §5: runs hold nothing; running isn't in the GTG muscle set).
     var holdPlan: GTGHoldPlan? {
-        guard statusValue == .planned, let startTime else { return nil }
+        guard statusValue == .planned, kindValue == .strength, let startTime else { return nil }
         let main = (templateDoc?.blocks ?? []).filter { $0.kind == .main }
             .flatMap { $0.items.filter { $0.sets.contains { $0.type != .warmup } }.map(\.exerciseId) }
         let fatigue = Set(warnings.filter { $0.code == "gtg_fatigue" }.compactMap(\.exerciseId))

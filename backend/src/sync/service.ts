@@ -8,9 +8,11 @@ import { toJsonColumn } from '../lib/json';
 import { toIso } from '../lib/time';
 import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
+import { isValidPlanDoc, PLAN_KINDS, type PlanKind } from '../shared/plan-docs';
 import { TemplateDoc } from '../shared/template-doc';
 import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
 import { dropRacedAnswers, findAnsweredPrompt } from './gtg-prompts';
+import { checkPlannedRows, PLAN_KIND_CONTRACT, reconcileAfterPush } from './plans';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
@@ -46,9 +48,25 @@ function validGtgSchedule(row: Record<string, unknown>): string | null {
   return typeof m === 'number' && Number.isInteger(m) && m >= GTG_MIN_SPACING.min && m <= GTG_MIN_SPACING.max
     ? null : 'invalid_min_spacing';
 }
+/**
+ * Rest days and planned runs §3: kind is one of PLAN_KINDS, match_locked 0/1, activity_id a string, and a doc pushed
+ * with its kind must fit that kind. A doc pushed without kind (older builds) is checked against the stored kind by
+ * checkPlannedRows. A null kind or match_locked means "not sent" (encode drops them).
+ */
+function validPlanRow(row: Record<string, unknown>): string | null {
+  const kind = row.kind ?? null;
+  if (kind !== null && !(PLAN_KINDS as readonly unknown[]).includes(kind)) return 'invalid_kind';
+  const locked = row.match_locked ?? null;
+  if (locked !== null && ![0, 1, true, false].includes(locked as number | boolean)) return 'invalid_match_locked';
+  if ('activity_id' in row && row.activity_id !== null && typeof row.activity_id !== 'string') return 'invalid_activity';
+  if (!('doc' in row)) return null;
+  // Without a kind, checkPlannedRows checks the doc against the stored kind (strength for a new row).
+  const fits = kind === null ? PLAN_KINDS.some((k) => isValidPlanDoc(k, row.doc)) : isValidPlanDoc(kind as PlanKind, row.doc);
+  return fits ? null : 'invalid_doc';
+}
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
   routines: validDoc,
-  planned_workouts: (row) => validDoc(row) ?? validPlanTime(row),
+  planned_workouts: (row) => validPlanRow(row) ?? validPlanTime(row),
   user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
   gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) : 'invalid_paused_until',
   gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
@@ -113,6 +131,10 @@ function encode(userId: string, change: SyncChange): Encoded {
   if (change.table === 'planned_workouts' && values.get('start_time') === null && !values.has('remind_before_min')) {
     values.set('remind_before_min', null);
   }
+  // Both columns are NOT NULL with defaults: a null from a build that does not model them yet keeps the stored value.
+  if (change.table === 'planned_workouts') {
+    for (const col of ['kind', 'match_locked']) if (values.get(col) === null) values.delete(col);
+  }
   values.set('user_id', userId);
   values.set('created_at', createdAt);
   values.set('updated_at', updatedAt);
@@ -164,11 +186,13 @@ function writeStatement(db: D1Database, c: Candidate, exists: boolean, userId: s
 /**
  * Applies pushed rows with last-writer-wins on updated_at (contracts §5 rules 1–5).
  * Rows that lose LWW are skipped silently; rows that break a rule are returned in `rejected`.
+ * `contract` is the client's sync contract version (SyncRequest.contract, absent = 3).
  */
 export async function applyChanges(
   db: D1Database,
   userId: string,
   changes: SyncChange[],
+  opts: { contract?: number } = {},
 ): Promise<{ applied: number; rejected: Rejection[] }> {
   const rejected: Rejection[] = [];
   // Last occurrence of the same (table, id) in one request wins, unless an earlier one is newer.
@@ -187,7 +211,9 @@ export async function applyChanges(
   const accepted: { c: Candidate; exists: boolean }[] = [];
   const byTable = new Map<string, Candidate[]>();
   for (const c of byKey.values()) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
-  for (const [table, list] of byTable) {
+  // Plans go last: a plan may link to an activity pushed with it (rest days and planned runs §6).
+  const tables = [...byTable].sort(([a], [b]) => Number(a === 'planned_workouts') - Number(b === 'planned_workouts'));
+  for (const [table, list] of tables) {
     const existing = await loadExisting(db, table, list.map((c) => c.id));
     // Tombstones in this push that win LWW release their row's key and prompt: a set the user deleted offline must not
     // block the set logged in its place. They are written before the other rows (below), so the unique index agrees.
@@ -199,6 +225,14 @@ export async function applyChanges(
     const def = list[0]!.def;
     const keyed = def.naturalKey ? list.map((c) => ({ ...Object.fromEntries(c.values), id: c.id })) : [];
     const stored = await findNaturalKeyConflicts(db, table, def, userId, keyed, released);
+    // Rest days and planned runs §3.4, §6: kind, doc, variant_group, activity_id and rest exclusivity, checked against
+    // the stored rows and the activities this push writes.
+    const planIssues = table === 'planned_workouts'
+      ? await checkPlannedRows(db, userId, list, {
+        contract: opts.contract ?? 3,
+        activities: accepted.filter((a) => a.c.table === 'activities').map((a) => a.c),
+      })
+      : new Map<string, string>();
     const claimed = new Map<string, string>();
     for (const c of list) {
       const cur = existing.get(c.id);
@@ -226,6 +260,11 @@ export async function applyChanges(
         }
       }
       if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
+      const planIssue = planIssues.get(c.id);
+      if (planIssue) {
+        rejected.push({ table, id: c.id, reason: planIssue });
+        continue;
+      }
       accepted.push({ c, exists: cur !== undefined });
     }
   }
@@ -261,6 +300,7 @@ export async function applyChanges(
   const raced = await dropRacedGtgAnswers(db, userId, written.filter((c) => c.table === 'gtg_sets' && inserted.has(c.id)));
   for (const r of raced) rejected.push({ table: 'gtg_sets', id: r.id, reason: `duplicate: prompt already answered by ${r.answeredBy}` });
   await refreshActivityDuplicates(db, userId, written);
+  await reconcileAfterPush(db, userId, written);
   return { applied: written.length - raced.length, rejected };
 }
 
@@ -312,12 +352,17 @@ async function refreshActivityDuplicates(db: D1Database, userId: string, written
   }
 }
 
-/** Returns the user's rows with server_seq > cursor across all synced tables, oldest first. */
+/**
+ * Returns the user's rows with server_seq > cursor across all synced tables, oldest first. `contract` is the client's
+ * sync contract version (SyncRequest.contract, absent = 3): below PLAN_KIND_CONTRACT, run and rest plans are left out,
+ * since those builds decode every plan doc as a TemplateDoc. The cursor still moves past them.
+ */
 export async function pullChanges(
   db: D1Database,
   userId: string,
   cursor: number,
   limit: number = MAX_PULL,
+  contract: number = 3,
 ): Promise<{ cursor: number; has_more: boolean; changes: SyncChange[] }> {
   const merged: { seq: number; change: SyncChange }[] = [];
   for (const [table, def] of Object.entries(SYNC_TABLES)) {
@@ -332,6 +377,8 @@ export async function pullChanges(
   return {
     cursor: page.length > 0 ? page[page.length - 1]!.seq : cursor,
     has_more: merged.length > limit,
-    changes: page.map((p) => p.change),
+    changes: page
+      .map((p) => p.change)
+      .filter((c) => contract >= PLAN_KIND_CONTRACT || c.table !== 'planned_workouts' || (c.row.kind ?? 'strength') === 'strength'),
   };
 }
