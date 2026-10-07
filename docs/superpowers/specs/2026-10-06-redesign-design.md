@@ -306,7 +306,7 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 
 ### 7.11 Status tag and warnings
 - Status tag: inverse, `micro`, 2 × 6 padding: PLANNED, IN PROGRESS, DONE, SKIPPED. Skipped uses an outline instead of
-  inverse.
+  inverse; Done takes the ticked checkbox's `check` fill with `checkMark` text (§7.3), so a finished plan reads green.
 - Warnings: `body` `ink` with a leading `!` in a 1 pt square (14 pt, growing with Dynamic Type). No orange.
 
 ### 7.12 Live Activities (`ios/EddyWidgets`, from the notifications branch)

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A plan's status as a Grey Ledger tag: PLANNED, IN PROGRESS and DONE are inverse; SKIPPED is outlined.
+/// A plan's status as a Grey Ledger tag: PLANNED and IN PROGRESS are inverse, DONE is the checkbox's green, SKIPPED is
+/// outlined.
 struct StatusBadge: View {
     let status: PlannedWorkoutStatus
 
@@ -14,7 +15,7 @@ struct StatusBadge: View {
     }
 
     var body: some View {
-        EddyStatusTag(text: Self.text(status), outlined: status == .skipped)
+        EddyStatusTag(text: Self.text(status), outlined: status == .skipped, checked: status == .done)
             .accessibilityLabel(Self.text(status))
     }
 }

@@ -676,10 +676,12 @@ struct EddySummaryGrid: View {
 
 // MARK: - Status tag and warnings (§7.11)
 
-/// PLANNED, IN PROGRESS, DONE: inverse `micro`. SKIPPED: outlined.
+/// PLANNED, IN PROGRESS: inverse `micro`. DONE (`checked`): `check` green. SKIPPED: outlined.
 struct EddyStatusTag: View {
     let text: String
     var outlined = false
+    /// Done: the ticked checkbox's `check` green with `checkMark` text.
+    var checked = false
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
@@ -688,12 +690,12 @@ struct EddyStatusTag: View {
             .lineLimit(1)
             .padding(.vertical, 2)
             .padding(.horizontal, 6)
-            .foregroundStyle(outlined ? palette.ink : palette.inverseFg)
+            .foregroundStyle(outlined ? palette.ink : checked ? palette.checkMark : palette.inverseFg)
             .background {
                 if outlined {
                     Rectangle().strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
                 } else {
-                    Rectangle().fill(palette.inverseBg)
+                    Rectangle().fill(checked ? palette.check : palette.inverseBg)
                 }
             }
     }
@@ -828,7 +830,7 @@ private struct EddyComponentsPreview: View {
                         EddyButton("Start") {}
                         EddyButton("Skip", kind: .secondary) {}
                     }
-                }, trailing: { EddyStatusTag(text: "Planned") })
+                }, trailing: { HStack { EddyStatusTag(text: "Planned"); EddyStatusTag(text: "Done", checked: true) } })
                 EddySection("Gauges") {
                     EddyGauge(percent: 52)
                     EddyGauge(percent: 52, fill: EddyPalette.book.recoveryColor(for: 52), showsTarget: true)
