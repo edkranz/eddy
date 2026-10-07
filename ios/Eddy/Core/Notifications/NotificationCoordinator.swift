@@ -46,6 +46,9 @@ final class NotificationCoordinator {
         return (row?.notificationPrefs ?? NotificationPrefs(), row.flatMap { TimeZone(identifier: $0.timezone) } ?? .current)
     }
 
+    /// Later than any plan's date (local dates compare as strings).
+    private static let lastDate = "9999-12-31"
+
     /// Live plans dated `from`...`to` (local dates compare as strings).
     private func liveRows(from: String, to: String) -> [PlannedWorkout] {
         let rows = (try? context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
@@ -136,13 +139,13 @@ final class NotificationCoordinator {
     // MARK: Plan ready
 
     /// After every sync pull (foreground or background refresh): announces Claude plans for today or tomorrow that are
-    /// new or changed (spec §8.4), unless the app is open. Always stores the new snapshot.
+    /// new or changed (spec §8.4), unless the app is open. Always stores the new snapshot, of every plan from today on:
+    /// a plan written days ahead is then already known when it rolls into tomorrow, and isn't announced at midnight.
     func detectPlanReady(now: Date = .now) async {
         let (prefs, timeZone) = settings()
         let today = TodayPlanner.localDateString(now, timeZone: timeZone)
-        let tomorrow = TodayPlanner.addDays(today, 1)
-        let rows = liveRows(from: today, to: tomorrow)
-        let plans = reminderPlans(from: today, to: tomorrow)
+        let rows = liveRows(from: today, to: Self.lastDate)
+        let plans = reminderPlans(from: today, to: Self.lastDate)
         let after = PlanReadyDetector.snapshot(
             of: plans,
             updatedAt: Dictionary(rows.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { first, _ in first }),

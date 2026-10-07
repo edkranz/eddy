@@ -887,10 +887,12 @@ launches the app in the background when needed, so no App Group store is require
 
 **Plan ready** (`PlanReadyDetector`, pure).
 
-- After every sync pull (in the foreground or during background refresh), it compares today's and tomorrow's
-  `planned_workouts` snapshot (`id → updatedAt, createdBy, status, startTime, content`) with the last one, stored
-  in UserDefaults. `content` is a SHA-256 fingerprint of the plan's name and doc (keys sorted).
-- A Claude plan with status `planned` that is new, or whose content changed, produces **one** notification
+- After every sync pull (in the foreground or during background refresh), it compares a snapshot of every
+  `planned_workouts` row dated today or later (`id → updatedAt, createdBy, status, startTime, content`) with the last
+  one, stored in UserDefaults. `content` is a SHA-256 fingerprint of the plan's name and doc (keys sorted). The
+  snapshot reaches past tomorrow so that a plan written days ahead is already known when it rolls into tomorrow at
+  midnight, and is not announced as new then.
+- A Claude plan for today or tomorrow with status `planned` that is new, or whose content changed, produces **one** notification
   (`plan.ready.<plan id>`; sending it again replaces it). A time, reminder or status edit alone (often the user's own,
   from another device) is not news and sends nothing; neither does a snapshot stored by an earlier build.
 - Nothing is sent when the plan's own reminder fires within 15 minutes, or when the app is in the foreground.

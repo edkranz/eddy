@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import UserNotifications
 
-/// What the detector remembers about each of today's and tomorrow's plans between syncs.
+/// What the detector remembers about each plan from today on between syncs.
 struct PlanReadyEntry: Codable, Equatable, Sendable {
     let updatedAt: Date
     let createdBy: String
@@ -18,8 +18,8 @@ struct PlanReadyEvent: Equatable, Sendable {
     let body: String
 }
 
-/// "Plan ready" (notifications spec §8.4): after a sync pull, compares today's and tomorrow's plans with the last
-/// snapshot and announces a Claude plan that is new or materially changed. Pure apart from `content`.
+/// "Plan ready" (notifications spec §8.4): after a sync pull, compares the plans with the last snapshot and announces
+/// a Claude plan for today or tomorrow that is new or materially changed. Pure apart from `content`.
 enum PlanReadyDetector {
     /// No "plan ready" when the plan's own reminder fires this soon anyway.
     static let reminderOverlap: TimeInterval = 15 * 60
