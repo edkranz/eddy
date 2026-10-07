@@ -34,8 +34,18 @@ struct NotificationLifecycleModifier: ViewModifier {
         }
     }
 
-    private var settingsSignature: [String] {
-        settings.map { "\($0.timezone)|\($0.notifications.hashValue)" }
+    private var settingsSignature: [String] { Self.settingsSignature(settings) }
+
+    /// The time zone and the whole prefs object, keys sorted (so a re-encoded but equal object compares equal). Not
+    /// `Data.hashValue`: Foundation hashes only a `Data`'s length and first 80 bytes, and the prefs run to ~600.
+    static func settingsSignature(_ settings: [UserSettings]) -> [String] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return settings.map {
+            let canonical = (try? JSONDecoder().decode(JSONValue.self, from: $0.notifications)).flatMap { try? encoder.encode($0) }
+                ?? $0.notifications
+            return "\($0.timezone)|" + String(decoding: canonical, as: UTF8.self)
+        }
     }
 
     func body(content: Content) -> some View {
