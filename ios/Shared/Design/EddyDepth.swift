@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Ledger depth (docs/superpowers/specs/2026-10-06-redesign-design.md §13): the paper sits one step deeper, sections are
+// Ledger depth (docs/superpowers/specs/2026-10-06-redesign-design.md §14): the paper sits one step deeper, sections are
 // lighter cards with a 1 pt edge, a 1 pt print edge and one soft shadow, and everything pressable is a "key" with a
 // hard offset print shadow. Shared with the widget extension, so only API both have.
 

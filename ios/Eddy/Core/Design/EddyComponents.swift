@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-// Grey Ledger components (spec §7) with the Ledger depth pass (§13): sections are cards on a deeper paper, pressable
+// Grey Ledger components (spec §7) with the Ledger depth pass (§14): sections are cards on a deeper paper, pressable
 // things are keys with a hard offset print shadow. Corners stay square-ish (≤ 4 pt); every shadow is static.
 
 extension EnvironmentValues {
@@ -685,6 +685,8 @@ struct EddyListHeader: View {
         }
         .padding(.top, 10)
         .padding(.bottom, 2)
+        // Full width, so a pinned header's paper covers the rows scrolling under it.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .eddyHeaderBackground()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

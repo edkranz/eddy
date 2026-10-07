@@ -69,7 +69,7 @@ struct AppearanceTests {
 }
 
 struct PaletteTokenTests {
-    /// The spec's token table (§3, with §13's deeper papers), exactly.
+    /// The spec's token table (§3, with §14's deeper papers), exactly.
     @Test func tokensMatchTheSpec() {
         let book = EddyPalette.book.tokens
         #expect(book.paper.hex == 0xE8DFCC && book.ink.hex == 0x2A2018 && book.ink2.hex == 0x65584A)
@@ -139,7 +139,7 @@ struct PaletteTokenTests {
     }
 }
 
-/// Ledger depth (§13): every theme defines a card sheet, its edges, a shadow and the key shadows; text stays AA on
+/// Ledger depth (§14): every theme defines a card sheet, its edges, a shadow and the key shadows; text stays AA on
 /// every surface it is drawn on.
 struct DepthTokenTests {
     private let themes = [EddyPalette.book, .light, .dark]
