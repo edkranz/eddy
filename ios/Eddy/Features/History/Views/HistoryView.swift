@@ -13,14 +13,16 @@ struct HistoryView: View {
         EddyCalendar.calendar(timeZoneId: settings.first?.timezone ?? EddyCalendar.defaultTimeZoneId)
     }
 
-    private var visible: [Workout] {
+    /// `calendar` is built once per body and passed in: as a computed property it was rebuilt for every workout the
+    /// filter visited.
+    private func visible(_ calendar: Calendar) -> [Workout] {
         if let selectedDay {
             return workouts.filter { calendar.isDate($0.startedAt, inSameDayAs: selectedDay) }
         }
         return workouts.filter { calendar.isDate($0.startedAt, equalTo: month, toGranularity: .month) }
     }
 
-    private var sectionTitle: String {
+    private func sectionTitle(_ calendar: Calendar) -> String {
         if let selectedDay {
             return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
         }
@@ -28,6 +30,8 @@ struct HistoryView: View {
     }
 
     var body: some View {
+        let calendar = self.calendar
+        let shown = visible(calendar)
         NavigationStack {
             List {
                 EddyListSection {
@@ -42,11 +46,11 @@ struct HistoryView: View {
                                       workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
                                       calendar: calendar)
                 }
-                EddyListSection(sectionTitle) {
-                    if visible.isEmpty {
+                EddyListSection(sectionTitle(calendar)) {
+                    if shown.isEmpty {
                         Text("No workouts logged.").foregroundStyle(.ink2)
                     }
-                    ForEach(visible) { workout in
+                    ForEach(shown) { workout in
                         NavigationLink(value: workout.id) {
                             WorkoutRow(workout: workout, timeZone: calendar.timeZone)
                         }
