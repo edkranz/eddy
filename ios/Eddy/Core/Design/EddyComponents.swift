@@ -188,7 +188,10 @@ struct EddyButton: View {
             Text(Self.bracketed(title, size: size))
         }
         .buttonStyle(EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth))
+        // Its own element, so the label isn't resolved under the style's uppercase text case ("ADD" read as letters).
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
     }
 
     static func bracketed(_ title: String, size: EddyButtonSize = .regular) -> String {

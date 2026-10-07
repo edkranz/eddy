@@ -25,10 +25,10 @@ final class ListRowButtonsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-train"].waitForExistence(timeout: 10))
         app.buttons["tab-train"].tap()
         app.buttons["Mobility"].tap()
-        let add = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Add to my routines")).firstMatch
+        let add = app.buttons.matching(NSPredicate(format: "label == %@", "Add to my routines")).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
-        let added = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "In my routines")).firstMatch
+        let added = app.buttons.matching(NSPredicate(format: "label == %@", "In my routines")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["tab-train"].isHittable, "the guided player opened too")
     }
