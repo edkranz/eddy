@@ -9,21 +9,24 @@ import WidgetKit
 struct GTGDayLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GTGDayAttributes.self) { context in
-            GTGDayLockScreenView(now: GTGDayActivityNow.make(context.state, isStale: context.isStale),
-                                 timeZone: TimeZone(identifier: context.attributes.timezone) ?? .current)
-                .padding(16)
+            LiveActivityLockScreen {
+                GTGDayLockScreenView(now: GTGDayActivityNow.make(context.state, isStale: context.isStale),
+                                     timeZone: TimeZone(identifier: context.attributes.timezone) ?? .current)
+                    .padding(16)
+            }
         } dynamicIsland: { context in
             let now = GTGDayActivityNow.make(context.state, isStale: context.isStale)
             let timeZone = TimeZone(identifier: context.attributes.timezone) ?? .current
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    ActivityEyebrow("GREASE THE GROOVE").padding(.leading, 4)
+                    ActivityEyebrow("Grease the groove").padding(.leading, 4).islandStyle()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     GTGCountdown(status: now.status)
-                        .font(.title3.monospacedDigit().weight(.semibold))
-                        .frame(maxWidth: 96, alignment: .trailing)
+                        .font(.eddy(.headline, weight: .bold))
+                        .frame(maxWidth: 110, alignment: .trailing)
                         .padding(.trailing, 4)
+                        .islandStyle()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -31,17 +34,21 @@ struct GTGDayLiveActivity: Widget {
                         GTGRows(now: now, tickSide: 44)
                     }
                     .padding(.horizontal, 4)
+                    .islandStyle()
                 }
             } compactLeading: {
-                Image(systemName: Self.symbol(now.status))
+                Image(systemName: Self.symbol(now.status)).islandStyle()
             } compactTrailing: {
-                if now.countdownTo != nil {
-                    GTGCountdown(status: now.status).monospacedDigit().frame(maxWidth: 44)
-                } else if let first = context.state.programs.first {
-                    Text("\(first.setsToday)").monospacedDigit()
+                Group {
+                    if now.countdownTo != nil {
+                        GTGCountdown(status: now.status).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
+                    } else if let first = context.state.programs.first {
+                        Text("\(first.setsToday)").font(.eddy(.caption, weight: .bold))
+                    }
                 }
+                .islandStyle()
             } minimal: {
-                Image(systemName: Self.symbol(now.status))
+                Image(systemName: Self.symbol(now.status)).islandStyle()
             }
         }
     }
@@ -81,13 +88,13 @@ private struct GTGStatusLine: View {
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         switch status {
         case .next(let date):
-            ActivityEyebrow("NEXT PROMPT \(date.formatted(style))")
+            ActivityEyebrow("Next prompt \(date.formatted(style))")
         case .due:
-            ActivityEyebrow("PROMPT DUE")
+            ActivityEyebrow("Prompt due")
         case .held(let until, let reason):
-            ActivityEyebrow("HELD UNTIL \(until.formatted(style))" + (reason.map { " · \($0)" } ?? ""))
+            ActivityEyebrow("Held until \(until.formatted(style))" + (reason.map { " · \($0)" } ?? ""))
         case .finished(let summary):
-            Text(summary).font(.subheadline.monospaced())
+            Text(summary).font(.eddy(.body))
         case .none:
             EmptyView()
         }
@@ -104,8 +111,8 @@ private struct GTGRows: View {
             ForEach(now.rows) { row in
                 HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name).font(.headline).lineLimit(1)
-                        Text(row.progress).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(row.name).font(.eddy(.headline)).lineLimit(1)
+                        Text(row.progress).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                     }
                     Spacer(minLength: 4)
                     if now.showsTicks {
@@ -128,9 +135,9 @@ private struct GTGDayLockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                ActivityEyebrow("GREASE THE GROOVE")
+                ActivityEyebrow("Grease the groove")
                 Spacer()
-                GTGCountdown(status: now.status).font(.title3.monospacedDigit().weight(.semibold))
+                GTGCountdown(status: now.status).font(.eddy(.countdown))
             }
             GTGStatusLine(status: now.status, timeZone: timeZone)
             // One program gets the big tick; more share the space.

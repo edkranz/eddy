@@ -11,8 +11,10 @@ import WidgetKit
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
-            WorkoutLockScreenView(context: context)
-                .padding(16)
+            LiveActivityLockScreen {
+                WorkoutLockScreenView(context: context)
+                    .padding(16)
+            }
         } dynamicIsland: { context in
             let now = WorkoutActivityNow.make(context.state, isStale: context.isStale)
             let workoutId = context.attributes.workoutId
@@ -20,24 +22,26 @@ struct WorkoutLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         ActivityEyebrow(now.eyebrow)
-                        Text(now.title).font(.headline).lineLimit(1)
+                        Text(now.title).font(.eddy(.headline)).lineLimit(1)
                     }
                     .padding(.leading, 4)
+                    .islandStyle()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     WorkoutClock(now: now, state: context.state)
-                        .font(.title2.monospacedDigit().weight(.semibold))
-                        .frame(maxWidth: 96, alignment: .trailing)
+                        .font(.eddy(.countdown))
+                        .frame(maxWidth: 110, alignment: .trailing)
                         .padding(.trailing, 4)
+                        .islandStyle()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack(alignment: .center, spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
                             if let detail = now.detail {
-                                Text(detail).font(.subheadline.monospaced()).lineLimit(2)
+                                Text(detail).font(.eddy(.body)).lineLimit(2)
                             }
                             if let footnote = now.footnote {
-                                Text(footnote).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                Text(footnote).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                             }
                         }
                         Spacer(minLength: 4)
@@ -45,17 +49,21 @@ struct WorkoutLiveActivity: Widget {
                         WorkoutTickButton(now: now, workoutId: workoutId, side: 52)
                     }
                     .padding(.horizontal, 4)
+                    .islandStyle()
                 }
             } compactLeading: {
-                Image(systemName: WorkoutLiveActivity.symbol(now.kind))
+                Image(systemName: WorkoutLiveActivity.symbol(now.kind)).islandStyle()
             } compactTrailing: {
-                WorkoutCompactText(now: now, state: context.state)
+                WorkoutCompactText(now: now, state: context.state).islandStyle()
             } minimal: {
-                if now.kind == .rest {
-                    WorkoutClock(now: now, state: context.state).font(.caption2.monospacedDigit()).frame(maxWidth: 36)
-                } else {
-                    Image(systemName: WorkoutLiveActivity.symbol(now.kind))
+                Group {
+                    if now.kind == .rest {
+                        WorkoutClock(now: now, state: context.state).font(.eddy(.caption)).frame(maxWidth: 36)
+                    } else {
+                        Image(systemName: WorkoutLiveActivity.symbol(now.kind))
+                    }
                 }
+                .islandStyle()
             }
         }
     }
@@ -78,11 +86,11 @@ private struct WorkoutCompactText: View {
 
     var body: some View {
         if now.kind == .rest {
-            WorkoutClock(now: now, state: state).monospacedDigit().frame(maxWidth: 44)
+            WorkoutClock(now: now, state: state).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
         } else if now.kind == .finished {
             Image(systemName: "checkmark")
         } else {
-            Text(now.compact).monospacedDigit().lineLimit(1).frame(maxWidth: 56)
+            Text(now.compact).font(.eddy(.caption, weight: .bold)).lineLimit(1).frame(maxWidth: 56)
         }
     }
 }
@@ -112,13 +120,13 @@ private struct WorkoutLockScreenView: View {
         let workoutId = context.attributes.workoutId
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                ActivityEyebrow(context.attributes.workoutName.uppercased())
+                ActivityEyebrow(context.attributes.workoutName)
                 Spacer()
                 if now.kind != .finished {
                     Text("\(state.completedSets)/\(state.totalSets) sets ·")
-                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        .font(.eddy(.caption)).foregroundStyle(.ink2)
                     Text(context.attributes.startedAt, style: .timer)
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.eddy(.caption)).foregroundStyle(.ink2)
                         .frame(maxWidth: 64, alignment: .trailing)
                 }
             }
@@ -126,27 +134,22 @@ private struct WorkoutLockScreenView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     ActivityEyebrow(now.eyebrow)
                     if now.kind == .rest || now.kind == .restPaused {
-                        WorkoutClock(now: now, state: state).font(.largeTitle.monospacedDigit().weight(.semibold))
+                        WorkoutClock(now: now, state: state).font(.eddy(.timer)).tracking(EddyTextStyle.timer.tracking)
                     } else {
-                        Text(now.title).font(.title3.weight(.semibold)).lineLimit(1)
+                        Text(now.title).font(.eddy(.title)).lineLimit(1)
                     }
                     if let detail = now.detail {
-                        Text(detail).font(.subheadline.monospaced()).lineLimit(2)
+                        Text(detail).font(.eddy(.body)).lineLimit(2)
                     }
                     if let footnote = now.footnote {
-                        Text(footnote).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(footnote).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)
                 WorkoutTickButton(now: now, workoutId: workoutId, side: 64)
             }
             if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
-                ProgressView(timerInterval: end.addingTimeInterval(-Double(total))...end, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .tint(.primary)
+                RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
             }
             if !now.secondary.isEmpty {
                 HStack(spacing: 8) {
@@ -159,7 +162,7 @@ private struct WorkoutLockScreenView: View {
 }
 
 /// The one big tick: `CompleteSetIntent` for the set the activity shows, or `SkipIntent` (no set) to end the rest.
-/// Finished shows an outlined check that does nothing; with every set ticked there is none (finish in the app).
+/// Finished shows the green checked box, which does nothing; with every set ticked there is none (finish in the app).
 private struct WorkoutTickButton: View {
     let now: WorkoutActivityNow
     let workoutId: String

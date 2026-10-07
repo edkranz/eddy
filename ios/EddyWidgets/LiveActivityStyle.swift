@@ -1,9 +1,41 @@
 import SwiftUI
 import WidgetKit
 
-/// The Live Activities' monochrome pieces: a small monospaced eyebrow, the inverse tick block (the one primary
-/// action), and fine-line outlined blocks for the secondary actions. Primary-coloured, so a light lock screen gets a
-/// black block and the Dynamic Island a white one.
+// Grey Ledger for the Live Activities (spec §7.12): JetBrains Mono roles, square ink blocks, no recovery colours.
+// The lock screen draws in the paper chosen in the app when the App Group shares it (Book stays warm on a dark lock
+// screen); otherwise, and with System, it follows the lock screen's light or dark look. The Dynamic Island is always
+// dark, so it uses the Dark tokens.
+
+/// The lock screen presentation: resolves the palette, injects it, and tints the activity's background and system
+/// buttons to match.
+struct LiveActivityLockScreen<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        let shared = EddySharedAppearance.read(from: EddySharedAppearance.groupDefaults())
+        let palette = EddySharedAppearance.liveActivityPalette(shared: shared, lockScreen: colorScheme)
+        content
+            .environment(\.eddyPalette, palette)
+            .foregroundStyle(palette.ink)
+            .tint(palette.ink)
+            .font(.eddy(.body))
+            .activityBackgroundTint(palette.paper)
+            .activitySystemActionForegroundColor(palette.ink)
+    }
+}
+
+extension View {
+    /// A Dynamic Island region: Dark tokens on the island's black.
+    func islandStyle() -> some View {
+        environment(\.eddyPalette, .dark)
+            .foregroundStyle(EddyPalette.dark.ink)
+            .tint(EddyPalette.dark.ink)
+            .font(.eddy(.body))
+    }
+}
+
+/// The small uppercase eyebrow in `micro` `ink2`.
 struct ActivityEyebrow: View {
     let text: String
 
@@ -13,56 +45,90 @@ struct ActivityEyebrow: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.monospaced().weight(.semibold))
-            .tracking(1)
-            .foregroundStyle(.secondary)
+            .eddyText(.micro)
+            .foregroundStyle(.ink2)
             .lineLimit(1)
     }
 }
 
-/// The tick: a check in an inverse block, with an optional caption ("+5"). `filled: false` draws the outline only
-/// (the finished workout's static check).
+/// The tick: a check in a square inverse block (the one primary action), with an optional caption ("+5").
+/// `filled: false` is the finished workout's static state: the green checked box (§7.3).
 struct TickBlock: View {
     var side: CGFloat = 60
     var caption: String?
     var filled = true
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        VStack(spacing: 1) {
-            Image(systemName: "checkmark")
-                .font(.system(size: side * 0.36, weight: .bold))
-            if let caption {
-                Text(caption).font(.system(size: max(10, side * 0.2), weight: .semibold, design: .monospaced)).lineLimit(1)
+        if filled {
+            VStack(spacing: 2) {
+                Image(systemName: "checkmark")
+                    .font(.eddyIcon(size: side * 0.34, weight: .bold))
+                if let caption {
+                    Text(caption).font(.eddyFixed(size: max(10, side * 0.2), weight: .extraBold)).lineLimit(1)
+                }
             }
+            .frame(width: side, height: side)
+            .foregroundStyle(palette.inverseFg)
+            .background(palette.inverseBg)
+            .contentShape(Rectangle())
+        } else {
+            CheckedBox(side: side * 0.6)
+                .frame(width: side, height: side)
         }
-        .frame(width: side, height: side)
-        .foregroundStyle(filled ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-        .background {
-            if filled {
-                shape.fill(.primary)
-            } else {
-                shape.strokeBorder(.primary, lineWidth: 1)
-            }
-        }
-        .contentShape(shape)
     }
 }
 
-/// A secondary action: a fine-line outlined block with an icon or short text.
+/// The green checked checkbox: `check` fill with the `checkMark` tick.
+struct CheckedBox: View {
+    var side: CGFloat = 36
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(palette.check)
+            EddyCheckShape()
+                .stroke(palette.checkMark, style: StrokeStyle(lineWidth: max(2.6, side * 0.06), lineCap: .square,
+                                                              lineJoin: .miter))
+                .padding(side * 0.18)
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A secondary action: a 1 pt ink outlined square block with an icon or short text.
 struct OutlineBlock<Content: View>: View {
     var height: CGFloat = 36
     @ViewBuilder var content: Content
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         content
-            .font(.caption.monospaced().weight(.semibold))
+            .font(.eddy(.button))
+            .textCase(.uppercase)
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(minWidth: height, minHeight: height)
             .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.secondary, lineWidth: 1)
+                Rectangle().strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
             }
             .contentShape(Rectangle())
+    }
+}
+
+/// The rest countdown's progress: a linear ink bar over a `cell` track (no ring).
+struct RestProgressBar: View {
+    let range: ClosedRange<Date>
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        ProgressView(timerInterval: range, countsDown: true) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
+        }
+        .progressViewStyle(.linear)
+        .tint(palette.ink)
     }
 }
