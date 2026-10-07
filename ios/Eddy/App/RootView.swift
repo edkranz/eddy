@@ -35,10 +35,14 @@ struct RootView: View {
                         }
                     }
                     .sheet(item: $routedProgram) { program in
-                        NavigationStack { GTGProgramDetailView(program: program) }.notificationPrimer()
+                        NavigationStack { GTGProgramDetailView(program: program) }
+                            .notificationPrimer()
+                            .presentationBackground(.paper)
                     }
                     .sheet(isPresented: $showNotificationSettings) {
-                        NavigationStack { NotificationSettingsView() }.notificationPrimer()
+                        NavigationStack { NotificationSettingsView() }
+                            .notificationPrimer()
+                            .presentationBackground(.paper)
                     }
                     .onChange(of: app.pendingRoute, initial: true) { _, route in
                         guard let route else { return }
@@ -103,10 +107,14 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 }
 
 /// The five tabs under Grey Ledger's flat bar (spec §7.9, decision 1a). Each tab is built the first time it is shown
-/// and then kept alive (like `TabView`), so its navigation stack and scroll position survive switching tabs.
+/// and then kept alive (like `TabView`), so its navigation stack and scroll position survive switching tabs. Tapping
+/// the tab that is already selected rebuilds it, back at its root and scrolled to the top (the system tab bar's
+/// "re-tap pops to root").
 struct MainTabView: View {
     @Binding var selection: AppTab
     @State private var loaded: Set<AppTab> = [.today]
+    /// Bumped by a re-tap: a new identity resets the tab's navigation stack and scroll position.
+    @State private var generations: [AppTab: Int] = [:]
     @State private var keyboardShown = false
 
     var body: some View {
@@ -114,6 +122,7 @@ struct MainTabView: View {
             ForEach(AppTab.allCases) { tab in
                 if loaded.contains(tab) {
                     content(tab)
+                        .id(generations[tab, default: 0])
                         .opacity(selection == tab ? 1 : 0)
                         .allowsHitTesting(selection == tab)
                         .accessibilityHidden(selection != tab)
@@ -122,7 +131,9 @@ struct MainTabView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !keyboardShown {
-                EddyTabBar(selection: $selection)
+                EddyTabBar(selection: $selection) { tab in
+                    generations[tab, default: 0] += 1
+                }
             }
         }
         .eddyScreen()
@@ -150,6 +161,8 @@ struct MainTabView: View {
 /// Text-only tabs in `micro`; the active tab is an inverse block. A `rule` hairline on top, paper behind.
 struct EddyTabBar: View {
     @Binding var selection: AppTab
+    /// The selected tab was tapped again (back to its root).
+    var onReselect: (AppTab) -> Void = { _ in }
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
@@ -157,7 +170,7 @@ struct EddyTabBar: View {
             ForEach(AppTab.allCases) { tab in
                 let active = tab == selection
                 Button {
-                    selection = tab
+                    if active { onReselect(tab) } else { selection = tab }
                 } label: {
                     Text(tab.title)
                         .eddyText(.micro)
