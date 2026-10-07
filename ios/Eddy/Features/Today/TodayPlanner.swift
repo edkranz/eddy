@@ -60,6 +60,12 @@ enum TodayPlanner {
         }.map { groups[$0] }
     }
 
+    /// `date` has a live rest day (not deleted, not skipped). A rest day stands alone, so a skipped plan on that date
+    /// can't be restored (the server refuses it with `rest_conflict`).
+    static func hasLiveRestDay(on date: String, in plans: [PlannedWorkout]) -> Bool {
+        plans.contains { $0.date == date && $0.deletedAt == nil && $0.kindValue == .rest && $0.statusValue != .skipped }
+    }
+
     /// A started or finished variant wins, then the user's last chosen profile, then the first plan.
     static func defaultVariant(in group: PlanGroup, preferredProfileId: UUID?) -> PlannedWorkout {
         if let active = group.variants.first(where: { $0.statusValue == .started || $0.statusValue == .done }) { return active }

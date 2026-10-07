@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// A run card's text, worked out once per plan, run and units (`RunPlanCard` keeps it in a `RenderMemo`): the title,
@@ -40,6 +41,31 @@ struct RunCardText: Equatable {
         }
         parts.append(RunFormat.clock(activity.duration))
         return parts.joined(separator: " · ")
+    }
+}
+
+/// What a run card's menu offers (rest-and-run spec §3.5).
+struct RunCardMenu: Equatable {
+    var canEditTime: Bool
+    var canLink: Bool
+    /// "Unlink" while the plan points at a run, "Mark not done" for one done by hand, nil otherwise.
+    var unlinkTitle: String?
+
+    var isEmpty: Bool { !canEditTime && !canLink && unlinkTitle == nil }
+
+    init(plan: PlannedWorkout, activity: ImportedActivity?, candidates: [ImportedActivity], canEditTime: Bool) {
+        let status = plan.statusValue
+        self.canEditTime = canEditTime && status == .planned
+        // Not while the plan points at a run, even one this iPhone doesn't have (deleted, or not pulled yet): the
+        // menu offers Unlink alone then.
+        canLink = status != .skipped && activity == nil && plan.activityId == nil && !candidates.isEmpty
+        if activity != nil || plan.activityId != nil {
+            unlinkTitle = "Unlink"
+        } else if status == .done {
+            unlinkTitle = "Mark not done"
+        } else {
+            unlinkTitle = nil
+        }
     }
 }
 
@@ -91,7 +117,8 @@ struct RunPlanCard: View {
     let timeZone: TimeZone
     let onMarkDone: () -> Void
     let onSkip: () -> Void
-    let onRestore: () -> Void
+    /// nil hides Restore (the date has a rest day).
+    let onRestore: (() -> Void)?
     let onLink: (ImportedActivity) -> Void
     let onUnlink: () -> Void
     var onEditTime: (() -> Void)?
@@ -162,7 +189,9 @@ struct RunPlanCard: View {
             }
             .padding(.top, 2)
         case .skipped:
-            EddyButton("Restore", kind: .secondary, action: onRestore)
+            if let onRestore {
+                EddyButton("Restore", kind: .secondary, action: onRestore)
+            }
         case .started, .done:
             EmptyView()
         }
@@ -170,15 +199,13 @@ struct RunPlanCard: View {
 
     @ViewBuilder
     private func menu(status: PlannedWorkoutStatus) -> some View {
-        let canEditTime = status == .planned && onEditTime != nil
-        let canLink = status != .skipped && activity == nil && !candidates.isEmpty
-        let canUnlink = activity != nil || plan.activityId != nil || status == .done
-        if canEditTime || canLink || canUnlink {
+        let options = RunCardMenu(plan: plan, activity: activity, candidates: candidates, canEditTime: onEditTime != nil)
+        if !options.isEmpty {
             Menu {
-                if canEditTime, let onEditTime {
+                if options.canEditTime, let onEditTime {
                     Button("Time and reminder…", systemImage: "clock", action: onEditTime)
                 }
-                if canLink {
+                if options.canLink {
                     Menu("Link to a run…", systemImage: "link") {
                         ForEach(candidates) { run in
                             Button(RunCardText.choiceLabel(run, units: units, timeZone: timeZone)) { onLink(run) }
@@ -186,9 +213,8 @@ struct RunPlanCard: View {
                     }
                     .accessibilityIdentifier("runLink")
                 }
-                if canUnlink {
-                    Button(plan.activityId != nil ? "Unlink" : "Mark not done", systemImage: "arrow.uturn.backward",
-                           action: onUnlink)
+                if let unlinkTitle = options.unlinkTitle {
+                    Button(unlinkTitle, systemImage: "arrow.uturn.backward", action: onUnlink)
                         .accessibilityIdentifier("runUnlink")
                 }
             } label: {
@@ -201,6 +227,25 @@ struct RunPlanCard: View {
             .accessibilityLabel("Plan options")
             .accessibilityIdentifier("planMenu")
         }
+    }
+}
+
+/// A run card's Health runs: the plan's matched run and the "Link to a run…" choices. The runs query lives here, not
+/// on TodayView, so importing or syncing activities redraws run cards only, and a day without a run plan never
+/// fetches activities.
+struct RunPlanCardContainer<Card: View>: View {
+    let plan: PlannedWorkout
+    /// Today's plans: a run another plan holds isn't offered.
+    let plans: [PlannedWorkout]
+    let timeZone: TimeZone
+    @ViewBuilder let card: (_ activity: ImportedActivity?, _ candidates: [ImportedActivity]) -> Card
+
+    /// Health runs from the day before yesterday on.
+    @Query(TodayQueries.runs) private var runs: [ImportedActivity]
+
+    var body: some View {
+        card(RunMatching.activity(for: plan, in: runs),
+             RunMatching.candidates(for: plan, activities: runs, plans: plans, timeZone: timeZone))
     }
 }
 

@@ -141,11 +141,13 @@ extension UITestSeeder {
             let health = ImportedActivity(hkUuid: "demo-run-today", type: "run", startedAt: morning,
                                           endedAt: morning.addingTimeInterval(2_530), distanceM: 8_200, hrAvg: 148, now: now)
             health.needsSync = false
+            health.serverSeq = 1
             context.insert(health)
             let lunch = Calendar.current.startOfDay(for: now).addingTimeInterval(12.25 * 3_600)
             let extra = ImportedActivity(hkUuid: "demo-run-lunch", type: "run", startedAt: lunch,
                                          endedAt: lunch.addingTimeInterval(1_500), distanceM: 5_000, now: now)
             extra.needsSync = false
+            extra.serverSeq = 2
             context.insert(extra)
             let easy = PlannedWorkout(
                 date: today, name: "Easy run", createdBy: "claude",

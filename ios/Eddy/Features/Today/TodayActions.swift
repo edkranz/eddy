@@ -18,9 +18,13 @@ enum TodayActionError: LocalizedError, Equatable {
     case notARun
     /// "Link to a run…": the activity must be a live Health run on the plan's date.
     case notLinkable
+    /// Restore: the date has a live rest day (the server refuses it with `rest_conflict`).
+    case restDayPlanned
 
     var errorDescription: String? {
         switch self {
+        case .restDayPlanned:
+            return "A rest day is planned for that date."
         case .notARun:
             return "Only a planned run can be marked done or linked."
         case .notLinkable:
@@ -92,8 +96,19 @@ struct TodayActions {
         return rows
     }
 
-    func restore(_ plan: PlannedWorkout) {
+    /// A skipped plan back to planned, unless its date has a live rest day: a rest day stands alone, so the server
+    /// would refuse the restore (`rest_conflict`). Today hides Restore then; this is the backstop.
+    func restore(_ plan: PlannedWorkout) throws {
         guard plan.statusValue == .skipped else { return }
+        if let context = plan.modelContext {
+            let date = plan.date
+            let id = plan.id
+            let rest = PlanKind.rest.rawValue
+            let sameDayRest = (try? context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate {
+                $0.deletedAt == nil && $0.date == date && $0.kind == rest && $0.id != id
+            }))) ?? []
+            if TodayPlanner.hasLiveRestDay(on: date, in: sameDayRest) { throw TodayActionError.restDayPlanned }
+        }
         plan.statusValue = .planned
         plan.touch()
         host.syncSoon()
@@ -101,12 +116,14 @@ struct TodayActions {
 
     // MARK: Runs (rest-and-run spec §3.5): ordinary pushes of the plan row
 
-    /// "Mark done" with no Health run: done, and locked so the server's auto-match leaves it alone.
+    /// "Mark done" with no Health run: done and unlocked, so the server can still attach the day's Health run when it
+    /// arrives (a watch run often syncs after the user taps Mark done).
     func markRunDone(_ plan: PlannedWorkout) throws {
         guard plan.kindValue == .run else { throw TodayActionError.notARun }
         guard plan.statusValue == .planned else { throw TodayActionError.notStartable(plan.statusValue) }
+        plan.activityId = nil
         plan.statusValue = .done
-        plan.matchLocked = true
+        plan.matchLocked = false
         plan.touch()
         host.syncSoon()
     }
@@ -123,7 +140,7 @@ struct TodayActions {
         host.syncSoon()
     }
 
-    /// "Unlink" (or undoing a manual Mark done): back to planned with no run, locked so auto-match doesn't re-link it.
+    /// "Unlink" or "Mark not done": back to planned with no run, locked so auto-match doesn't re-link it.
     func unlinkRun(_ plan: PlannedWorkout) throws {
         guard plan.kindValue == .run else { throw TodayActionError.notARun }
         plan.activityId = nil
@@ -142,12 +159,14 @@ enum RunMatching {
             && TodayPlanner.localDateString(activity.startedAt, timeZone: timeZone) == date
     }
 
-    /// "Link to a run…" choices for `plan`: the day's runs no other live run plan holds, earliest first.
+    /// "Link to a run…" choices for `plan`: the day's runs no other live run plan holds, earliest first. Only runs the
+    /// server has stored (pulled back with a `server_seq`): it refuses a link to an activity it doesn't have, and a
+    /// clean row (`needsSync == false`) isn't proof of that, since a refused push is clean too.
     static func candidates(for plan: PlannedWorkout, activities: [ImportedActivity], plans: [PlannedWorkout],
                            timeZone: TimeZone) -> [ImportedActivity] {
         let taken = Set(plans.filter { $0.id != plan.id && $0.deletedAt == nil && $0.kindValue == .run }.compactMap(\.activityId))
         return activities
-            .filter { isCandidate($0, on: plan.date, timeZone: timeZone) && !taken.contains($0.id.wireString) }
+            .filter { $0.serverSeq > 0 && isCandidate($0, on: plan.date, timeZone: timeZone) && !taken.contains($0.id.wireString) }
             .sorted { $0.startedAt < $1.startedAt }
     }
 
