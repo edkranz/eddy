@@ -11,7 +11,7 @@ protocol BackgroundTaskAsserting: AnyObject {
 }
 
 @MainActor
-final class SystemBackgroundTasks: BackgroundTaskAsserting {
+final class UIKitBackgroundTasks: BackgroundTaskAsserting {
     func begin(name: String, expiration: @escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier {
         UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: expiration)
     }

@@ -154,7 +154,7 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
-        backgroundTasks = uiTesting ? NoBackgroundTasks() : SystemBackgroundTasks()
+        backgroundTasks = uiTesting ? NoBackgroundTasks() : UIKitBackgroundTasks()
         if uiTesting { appIsInForeground = { true } }
         let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
