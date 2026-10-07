@@ -62,7 +62,7 @@ struct PlanSummaryRow: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Opens the plan and Claude's reasons")
+                        .accessibilityHint("Opens the plan and your agent's reasons")
                         .accessibilityIdentifier("planDetail")
                     } else {
                         Text(plan.name).eddyText(.title)

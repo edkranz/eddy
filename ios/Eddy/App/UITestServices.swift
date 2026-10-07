@@ -25,7 +25,7 @@ final class UITestHealthService: HealthService {
 /// Two keys for the API keys screen in UI-test runs (no network).
 struct UITestAPIKeysService: APIKeysService {
     func list() async throws -> [APIKeySummary] {
-        [APIKeySummary(id: "k1", name: "Claude Code", prefix: "eddy_sk_3f9a", createdAt: "2026-09-01T09:00:00.000Z",
+        [APIKeySummary(id: "k1", name: "My agent", prefix: "eddy_sk_3f9a", createdAt: "2026-09-01T09:00:00.000Z",
                        lastUsedAt: "2026-10-04T07:12:00.000Z", revokedAt: nil),
          APIKeySummary(id: "k2", name: "Morning routine", prefix: "eddy_sk_81c2", createdAt: "2026-09-10T09:00:00.000Z",
                        lastUsedAt: nil, revokedAt: nil)]

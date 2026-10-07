@@ -14,7 +14,7 @@ struct SignInView: View {
                 .font(.eddyIcon(size: 56, weight: .light))
                 .foregroundStyle(.ink)
             Text("Eddy").font(.eddy(.display, weight: .bold))
-            Text("Log every session. Offline first. Claude plans the rest.")
+            Text("Log every session. Offline first. Your agent plans the rest.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.ink2)
             Spacer()

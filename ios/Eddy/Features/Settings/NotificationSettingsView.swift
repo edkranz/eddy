@@ -190,7 +190,7 @@ struct NotificationSettingsView: View {
         } header: {
             EddyListHeader("Timing")
         } footer: {
-            Text("A reminder Claude set on a plan always wins.")
+            Text("A reminder your agent set on a plan always wins.")
         }
     }
 
@@ -299,7 +299,7 @@ private struct GTGDefaultWindowView: View {
                 DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)
                 Stepper("Every \(interval) min", value: $interval, in: NotificationPrefs.Range.windowIntervalMin, step: 15)
             } footer: {
-                Text(end > start ? "Used when you or Claude create a GTG program without a window." : "End must be after start.")
+                Text(end > start ? "Used when you or your agent create a GTG program without a window." : "End must be after start.")
             }
         }
         .eddyForm()

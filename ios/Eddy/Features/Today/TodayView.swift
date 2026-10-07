@@ -65,10 +65,7 @@ struct TodayView: View {
                         .padding(.bottom, EddyLayout.cardGap)
                     if groups.isEmpty {
                         EddySection("Plan") {
-                            Text("No plan yet. Ask Claude, then pull to refresh.")
-                                .eddyText(.body)
-                                .foregroundStyle(.ink2)
-                                .accessibilityIdentifier("noPlanToday")
+                            AskAgentRow()
                         }
                     }
                     ForEach(groups) { group in

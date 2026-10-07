@@ -44,6 +44,11 @@ enum AppConfig {
         return isDebug && isSimulator ? localAPIBaseURL : productionAPIBaseURL
     }
 
+    /// The backend's public page on connecting an AI agent over MCP (`GET /docs/mcp`).
+    static func agentSetupURL(base: URL = apiBaseURL()) -> URL {
+        base.appending(path: "docs/mcp")
+    }
+
     /// False in free (Personal Team) signing builds: their profiles cannot carry the Sign in with Apple entitlement.
     static var supportsSignInWithApple: Bool {
         #if FREE_SIGNING
