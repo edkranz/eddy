@@ -566,7 +566,8 @@ The same rules apply in zod (MCP), in the sync validator (app writes) and in the
     .describe('Minutes before start_time to send the app reminder (0 = at the start, 1440 = 24 hours before). Needs start_time. Omit for no reminder.'),
   ```
 - `UpdatePlanInput`: the same two fields, `.nullable().optional()`. Null clears a field (§6.3).
-- `ValidatePlanRequest` (`backend/src/shared/plans.ts`, `POST /v1/plans/validate`) gains an optional `start_time`.
+- `ValidatePlanRequest` (`backend/src/shared/plans.ts`, `POST /v1/plans/validate`) gains an optional `start_time`
+  (`.nullable().optional()`: null or omitted validates at `preferred_training_time`, like an untimed plan).
 
 **DTO.** `PlannedWorkoutDto` and `get_planned_workouts` return:
 

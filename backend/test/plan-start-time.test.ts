@@ -196,6 +196,11 @@ describe('server validation places timed plans at their start_time (§6.5)', () 
       method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: '18:00' }),
     });
     expect(res.status).toBe(200);
+    // null means untimed, as on a stored plan: validated at preferred_training_time.
+    const untimed = await apiFetch('/v1/plans/validate', accessToken, {
+      method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: null }),
+    });
+    expect(untimed.status).toBe(200);
     const bad = await apiFetch('/v1/plans/validate', accessToken, {
       method: 'POST', body: JSON.stringify({ date: isoDate(1), doc: planDoc(ex.bench, 2), start_time: '6pm' }),
     });
