@@ -74,8 +74,10 @@ final class NotificationCoordinator {
         let plans = liveRows(from: from, to: to)
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(predicate: #Predicate { $0.deletedAt == nil }))) ?? []
         let names = Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let units = (try? context.fetch(FetchDescriptor<UserSettings>(predicate: #Predicate { $0.deletedAt == nil })).first)?
+            .unitSystem ?? .metric
         return plans.sorted { ($0.date, $0.createdAt) < ($1.date, $1.createdAt) }
-            .map { $0.reminderPlan(profileName: $0.equipmentProfileId.flatMap { names[$0] }) }
+            .map { $0.reminderPlan(profileName: $0.equipmentProfileId.flatMap { names[$0] }, units: units) }
     }
 
     /// Recomputes every category: the app's only way to reschedule (GTG logs, pauses and program edits too, so the

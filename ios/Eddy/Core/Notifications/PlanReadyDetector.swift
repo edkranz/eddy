@@ -53,7 +53,7 @@ enum PlanReadyDetector {
         let tomorrow = TodayPlanner.addDays(today, 1)
         var seenGroups = Set<String>()
         var out: [PlanReadyEvent] = []
-        for plan in plans where plan.status == .planned && (plan.date == today || plan.date == tomorrow) {
+        for plan in plans where plan.status == .planned && plan.kind != nil && (plan.date == today || plan.date == tomorrow) {
             let key = plan.id.wireString
             guard let entry = after[key], entry.createdBy == "claude" else { continue }
             if let old = before[key] {
@@ -74,6 +74,10 @@ enum PlanReadyDetector {
     }
 
     static func event(for plan: ReminderPlan, isToday: Bool, others: [ReminderPlan] = []) -> PlanReadyEvent {
+        switch plan.kind {
+        case .rest, .run: return kindEvent(for: plan, isToday: isToday)
+        case .strength, nil: break
+        }
         var names: [String] = []
         for name in ([plan] + others).map(\.name) where !names.contains(name) { names.append(name) }
         var lead = WorkoutReminderScheduler.orList(names)
@@ -89,6 +93,29 @@ enum PlanReadyDetector {
         }
         return PlanReadyEvent(identifier: NotificationIdentifiers.planReady + plan.id.wireString,
                               title: isToday ? "Today's plan is ready" : "Tomorrow's plan is ready", body: body)
+    }
+
+    /// Rest days and runs (rest-and-run spec §5): "Tomorrow: Rest day" with the note; "Tomorrow: Easy run 8 km at
+    /// 06:30" with the targets (or description) and the reminder. Today's adds the rationale, like a session's.
+    static func kindEvent(for plan: ReminderPlan, isToday: Bool) -> PlanReadyEvent {
+        let day = isToday ? "Today" : "Tomorrow"
+        var title = "\(day): \(plan.headline)"
+        var body: String
+        if plan.kind == .rest {
+            body = plan.restNote.map { note in ".!?".contains(note.last ?? ".") ? note : note + "." } ?? "No training planned."
+        } else {
+            if let startTime = plan.startTime { title += " at \(PlanTime.display(startTime))" }
+            let description = plan.run?.description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            body = plan.run.flatMap { RunFormat.targets($0, units: plan.units) } ?? (description.isEmpty ? "Planned run" : description)
+            if plan.startTime != nil, let minutes = plan.remindBeforeMin {
+                body += minutes == 0 ? ", reminder at the start" : ", reminder \(PlanTime.reminderLabel(minutes).lowercased())"
+            }
+            body += "."
+        }
+        if isToday, let rationale = plan.rationale?.trimmingCharacters(in: .whitespacesAndNewlines), !rationale.isEmpty {
+            body += " " + rationale
+        }
+        return PlanReadyEvent(identifier: NotificationIdentifiers.planReady + plan.id.wireString, title: title, body: body)
     }
 
     static func request(for event: PlanReadyEvent) -> UNNotificationRequest {
