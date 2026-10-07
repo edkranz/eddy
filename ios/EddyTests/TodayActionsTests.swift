@@ -77,7 +77,7 @@ struct TodayActionsTests {
         try actions.skip(plan)
         #expect(plan.statusValue == .skipped)
         #expect(plan.needsSync)
-        actions.restore(plan)
+        try actions.restore(plan)
         #expect(plan.statusValue == .planned)
         #expect(host.syncs == 2)
     }

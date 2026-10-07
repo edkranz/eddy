@@ -30,11 +30,16 @@ struct TodayPlanKindsTests {
         return p
     }
 
-    /// 07:00 AEDT on Thu 8 Oct 2026, 8.2 km in 42:10.
-    func run(at iso: String = "2026-10-07T20:00:00Z", type: String = "run", distance: Double? = 8_200) -> ImportedActivity {
+    /// 07:00 AEDT on Thu 8 Oct 2026, 8.2 km in 42:10. `onServer`: pulled back from the server (a `server_seq`).
+    func run(at iso: String = "2026-10-07T20:00:00Z", type: String = "run", distance: Double? = 8_200,
+             onServer: Bool = true) -> ImportedActivity {
         let start = GTGTestSupport.utc(iso)
         let a = ImportedActivity(hkUuid: UUID().uuidString, type: type, startedAt: start,
                                  endedAt: start.addingTimeInterval(2_530), distanceM: distance)
+        if onServer {
+            a.serverSeq = 1
+            a.needsSync = false
+        }
         context.insert(a)
         return a
     }
@@ -68,17 +73,32 @@ struct TodayPlanKindsTests {
 
     // MARK: Run actions
 
-    @Test func markDoneLocksTheRunAndPushes() throws {
+    @Test func markDoneLeavesAutoMatchOnAndPushes() throws {
         let host = FakeWorkoutHost()
         let p = plan(.run)
+        p.matchLocked = true   // unlinked earlier: Mark done hands the plan back to auto-match
         try TodayActions(host: host).markRunDone(p)
         #expect(p.statusValue == .done)
-        #expect(p.matchLocked)
+        #expect(p.matchLocked == false)
         #expect(p.activityId == nil)
         #expect(p.needsSync)
         #expect(host.syncs == 1)
         #expect(p.toRow()["status"] == .string("done"))
+        #expect(p.toRow()["match_locked"] == .number(0))
+        #expect(p.toRow()["activity_id"] == .null)
+    }
+
+    @Test func markNotDoneAfterMarkDoneIsPlannedAndLocked() throws {
+        let host = FakeWorkoutHost()
+        let p = plan(.run)
+        let actions = TodayActions(host: host)
+        try actions.markRunDone(p)
+        try actions.unlinkRun(p)
+        #expect(p.statusValue == .planned)
+        #expect(p.activityId == nil)
+        #expect(p.matchLocked)
         #expect(p.toRow()["match_locked"] == .number(1))
+        #expect(host.syncs == 2)
     }
 
     @Test func linkSetsTheActivityAndUnlinkClearsIt() throws {
@@ -139,6 +159,95 @@ struct TodayPlanKindsTests {
         #expect(RunMatching.candidates(for: other, activities: all, plans: [p, other], timeZone: tz).map(\.id)
             == [morning.id, evening.id])
         #expect(RunMatching.activity(for: other, in: all)?.id == evening.id)
+    }
+
+    @Test func runsTheServerHasNotSeenAreNotLinkChoices() {
+        let p = plan(.run)
+        let pending = run(onServer: false)
+        let synced = run(at: "2026-10-08T01:00:00Z")
+        #expect(RunMatching.candidates(for: p, activities: [pending, synced], plans: [p], timeZone: tz).map(\.id) == [synced.id])
+        // Pushed and accepted but not pulled back yet (or refused): still no server copy to link to.
+        pending.needsSync = false
+        #expect(RunMatching.candidates(for: p, activities: [pending, synced], plans: [p], timeZone: tz).map(\.id) == [synced.id])
+        // On the server with a local edit pending (an intensity override): still a choice.
+        synced.needsSync = true
+        #expect(RunMatching.candidates(for: p, activities: [pending, synced], plans: [p], timeZone: tz).map(\.id) == [synced.id])
+    }
+
+    // MARK: Run card menu
+
+    @Test func aPlannedRunOffersLinkWhenTheDayHasFreeRuns() {
+        let p = plan(.run)
+        let menu = RunCardMenu(plan: p, activity: nil, candidates: [run()], canEditTime: true)
+        #expect(menu.canLink)
+        #expect(menu.canEditTime)
+        #expect(menu.unlinkTitle == nil)
+        #expect(RunCardMenu(plan: p, activity: nil, candidates: [], canEditTime: true).canLink == false)
+    }
+
+    @Test func aMatchedRunOffersUnlinkOnly() {
+        let p = plan(.run, status: .done)
+        let activity = run()
+        p.activityId = activity.id.wireString
+        let menu = RunCardMenu(plan: p, activity: activity, candidates: [run(at: "2026-10-08T01:00:00Z")], canEditTime: true)
+        #expect(menu.canLink == false)
+        #expect(menu.canEditTime == false)
+        #expect(menu.unlinkTitle == "Unlink")
+    }
+
+    @Test func aPlanPointingAtAMissingRunOffersUnlinkOnly() {
+        let p = plan(.run, status: .done)
+        p.activityId = UUID().wireString   // deleted, or not pulled yet
+        let menu = RunCardMenu(plan: p, activity: nil, candidates: [run()], canEditTime: true)
+        #expect(menu.canLink == false)
+        #expect(menu.unlinkTitle == "Unlink")
+        #expect(RunCardText.make(plan: p, activity: nil, units: .metric).comparison == nil)
+    }
+
+    @Test func aRunMarkedDoneByHandOffersMarkNotDoneAndLink() {
+        let p = plan(.run, status: .done)
+        let menu = RunCardMenu(plan: p, activity: nil, candidates: [run()], canEditTime: true)
+        #expect(menu.canLink)
+        #expect(menu.unlinkTitle == "Mark not done")
+    }
+
+    @Test func aSkippedRunOffersNoLink() {
+        let p = plan(.run, status: .skipped)
+        let menu = RunCardMenu(plan: p, activity: nil, candidates: [run()], canEditTime: true)
+        #expect(menu.canLink == false)
+        #expect(menu.unlinkTitle == nil)
+        #expect(menu.isEmpty)
+    }
+
+    // MARK: Restore and rest days
+
+    @Test func aLiveRestDayBlocksRestoringASkippedPlan() throws {
+        let host = FakeWorkoutHost()
+        let actions = TodayActions(host: host)
+        let strength = plan(.strength, status: .skipped)
+        let runPlan = plan(.run, status: .skipped)
+        let rest = plan(.rest)
+        try context.save()
+        let all = [strength, runPlan, rest]
+        #expect(TodayPlanner.hasLiveRestDay(on: "2026-10-08", in: all))
+        #expect(TodayPlanner.hasLiveRestDay(on: "2026-10-09", in: all) == false)
+        #expect(throws: TodayActionError.restDayPlanned) { try actions.restore(strength) }
+        #expect(throws: TodayActionError.restDayPlanned) { try actions.restore(runPlan) }
+        #expect(strength.statusValue == .skipped)
+        #expect(runPlan.statusValue == .skipped)
+        #expect(host.syncs == 0)
+        #expect(TodayActionError.restDayPlanned.errorDescription == "A rest day is planned for that date.")
+
+        // A skipped or deleted rest day doesn't count.
+        rest.statusValue = .skipped
+        #expect(TodayPlanner.hasLiveRestDay(on: "2026-10-08", in: all) == false)
+        rest.statusValue = .planned
+        rest.deletedAt = .now
+        #expect(TodayPlanner.hasLiveRestDay(on: "2026-10-08", in: all) == false)
+        try context.save()
+        try actions.restore(strength)
+        #expect(strength.statusValue == .planned)
+        #expect(host.syncs == 1)
     }
 
     // MARK: Run card text

@@ -10,8 +10,6 @@ struct TodayView: View {
     /// Plans from the day before yesterday on: Today shows today and the week ahead (`reconcile` fetches what it needs).
     @Query(TodayQueries.plans) private var plans: [PlannedWorkout]
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
-    /// Health runs from the day before yesterday on: run cards show their matched run and offer the day's others.
-    @Query(TodayQueries.runs) private var runs: [ImportedActivity]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
     @State private var guidedSession: GuidedSession?
@@ -54,6 +52,8 @@ struct TodayView: View {
             let timeZone = app.timeZone
             let preferredProfileId = groups.isEmpty ? nil : app.todaysProfileId()
             let showsGTG = hasGTGToday
+            // A skipped plan can't come back on a rest day (the server refuses it: `rest_conflict`).
+            let restDay = TodayPlanner.hasLiveRestDay(on: today, in: plans)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -77,19 +77,21 @@ struct TodayView: View {
                         case .rest:
                             RestPlanCard(plan: first, title: title, gtgPaused: app.notificationPrefs.gtgPauseOnRestDays)
                         case .run:
-                            RunPlanCard(
-                                plan: first,
-                                title: title,
-                                activity: RunMatching.activity(for: first, in: runs),
-                                candidates: RunMatching.candidates(for: first, activities: runs, plans: plans, timeZone: timeZone),
-                                units: formatter.system,
-                                timeZone: timeZone,
-                                onMarkDone: { perform { try actions.markRunDone($0) }(first) },
-                                onSkip: { perform { try actions.skip($0) }(first) },
-                                onRestore: { perform { actions.restore($0) }(first) },
-                                onLink: { run in perform { try actions.linkRun($0, to: run, timeZone: timeZone) }(first) },
-                                onUnlink: { perform { try actions.unlinkRun($0) }(first) },
-                                onEditTime: { timeTarget = first })
+                            RunPlanCardContainer(plan: first, plans: plans, timeZone: timeZone) { activity, candidates in
+                                RunPlanCard(
+                                    plan: first,
+                                    title: title,
+                                    activity: activity,
+                                    candidates: candidates,
+                                    units: formatter.system,
+                                    timeZone: timeZone,
+                                    onMarkDone: { perform { try actions.markRunDone($0) }(first) },
+                                    onSkip: { perform { try actions.skip($0) }(first) },
+                                    onRestore: restDay ? nil : { perform { try actions.restore($0) }(first) },
+                                    onLink: { run in perform { try actions.linkRun($0, to: run, timeZone: timeZone) }(first) },
+                                    onUnlink: { perform { try actions.unlinkRun($0) }(first) },
+                                    onEditTime: { timeTarget = first })
+                            }
                         case .strength, nil:
                             PlanGroupSections(
                                 group: group,
@@ -101,7 +103,7 @@ struct TodayView: View {
                                 onSelectProfile: { app.pickTodaysProfile($0) },
                                 onStart: perform { try start($0) },
                                 onSkip: perform { try actions.skip($0) },
-                                onRestore: perform { actions.restore($0) },
+                                onRestore: restDay ? nil : perform { try actions.restore($0) },
                                 onEditTime: { timeTarget = $0 }
                             )
                         }
