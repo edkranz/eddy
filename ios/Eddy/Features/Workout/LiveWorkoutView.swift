@@ -20,6 +20,11 @@ struct LiveWorkoutView: View {
     @State private var confirmDiscard = false
     @State private var pageTarget: ExercisePageTarget?
     @State private var supersetTarget: WorkoutExercise?
+    /// The rest panel's height (0 while no rest runs).
+    @State private var restBarHeight: CGFloat = 0
+    /// The screen's height without the keyboard, and how much of it the keyboard takes now.
+    @State private var fullHeight: CGFloat = 0
+    @State private var keyboardOverlap: CGFloat = 0
     @Environment(\.eddyPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -88,8 +93,23 @@ struct LiveWorkoutView: View {
                 }
                 .background(palette.paper)
             }
+            // The rest panel stays where it is when the keyboard comes up: the keyboard covers it instead of lifting
+            // it, and the list keeps the whole space above the keyboard for the set being typed. The screen shrinks
+            // by the keyboard's height; the panel moves down by as much, and the list's bottom inset is the part of
+            // the panel still showing.
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                RestTimerBar(timer: app.restTimer, step: app.notificationPrefs.restAdjustS)
+                Color.clear.frame(height: max(0, restBarHeight - keyboardOverlap))
+            }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    RestTimerBar(timer: app.restTimer, step: app.notificationPrefs.restAdjustS)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { restBarHeight = $0 }
+                .offset(y: keyboardOverlap)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                fullHeight = max(fullHeight, height)
+                keyboardOverlap = max(0, fullHeight - height)
             }
             .notificationPrimer()
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
@@ -248,6 +268,8 @@ struct LiveWorkoutView: View {
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
                            supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
+                    // The set is logged: the keyboard goes, so the rest panel under it shows.
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     // The rest-over alert names the next set by the Live Activity's cursor (notifications §8.3).
                     app.startRest(after: wex, in: session)
                 }

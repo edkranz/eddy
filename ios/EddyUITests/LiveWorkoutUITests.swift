@@ -54,4 +54,40 @@ final class LiveWorkoutUITests: XCTestCase {
         app.buttons["tab-history"].tap()
         XCTAssertTrue(app.staticTexts["Push Day"].waitForExistence(timeout: 5))
     }
+
+    /// The rest panel stays under the keyboard instead of riding it up: the set being typed keeps the space above the
+    /// keyboard, and the first scroll puts the keyboard away with the rest still running.
+    func testTypingWhileRestingKeepsTheFieldAboveTheKeyboard() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        XCTAssertTrue(app.buttons["complete-0-0"].waitForExistence(timeout: 10))
+        app.buttons["complete-0-0"].tap()
+        XCTAssertTrue(app.buttons["skipRest"].waitForExistence(timeout: 5))
+
+        let reps = app.textFields["reps-0-1"]
+        reps.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        reps.typeText("6")
+        XCTAssertEqual(reps.value as? String, "6")
+        XCTAssertTrue(reps.isHittable)
+        XCTAssertLessThanOrEqual(reps.frame.maxY, keyboard.frame.minY)
+        // The panel sits under the keyboard: its Skip button is covered.
+        XCTAssertFalse(app.buttons["skipRest"].isHittable)
+
+        app.collectionViews.firstMatch.swipeDown()
+        XCTAssertTrue(waitUntilGone(keyboard))
+        XCTAssertTrue(app.buttons["skipRest"].isHittable)
+    }
+
+    private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
+    }
 }

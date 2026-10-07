@@ -295,6 +295,10 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   - a 3 pt `ink` elapsed bar and a triangle marker.
 - Buttons: `[−15]` and `[+15]` outline, `[SKIP]` inverse.
 - Replaces `RestTimerBar`'s `.bar` material and `.bordered` buttons.
+- **Keyboard:** the panel never rides up on the keyboard. While a set is being typed it stays at the bottom, under the
+  keyboard, and the set list keeps the whole space above the keyboard. The first scroll puts the keyboard away
+  (`.scrollDismissesKeyboard(.immediately)`, also in the routine editor), and so does ticking a set, so the rest it
+  starts shows.
 
 ### 7.11 Status tag and warnings
 - Status tag: inverse, `micro`, 2 × 6 padding: PLANNED, IN PROGRESS, DONE, SKIPPED. Skipped uses an outline instead of
