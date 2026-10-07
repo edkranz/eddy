@@ -596,8 +596,8 @@ extension EddySection where Trailing == EmptyView {
     }
 }
 
-/// A List or Form section in Grey Ledger: a `label` header, the rows as one card group (card fill, edges, the print edge
-/// under the last row, hairline separators between rows) and a `caption` footer in `ink2`.
+/// A List or Form section in Grey Ledger: a `label` header, the rows as one card group (`eddyRows`: card fill, edges,
+/// rules between rows, the print edge under the last row) and a `caption` footer in `ink2`.
 struct EddyListSection<Content: View, Header: View, Footer: View>: View {
     let content: Content
     let header: Header
@@ -702,7 +702,7 @@ struct EddyListGap: View {
 
 /// Paper behind a List section header. `.eddyList()` lists are plain, so their headers pin to the top while rows
 /// scroll under them; without a fill the rows would show through. The fill runs past the header's insets to the
-/// screen edges.
+/// List's edges (the card column; `eddyCardColumn` puts paper either side).
 struct EddyHeaderBackground: ViewModifier {
     @Environment(\.eddyPalette) private var palette
 

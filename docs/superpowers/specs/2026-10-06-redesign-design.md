@@ -504,13 +504,14 @@ Dark). Inputs get a `field` face. Increase Contrast draws `cardEdge` and `cardPr
 shadows stay in `Core/Design` and `Shared/Design` (the design check still bans them elsewhere).
 
 **Components.** `EddySection` is a card (`EddyCard`); `EddySummaryGrid` draws stat tiles; List and Form sections are
-square card groups (`eddyRows`: card fill and side edges per row, the section separators close the top in `cardEdge`
-and the bottom in `cardPrint`; Forms are plain Lists because iOS 26 rounds every Form section). Buttons, chips, the
-checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`, no glass) and `[+ ADD SET]`
-(dashed) are keys; pressed, the face drops onto its shadow, or darkens under Reduce Motion. `EddyStatusTag` gains a
-green DONE tone. The live workout draws one card per exercise across its rows (`EddyCardPiece`; supersets carry a 3 pt
-ink rule) and the rest timer is a floating inverse card with a thin progress bar (no ruler). Live Activities sit on the
-card colour with key blocks; their sizes are unchanged.
+square card groups (`eddyRows`: card fill and side edges per row and a `cardEdge` rule along each row's top, which
+closes the card above the first row; the section's bottom separator closes it in `cardPrint`; the List itself is
+narrowed to the card column, so every edge spans exactly the card; Forms are plain Lists because iOS 26 rounds every
+Form section). Buttons, chips, the checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`,
+no glass) and `[+ ADD SET]` (dashed) are keys; pressed, the face drops onto its shadow, or darkens under Reduce Motion.
+`EddyStatusTag` gains a green DONE tone. The live workout draws one card per exercise across its rows (`EddyCardPiece`;
+supersets carry a 3 pt ink rule) and the rest timer is a floating inverse card with a thin progress bar (no ruler). Live
+Activities sit on the card colour with key blocks; their sizes are unchanged.
 
 **Copy cut.** Today: the plan's rationale (now on the plan's page, opened from its name), "Recovering: …", "As of …",
 "7-day avg", "Log your weight to set a target", GTG's "· N per set", "reps today" and "3 of 15"; Recovery: the As-of
