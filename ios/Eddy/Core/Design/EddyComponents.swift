@@ -275,12 +275,14 @@ struct EddyCheckbox: View {
     var caption: String?
     /// What VoiceOver names it ("Set 2").
     let label: String
-    /// Read after the label; defaults to "done" / "not done".
+    /// Read after the label; defaults to "done" / "not done". Empty reads no value (the GTG tick, a repeatable action).
     var value: String?
     let action: () -> Void
 
     @State private var drawn: CGFloat
     @State private var pop: CGFloat = 1
+    /// The check's pop; cancelled when the box is unchecked before it ends.
+    @State private var popTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(isOn: Bool, variant: Variant = .regular, onInverse: Bool = false, caption: String? = nil, label: String,
@@ -302,14 +304,21 @@ struct EddyCheckbox: View {
         .buttonStyle(EddyCheckboxStyle(isOn: isOn, variant: variant, onInverse: onInverse, caption: caption,
                                        drawn: drawn, pop: pop, animatesFill: !reduceMotion))
         .onChange(of: isOn) { _, on in animate(to: on) }
+        .onDisappear { popTask?.cancel() }
         .accessibilityLabel(label)
-        .accessibilityValue(value ?? (isOn ? "done" : "not done"))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        // The value carries the state; a Selected trait as well would make VoiceOver say it twice.
+        .accessibilityValue(Self.spokenValue(isOn: isOn, value: value))
+    }
+
+    static func spokenValue(isOn: Bool, value: String?) -> String {
+        value ?? (isOn ? "done" : "not done")
     }
 
     /// Checked: the fill pops 0.86 → 1.09 → 1.0 over 300 ms while the tick draws in 220 ms. Unchecked: the tick
     /// undraws. Reduce Motion: instant.
     private func animate(to on: Bool) {
+        popTask?.cancel()
+        popTask = nil
         guard !reduceMotion else {
             drawn = on ? 1 : 0
             pop = 1
@@ -318,10 +327,12 @@ struct EddyCheckbox: View {
         if on {
             withAnimation(.easeIn(duration: 0.06)) { pop = 0.86 }
             withAnimation(.easeOut(duration: 0.22).delay(0.06)) { drawn = 1 }
-            Task { @MainActor in
+            popTask = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.14)) { pop = 1.09 }
                 try? await Task.sleep(for: .milliseconds(140))
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 0.10)) { pop = 1 }
             }
         } else {
@@ -389,7 +400,8 @@ struct EddyCheckboxBox: View {
                 .padding(variant == .large ? 10 : 3)
         }
         .frame(width: side, height: side)
-        .scaleEffect(isPressed ? 0.9 : pop)
+        // Reduce Motion (`animatesFill` false): no press shrink either.
+        .scaleEffect(isPressed && animatesFill ? 0.9 : pop)
         .animation(animatesFill ? .easeOut(duration: 0.16) : nil, value: isOn)
         .animation(animatesFill ? .easeOut(duration: 0.12) : nil, value: isPressed)
     }

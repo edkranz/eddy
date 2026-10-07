@@ -184,7 +184,8 @@ struct GTGTodayCard: View {
         let logged = justLogged == program.id
         let count = ticks[program.id] ?? 0
         return EddyCheckbox(isOn: logged, variant: .large, caption: "+\(program.repsPerSet)",
-                            label: "Log \(program.repsPerSet) \(name)", value: logged ? "logged" : nil) {
+                            // A repeatable action, not a state: no "not done" while it waits for the next set.
+                            label: "Log \(program.repsPerSet) \(name)", value: logged ? "logged" : "") {
             log(program)
         }
         .loggedHaptic(trigger: count) { old, new in new > old }

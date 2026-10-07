@@ -216,8 +216,9 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 
 - **On check:** the existing `.loggedHaptic` and `SoundEffects.play(.setLogged)` from the notifications branch fire.
   Unchecking reverses the animation, silently.
-- **Reduce Motion:** the colour changes instantly; there is no pop or draw.
-- **VoiceOver:** "Set 2, not done", button, with the toggled value.
+- **Reduce Motion:** the colour changes instantly; there is no press shrink, pop or draw.
+- **VoiceOver:** "Set 2, not done", button. The state is the value only (no Selected trait, which would read it
+  twice). The GTG tick reads "logged" while it is green and no value otherwise: it is a repeatable action, not a state.
 - **Replaces** the `circle` / `checkmark.circle.fill` button in `SetRowView.doneButton`.
 - **GTG tick variant** (46 pt, 1.5 pt border, 26 pt check, "+4" `micro` caption underneath):
   - each tap logs one set at the program's reps;
