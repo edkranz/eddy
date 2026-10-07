@@ -104,6 +104,12 @@ enum EddyUIKitAppearance {
         nav.scrollEdgeAppearance = navigationAppearance(palette, transparent: true)
         nav.compactScrollEdgeAppearance = navigationAppearance(palette, transparent: true)
         nav.tintColor = palette.tokens.ink.uiColor
+        let toolbar = UIToolbar.appearance()
+        toolbar.standardAppearance = toolbarAppearance(palette)
+        toolbar.compactAppearance = toolbarAppearance(palette)
+        toolbar.scrollEdgeAppearance = toolbarAppearance(palette)
+        toolbar.compactScrollEdgeAppearance = toolbarAppearance(palette)
+        toolbar.tintColor = palette.tokens.ink.uiColor
         configure(UISegmentedControl.appearance(), palette)
         UIRefreshControl.appearance().tintColor = palette.resolved(.ink2).uiColor
         UIPageControl.appearance().currentPageIndicatorTintColor = palette.tokens.ink.uiColor
@@ -143,6 +149,19 @@ enum EddyUIKitAppearance {
         return appearance
     }
 
+    /// Bottom bars (e.g. Photos → Compare) sit on paper behind a hairline, like the navigation bar.
+    static func toolbarAppearance(_ palette: EddyPalette) -> UIToolbarAppearance {
+        let appearance = UIToolbarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = palette.tokens.paper.uiColor
+        appearance.shadowColor = palette.resolved(.hairline).uiColor
+        let button = UIBarButtonItemAppearance(style: .plain)
+        button.normal.titleTextAttributes = [.foregroundColor: palette.tokens.ink.uiColor, .font: UIFont.eddy(.body)]
+        button.disabled.titleTextAttributes = [.foregroundColor: palette.tokens.muted.uiColor, .font: UIFont.eddy(.body)]
+        appearance.buttonAppearance = button
+        return appearance
+    }
+
     static func configure(_ control: UISegmentedControl, _ palette: EddyPalette) {
         control.selectedSegmentTintColor = palette.tokens.ink.uiColor
         control.backgroundColor = palette.tokens.paper.uiColor
@@ -167,6 +186,12 @@ enum EddyUIKitAppearance {
             bar.scrollEdgeAppearance = navigationAppearance(palette, transparent: true)
             bar.compactScrollEdgeAppearance = navigationAppearance(palette, transparent: true)
             bar.tintColor = palette.tokens.ink.uiColor
+        } else if let toolbar = view as? UIToolbar {
+            toolbar.standardAppearance = toolbarAppearance(palette)
+            toolbar.compactAppearance = toolbarAppearance(palette)
+            toolbar.scrollEdgeAppearance = toolbarAppearance(palette)
+            toolbar.compactScrollEdgeAppearance = toolbarAppearance(palette)
+            toolbar.tintColor = palette.tokens.ink.uiColor
         } else if let control = view as? UISegmentedControl {
             configure(control, palette)
         }
