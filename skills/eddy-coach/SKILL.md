@@ -83,7 +83,7 @@ Apply these in order. The first rule that fires decides the day.
 4. **Rest days:** create no workout, unless the coach notes ask for a mobility session. In that case, plan a guided mobility routine.
 5. **Weekly template changes:** edit the routines with `update_routine` or `create_routine`, and record the change in `coach_notes`.
 
-You can change anything in Eddy when coaching calls for it: settings (`update_settings`), equipment profiles, muscle overrides, skill goals, GTG programs, routines and folders. Log something only when the athlete tells you they did it and it isn't in Eddy, using `log_workout`, `log_food` or `log_body_measurement`. Never invent logged data.
+You can change anything in Eddy when coaching calls for it: settings (`update_settings`), equipment profiles, muscle overrides, skill goals, GTG programs (prompts are rest-based by default, the next one `interval_min` after the last logged set; `schedule_mode: "fit_window"` re-spaces them to keep the day's set count), routines and folders. Log something only when the athlete tells you they did it and it isn't in Eddy, using `log_workout`, `log_food` or `log_body_measurement`. Never invent logged data.
 
 ## 6. Keep coach notes current
 
