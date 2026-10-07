@@ -3,9 +3,10 @@ import SwiftData
 import UserNotifications
 
 /// One entry point for every scheduled notification (notifications spec §7). `rescheduleAll` runs one recompute at
-/// a time and each scheduler replaces only its own identifier prefix: workout reminders first, then GTG (prompts and
-/// hold notes), which gets what is left of the 64-request budget. Everything is computed on the device from synced
-/// data; the server schedules nothing.
+/// a time, on the same queue as GTG's snoozes, and each scheduler replaces only its own identifier prefix: workout
+/// reminders first, then GTG (prompts and hold notes), which gets what is left of the 64-request budget. Both
+/// schedulers' categories are written in one call. Everything is computed on the device from synced data; the server
+/// schedules nothing.
 @MainActor
 final class NotificationCoordinator {
     private let container: ModelContainer
@@ -17,7 +18,9 @@ final class NotificationCoordinator {
     var isAppActive: @MainActor () -> Bool = { false }
     /// Called after each reschedule, so the GTG day Live Activity can follow (holds, next prompt).
     var onRescheduled: (@MainActor () -> Void)?
-    private var tail: Task<Void, Never>?
+    /// True while signing out: reschedules do nothing, so none can add the old account's notifications back between
+    /// `removeAll` and the wipe of its data.
+    var holdsReschedules = false
 
     init(container: ModelContainer, center: any NotificationCenterClient, defaults: UserDefaults,
          gtg: GTGNotificationService, permissions: NotificationPermissionService) {
@@ -29,16 +32,6 @@ final class NotificationCoordinator {
     }
 
     private var context: ModelContext { container.mainContext }
-
-    private func serialized(_ work: @escaping @MainActor () async -> Void) async {
-        let previous = tail
-        let task = Task { @MainActor in
-            await previous?.value
-            await work()
-        }
-        tail = task
-        await task.value
-    }
 
     /// The settings row's prefs and time zone (defaults when no row has synced yet).
     private func settings() -> (prefs: NotificationPrefs, timeZone: TimeZone) {
@@ -63,12 +56,34 @@ final class NotificationCoordinator {
             .map { $0.reminderPlan(profileName: $0.equipmentProfileId.flatMap { names[$0] }) }
     }
 
-    /// Recomputes every category. `requestPermissionIfNeeded` only for foreground triggers (app open): it may show
-    /// the explanation screen when a GTG program or a reminder exists and permission is undecided.
+    /// Recomputes every category: the app's only way to reschedule (GTG logs, pauses and program edits too, so the
+    /// two schedulers never run side by side). `requestPermissionIfNeeded` only for foreground triggers (app open): it
+    /// may show the explanation screen when a GTG program or a reminder exists and permission is undecided.
     func rescheduleAll(reason: String = "", now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
-        await serialized { await self.performReminders(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded) }
-        await gtg.reschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded)
+        await gtg.queue.run {
+            guard !self.holdsReschedules else { return }
+            await self.registerCategories()
+            await self.performReminders(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded)
+            await self.gtg.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded,
+                                             registersCategories: false)
+        }
         onRescheduled?()
+    }
+
+    /// The reminder and GTG categories in one write (keeping any registered elsewhere): written separately, each
+    /// scheduler's read of the other's could miss a write iOS had not applied yet, and drop it.
+    private func registerCategories() async {
+        let prefs = settings().prefs
+        let programs = (try? context.fetch(FetchDescriptor<GTGProgram>(
+            predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? []
+        var categories = await center.categories()
+        categories = categories.filter {
+            $0.identifier != NotificationIdentifiers.planReminderCategory && !NotificationIdentifiers.isGTGCategory($0.identifier)
+        }
+        categories.insert(WorkoutReminderScheduler.category(snoozeMin: prefs.reminderSnoozeMin))
+        categories.formUnion(GTGNotificationContent.categories(repCounts: Set(programs.map(\.repsPerSet)),
+                                                               snoozeMin: prefs.gtgSnoozeMin))
+        center.setCategories(categories)
     }
 
     private func performReminders(now: Date, requestPermissionIfNeeded: Bool) async {
@@ -81,11 +96,6 @@ final class NotificationCoordinator {
         if status == .notDetermined, requestPermissionIfNeeded, !wanted.isEmpty, prefs.schedulesReminders {
             await permissions.requestIfUndetermined(reason: .reminder)
         }
-
-        var categories = await center.categories()
-        categories = categories.filter { $0.identifier != NotificationIdentifiers.planReminderCategory }
-        categories.insert(WorkoutReminderScheduler.category(snoozeMin: prefs.reminderSnoozeMin))
-        center.setCategories(categories)
 
         let pendingRequests = await center.pendingRequests()
         // A reminder's "In N min" copy goes too once its plan is started, done, skipped or deleted.
@@ -181,15 +191,15 @@ final class NotificationCoordinator {
 
     // MARK: Sign-out
 
-    /// Sign-out or account switch: every Eddy notification, pending or delivered, and the plan-ready memory.
+    /// Sign-out or account switch: every Eddy notification (GTG's included), pending or delivered, and the
+    /// plan-ready memory.
     func removeAll() async {
-        await serialized {
+        await gtg.queue.run {
             let pending = await self.center.pendingRequests().map(\.identifier).filter(NotificationIdentifiers.isEddy)
             self.center.removePending(pending)
             let delivered = await self.center.deliveredIdentifiers().filter(NotificationIdentifiers.isEddy)
             self.center.removeDelivered(delivered)
             self.defaults.removeObject(forKey: PlanReadyDetector.snapshotKey)
         }
-        await gtg.removeAll()
     }
 }

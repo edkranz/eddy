@@ -80,9 +80,8 @@ final class GTGNotificationService {
     weak var permissions: NotificationPermissionService?
     /// Set while a guided mobility session plays (M7): GTG prompts pause like they do for a live workout.
     var guidedSessionStartedAt: Date?
-    /// The last queued schedule change. Each change waits for the one before it, so a reschedule that started with
-    /// an older program list can never add its requests after a newer one (or after sign-out) cleared them.
-    private var tail: Task<Void, Never>?
+    /// Every schedule change runs here, one at a time; `NotificationCoordinator` queues its reschedules on it too.
+    let queue = SerialJobQueue()
 
     init(container: ModelContainer, center: any NotificationCenterClient = SystemNotificationCenterClient(),
          defaults: UserDefaults = .standard) {
@@ -101,6 +100,7 @@ final class GTGNotificationService {
     }
 
     /// Registers the GTG categories (one per rep count, so "Done · 5 reps"), keeping categories registered elsewhere.
+    /// The app's reschedules go through `NotificationCoordinator`, which writes every category at once instead.
     func registerCategory(repCounts: Set<Int> = [], snoozeMin: Int = NotificationPrefs.defaults.gtgSnoozeMin) async {
         var categories = await center.categories()
         categories = categories.filter { !NotificationIdentifiers.isGTGCategory($0.identifier) }
@@ -114,21 +114,15 @@ final class GTGNotificationService {
     /// under iOS's 64 pending requests (`NotificationBudget`).
     /// `requestPermissionIfNeeded` is for foreground triggers only (app open): a program created by Claude over MCP
     /// arrives by sync without the editor ever asking, so the explanation screen appears then.
+    /// The app reschedules through `NotificationCoordinator.rescheduleAll`, which runs reminders and then this.
     func reschedule(now: Date = .now, requestPermissionIfNeeded: Bool = false) async {
-        await serialized { await self.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded) }
-    }
-
-    private func serialized(_ work: @escaping @MainActor () async -> Void) async {
-        let previous = tail
-        let task = Task { @MainActor in
-            await previous?.value
-            await work()
+        await queue.run {
+            await self.performReschedule(now: now, requestPermissionIfNeeded: requestPermissionIfNeeded, registersCategories: true)
         }
-        tail = task
-        await task.value
     }
 
-    private func performReschedule(now: Date, requestPermissionIfNeeded: Bool) async {
+    /// Runs inside a `queue` job. `registersCategories` false: the caller writes the GTG categories itself.
+    func performReschedule(now: Date, requestPermissionIfNeeded: Bool, registersCategories: Bool) async {
         guard let input = try? GTGScheduleInput.load(from: container.mainContext, now: now) else { return }
         let status = await center.authorizationStatus()
         if status == .notDetermined, requestPermissionIfNeeded, !input.programs.isEmpty, input.prefs.schedulesGTG {
@@ -171,7 +165,9 @@ final class GTGNotificationService {
         let progress = input.prefs.gtgShowProgress ? todaysProgress(input, now: now) : [:]
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
 
-        await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
+        if registersCategories {
+            await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
+        }
         center.removePending(ours)
         for note in notes { await center.add(note) }
         for prompt in prompts {
@@ -192,7 +188,7 @@ final class GTGNotificationService {
     /// Notifications §9.2: the Snooze action. One snooze is pending at a time; a new one replaces it. Nothing is
     /// scheduled when a regular prompt comes soon anyway, or the snooze would land in a hold, a pause or after the window.
     func snooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date = .now) async {
-        await serialized { await self.performSnooze(items, promptAt: promptAt, now: now) }
+        await queue.run { await self.performSnooze(items, promptAt: promptAt, now: now) }
     }
 
     private func performSnooze(_ items: [GTGPromptProgram], promptAt: Date?, now: Date) async {
@@ -211,7 +207,7 @@ final class GTGNotificationService {
 
     /// Sign-out: no GTG prompt (pending or still on the lock screen) may log for the next account.
     func removeAll() async {
-        await serialized { await self.performRemoveAll() }
+        await queue.run { await self.performRemoveAll() }
     }
 
     private func performRemoveAll() async {

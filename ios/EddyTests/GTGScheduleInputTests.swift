@@ -15,6 +15,10 @@ final class FakeGTGCenter: NotificationCenterClient {
     /// Delivered requests with content (`deliveredRequests`), for the stale-prompt cleanup (§9.8).
     var deliveredRequestList: [UNNotificationRequest] = []
     var categorySet: Set<UNNotificationCategory> = []
+    /// Every `setCategories` call, in order.
+    var categoryWrites: [Set<UNNotificationCategory>] = []
+    /// The most requests pending at once.
+    var maxPending = 0
     /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
     var yieldOnAdd = false
     var authorizationRequests = 0
@@ -32,6 +36,7 @@ final class FakeGTGCenter: NotificationCenterClient {
         if yieldOnAdd { await Task.yield() }
         pending.removeAll { $0.identifier == request.identifier }
         pending.append(request)
+        maxPending = max(maxPending, pending.count)
     }
     func removePending(_ ids: [String]) { pending.removeAll { ids.contains($0.identifier) } }
     func removeDelivered(_ ids: [String]) {
@@ -39,7 +44,10 @@ final class FakeGTGCenter: NotificationCenterClient {
         deliveredRequestList.removeAll { ids.contains($0.identifier) }
     }
     func categories() async -> Set<UNNotificationCategory> { categorySet }
-    func setCategories(_ categories: Set<UNNotificationCategory>) { categorySet = categories }
+    func setCategories(_ categories: Set<UNNotificationCategory>) {
+        categorySet = categories
+        categoryWrites.append(categories)
+    }
 
     var gtgIDs: [String] { pending.map(\.identifier).filter { $0.hasPrefix(GTGNotificationContent.identifierPrefix) } }
 }

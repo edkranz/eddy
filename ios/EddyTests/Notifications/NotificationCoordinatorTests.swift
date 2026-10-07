@@ -46,4 +46,53 @@ import UserNotifications
         await coordinator.detectPlanReady(now: wednesdayNoon.addingTimeInterval(86_400 + 3600))
         #expect(planReady(center).map(\.content.title) == ["Tomorrow's plan is ready"])
     }
+
+    /// Four reminders over the next days, a 15-minute GTG program and 3 requests pending from elsewhere.
+    func fill(_ context: ModelContext, _ center: FakeGTGCenter) throws {
+        for (day, date) in ["2026-10-08", "2026-10-09"].enumerated() {
+            for time in ["07:00", "18:00"] {
+                let plan = PlannedWorkout(date: date, name: "Session \(day) \(time)", docData: docData)
+                plan.startTime = time
+                plan.remindBeforeMin = 30
+                context.insert(plan)
+            }
+        }
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "06:00", windowEnd: "22:00",
+                                  intervalMin: 15, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        try context.save()
+        center.pending = (0..<3).map {
+            UNNotificationRequest(identifier: "\(NotificationIdentifiers.guidedPrefix)\($0)", content: UNMutableNotificationContent(),
+                                  trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
+        }
+    }
+
+    /// Finding: reminders and GTG each read, changed and wrote the categories; with iOS applying writes
+    /// asynchronously one could drop the other's. One reschedule now writes them once, together.
+    @Test func oneRescheduleWritesEveryCategoryInOneCall() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+
+        await coordinator.rescheduleAll(now: wednesdayNoon)
+
+        #expect(center.categoryWrites.count == 1)
+        let ids = Set(center.categoryWrites.last?.map(\.identifier) ?? [])
+        #expect(ids.contains(NotificationIdentifiers.planReminderCategory))
+        #expect(ids.contains { NotificationIdentifiers.isGTGCategory($0) })
+    }
+
+    /// Finding: a GTG-only reschedule (after a GTG log) ran beside the coordinator's, so GTG could size its budget
+    /// before the reminders were added and the total passed 60.
+    @Test func overlappingReschedulesStayWithinTheBudget() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        center.yieldOnAdd = true
+
+        async let all: Void = coordinator.rescheduleAll(now: wednesdayNoon)
+        async let afterLog: Void = coordinator.rescheduleAll(reason: "gtg log", now: wednesdayNoon)
+        async let direct: Void = coordinator.gtg.reschedule(now: wednesdayNoon)
+        _ = await (all, afterLog, direct)
+
+        #expect(center.maxPending <= NotificationBudget.maxPendingTotal)
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal)
+    }
 }

@@ -15,7 +15,7 @@ extension AppModel {
         }
         // M8: GTG prompts pause for the rest of the day while the session plays.
         gtg.guidedSessionStartedAt = .now
-        Task { await gtg.reschedule() }
+        Task { await notifications.rescheduleAll(reason: "guided") }
         return session
     }
 
@@ -23,7 +23,7 @@ extension AppModel {
     /// makes a stretch/mobility session a flexibility workout), then the workout is pushed and recovery refreshed.
     func guidedWorkoutFinished(_ workout: Workout) async {
         gtg.guidedSessionStartedAt = nil
-        await gtg.reschedule()
+        await notifications.rescheduleAll(reason: "guided")
         if let planId = workout.plannedWorkoutId, PlanStatusReconciler.markDone(planId: planId, in: context) {
             try? context.save()
         }
@@ -34,7 +34,7 @@ extension AppModel {
     /// A discarded guided session leaves no history, so its plan is planned again.
     func guidedWorkoutDiscarded(plannedWorkoutId: UUID?) {
         gtg.guidedSessionStartedAt = nil
-        Task { await gtg.reschedule() }
+        Task { await notifications.rescheduleAll(reason: "guided") }
         guard let planId = plannedWorkoutId, PlanStatusReconciler.release(planId: planId, in: context) else { return }
         try? context.save()
         requestSync()

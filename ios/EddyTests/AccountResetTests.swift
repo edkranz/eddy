@@ -64,6 +64,26 @@ struct AccountResetTests {
         #expect(center.delivered.isEmpty)
         #expect(try app.context.fetchCount(FetchDescriptor<Workout>()) == 0)
     }
+
+    /// A reschedule queued while sign-out removes the notifications (a GTG log, a sync) must not add the old
+    /// account's prompts back before its data is wiped.
+    @Test func aRescheduleDuringSignOutAddsNothingBack() async throws {
+        let center = FakeGTGCenter()
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: center)
+        app.context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "00:00", windowEnd: "23:59",
+                                      intervalMin: 30, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        try app.context.save()
+        await app.notifications.rescheduleAll()
+        #expect(!center.gtgIDs.isEmpty)
+        center.yieldOnAdd = true
+
+        let signOut = Task { await app.signOut() }
+        let reschedule = Task { await app.notifications.rescheduleAll(reason: "gtg log") }
+        await signOut.value
+        await reschedule.value
+
+        #expect(center.gtgIDs.isEmpty)
+    }
 }
 
 @MainActor

@@ -25,8 +25,7 @@ extension AppModel {
     /// Then today's progress in pending prompts and the GTG day activity follow.
     func syncAfterGTGLog() async {
         await refresh(afterLocalChange: true)
-        await notifications.gtg.reschedule()
-        refreshGTGDayActivity()
+        await notifications.rescheduleAll(reason: "gtg log")   // refreshes the GTG day activity too
     }
 
     /// BGAppRefresh (shared with M6's Health import): import/sync, then recompute every notification and look for
@@ -77,10 +76,7 @@ extension AppModel {
         program.touch()
         try? context.save()
         requestSync()
-        Task {
-            await notifications.gtg.reschedule()
-            refreshGTGDayActivity()
-        }
+        Task { await notifications.rescheduleAll(reason: "gtg pause") }
     }
 
     /// The next local midnight in the settings time zone.

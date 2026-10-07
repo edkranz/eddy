@@ -701,7 +701,7 @@ ios/Eddy/Core/Notifications/
   NotificationPermissionService.swift  §5.3
   NotificationCenterClient.swift       protocol + System impl + (tests) fake; replaces GTGNotificationCenter
   NotificationBudget.swift             pure: splits the 64-request cap across categories (§7.4)
-  NotificationCoordinator.swift        @MainActor; serialised rescheduleAll() → each scheduler; one tail Task
+  NotificationCoordinator.swift        @MainActor; serialised rescheduleAll() → each scheduler; one SerialJobQueue
   EddyNotificationDelegate.swift       replaces GTGNotificationDelegate; routes by category
   PlanTime.swift                       pure: (date, HH:MM, tz) → instant, DST rule = server's planStartEpoch
   WorkoutReminderScheduler.swift       pure: plans + prefs + tz → [ReminderRequest]   (§6.7)
@@ -728,8 +728,13 @@ ios/EddyWidgets/
 
 ### 7.3 When schedules are recomputed
 
-`NotificationCoordinator.rescheduleAll(reason:)` runs one recompute at a time, extending the tail-task pattern in
-`GTGNotificationService.serialized`. Each scheduler replaces only its own identifier prefix.
+`NotificationCoordinator.rescheduleAll(reason:)` runs one recompute at a time, on the one `SerialJobQueue` that
+`GTGNotificationService` also uses for snoozes and sign-out removal. It is the app's only way to reschedule: GTG logs,
+pauses, program edits and guided sessions call it too, so reminders and GTG never run side by side (each would size
+its budget without the other's requests, and overlapping category writes could drop one). One recompute writes the
+reminder and GTG categories in a single `setNotificationCategories` call, then reschedules reminders, then GTG. Each
+scheduler replaces only its own identifier prefix. While signing out, reschedules do nothing, so none can add the old
+account's notifications back between `removeAll()` and the wipe.
 
 | Trigger | Today | New |
 |---|---|---|
@@ -937,7 +942,8 @@ These extend `GTGNotificationContent`.
 - `GTG_PROMPT` stays registered for prompts already pending.
 - New single-program prompts use `GTG_PROMPT.r<reps>`, so the action reads **Done · 5 reps**.
 - Merged prompts (two programs due at the same time) use `GTG_PROMPT.multi`, which reads **Done (both)**.
-- Categories are registered again during `rescheduleAll`. The delegate matches the `GTG_PROMPT` prefix.
+- Categories are registered again during `rescheduleAll`, in the same call as the reminder categories. The delegate
+  matches the `GTG_PROMPT` prefix.
 
 **Actions, in order:**
 
