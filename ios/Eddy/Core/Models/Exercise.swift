@@ -60,6 +60,14 @@ final class Exercise {
         return try context.fetch(d).first
     }
 
+    /// Names for `ids` in one fetch (a list of plans or routines, instead of one `find` per item). Missing ids are absent.
+    static func names(for ids: some Sequence<String>, in context: ModelContext) -> [String: String] {
+        let list = Array(Set(ids))
+        guard !list.isEmpty else { return [:] }
+        let rows = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { list.contains($0.id) }))) ?? []
+        return Dictionary(rows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Copies every non-sync column from a wire row.
     /// Tolerant decoding: JSON columns may arrive as JSON values or JSON strings, and
     /// `instructions` may be a string or an array of strings.

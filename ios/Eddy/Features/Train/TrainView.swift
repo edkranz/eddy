@@ -110,7 +110,9 @@ struct TrainView: View {
     }
 
     private var routinesList: some View {
-        List {
+        // Every routine's exercise names in one fetch (was one per item per row).
+        let names = Exercise.names(for: routines.flatMap { $0.doc.allItems.map(\.exerciseId) }, in: context)
+        return List {
             EddyListSection {
                 Button {
                     app.startEmptyWorkout()
@@ -119,9 +121,9 @@ struct TrainView: View {
                 }
                 .accessibilityLabel("Start empty workout")
             }
-            routineSection(title: "My routines", folderId: nil)
+            routineSection(title: "My routines", folderId: nil, names: names)
             ForEach(folders) { folder in
-                routineSection(title: folder.name, folderId: folder.id)
+                routineSection(title: folder.name, folderId: folder.id, names: names)
                     .contextMenu {
                         Button("Rename folder") { folderName = folder.name; folderPrompt = FolderPrompt(folder: folder) }
                         Button("Delete folder", role: .destructive) { try? store.deleteFolder(folder) }.eddyMenuTint()
@@ -132,14 +134,14 @@ struct TrainView: View {
     }
 
     @ViewBuilder
-    private func routineSection(title: String, folderId: UUID?) -> some View {
+    private func routineSection(title: String, folderId: UUID?, names: [String: String]) -> some View {
         let items = routines.filter { $0.folderId == folderId }
         EddyListSection {
             ForEach(items) { r in
                 NavigationLink(value: r.id) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.name).font(.eddy(.headline))
-                        Text(summary(of: r)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
+                        Text(Self.summary(of: r, names: names)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                     }
                     .padding(.vertical, 4)
                 }
@@ -166,11 +168,9 @@ struct TrainView: View {
         }
     }
 
-    private func summary(of routine: Routine) -> String {
-        let names = routine.doc.allItems.map { item in
-            (try? Exercise.find(id: item.exerciseId, in: context))?.name ?? item.exerciseId
-        }
-        return names.isEmpty ? "No exercises" : names.joined(separator: ", ")
+    static func summary(of routine: Routine, names: [String: String]) -> String {
+        let list = routine.doc.allItems.map { names[$0.exerciseId] ?? $0.exerciseId }
+        return list.isEmpty ? "No exercises" : list.joined(separator: ", ")
     }
 }
 

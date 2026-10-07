@@ -38,10 +38,7 @@ struct TodayView: View {
 
     /// Names for the exercises the listed plans use (not the whole library).
     private func exerciseNames(for plans: [PlannedWorkout]) -> [String: String] {
-        let ids = Set(plans.compactMap(\.templateDoc).flatMap { $0.allItems.map(\.exerciseId) })
-        var names: [String: String] = [:]
-        for id in ids { names[id] = (try? Exercise.find(id: id, in: context))?.name }
-        return names
+        Exercise.names(for: plans.compactMap(\.templateDoc).flatMap { $0.allItems.map(\.exerciseId) }, in: context)
     }
 
     var body: some View {

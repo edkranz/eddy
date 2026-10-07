@@ -48,6 +48,8 @@ final class PlannedWorkout {
     var deletedAt: Date?
     var serverSeq: Int
     @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
+    /// `templateDoc`/`doc` decoded once per `docData` (not stored).
+    @Transient private var docMemo = TemplateDocMemo()
 
     init(
         id: UUID = UUIDv7.make(), date: String, name: String, status: PlannedWorkoutStatus = .planned,
@@ -82,7 +84,7 @@ final class PlannedWorkout {
     }
 
     var templateDoc: TemplateDoc? {
-        try? JSONDecoder().decode(TemplateDoc.self, from: docData)
+        docMemo.doc(for: docData)
     }
 
     static func find(id: UUID, in context: ModelContext) throws -> PlannedWorkout? {

@@ -16,6 +16,8 @@ final class Routine {
     var deletedAt: Date?
     var serverSeq: Int
     @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
+    /// `templateDoc`/`doc` decoded once per `docData` (not stored).
+    @Transient private var docMemo = TemplateDocMemo()
 
     init(id: UUID = UUIDv7.make(), folderId: UUID? = nil, name: String, notes: String? = nil,
          doc: TemplateDoc = .empty, sort: Int = 0, createdAt: Date = .now, updatedAt: Date = .now,
@@ -28,7 +30,7 @@ final class Routine {
 
     /// The routine's TemplateDoc (contracts §8).
     var doc: TemplateDoc {
-        get { (try? JSONDecoder().decode(TemplateDoc.self, from: docData)) ?? .empty }
+        get { docMemo.doc(for: docData) ?? .empty }
         set { docData = (try? JSONEncoder().encode(newValue)) ?? docData }
     }
 
