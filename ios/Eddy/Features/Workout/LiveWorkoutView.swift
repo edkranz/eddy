@@ -17,6 +17,8 @@ struct LiveWorkoutView: View {
     @State private var notesTarget: WorkoutExercise?
     @State private var notesText = ""
     @State private var confirmFinish = false
+    /// The finish question's message: how many sets are unticked (`FinishCheck`).
+    @State private var finishMessage = ""
     @State private var confirmDiscard = false
     @State private var pageTarget: ExercisePageTarget?
     @State private var supersetTarget: WorkoutExercise?
@@ -118,14 +120,11 @@ struct LiveWorkoutView: View {
                 if phase != .active { session.flushPendingEdits() }
             }
             .alert("Finish workout?", isPresented: $confirmFinish) {
-                Button("Finish") {
-                    summary = app.finishActiveWorkout()
-                    if summary != nil { SoundEffects.shared.play(.workoutDone) }
-                }
+                Button("Finish") { finish() }
                     .accessibilityIdentifier("confirmFinish")
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Unticked sets are discarded.")
+                Text(finishMessage)
             }
             .alert("Discard workout?", isPresented: $confirmDiscard) {
                 Button("Discard", role: .destructive) { app.discardActiveWorkout() }
@@ -213,9 +212,24 @@ struct LiveWorkoutView: View {
             .accessibilityIdentifier("discardWorkout")
     }
 
+    /// Every set ticked: finishes at once. Otherwise asks first (`FinishCheck`).
     private var finishButton: some View {
-        EddyButton("Finish", size: .small, fullWidth: false) { confirmFinish = true }
-            .accessibilityIdentifier("finishWorkout")
+        EddyButton("Finish", size: .small, fullWidth: false) {
+            let sets = session.exercises.flatMap { session.sets(for: $0) }
+            switch FinishCheck.decide(totalSets: sets.count, completedSets: sets.filter(\.isCompleted).count) {
+            case .finishNow:
+                finish()
+            case .confirm(let message):
+                finishMessage = message
+                confirmFinish = true
+            }
+        }
+        .accessibilityIdentifier("finishWorkout")
+    }
+
+    private func finish() {
+        summary = app.finishActiveWorkout()
+        if summary != nil { SoundEffects.shared.play(.workoutDone) }
     }
 
     /// The next set to do (the Live Activity's cursor): drawn as the inverse row.

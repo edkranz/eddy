@@ -40,10 +40,11 @@ final class LiveWorkoutUITests: XCTestCase {
         skip.tap()
         XCTAssertFalse(skip.waitForExistence(timeout: 2))
 
-        // Finish → summary with one set and a PR
+        // Finish (set 2 is unticked, so it asks) → summary with one set and a PR
         app.buttons["finishWorkout"].tap()
         let confirm = app.alerts.buttons["Finish"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.alerts.staticTexts["1 set isn't ticked. Unticked sets are discarded."].exists)
         confirm.tap()
         XCTAssertTrue(app.buttons["summaryDone"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["summarySets"].label, "1")          // the unticked set 2 was dropped

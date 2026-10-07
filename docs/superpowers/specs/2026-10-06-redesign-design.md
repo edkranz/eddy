@@ -388,6 +388,8 @@ Top to bottom:
 - **Per exercise:** an exercise block with the name in `headline` and "Next target 65 kg × 6 · rest 2:00" in
   `caption`, then the set table (§7.8).
 - **Rest panel** (§7.10) at the bottom.
+- **Finish:** finishes at once when every set is ticked. Otherwise it asks, counting what would be dropped ("2 sets
+  aren't ticked. Unticked sets are discarded."); a workout with no sets asks too (`FinishCheck`).
 
 ### Body → Recovery (`Features/Body/Recovery/RecoveryView.swift`)
 - `display` "Recovery": the Body tab's large title names the chosen segment (Recovery, Measurements, Photos).
