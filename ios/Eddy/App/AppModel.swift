@@ -69,6 +69,10 @@ final class AppModel {
         } else if uiTesting {
             defaults = UserDefaults(suiteName: "eddy.uitesting")!
             defaults.removePersistentDomain(forName: "eddy.uitesting")
+            // Screenshots in each theme: `-eddy-appearance book|light|dark|system`.
+            if let appearance = EddyAppearance.launchOverride(ProcessInfo.processInfo.arguments) {
+                defaults.set(appearance.rawValue, forKey: EddyAppearance.storageKey)
+            }
         } else {
             defaults = .standard
         }

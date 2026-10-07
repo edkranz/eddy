@@ -1,38 +1,40 @@
 import Foundation
 import SwiftUI
 
-/// Recovery % → colour: 0–60 red→amber, 60–90 amber→green, ≥ 90 green. The ramp is blended in
-/// OKLCH (perceptually uniform lightness, chroma and hue), so in-between values stay as vivid as the
-/// stops instead of turning muddy brown/olive as a plain sRGB mix does.
+/// Recovery % → colour: 0–60 low→mid, 60–90 mid→high, ≥ 90 high. The ramp is blended in OKLCH (perceptually uniform
+/// lightness, chroma and hue), so in-between values stay as vivid as the stops instead of turning muddy brown/olive as
+/// a plain sRGB mix does. The stops are the theme's `recoveryLow`, `recoveryMid` and `recoveryHigh` (Grey Ledger §8);
+/// without a palette the Light theme's stops are used.
 enum RecoveryColor {
-    struct RGB: Equatable, Sendable { var r: Double; var g: Double; var b: Double }
+    typealias RGB = EddyRGB
 
-    static let red = RGB(r: 0.898, g: 0.282, b: 0.302)   // #E5484D
-    static let amber = RGB(r: 0.961, g: 0.647, b: 0.141) // #F5A524
-    static let green = RGB(r: 0.188, g: 0.643, b: 0.424) // #30A46C
+    /// The ramp when no palette is given: the Light theme's stops.
+    static let defaultStops = EddyPalette.light.recovery
 
-    static func rgb(for pct: Double) -> RGB {
+    static var red: RGB { defaultStops.low }
+    static var amber: RGB { defaultStops.mid }
+    static var green: RGB { defaultStops.high }
+
+    static func rgb(for pct: Double, stops: RecoveryStops = RecoveryColor.defaultStops) -> RGB {
         let p = pct.isFinite ? min(max(pct, 0), 100) : 0
         switch p {
-        case 90...: return green
-        case 60: return amber
-        case 0: return red
-        case ..<60: return OKLab.mix(OKLab(red), OKLab(amber), p / 60).rgb
+        case 90...: return stops.high
+        case 60: return stops.mid
+        case 0: return stops.low
+        case ..<60: return OKLab.mix(OKLab(stops.low), OKLab(stops.mid), p / 60).rgb
         default:
             // Lightness eases in (t²) so the yellow-greens stay fresh rather than olive.
             let t = (p - 60) / 30
-            return OKLab.mix(OKLab(amber), OKLab(green), t, lightness: t * t).rgb
+            return OKLab.mix(OKLab(stops.mid), OKLab(stops.high), t, lightness: t * t).rgb
         }
     }
 
-    static func color(for pct: Double) -> Color {
-        let c = rgb(for: pct)
-        return Color(red: c.r, green: c.g, blue: c.b)
+    static func color(for pct: Double, stops: RecoveryStops = RecoveryColor.defaultStops) -> Color {
+        rgb(for: pct, stops: stops).color
     }
 
-    static func cgColor(for pct: Double, alpha: Double = 1) -> CGColor {
-        let c = rgb(for: pct)
-        return CGColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha)
+    static func cgColor(for pct: Double, alpha: Double = 1, stops: RecoveryStops = RecoveryColor.defaultStops) -> CGColor {
+        rgb(for: pct, stops: stops).cgColor(alpha: alpha)
     }
 
     static func label(for pct: Double) -> String {
@@ -91,5 +93,16 @@ enum RecoveryColor {
             let c = min(max(v, 0), 1)
             return c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055
         }
+    }
+}
+
+extension EddyPalette {
+    /// This theme's recovery ramp colour for a recovery %.
+    func recoveryColor(for pct: Double) -> Color {
+        RecoveryColor.color(for: pct, stops: recovery)
+    }
+
+    func recoveryRGB(for pct: Double) -> EddyRGB {
+        RecoveryColor.rgb(for: pct, stops: recovery)
     }
 }
