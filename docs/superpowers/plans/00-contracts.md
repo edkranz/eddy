@@ -325,7 +325,8 @@ export interface EngineInput {
   gtgPrograms?: EngineGtgProgram[]; plannedSessions?: EnginePlannedSession[];   // M8, optional
 }
 // M8: EngineGtgSet { id, at, programId, exerciseId, reps, status: 'done'|'skipped' }
-//     EngineGtgProgram { id, exerciseId, repsPerSet, windowStart, windowEnd, intervalMin, weekdays, active }
+//     EngineGtgProgram { id, exerciseId, repsPerSet, windowStart, windowEnd, intervalMin, weekdays, active,
+//                        pausedUntil?, scheduleMode?, minSpacingMin? }   // notifications §9.4, §9.8
 //     EnginePlannedSession { id, at /* epoch ms */, mainExerciseIds }
 // Each source maps to events; recovery and volume are computed only from events:
 export function setEvents(input: EngineInput): FatigueEvent[]        // M3
@@ -593,7 +594,8 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
 ## 15. M8 additions (grease the groove)
 
 - **Engine:** `engine/gtg.ts` — `gtgEvents` (done sets, `role × 0.15` into pool A, `hardSets: 0`) is appended to
-  `allEvents`; `gtgPromptTimes` (wall-clock grid in the user's zone, nonexistent DST times skipped, repeated ones once);
+  `allEvents`; `gtgPromptTimes` (wall-clock grid in the user's zone, nonexistent DST times skipped, repeated ones once;
+  adaptive to the day's logged sets since the notifications §9.8 change, see §18);
   `gtgSessionWarnings`/`gtgState` (`TrainingState.gtg`, one entry per active program); `suggestRepsPerSet = max(1,
   round(0.5 × max))`. `engine/load.ts` loads GTG programs, 22 days of GTG sets and planned sessions in the next 2 local
   days, plus the exercises of all three (they may never have been logged in a workout). GTG windows never cross
@@ -684,6 +686,24 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   a row pushing `start_time: null` without `remind_before_min` also clears the stored reminder).
   `PlannedWorkoutDto` adds both plus the derived `starts_at` and `remind_at` (never stored). `ValidatePlanRequest` adds
   `start_time`. `update_planned_workout(start_time: null)` also clears the reminder; started/done plans reject changes.
+- **Migration `0015_gtg_schedule_mode.sql` (adaptive GTG schedule, spec §9.8):** `gtg_programs.schedule_mode TEXT NOT
+  NULL DEFAULT 'rest'` (`'rest'` | `'fit_window'`, reason `invalid_schedule_mode`) and `min_spacing_min INTEGER NOT NULL
+  DEFAULT 30` (10–240, reason `invalid_min_spacing`); a pushed row that omits them keeps the stored values. One
+  algorithm in `backend/src/engine/gtg-schedule.ts` (`gtgDaySchedule`) and iOS `GTGSchedule.day`, both tested against
+  `ios/EddyTests/Fixtures/gtg-schedule-cases.json`: before the day's first answer (a done or skipped set, any source)
+  the wall-clock grid; `rest` = latest answer + n × interval inside the window; `fit_window` = the grid's count minus
+  done sets spread evenly from the latest answer (or window start) to window end, never closer than
+  `min(min_spacing_min, interval_min)` (then fewer, `short`). Anchored prompts are integer ms floored to the minute.
+  `gtgPromptTimes(program, from, to, tz, sets = [])` uses it (`EngineGtgProgram.scheduleMode`/`minSpacingMin`, absent
+  = rest/30), so `gtg_fatigue` projects the prompts left after the last set. `create_gtg_program`/`update_gtg_program`
+  take `schedule_mode` and `min_spacing_min`; `get_gtg_summary` returns both plus `next_prompt_at`.
+  **Answered prompts (spec §9.3):** besides the natural key, sync rejects a new `gtg_sets` row with a `prompt_at` when
+  a live set of the same program already answered that slot (`gtgAnswersConflict`: another answer whose
+  prompt-to-answer span overlaps, or a set without a prompt logged between the prompt and the answer) with reason
+  `duplicate: prompt already answered by <id>`; iOS drops its copy as for any `duplicate:`. iOS:
+  `GTGProgram.scheduleMode`/`minSpacingMin`, `NotificationScheduler.prompts(…, sets:)` is the single schedule (pending
+  prompts, `GTGScheduleInput.nextPrompt`, the GTG day Live Activity), `NotificationCenterClient.deliveredRequests()`
+  feeds the stale-prompt cleanup, `GTGLogStore` refuses superseded answers, `SyncEngine.contractVersion` is 3.
 - **Session time:** `planStartEpoch(date, hhmm, tz)` (DST gap → later by the gap, repeat → first occurrence; shared
   fixtures `ios/EddyTests/Fixtures/plan-time-cases.json`) places a plan at its `start_time`, else at
   `preferred_training_time` (validation only; no notification uses it). Used by plan validation, interference
@@ -696,7 +716,7 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
 - **iOS:** `UserSettings.notifications` (raw JSON bytes, empty = null), `PlannedWorkout.startTime`/`remindBeforeMin`,
   `GTGProgram.pausedUntil`, `GTGSet.promptAt`. A `duplicate:` rejection of a `gtg_sets` row that has a `promptAt`
   deletes the local copy instead of recording a `RejectedChange` (other sets keep the `RejectedChange`).
-  **Upgrade re-pull:** `SyncEngine.contractVersion` (UserDefaults `eddy.sync.contractVersion`, now 2) names the
+  **Upgrade re-pull:** `SyncEngine.contractVersion` (UserDefaults `eddy.sync.contractVersion`, now 3) names the
   synced columns the build reads. When the stored value differs, the next sync pulls every row again from cursor 0
   before pushing (local rows with newer unsynced edits are kept), then records the version; a fresh store only
   records it. Bump it whenever a build starts reading columns the server already had. Remaining gap: a row edited

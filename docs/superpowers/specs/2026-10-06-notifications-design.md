@@ -986,7 +986,34 @@ Only one snooze is pending at a time, and a new one replaces the old. A snooze l
 - A snooze (§9.2) and an "Other reps…" retry carry the original prompt's `prompt_at`, so answering them still keeps
   one row across devices.
 - Sets logged from Today, from MCP, or from the GTG Live Activity button keep `prompt_at = null` and are never
-  deduplicated.
+  rejected.
+
+**With adaptive schedules (§9.8).** Two devices can briefly show *different* prompts for the same slot: the phone
+re-anchored on a set the watch (or iPad) has not pulled yet, so one prompts at 10:20 and the other at 10:00. The
+natural key alone would keep both answers. The decision:
+
+- **`prompt_at` stays the identity of the prompt as delivered** (the instant in the notification's `userInfo`, kept
+  by snoozes and retries). The natural key and its unique index are unchanged and still catch the common case, where
+  both devices had synced before scheduling and show the same prompt.
+- **A prompt can be answered only until the next set is logged.** Every logged set restarts the adaptive schedule, so
+  a prompt delivered before it is obsolete. `gtgAnswersConflict` (server) / `GTGSchedule.answersConflict` (iOS) say
+  an answer Y (prompt `pY`, logged `tY`) duplicates a live set X of the same program when:
+  - X answered a prompt too and the two prompt-to-answer spans overlap: `pX ≤ tY` and `pY ≤ tX` (equal prompts are
+    the special case; it holds in either arrival order);
+  - X has no prompt (Today, the Live Activity, MCP) and was logged between Y's prompt and Y's answer: `pY ≤ tX ≤ tY`.
+- **Server:** the sync push checks a *new* `gtg_sets` row with a `prompt_at` against the stored live sets of its
+  program (`backend/src/sync/gtg-prompts.ts`, after the natural key) and rejects it as
+  `duplicate: prompt already answered by <id>`. The iOS `SyncEngine` already deletes the local copy on any
+  `duplicate:` for a set with a `prompt_at`; the winner arrives on the next pull. Sets without a prompt are never
+  rejected (that check is order-dependent only for them, and at worst keeps the double count the natural key alone
+  would have kept).
+- **Device:** `GTGLogStore` refuses the same answers locally (any set this device knows, logged since the prompt). On
+  every GTG reschedule, including the one after a sync brings another device's set, delivered prompts and pending
+  snoozes whose programs all have a set logged at or after their `prompt_at` are removed
+  (`GTGSchedule.staleIdentifiers`), so the stale 10:00 prompt leaves the watch's lock screen as soon as it syncs.
+- **Rejected alternative:** deriving the slot from synced sets (for example "the n-th prompt after the last set").
+  Two unsynced devices would derive the same n from different anchors and collide on legitimate sets, and an older
+  build has no slot at all.
 
 ### 9.4 Manual pause
 
@@ -1090,8 +1117,9 @@ prompt changes.
 **Tick and progress (added).** Each program row shows "4/9 sets · 20 reps" against today's prompts by its window
 (`GTGDayAttributes.Program.targetSets`, `GTGStats.dailyTarget`; holds and pauses do not lower it) and has an inverse
 tick block "✓ +5" (`LogGTGSetIntent`). Programs that prompt today take the 3 slots first. The next prompt is
-`GTGScheduleInput.nextPrompt` (pauses, holds and an open workout count). The content goes stale at the end of a hold
-or at the next prompt, so the widget redraws and shows the next countdown or "Prompt due" until the app updates it.
+`GTGScheduleInput.nextPrompt` (the adaptive schedule of §9.8; pauses, holds and an open workout count). The content
+goes stale at the end of a hold or at the next prompt, so the widget redraws and shows the next countdown or "Prompt
+due" until the app updates it.
 The activity also starts (in the window, with the settings above) when the app comes to the foreground or the Today
 tick logs a set.
 
@@ -1101,15 +1129,77 @@ On a day with an active GTG program that runs today and is not paused past the e
 (`GTGStats.dueToday`), Today's first section is the GTG card (`GTGTodayCard`):
 
 - **Header:** "GREASE THE GROOVE", "Next prompt 14:00" (or "Tue 09:00") and a live monospaced countdown. The next
-  prompt is `GTGScheduleInput.nextPrompt`: manual pauses, holds before planned sessions and an open workout all count,
-  so the countdown is the time the schedule really uses. (This also fixes Train → GTG and the program screen, whose
-  "Next prompt" used to ignore holds.)
+  prompt is `GTGScheduleInput.nextPrompt`: the adaptive schedule from today's sets (§9.8), manual pauses, holds before
+  planned sessions and an open workout all count, so the countdown is the time the schedule really uses. (This also
+  fixes Train → GTG and the program screen, whose "Next prompt" used to ignore holds.)
 - **A row per program:** name, "4/9 sets · 20/45 reps today" with a thin progress line, the hold or pause, the
-  engine's warning, the program's own next prompt when several are shown, and a max suggestion row when one is
-  pending. Tapping the row opens the program.
+  fit-the-window shortfall ("2 sets won't fit before 17:00 at 30 min apart", §9.8), the engine's warning, the
+  program's own next prompt when several are shown, and a max suggestion row when one is pending. Tapping the row
+  opens the program.
 - **The tick:** an inverse block "✓ +5". It logs one set at `reps_per_set` with `prompt_at = null` (§9.3: never
-  deduplicated), plays the GTG-logged sound, a `.success` haptic and a bounce, and shows an outlined state for a
+  rejected; like every set it moves the adaptive schedule, §9.8), plays the GTG-logged sound, a `.success` haptic and a bounce, and shows an outlined state for a
   moment (a second tap waits for it). The GTG day Live Activity updates at once, before the sync.
+
+### 9.8 Adaptive schedule (rest-based or fit the window)
+
+The prompt schedule follows the sets actually logged, from any path: a notification answer (Done, Other reps, Skip),
+the Today tick, the GTG Live Activity tick, the program screen's "Log N reps now", MCP `log_gtg_set`, or another
+device by sync. Each program chooses how, in `gtg_programs.schedule_mode` (set up and edited in the GTG program
+editor, and by `create_gtg_program` / `update_gtg_program`).
+
+**One algorithm, two ports.** `backend/src/engine/gtg-schedule.ts` (`gtgDaySchedule`) and
+`ios/Eddy/Core/GTG/GTGSchedule.swift` (`GTGSchedule.day`) compute one local day of one program from that day's
+*answers* (the program's live done or skipped sets). Both test suites run
+`ios/EddyTests/Fixtures/gtg-schedule-cases.json` (early and late sets, skips, the window end, a pause, the minimum
+spacing, both DST changes, New York). Change both and the fixture together.
+
+- **Before the first answer of the day** both modes use the window's wall-clock grid, as before: `window_start`,
+  `+interval` … ≤ `window_end` (DST gaps skipped, repeats once). The day's **target** is the grid's count
+  (`GTGStats.dailyTarget`; there is no separate target column).
+- **`rest` (the default).** The next prompt is the latest answer + `interval_min`, then every `interval_min`, kept
+  inside [`window_start`, `window_end`]. Hourly, set logged at 09:30 → 10:30, 11:30 … 16:30 (not 10:00). Logged at
+  09:10 → 10:10 … 16:10. A set at 08:30, before the window, makes the first prompt 09:30. Never past the window end.
+- **`fit_window`.** After each answer, the sets still to do (target − done sets) are spread evenly from the answer
+  (or `window_start`, if it came before the window) to `window_end`, the last one at `window_end`. 09:00–17:00
+  hourly is 9 sets; set 1 at 09:05 → the other 8 at 10:04, 11:03, 12:03, 13:02, 14:01, 15:01, 16:00, 17:00. Ahead of
+  schedule the spacing widens; behind, it narrows, but never below `min(min_spacing_min, interval_min)`. When the
+  rest no longer fit, prompts come at that minimum and fewer are sent (`short` counts the rest): one set at 14:00
+  with a 30 min minimum → 14:30 … 17:00, 6 prompts, 2 short. The Today card says "2 sets won't fit before 17:00 at
+  30 min apart" while the window is open. Nothing more once the target is done.
+- **Skips** restart the clock in both modes (the prompt was answered) but do not count toward the target, so
+  `fit_window` re-spaces the same number of sets over less time.
+- **Arithmetic.** Anchored prompts are integer milliseconds floored to the whole minute; spacing is real elapsed time
+  (60 minutes of rest across a DST change), and an anchored day's window bounds use `planStartEpoch` /
+  `PlanTime.instant` (a gap time moves forward).
+- **Holds, pauses and workouts** drop prompts that fall inside them, exactly as before (§9.4, §9.5); they do not
+  re-space the rest. The next logged set does.
+- **Answering on time keeps the schedule.** Answering a rest prompt at its time re-anchors on the same chain, and a
+  fit-the-window prompt re-spaces the same gaps (to the minute), so the engine's projection (every remaining prompt
+  done) stays consistent.
+
+**`min_spacing_min`: a per-program column (default 30, 10–240), not a notification setting.** It is a training
+choice that depends on the exercise (pull-ups need more rest between sets than push-ups), it sits next to the mode in
+the program editor, MCP sets it with the program, and the engine needs it for the same projection without loading
+notification prefs. A value above the interval behaves as the interval (validated range only; the editor's stepper
+stops at the interval).
+
+**One source of truth on iOS.** `NotificationScheduler.prompts(…, sets:)` runs `GTGSchedule.day` per program and
+day, and everything reads it: pending notifications (`GTGNotificationService`, which passes
+`GTGScheduleInput.recentSets`), `GTGScheduleInput.nextPrompt` (the Today card countdown, the program screens and the
+GTG day Live Activity's `nextPromptAt`), the snooze check, and the merged prompt instants. Holds, `paused_until` and
+an open workout apply as before. Every GTG set change reschedules and refreshes the Live Activity: the logging paths
+call `syncAfterGTGLog` (reschedule, then `refreshGTGDayActivity`), and `NotificationLifecycleModifier` watches today's
+sets (id, `at`, status, deletion), so a set pulled by sync from another device moves the prompts too. The same
+reschedule clears delivered prompts a later set made stale (§9.3).
+
+**Server.** The backend stays persistence-only. `gtgPromptTimes(program, from, to, tz, sets)` uses the same
+algorithm, so `gtg_fatigue` counts the prompts left after the last logged set, and `get_gtg_summary` returns
+`schedule_mode`, `min_spacing_min` and `next_prompt_at` (the program's own schedule and pause; the app's holds and
+workout suppression are device-only).
+
+**Older builds.** An older app omits the two columns when it pushes a program, so the server keeps them (contracts
+§12.5). `SyncEngine.contractVersion` is 3, so the first sync of the new build re-pulls everything before pushing and
+rows pulled by an older build get the columns. Older builds keep their fixed grid until they update.
 
 ## 10. Platform details (iOS)
 
@@ -1163,9 +1253,14 @@ All of these store, validate and return data. None adds server-initiated work.
   - add `notifications` to the columns, as JSON;
   - validator: null or `NotificationPrefs`, with lenient unknown keys; failure reason `invalid_notifications`.
 - `gtg_programs`: add `paused_until`. Validator: null or an ISO instant.
+- `gtg_programs` (§9.8, migration `0015_gtg_schedule_mode.sql`): add `schedule_mode` (`'rest'` | `'fit_window'`,
+  NOT NULL DEFAULT `'rest'`; reason `invalid_schedule_mode`) and `min_spacing_min` (integer 10–240, NOT NULL DEFAULT
+  30; reason `invalid_min_spacing`). A row that omits them keeps the stored values.
 - `gtg_sets`:
   - add `prompt_at`, and set `naturalKey: ['program_id', 'prompt_at']`;
-  - validator: null or an ISO instant.
+  - validator: null or an ISO instant;
+  - a new answer to a prompt another live set already answered is rejected as `duplicate: prompt already answered by
+    <id>` (§9.3, `sync/gtg-prompts.ts`).
 - `planned_workouts`: add `start_time` and `remind_before_min`. Validator per §6.3.
 - New columns go in `IOS_PENDING_COLUMNS` until the iOS models carry them. Then run `pnpm -C backend
   sync-tables:export` (`test/sync-contract.test.ts` fails while that file is stale).
@@ -1191,7 +1286,10 @@ All of these store, validate and return data. None adds server-initiated work.
   - a past instant is rejected: "paused_until is in the past; pass null to resume".
 - **`create_gtg_program`** uses `notifications.gtg.default_window` when the window is omitted, instead of
   `09:00`/`17:00`/`60`.
-- **`get_gtg_summary`** returns `paused_until`.
+- **`get_gtg_summary`** returns `paused_until`, and (§9.8) `schedule_mode`, `min_spacing_min` and `next_prompt_at`.
+- **`create_gtg_program` and `update_gtg_program`** (§9.8) take `schedule_mode` (`"rest"` default, or
+  `"fit_window"`) and `min_spacing_min` (10–240, default 30). `SERVER_INSTRUCTIONS` and the eddy-coach skill say
+  prompts follow logged sets and to ask which mode the user wants.
 - **`SERVER_INSTRUCTIONS`, `morning-plan.ts` and `skills/eddy-coach/SKILL.md`** change as described in §6.6.
 - **v1.1 §3 rules still apply:**
   - writes go through `writeSyncedRow`;
@@ -1221,7 +1319,9 @@ All of these store, validate and return data. None adds server-initiated work.
 | User edits time or reminder in the app | Synced. Stored engine warnings keep their old projection until the next MCP update (§6.5). |
 | Time zone changed in Settings | Rescheduled immediately; fixes the M8 deferred minor. A plan's "17:30" stays 17:30 local in the new zone. |
 | Travelling (phone zone ≠ settings zone) | Schedules follow the settings zone. Settings offers to switch (§7.5). |
-| GTG prompts in DST gaps or repeats | As today (`wallClock`). |
+| GTG prompts in DST gaps or repeats | The grid as today (`wallClock`); prompts anchored on a set count real minutes (§9.8). |
+| A set logged on another device that this one has not synced | Until it syncs, this device prompts on its older anchor. Answering both prompts keeps one set (§9.3); the sync's reschedule moves the prompts and clears the stale one. |
+| fit_window can no longer fit the day's sets | Prompts at the minimum spacing; the Today card says how many won't fit. |
 | Several devices | Prefs sync. Delivery is per device ("Deliver on this iPhone"). Duplicate GTG answers are removed through `prompt_at`. Live workouts stay on one device. |
 | Apple Watch | Notifications and actions mirror, including dictated "Other reps…". Live Activities appear in the Smart Stack. |
 | Duplicate notifications on one device | Each scheduler replaces its own prefix. Only one snooze is pending. Plan identifiers are stable. |
@@ -1229,7 +1329,7 @@ All of these store, validate and return data. None adds server-initiated work.
 | Background refresh never runs | The 72-hour horizon covers it, and every app open refills. Plan-ready may only arrive when the app is next opened. |
 | Sign-out or account switch | `notifications.removeAll()`, all activities ended, and the stored plan-ready snapshot and skipped-set keys cleared. |
 | An old build syncing `user_settings` or `planned_workouts` | It leaves out the new columns, and the server keeps the stored values. |
-| Upgrading from an old build | Rows the old build pulled lack the new columns locally. `SyncEngine` keeps `eddy.sync.contractVersion` (now 2); when it changes, one full re-pull from cursor 0 runs before anything is pushed, so the next local edit does not write nulls over `start_time`, `remind_before_min`, `notifications` or `paused_until`. Remaining gap: a row edited offline in the old build and first pushed by the new one (its local edit is newer, so the re-pull keeps it) still pushes nulls for the new columns. |
+| Upgrading from an old build | Rows the old build pulled lack the new columns locally. `SyncEngine` keeps `eddy.sync.contractVersion` (now 3: 2 for these columns, 3 for §9.8's `schedule_mode` and `min_spacing_min`); when it changes, one full re-pull from cursor 0 runs before anything is pushed, so the next local edit does not write nulls over `start_time`, `remind_before_min`, `notifications` or `paused_until`. Remaining gap: a row edited offline in the old build and first pushed by the new one (its local edit is newer, so the re-pull keeps it) still pushes nulls for the new columns. |
 | Unknown prefs keys from a newer client | Kept (raw-JSON merge on iOS, `.loose()` on the server). |
 | UI-test mode | Every system call goes through fakes, and nothing is scheduled. |
 
@@ -1245,6 +1345,10 @@ All of these store, validate and return data. None adds server-initiated work.
 4. Engine session time: a plan's `start_time` when set, otherwise `preferred_training_time`. The fallback is used
    for validation only.
 5. `EngineGtgProgram.pausedUntil`. The engine's prompt projection skips prompts before it.
+5a. §9.8: `gtg_programs.schedule_mode` (`'rest'` | `'fit_window'`, default `'rest'`) and `min_spacing_min`
+   (10–240, default 30). `EngineGtgProgram.scheduleMode` / `minSpacingMin`; `gtgPromptTimes` takes the sets and
+   follows `engine/gtg-schedule.ts`. `gtg_sets` gains the answered-prompt rejection (§9.3). iOS
+   `GTGProgram.scheduleMode` / `minSpacingMin`, `SyncEngine.contractVersion` 3.
 6. iOS:
    - `GTGNotificationDelegate` is renamed `EddyNotificationDelegate`;
    - `RestTimerAttributes` is replaced by `WorkoutActivityAttributes`;
@@ -1305,6 +1409,7 @@ Built in one branch (user decision). Every task comes with its tests, and the br
 | 4.3 | `paused_until`: model, the iOS scheduler, the engine projection, `update_gtg_program`, and Pause/Resume on the detail screen. | `GTGProgram.swift`, `NotificationScheduler.swift`, `engine/gtg.ts`, `gtg/repo.ts`, `mcp/tools/gtg.ts`, `Features/GTG/GTGProgramDetailView.swift` | `engine-gtg-events.test.ts`, `mcp-gtg.test.ts`, `NotificationSchedulerTests` |
 | 4.4 (iOS) | `GTGHoldPlanner`, wired into the scheduler; Today card copy; the optional hold note. Needs 2.4 (plan start times). | `Core/GTG/GTGHoldPlanner.swift`, `NotificationScheduler.swift`, `GTGTodayCard.swift` | `GTGHoldPlannerTests` (overlap and none, the `gtg_fatigue` all-day rule, untimed plans, variants, late start, a DST day, merged prompts) |
 | 4.5 (iOS) | GTG day Live Activity and `LogGTGSetIntent`. | `Shared/GTGDayAttributes.swift`, `EddyWidgets/GTGDayLiveActivity.swift`, `Core/LiveWorkout/GTGDayActivityController.swift` | `GTGDayActivityTests` |
+| 4.6 | Adaptive schedule (§9.8): `schedule_mode` and `min_spacing_min` (migration 0015, sync, MCP, iOS model and editor), one algorithm on both sides, the answered-prompt rejection and stale-prompt cleanup (§9.3). | `engine/gtg-schedule.ts`, `engine/gtg.ts`, `sync/gtg-prompts.ts`, `mcp/tools/gtg.ts`, `gtg/summary.ts`, `Core/GTG/GTGSchedule.swift`, `NotificationScheduler.swift`, `GTGNotificationService.swift`, `GTGLogStore.swift`, `Features/GTG/*` | `gtg-schedule.test.ts` and `GTGScheduleTests` (shared `gtg-schedule-cases.json`), `GTGAdaptiveRescheduleTests` |
 
 ## 15. Testing plan
 
@@ -1315,6 +1420,10 @@ Built in one branch (user decision). Every task comes with its tests, and the br
   - `gtg-prompt-dedupe.test.ts`;
   - `plan-start-time.test.ts`: validation, clearing, the combination rule, locked plans, the sync validator,
     `starts_at` in DST cases, and an old client keeping the columns.
+  - `gtg-schedule.test.ts` (§9.8): the shared `gtg-schedule-cases.json` (both modes; early, late and pre-window sets;
+    skips; the window end; the minimum spacing and a minimum above the interval; a pause; both DST changes), the
+    projection, the answered-prompt rule in both arrival orders, sync validation and an older client keeping the
+    columns, and the MCP fields.
 - Extended test files:
   - `mcp-settings-tools.test.ts`;
   - `mcp-plan-tools.test.ts`;
@@ -1329,9 +1438,13 @@ Built in one branch (user decision). Every task comes with its tests, and the br
 - New pure tests:
   - `NotificationPrefsTests`, `NotificationBudgetTests`, `PlanTimeTests`;
   - `WorkoutReminderSchedulerTests`, `PlanReadyDetectorTests`, `GTGHoldPlannerTests`, `GTGSnoozeTests`;
-  - `LiveWorkoutCursorTests`, `WorkoutActivityStateTests`.
+  - `LiveWorkoutCursorTests`, `WorkoutActivityStateTests`;
+  - `GTGScheduleTests` (§9.8): the same `gtg-schedule-cases.json` as the backend, holds and workouts on top of the
+    adaptive schedule, the answered-prompt rule and stale-prompt detection.
 - Service tests with fakes: `NotificationPermissionServiceTests`, `ActivityReconcilerTests`,
-  `LiveWorkoutIntentTests`, `GTGDayActivityTests`.
+  `LiveWorkoutIntentTests`, `GTGDayActivityTests`, `GTGAdaptiveRescheduleTests` (a logged or synced set moves the
+  pending prompts and their `prompt_at`; the Today card, the Live Activity and the pending prompts agree; stale
+  delivered prompts and snoozes are cleared; the log store refuses a superseded answer; the columns sync).
 - Extended: `NotificationSchedulerTests`, `GTGNotificationContentTests`, `GTGLogStoreTests`, `SyncEngineTests`,
   `RestTimerTests`, `SettingsModelTests`, `PlannedWorkoutSyncTests`, `TodayActionsTests`, `AccountResetTests`.
 - UI tests:
@@ -1347,6 +1460,9 @@ Built in one branch (user decision). Every task comes with its tests, and the br
 3. **Kill and relaunch mid-workout.** There is still one activity, and the session resumes.
 4. **GTG actions.** With the app killed, use Done · N, Other reps (by Watch dictation), Snooze and Skip. When two
    iPhones answer the same prompt, one set remains after sync.
+   With a rest-based hourly program, log a set at 09:30: the pending prompt moves to 10:30, the Today countdown and
+   the Live Activity agree. Log on a second iPhone before the first syncs, answer both prompts: one set remains, and
+   the stale prompt leaves the first iPhone's lock screen after its sync.
 5. **Reminder.** Claude creates a plan for 17:30 with `remind_before_min: 30`:
    - the reminder fires at 17:00;
    - Start, In 15 min and Skip today work;
