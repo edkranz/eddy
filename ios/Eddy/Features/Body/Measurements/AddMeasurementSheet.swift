@@ -28,13 +28,14 @@ struct AddMeasurementSheet: View {
                         .keyboardType(.decimalPad)
                         .accessibilityLabel("\(kind.title) in \(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))")
                     Text(MeasureUnits.displayUnit(kind.dimension, imperial: imperial))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ink2)
                 }
                 DatePicker("Date", selection: $at, in: ...Date.now)
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
+                    EddyWarning(errorMessage, style: .caption)
                 }
             }
+            .eddyForm()
             .navigationTitle("Add measurement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

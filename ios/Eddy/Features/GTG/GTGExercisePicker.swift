@@ -30,14 +30,15 @@ struct GTGExercisePicker: View {
     var body: some View {
         List {
             if search.isEmpty, !suggested.isEmpty {
-                Section("Suggested") {
+                EddyListSection("Suggested") {
                     ForEach(suggested, id: \.id) { row($0) }
                 }
             }
-            Section(search.isEmpty ? "All exercises" : "Results") {
+            EddyListSection(search.isEmpty ? "All exercises" : "Results") {
                 ForEach(filtered, id: \.id) { row($0) }
             }
         }
+        .eddyList()
         .searchable(text: $search, prompt: "Search exercises")
         .navigationTitle("Exercise")
     }
@@ -53,6 +54,6 @@ struct GTGExercisePicker: View {
                 if selection == exercise.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(.ink)
     }
 }

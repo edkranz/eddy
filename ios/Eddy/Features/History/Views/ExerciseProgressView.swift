@@ -13,9 +13,11 @@ struct ExerciseProgressView: View {
                 ExerciseProgressChartSection(state: state)
                 recordsSection(state)
             } else if loaded {
-                ContentUnavailableView("Exercise not found", systemImage: "questionmark.circle")
+                EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
+                    .listRowBackground(Color.clear)
             }
         }
+        .eddyList()
         .navigationTitle(state?.exerciseName ?? "Progress")
         .task {
             state = try? ExerciseProgressLoader.load(exerciseId: exerciseId, store: HistoryStore(context: context))
@@ -24,9 +26,9 @@ struct ExerciseProgressView: View {
     }
 
     private func recordsSection(_ state: ExerciseProgressState) -> some View {
-        Section("Personal records") {
+        EddyListSection("Personal records") {
             if state.result.prs.isEmpty {
-                Text("No records yet.").foregroundStyle(.secondary)
+                Text("No records yet.").foregroundStyle(.ink2)
             }
             ForEach(state.result.prs) { record in
                 LabeledContent {
@@ -47,7 +49,7 @@ struct ExerciseProgressChartSection: View {
 
     var body: some View {
         let metrics = state.metrics
-        Section {
+        EddyListSection {
             if metrics.count > 1 {
                 Picker("Chart", selection: $metric) {
                     ForEach(metrics) { Text($0.title).tag($0) }
@@ -58,18 +60,18 @@ struct ExerciseProgressChartSection: View {
                 .frame(height: 220)
                 .overlay {
                     if state.result.bestSets.isEmpty {
-                        Text("Log this exercise to see progress.").foregroundStyle(.secondary)
+                        Text("Log this exercise to see progress.").foregroundStyle(.ink2)
                     }
                 }
             if state.result.e1rm.contains(where: \.approximate) {
-                Label("Orange: assisted, e1RM approximate.", systemImage: "info.circle")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Label("Hollow points: assisted, e1RM approximate.", systemImage: "info.circle")
+                    .font(.eddy(.caption))
+                    .foregroundStyle(.ink2)
             }
             if state.needsBodyweight {
                 Label("Log your weight to see e1RM and volume.", systemImage: "scalemass")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.eddy(.caption))
+                    .foregroundStyle(.ink2)
             }
         }
     }

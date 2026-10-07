@@ -26,7 +26,7 @@ struct GTGProgramListView: View {
         // Honours pauses, holds before planned sessions and an open workout, like the schedule itself.
         let next = (try? GTGScheduleInput.load(from: context))?.nextPrompt(now: .now)
         List {
-            Section {
+            EddyListSection {
                 ForEach(programs, id: \.id) { program in
                     row(program, name: names[program.id] ?? program.exerciseId, sets: snapshots)
                         .swipeActions(edge: .trailing) {
@@ -34,7 +34,6 @@ struct GTGProgramListView: View {
                         }
                         .swipeActions(edge: .leading) {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
-                                .tint(.orange)
                         }
                         .contextMenu {
                             Button("Max test", systemImage: "trophy") { testingMax = program }
@@ -44,15 +43,16 @@ struct GTGProgramListView: View {
                 }
             } header: {
                 if let next {
-                    Text("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
+                    EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
                         .accessibilityIdentifier("gtgNextPrompt")
                 }
             }
         }
+        .eddyList()
         .overlay {
             if programs.isEmpty {
-                ContentUnavailableView("No GTG programs", systemImage: "bell.badge",
-                                       description: Text("Tap + for easy sets through the day."))
+                EddyEmptyState(title: "No GTG programs", systemImage: "bell.badge",
+                               message: "Tap + for easy sets through the day.")
             }
         }
         .sheet(item: $editing) { program in
@@ -71,7 +71,7 @@ struct GTGProgramListView: View {
                 GTGProgramDetailView(program: program)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.headline)
+                    Text(name).font(.eddy(.headline))
                     Group {
                         // One line when it fits; on narrow phones the days drop to their own line.
                         ViewThatFits(in: .horizontal) {
@@ -83,8 +83,8 @@ struct GTGProgramListView: View {
                         }
                         Text(GTGProgramSummary.today(today))
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.eddy(.body))
+                    .foregroundStyle(.ink2)
                 }
             }
             .accessibilityIdentifier("gtg-program-\(name)")

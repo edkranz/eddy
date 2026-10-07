@@ -30,21 +30,21 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                EddyListSection {
                     NavigationLink {
                         ActivitiesListView()
                     } label: {
                         Label("Runs & activities", systemImage: "figure.run")
                     }
                 }
-                Section {
+                EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
                                       workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
                                       calendar: calendar)
                 }
-                Section(sectionTitle) {
+                EddyListSection(sectionTitle) {
                     if visible.isEmpty {
-                        Text("No workouts logged.").foregroundStyle(.secondary)
+                        Text("No workouts logged.").foregroundStyle(.ink2)
                     }
                     ForEach(visible) { workout in
                         NavigationLink(value: workout.id) {
@@ -53,6 +53,7 @@ struct HistoryView: View {
                     }
                 }
             }
+            .eddyList()
             .navigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

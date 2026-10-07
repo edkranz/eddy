@@ -16,10 +16,10 @@ struct ExerciseListContent: View {
     var body: some View {
         let results = ExerciseFilter.apply(query, to: exercises, history: history)
         List {
-            Section {
+            EddyListSection {
                 filterBar
             }
-            Section("\(results.count) exercises") {
+            EddyListSection("\(results.count) exercises") {
                 ForEach(results) { e in
                     if let onSelect {
                         Button { onSelect(e) } label: { ExerciseRow(exercise: e) }
@@ -30,6 +30,7 @@ struct ExerciseListContent: View {
                 }
             }
         }
+        .eddyList()
         .searchable(text: $query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
         .task { history = ExerciseFilter.historyCounts(in: context) }
         .toolbar {
@@ -58,16 +59,19 @@ struct ExerciseListContent: View {
                     ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.title) { query.category = c } }
                 } label: { chip(query.category?.title ?? "Category") }
                 if query != ExerciseQuery(text: query.text) {
-                    Button("Clear") { query = ExerciseQuery(text: query.text) }.font(.subheadline)
+                    Button("Clear") { query = ExerciseQuery(text: query.text) }.font(.eddy(.body))
                 }
             }
         }
     }
 
+    /// A filter chip: `label` text in a 1 pt hairline square.
     private func chip(_ title: String) -> some View {
-        Text(title).font(.subheadline)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(.quaternary, in: Capsule())
+        Text(title).eddyText(.label)
+            .foregroundStyle(.ink)
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .overlay { Rectangle().strokeBorder(.hairline, lineWidth: EddyStroke.frame) }
+            .frame(minHeight: EddyLayout.minTap)
     }
 }
 
@@ -76,11 +80,11 @@ struct ExerciseRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(exercise.name).font(.body)
-                if exercise.isCustom { Text("Custom").font(.caption2).padding(3).background(.tint.opacity(0.2), in: .rect(cornerRadius: 4)) }
+                Text(exercise.name).eddyText(.body, weight: .semibold)
+                if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
             }
             Text("\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.eddy(.caption)).foregroundStyle(.ink2)
         }
     }
 }

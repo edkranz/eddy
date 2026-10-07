@@ -11,7 +11,7 @@ struct MuscleOverridesView: View {
     var body: some View {
         List {
             ForEach(Self.regionOrder, id: \.self) { region in
-                Section(region.capitalized) {
+                EddyListSection(region.capitalized) {
                     ForEach(muscles.filter { $0.region == region }) { muscle in
                         NavigationLink {
                             MuscleOverrideEditor(muscle: muscle)
@@ -20,18 +20,19 @@ struct MuscleOverridesView: View {
                                 Text(muscle.name)
                                 Spacer()
                                 if overrides.contains(where: { $0.muscleId == muscle.id }) {
-                                    Text("Custom").font(.caption).foregroundStyle(.tint)
+                                    Text("Custom").font(.eddy(.caption)).foregroundStyle(.tint)
                                 }
                             }
                         }
                     }
                 }
             }
-            Section {
+            EddyListSection {
                 Text("Training status scales τ: ×0.85 trained, ×1.3 untrained.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.eddy(.caption)).foregroundStyle(.ink2)
             }
         }
+        .eddyList()
         .navigationTitle("Muscle recovery")
     }
 }
@@ -61,12 +62,13 @@ struct MuscleOverrideEditor: View {
             OptionalNumberRow(title: "Weekly max (sets)", value: $draft.weeklyMax, reference: muscle.weeklyTargetMax,
                               range: OverrideDraft.weeklyRange, step: 1)
             if !errors.isEmpty {
-                Section { ForEach(errors, id: \.self) { Text($0).foregroundStyle(.red) } }
+                EddyListSection { ForEach(errors, id: \.self) { EddyWarning($0, style: .caption) } }
             }
             if existing != nil {
-                Section { Button("Reset to defaults", role: .destructive) { reset() } }
+                EddyListSection { Button("Reset to defaults", role: .destructive) { reset() } }
             }
         }
+        .eddyForm()
         .navigationTitle(muscle.name)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -121,7 +123,7 @@ struct OptionalNumberRow: View {
     let step: Double
 
     var body: some View {
-        Section(title) {
+        EddyListSection(title) {
             Toggle("Custom", isOn: Binding(
                 get: { value != nil },
                 set: { value = $0 ? (value ?? reference) : nil }))
@@ -130,7 +132,7 @@ struct OptionalNumberRow: View {
                     Text(NumberText.short(current)).monospacedDigit()
                 }
             } else {
-                Text("Default: \(NumberText.short(reference))").foregroundStyle(.secondary)
+                Text("Default: \(NumberText.short(reference))").foregroundStyle(.ink2)
             }
         }
     }

@@ -14,7 +14,7 @@ struct WorkoutDetailView: View {
     var body: some View {
         List {
             if let detail {
-                Section {
+                EddyListSection {
                     LabeledContent("Started", value: detail.startedAt.formatted(date: .abbreviated, time: .shortened))
                     if let ended = detail.endedAt {
                         LabeledContent("Duration", value: Duration.seconds(ended.timeIntervalSince(detail.startedAt))
@@ -23,12 +23,12 @@ struct WorkoutDetailView: View {
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }
                 ForEach(detail.blocks) { block in
-                    Section {
+                    EddyListSection {
                         ForEach(block.lines) { line in
-                            Text(line.text).font(.body.monospacedDigit())
+                            Text(line.text).font(.eddy(.body))
                         }
                         if let notes = block.notes, !notes.isEmpty {
-                            Text(notes).font(.footnote).foregroundStyle(.secondary)
+                            Text(notes).font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         NavigationLink {
                             ExerciseProgressView(exerciseId: block.exerciseId)
@@ -40,9 +40,11 @@ struct WorkoutDetailView: View {
                     }
                 }
             } else if loaded {
-                ContentUnavailableView("Workout not found", systemImage: "questionmark.circle")
+                EddyEmptyState(title: "Workout not found", systemImage: "questionmark.circle")
+                    .listRowBackground(Color.clear)
             }
         }
+        .eddyList()
         .navigationTitle(detail?.name ?? "Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -12,15 +12,15 @@ struct ExerciseDetailView: View {
     var body: some View {
         List {
             if !exercise.media.isEmpty {
-                Section {
+                EddyListSection {
                     ExerciseMediaView(items: exercise.media)
                 }
             }
             if !exercise.instructions.isEmpty {
-                Section("Instructions") {
+                EddyListSection("Instructions") {
                     ForEach(Array(exercise.instructions.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .top) {
-                            Text("\(i + 1).").foregroundStyle(.secondary)
+                            Text("\(i + 1).").foregroundStyle(.ink2)
                             Text(step)
                         }
                     }
@@ -28,7 +28,7 @@ struct ExerciseDetailView: View {
             }
             if let progress, !progress.result.bestSets.isEmpty {
                 ExerciseProgressChartSection(state: progress)
-                Section {
+                EddyListSection {
                     NavigationLink {
                         ExerciseProgressView(exerciseId: exercise.id)
                     } label: {
@@ -36,20 +36,20 @@ struct ExerciseDetailView: View {
                     }
                 }
             }
-            Section {
+            EddyListSection {
                 LabeledContent("Category", value: exercise.categoryKind.title)
                 LabeledContent("Equipment", value: EquipmentCatalog.describe(exercise.equipment))
                 LabeledContent("Tracking", value: exercise.tracking.title)
                 if let level = exercise.level { LabeledContent("Level", value: level.capitalized) }
                 if let bw = exercise.bwFactor { LabeledContent("Bodyweight factor", value: UnitFormatter.trim(bw, maxFractionDigits: 2)) }
             }
-            Section("Muscles") {
+            EddyListSection("Muscles") {
                 ForEach(exercise.muscles, id: \.muscleId) { m in
                     LabeledContent(muscles.first { $0.id == m.muscleId }?.name ?? m.muscleId, value: m.role.rawValue.capitalized)
                 }
             }
             if exercise.isCustom {
-                Section {
+                EddyListSection {
                     Button("Delete exercise", role: .destructive) {
                         exercise.markDeleted()
                         try? context.save()
@@ -58,6 +58,7 @@ struct ExerciseDetailView: View {
                 }
             }
         }
+        .eddyList()
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -79,7 +80,8 @@ struct ExercisePageView: View {
         if let exercise = try? Exercise.find(id: exerciseId, in: context) {
             ExerciseDetailView(exercise: exercise)
         } else {
-            ContentUnavailableView("Exercise not found", systemImage: "questionmark.circle")
+            EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
+                .eddyScreen()
         }
     }
 }

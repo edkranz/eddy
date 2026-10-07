@@ -49,13 +49,14 @@ struct LogMeasurementSheet: View {
                     TextField("Value", text: $valueText)
                         .keyboardType(.numbersAndPunctuation)
                         .accessibilityIdentifier("measurement-value")
-                    Text(SkillCriterion.unitLabel(selected?.unit ?? "")).foregroundStyle(.secondary)
+                    Text(SkillCriterion.unitLabel(selected?.unit ?? "")).foregroundStyle(.ink2)
                 }
                 DatePicker("When", selection: $at)
                 if let hint = SkillCriterion.metricHints[metric] {
-                    Text(hint).font(.footnote).foregroundStyle(.secondary)
+                    Text(hint).font(.eddy(.caption)).foregroundStyle(.ink2)
                 }
             }
+            .eddyForm()
             .navigationTitle("Log measurement")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

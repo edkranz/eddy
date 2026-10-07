@@ -16,7 +16,7 @@ struct ExerciseMediaView: View {
                     .frame(height: item.kind == .video ? max(200, height) : height)
                     .accessibilityLabel("Exercise demonstration")
                 if let attribution = item.attribution {
-                    Text(attribution).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(attribution).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                 }
             }
         }
@@ -28,14 +28,14 @@ struct ExerciseMediaView: View {
         case .video:
             YouTubePlayerView(videoId: item.videoId ?? "", startS: item.startS, endS: item.endS)
                 .frame(minWidth: 200, minHeight: 200)
-                .clipShape(.rect(cornerRadius: 8))
+                .clipped()
                 .id(item.videoId)
         case .gif:
             Group {
                 if let gif {
                     AnimatedGIFView(gif: gif)
                 } else if failed {
-                    Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
+                    Image(systemName: "photo").font(.eddy(.display)).foregroundStyle(.ink2)
                 } else {
                     ProgressView()
                 }

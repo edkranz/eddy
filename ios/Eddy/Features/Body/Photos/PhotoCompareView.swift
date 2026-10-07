@@ -38,7 +38,7 @@ struct PhotoCompareView: View {
                         picture(newerImage)
                             .mask(alignment: .leading) { Rectangle().frame(width: geo.size.width * split) }
                         Rectangle()
-                            .fill(.white)
+                            .fill(.paper)
                             .frame(width: 2)
                             .offset(x: geo.size.width * split - 1)
                     }
@@ -54,8 +54,8 @@ struct PhotoCompareView: View {
             }
 
             Text("\(older.at.formatted(date: .abbreviated, time: .omitted)) → \(newer.at.formatted(date: .abbreviated, time: .omitted))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.eddy(.caption))
+                .foregroundStyle(.ink2)
         }
         .padding(.vertical)
         .navigationTitle("Compare")
@@ -84,7 +84,7 @@ struct PhotoCompareView: View {
     private func labeled(_ image: UIImage?, _ date: Date) -> some View {
         VStack(spacing: 4) {
             picture(image)
-            Text(date.formatted(date: .abbreviated, time: .omitted)).font(.caption)
+            Text(date.formatted(date: .abbreviated, time: .omitted)).font(.eddy(.caption))
         }
     }
 }

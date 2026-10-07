@@ -10,7 +10,7 @@ struct ActivityDetailView: View {
     var body: some View {
         let p = ActivityPresentation(activity, imperial: app.settings?.units == UnitSystem.imperial.rawValue)
         Form {
-            Section {
+            EddyListSection {
                 LabeledContent("Started", value: activity.startedAt.formatted(
                     Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: app.timeZone)))
                 LabeledContent("Duration", value: p.duration)
@@ -18,8 +18,11 @@ struct ActivityDetailView: View {
                 if let pace = p.pace { LabeledContent("Pace", value: pace) }
                 if let heartRate = p.heartRate { LabeledContent("Heart rate", value: heartRate) }
                 if let elevation = p.elevation { LabeledContent("Elevation", value: elevation) }
+                if let level = activity.intensity {
+                    LabeledContent("Intensity") { ActivityIntensityChip(intensity: level) }
+                }
             }
-            Section {
+            EddyListSection {
                 Picker("Intensity", selection: intensity) {
                     Text("Auto").tag(ActivityIntensity?.none)
                     ForEach(ActivityIntensity.allCases) { level in
@@ -29,11 +32,12 @@ struct ActivityDetailView: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("activityIntensity")
             } header: {
-                Text("Intensity")
+                EddyListHeader("Intensity")
             } footer: {
                 Text("Auto uses heart rate or pace. Pick a level to override it.")
             }
         }
+        .eddyForm()
         .navigationTitle(p.title)
     }
 

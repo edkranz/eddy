@@ -33,14 +33,14 @@ struct WorkoutEditView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Workout") {
+                EddyListSection("Workout") {
                     TextField("Name", text: $name)
                     DatePicker("Started", selection: $startedAt)
                     DatePicker("Ended", selection: $endedAt, in: startedAt...)
                     TextField("Notes", text: $notes, axis: .vertical)
                 }
                 ForEach($blocks) { $block in
-                    Section(block.name) {
+                    EddyListSection(block.name) {
                         ForEach($block.sets) { $row in
                             SetEditRow(row: $row, trackingType: block.trackingType, imperial: imperial)
                         }
@@ -51,9 +51,10 @@ struct WorkoutEditView: View {
                     }
                 }
                 if let errorMessage {
-                    Section { Text(errorMessage).foregroundStyle(.red) }
+                    EddyListSection { EddyWarning(errorMessage, style: .caption) }
                 }
             }
+            .eddyForm()
             .navigationTitle("Edit workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -118,8 +119,8 @@ private struct SetEditRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text("\(row.index + 1)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.eddy(.caption))
+                .foregroundStyle(.ink2)
                 .frame(width: 20)
             if TrackingTypes.isHold(trackingType) {
                 field("Seconds", $row.draft.hold)

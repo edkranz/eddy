@@ -20,7 +20,7 @@ struct ExerciseEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                EddyListSection {
                     TextField("Name", text: $draft.name).accessibilityIdentifier("exerciseName")
                     Picker("Category", selection: $draft.category) {
                         ForEach(ExerciseCategory.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -36,14 +36,14 @@ struct ExerciseEditorView: View {
                     Toggle("Straight-arm", isOn: $draft.straightArm)
                     Toggle("Eccentric-heavy", isOn: $draft.eccentricHeavy)
                 }
-                Section("Equipment (none = bodyweight)") {
+                EddyListSection("Equipment (none = bodyweight)") {
                     ForEach(EquipmentCatalog.all, id: \.self) { e in
                         Toggle(EquipmentCatalog.title(e), isOn: Binding(
                             get: { draft.equipment.contains(e) },
                             set: { if $0 { draft.equipment.insert(e) } else { draft.equipment.remove(e) } }))
                     }
                 }
-                Section("Muscles") {
+                EddyListSection("Muscles") {
                     ForEach(muscles) { m in
                         Picker(m.name, selection: Binding(
                             get: { draft.roles[m.id] },
@@ -54,13 +54,14 @@ struct ExerciseEditorView: View {
                         }
                     }
                 }
-                Section("Instructions (one step per line)") {
+                EddyListSection("Instructions (one step per line)") {
                     TextEditor(text: $draft.instructions).frame(minHeight: 100)
                 }
                 if let message = draft.validationMessage {
-                    Section { Text(message).foregroundStyle(.secondary) }
+                    EddyListSection { Text(message).foregroundStyle(.ink2) }
                 }
             }
+            .eddyForm()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

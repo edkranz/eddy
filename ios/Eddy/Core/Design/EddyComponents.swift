@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 // Grey Ledger components (spec §7). Ink on paper: no shadows, no radius, rules and whitespace do the grouping.
@@ -706,7 +707,6 @@ struct EddyEmptyState: View {
         }
         .padding(EddyLayout.gutter)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -765,4 +765,25 @@ private struct EddyComponentsPreview: View {
 
 #Preview("Components · Dark") {
     EddyComponentsPreview().environment(\.eddyPalette, .dark).preferredColorScheme(.dark)
+}
+
+// MARK: - Charts
+
+extension View {
+    /// Chart axes in Grey Ledger: hairline grid, `caption` labels in `ink2`. Marks set their own ink.
+    func eddyChartAxes(_ palette: EddyPalette) -> some View {
+        chartXAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(palette.hairline)
+                AxisTick().foregroundStyle(palette.hairline)
+                AxisValueLabel().font(.eddy(.caption)).foregroundStyle(palette.ink2)
+            }
+        }
+        .chartYAxis {
+            AxisMarks { _ in
+                AxisGridLine().foregroundStyle(palette.hairline)
+                AxisValueLabel().font(.eddy(.caption)).foregroundStyle(palette.ink2)
+            }
+        }
+    }
 }

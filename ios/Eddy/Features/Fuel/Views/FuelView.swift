@@ -52,7 +52,7 @@ struct FuelView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                EddyListSection {
                     ProteinRingView(summary: summary, size: 160)
                         .frame(maxWidth: .infinity)
                     HStack(spacing: 12) {
@@ -64,12 +64,12 @@ struct FuelView: View {
                 .listRowBackground(Color.clear)
 
                 if !meals.isEmpty {
-                    Section("Saved meals") { mealsRow }
+                    EddyListSection("Saved meals") { mealsRow }
                 }
 
-                Section {
+                EddyListSection {
                     if todayLogs.isEmpty {
-                        Text("Nothing logged today.").foregroundStyle(.secondary)
+                        Text("Nothing logged today.").foregroundStyle(.ink2)
                     }
                     ForEach(todayLogs) { log in
                         Button { sheet = .edit(log) } label: { logRow(log) }
@@ -79,24 +79,31 @@ struct FuelView: View {
                                     Label("Delete", systemImage: "trash")
                                 }
                                 Button { sheet = .edit(log) } label: { Label("Edit", systemImage: "pencil") }
-                                    .tint(.orange)
                             }
                     }
                 } header: {
-                    HStack {
-                        Text("Today")
-                        Spacer()
-                        if !todayLogs.isEmpty {
-                            Button("Save as meal") { sheet = .saveMeal }.font(.caption)
+                    VStack(alignment: .leading, spacing: 8) {
+                        EddyRule(.rule)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Today").eddyText(.label).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            if !todayLogs.isEmpty {
+                                Button("Save as meal") { sheet = .saveMeal }
+                                    .eddyText(.label)
+                                    .foregroundStyle(.ink)
+                                    .underline()
+                            }
                         }
                     }
+                    .padding(.top, 6)
                 }
 
-                Section("Last 7 days") {
+                EddyListSection("Last 7 days") {
                     ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
                                      targetG: summary.targetG)
                 }
             }
+            .eddyList()
             .navigationTitle("Fuel")
             .sheet(item: $sheet) { sheetContent($0) }
             .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
@@ -112,14 +119,13 @@ struct FuelView: View {
         // Icon over a one-word title: three equal tiles that never wrap mid-word.
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: systemImage).font(.title3).frame(height: iconHeight)
-                Text(title).font(.subheadline).lineLimit(1)
+                Image(systemName: systemImage).font(.eddyIcon(size: 18)).frame(height: iconHeight)
+                Text(title).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
+            .padding(.vertical, 2)
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 12))
+        .buttonStyle(.eddySecondary)
         .accessibilityIdentifier(id)
     }
 
@@ -129,11 +135,11 @@ struct FuelView: View {
                 ForEach(meals) { meal in
                     Button { perform { _ = try store.logMeal(meal) } } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(meal.name).font(.subheadline.bold()).lineLimit(1)
-                            Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.caption).foregroundStyle(.secondary)
+                            Text(meal.name).font(.eddy(.body, weight: .bold)).lineLimit(1)
+                            Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         .padding(10)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { Rectangle().strokeBorder(.hairline, lineWidth: EddyStroke.frame) }
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
@@ -149,8 +155,8 @@ struct FuelView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(log.displayTitle).lineLimit(1)
                 Text(log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.eddy(.caption))
+                    .foregroundStyle(.ink2)
             }
             Spacer()
             Text("\(DecimalInput.format(log.proteinG)) g").monospacedDigit().bold()

@@ -47,12 +47,13 @@ struct TrainView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Section", selection: $segment) {
-                    ForEach(TrainSegment.allCases) { Text($0.title).tag($0) }
+                // Grey Ledger §7.9: the segments as chips, scrolling sideways when they don't fit.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    EddyChips(options: TrainSegment.allCases, selection: $segment) { $0.title }
+                        .padding(.horizontal, EddyLayout.gutter)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.bottom, 8)
+                .padding(.bottom, 4)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trainSegment")
                 Group {
                     switch segment {
@@ -66,8 +67,7 @@ struct TrainView: View {
                 // Segment content sits close under the picker, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
             }
-            // Every segment is a grouped list; the picker area matches it.
-            .background(Color(.systemGroupedBackground))
+            .eddyScreen()
             .navigationTitle("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
@@ -111,11 +111,11 @@ struct TrainView: View {
 
     private var routinesList: some View {
         List {
-            Section {
+            EddyListSection {
                 Button {
                     app.startEmptyWorkout()
                 } label: {
-                    Label("Start empty workout", systemImage: "plus.circle.fill")
+                    Text("[+] Start empty workout").eddyText(.label).foregroundStyle(.ink)
                 }
             }
             routineSection(title: "My routines", folderId: nil)
@@ -127,18 +127,20 @@ struct TrainView: View {
                     }
             }
         }
+        .eddyList()
     }
 
     @ViewBuilder
     private func routineSection(title: String, folderId: UUID?) -> some View {
         let items = routines.filter { $0.folderId == folderId }
-        Section {
+        EddyListSection {
             ForEach(items) { r in
                 NavigationLink(value: r.id) {
-                    VStack(alignment: .leading) {
-                        Text(r.name).font(.headline)
-                        Text(summary(of: r)).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(r.name).font(.eddy(.headline))
+                        Text(summary(of: r)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
                     }
+                    .padding(.vertical, 4)
                 }
                 .accessibilityIdentifier("routine-\(r.name)")
                 .contextMenu {
@@ -153,10 +155,13 @@ struct TrainView: View {
             }
             .onMove { from, to in try? store.moveRoutines(in: folderId, from: from, to: to) }
             .onDelete { idx in for i in idx { try? store.deleteRoutine(items[i]) } }
-            Button("New routine", systemImage: "plus") { editingRoutine = EditTarget(folderId: folderId) }
-                .font(.subheadline)
+            Button { editingRoutine = EditTarget(folderId: folderId) } label: {
+                Text("[+] New routine").eddyText(.label)
+            }
+            .foregroundStyle(.ink)
+            .accessibilityLabel("New routine")
         } header: {
-            Text(title)
+            EddyListHeader(title)
         }
     }
 
@@ -182,31 +187,26 @@ struct RoutineDetailView: View {
         let lookup = GuidedExerciseLookup(context: context)
         List {
             if let routine {
-                Section {
+                EddyListSection {
                     // M7: a guided routine starts in the follow-along player; any routine with a timed item can be
                     // followed along (only its timed parts play).
-                    if GuidedEntryPolicy.startsGuided(routine.doc, lookup: lookup.info(for:)) {
-                        Button {
-                            startGuided(routine)
-                        } label: {
-                            Label("Start guided", systemImage: "play.fill").font(.headline)
+                    VStack(alignment: .leading, spacing: 6) {
+                        if GuidedEntryPolicy.startsGuided(routine.doc, lookup: lookup.info(for:)) {
+                            EddyButton("Start guided") { startGuided(routine) }
+                            EddyButton("Log manually", kind: .secondary) { app.startWorkout(routine: routine) }
+                        } else {
+                            EddyButton("Start routine") { app.startWorkout(routine: routine) }
+                                .accessibilityIdentifier("startRoutine")
+                            if GuidedEntryPolicy.showsFollowAlong(routine.doc, lookup: lookup.info(for:)) {
+                                EddyButton("Follow along", kind: .secondary) { startGuided(routine) }
+                            }
                         }
-                        Button("Log manually", systemImage: "square.and.pencil") { app.startWorkout(routine: routine) }
-                    } else {
-                        Button {
-                            app.startWorkout(routine: routine)
-                        } label: {
-                            Label("Start routine", systemImage: "play.fill").font(.headline)
-                        }
-                        .accessibilityIdentifier("startRoutine")
-                        if GuidedEntryPolicy.showsFollowAlong(routine.doc, lookup: lookup.info(for:)) {
-                            Button("Follow along", systemImage: "figure.flexibility") { startGuided(routine) }
-                        }
+                        if let notes = routine.notes { Text(notes).eddyText(.body).foregroundStyle(.ink2) }
                     }
-                    if let notes = routine.notes { Text(notes).foregroundStyle(.secondary) }
+                    .padding(.vertical, 6)
                 }
                 ForEach(routine.doc.blocks, id: \.kind) { block in
-                    Section(block.kind.title) {
+                    EddyListSection(block.kind.title) {
                         ForEach(block.items) { item in
                             PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
                                             lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []))
@@ -215,6 +215,7 @@ struct RoutineDetailView: View {
                 }
             }
         }
+        .eddyList()
         .navigationTitle(routine?.name ?? "Routine")
         .toolbar { Button("Edit") { editing = true } }
         .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }

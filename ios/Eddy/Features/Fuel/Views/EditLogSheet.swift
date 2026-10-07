@@ -23,26 +23,27 @@ struct EditLogSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section(log.displayTitle) {
+                EddyListSection(log.displayTitle) {
                     HStack {
                         TextField("0", text: $text)
                             .keyboardType(.decimalPad)
-                            .font(.title3.monospacedDigit())
-                        Text(editsGrams ? "g eaten" : "g protein").foregroundStyle(.secondary)
+                            .font(.eddy(.title))
+                        Text(editsGrams ? "g eaten" : "g protein").foregroundStyle(.ink2)
                     }
                     if editsGrams, let value, let grams = log.grams, grams > 0 {
                         Text("≈ \(DecimalInput.format(ProteinMath.round1(log.proteinG * value / grams))) g protein")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.ink2)
                     }
                     LabeledContent("Logged", value: log.at.formatted(date: .abbreviated, time: .shortened))
                 }
-                Section {
+                EddyListSection {
                     Button("Delete entry", role: .destructive) {
                         onDelete()
                         dismiss()
                     }
                 }
             }
+            .eddyForm()
             .navigationTitle("Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

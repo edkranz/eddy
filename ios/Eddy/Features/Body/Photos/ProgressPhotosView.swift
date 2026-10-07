@@ -28,10 +28,8 @@ struct ProgressPhotosView: View {
                     PhotoThumbnail(photo: photo, api: api)
                         .overlay(alignment: .topTrailing) {
                             if selection.contains(photo.id) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.title3)
-                                    .foregroundStyle(.white, Color.accentColor)
-                                    .padding(6)
+                                EddyCheckboxBox(isOn: true)
+                                    .padding(2)
                             }
                         }
                         .onTapGesture { selection = PhotoSelection.toggle(photo.id, in: selection) }
@@ -45,8 +43,8 @@ struct ProgressPhotosView: View {
         }
         .overlay {
             if photos.isEmpty {
-                ContentUnavailableView("No progress photos", systemImage: "camera",
-                                       description: Text("Add a photo to start comparing over time."))
+                EddyEmptyState(title: "No progress photos", systemImage: "camera",
+                               message: "Add a photo to start comparing over time.")
             }
         }
         .navigationTitle("Body")

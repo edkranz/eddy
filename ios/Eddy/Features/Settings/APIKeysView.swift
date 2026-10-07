@@ -13,9 +13,9 @@ struct APIKeysView: View {
 
     var body: some View {
         List {
-            Section {
+            EddyListSection {
                 if model.activeKeys.isEmpty {
-                    Text("No active keys").foregroundStyle(.secondary)
+                    Text("No active keys").foregroundStyle(.ink2)
                 }
                 ForEach(model.activeKeys) { key in
                     APIKeyRow(key: key)
@@ -24,16 +24,17 @@ struct APIKeysView: View {
                         }
                 }
             } header: {
-                Text("Active")
+                EddyListHeader("Active")
             } footer: {
                 Text("A key can read and change your training data.")
             }
             if !model.revokedKeys.isEmpty {
-                Section("Revoked") {
+                EddyListSection("Revoked") {
                     ForEach(model.revokedKeys) { APIKeyRow(key: $0) }
                 }
             }
         }
+        .eddyList()
         .navigationTitle("API keys")
         .toolbar {
             Button { isNaming = true } label: { Label("New key", systemImage: "plus") }
@@ -79,8 +80,8 @@ private struct APIKeyRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(key.name).font(.headline)
-            Text("\(key.prefix)…").font(.caption.monospaced()).foregroundStyle(.secondary)
+            Text(key.name).font(.eddy(.headline))
+            Text("\(key.prefix)…").font(.eddy(.caption)).foregroundStyle(.ink2)
             Group {
                 if let revoked = Self.display(key.revokedAt) {
                     Text("Revoked \(revoked)")
@@ -90,8 +91,8 @@ private struct APIKeyRow: View {
                     Text("Never used")
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.eddy(.caption))
+            .foregroundStyle(.ink2)
         }
     }
 }
@@ -107,21 +108,22 @@ private struct NewAPIKeySheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                EddyListSection {
                     Text(key.key)
-                        .font(.body.monospaced())
+                        .font(.eddy(.body))
                         .textSelection(.enabled)
                     Button("Copy key", systemImage: "doc.on.doc") { UIPasteboard.general.string = key.key }
                 } footer: {
                     Text("Shown once. Copy it now.")
                 }
-                Section("Add to Claude Code") {
+                EddyListSection("Add to Claude Code") {
                     Text(command)
-                        .font(.caption.monospaced())
+                        .font(.eddy(.caption))
                         .textSelection(.enabled)
                     Button("Copy command", systemImage: "terminal") { UIPasteboard.general.string = command }
                 }
             }
+            .eddyList()
             .navigationTitle(key.name)
             .toolbar { Button("Done", action: onDone) }
         }

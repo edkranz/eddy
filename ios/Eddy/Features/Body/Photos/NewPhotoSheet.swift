@@ -24,6 +24,7 @@ struct NewPhotoSheet: View {
                 .pickerStyle(.segmented)
                 DatePicker("Date", selection: $at, in: ...Date.now, displayedComponents: .date)
             }
+            .eddyForm()
             .navigationTitle("New photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

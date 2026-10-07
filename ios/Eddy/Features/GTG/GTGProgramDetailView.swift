@@ -25,7 +25,7 @@ struct GTGProgramDetailView: View {
         let snapshots = sets.map(\.snapshot)
         let today = GTGStats.today(snapshots, programId: program.id, now: .now, timeZone: timeZone)
         List {
-            Section("Today") {
+            EddyListSection("Today") {
                 LabeledContent("Sets", value: "\(today.sets)")
                 LabeledContent("Reps", value: "\(today.reps)")
                 if program.active,
@@ -35,7 +35,7 @@ struct GTGProgramDetailView: View {
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
             if program.active {
-                Section {
+                EddyListSection {
                     if let until = program.activePause() {
                         LabeledContent("Paused until", value: until.formatted(date: .abbreviated, time: .shortened))
                         Button("Resume") { model.setGTGPause(program, until: nil) }
@@ -49,18 +49,18 @@ struct GTGProgramDetailView: View {
                          + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
                 }
             }
-            Section("Program") {
+            EddyListSection("Program") {
                 let snapshot = program.snapshot(exerciseName: name)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(GTGProgramSummary.detail(snapshot))
                     Text(GTGProgramSummary.mode(snapshot, setsPerDay: GTGProgramSummary.promptsPerDay(snapshot)))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.eddy(.caption))
+                        .foregroundStyle(.ink2)
                         .accessibilityIdentifier("gtgScheduleMode")
                 }
                 Button("Edit") { editing = true }
             }
-            Section("Max") {
+            EddyListSection("Max") {
                 LabeledContent("Current max", value: program.currentMax.map(String.init) ?? "Not tested")
                 if let tested = program.maxTestedAt {
                     LabeledContent("Tested", value: tested.formatted(date: .abbreviated, time: .omitted))
@@ -68,12 +68,12 @@ struct GTGProgramDetailView: View {
                 GTGMaxSuggestionRow(program: program, exerciseName: name)
                 Button("Test max") { testingMax = true }
             }
-            Section("Last 14 days") {
+            EddyListSection("Last 14 days") {
                 ForEach(GTGStats.daySummaries(snapshots, programId: program.id, now: .now, days: 14, timeZone: timeZone)) { day in
                     LabeledContent(day.date, value: "\(day.sets) sets · \(day.reps) reps" + (day.skipped > 0 ? " · \(day.skipped) skipped" : ""))
                 }
             }
-            Section("Recent sets") {
+            EddyListSection("Recent sets") {
                 ForEach(sets.prefix(30), id: \.id) { set in
                     LabeledContent(set.at.formatted(date: .abbreviated, time: .shortened),
                                    value: set.statusValue == .done ? "\(set.reps) reps" : "Skipped")
@@ -87,13 +87,14 @@ struct GTGProgramDetailView: View {
                 }
             }
             #if DEBUG
-            Section("Debug") {
+            EddyListSection("Debug") {
                 Button("Send test prompt in 5 s") {
                     Task { await model.gtg.sendTestPrompt(for: program.snapshot(exerciseName: name)) }
                 }
             }
             #endif
         }
+        .eddyList()
         .navigationTitle(name)
         .sheet(isPresented: $editing) { NavigationStack { GTGProgramEditorView(program: program) } }
         .sheet(isPresented: $testingMax) { NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) } }

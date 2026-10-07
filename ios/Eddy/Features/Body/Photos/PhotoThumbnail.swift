@@ -7,7 +7,7 @@ struct PhotoThumbnail: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color(.secondarySystemBackground)
+        Rectangle().fill(.cell)
             .aspectRatio(3.0 / 4.0, contentMode: .fit)
             .overlay {
                 if let image {
@@ -19,16 +19,16 @@ struct PhotoThumbnail: View {
             .clipped()
             .overlay(alignment: .bottomLeading) {
                 Text(photo.at.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption2)
+                    .font(.eddy(.caption))
                     .padding(4)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                    .background(.paper)
                     .padding(4)
             }
             .overlay(alignment: .topLeading) {
                 if !photo.isUploaded {
                     Image(systemName: "icloud.slash")
                         .padding(6)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.ink2)
                         .accessibilityLabel("Not uploaded yet")
                 }
             }

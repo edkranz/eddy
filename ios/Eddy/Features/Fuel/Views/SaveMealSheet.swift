@@ -17,23 +17,24 @@ struct SaveMealSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
+                EddyListSection("Name") {
                     TextField("e.g. Usual breakfast", text: $name)
                 }
-                Section("Items") {
+                EddyListSection("Items") {
                     ForEach(logs) { log in
                         Toggle(isOn: binding(for: log.id)) {
                             VStack(alignment: .leading) {
                                 Text(log.displayTitle)
-                                Text("\(DecimalInput.format(log.proteinG)) g protein").font(.caption).foregroundStyle(.secondary)
+                                Text("\(DecimalInput.format(log.proteinG)) g protein").font(.eddy(.caption)).foregroundStyle(.ink2)
                             }
                         }
                     }
                 }
                 if let errorText {
-                    Section { Text(errorText).foregroundStyle(.red) }
+                    EddyListSection { EddyWarning(errorText, style: .caption) }
                 }
             }
+            .eddyForm()
             .navigationTitle("Save as meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

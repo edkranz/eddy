@@ -20,7 +20,7 @@ struct GTGProgramEditorView: View {
 
     var body: some View {
         Form {
-            Section("Exercise") {
+            EddyListSection("Exercise") {
                 NavigationLink {
                     GTGExercisePicker(selection: $draft.exerciseId)
                 } label: {
@@ -28,35 +28,33 @@ struct GTGProgramEditorView: View {
                 }
                 Stepper("Reps per set: \(draft.repsPerSet)", value: $draft.repsPerSet, in: 1...100)
             }
-            Section {
+            EddyListSection {
                 DatePicker("Start", selection: timeBinding(\.windowStartMinutes), displayedComponents: .hourAndMinute)
                 DatePicker("End", selection: timeBinding(\.windowEndMinutes), displayedComponents: .hourAndMinute)
                 Stepper("Every \(draft.intervalMin) min", value: $draft.intervalMin, in: 15...480, step: 15)
-                HStack {
+                HStack(spacing: 4) {
                     ForEach(Self.dayLabels, id: \.iso) { day in
                         let on = draft.weekdays.contains(day.iso)
-                        Button(day.label) {
+                        EddyChip(title: day.label, isSelected: on) {
                             if on { draft.weekdays.remove(day.iso) } else { draft.weekdays.insert(day.iso) }
                         }
-                        .buttonStyle(.bordered)
-                        .tint(on ? .accentColor : .secondary)
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .frame(maxWidth: .infinity)
                     }
                 }
             } header: {
-                Text("Window")
+                EddyListHeader("Window")
             } footer: {
                 Text("\(draft.promptsPerDay) prompts a day. Prompts pause during a workout"
                      + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
             }
-            Section {
+            EddyListSection {
                 Picker("Schedule", selection: $draft.scheduleMode) {
                     ForEach(GTGScheduleMode.allCases, id: \.self) { mode in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(GTGProgramSummary.modeTitle(mode))
                             Text(GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.eddy(.caption))
+                                .foregroundStyle(.ink2)
                         }
                         .tag(mode)
                         .accessibilityIdentifier("gtgSchedule-\(mode.rawValue)")
@@ -70,17 +68,24 @@ struct GTGProgramEditorView: View {
                         .accessibilityIdentifier("gtgMinSpacing")
                 }
             } header: {
-                Text("Schedule")
+                EddyListHeader("Schedule")
             } footer: {
                 Text(draft.scheduleExplainer)
             }
-            Section {
+            EddyListSection {
                 Toggle("Active", isOn: $draft.active)
             }
             if let message = draft.validationMessage ?? draft.capacityWarning(horizonHours: model.notificationPrefs.gtgHorizonH) {
-                Section { Text(message).foregroundStyle(draft.validationMessage == nil ? Color.secondary : Color.red) }
+                EddyListSection {
+                    if draft.validationMessage != nil {
+                        EddyWarning(message)
+                    } else {
+                        Text(message).foregroundStyle(.ink2)
+                    }
+                }
             }
         }
+        .eddyForm()
         .navigationTitle(program == nil ? "New GTG program" : "Edit GTG program")
         // Save asks for permission and closes this screen: the explanation waits until it is gone.
         .notificationPrimer(presents: false)
