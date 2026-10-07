@@ -2,12 +2,13 @@
 """Synthesises Eddy's sound effects into ios/Eddy/Resources/Sounds/*.wav.
 
     python3 -m venv .venv && .venv/bin/pip install numpy scipy
-    .venv/bin/python ios/scripts/sounds/generate_sounds.py                 # write the five final sounds
+    .venv/bin/python ios/scripts/sounds/generate_sounds.py                 # write the six final sounds
     .venv/bin/python ios/scripts/sounds/generate_sounds.py --variants DIR  # also write every candidate to DIR
     .venv/bin/python ios/scripts/sounds/generate_sounds.py --check         # analyse only, write nothing
 
 The file names are a contract with `EddySound` (ios/Eddy/Core/Feedback/SoundEffects.swift); `rest_done`,
-`workout_done` and `gtg_prompt` are also notification sounds, so they must stay under 30 s (they are under 1.5 s).
+`workout_done`, `gtg_prompt` and `pr_hit` are also notification sounds, so they must stay under 30 s (they are under
+1.5 s).
 
 Aesthetic: the monochrome, fine-line redesign (docs/superpowers/specs/2026-10-06-redesign-design.md). Every sound is a
 short struck "instrument" tone: a glassy FM or modal partial set, a filtered noise tick for the transient, no reverb and
@@ -40,7 +41,7 @@ LPF_HZ = 7_500.0        # 2nd-order Butterworth low-pass: softens the noise tran
 FADE_IN_S = 0.0008      # raised-cosine fade so the first sample is exactly 0 (no click)
 FADE_OUT_S = 0.012      # raised-cosine fade over the tail
 POP_PEAK_DBFS = -3.0
-NOTIFY_LUFS = {'rest_done': -14.0, 'workout_done': -15.0, 'gtg_prompt': -16.0}
+NOTIFY_LUFS = {'rest_done': -14.0, 'workout_done': -15.0, 'gtg_prompt': -16.0, 'pr_hit': -15.0}
 PEAK_CEILING_DBFS = -1.0
 SEED = 0xEDD1
 
@@ -54,9 +55,11 @@ FINAL = {
     'rest_done': 'a',
     'workout_done': 'a',
     'gtg_prompt': 'a',
+    'pr_hit': 'a',
 }
 NOTIFICATION_SOUNDS = set(NOTIFY_LUFS)
-MAX_DURATION_S = {'set_logged': 0.15, 'gtg_logged': 0.15, 'rest_done': 1.5, 'workout_done': 1.5, 'gtg_prompt': 1.0}
+MAX_DURATION_S = {'set_logged': 0.15, 'gtg_logged': 0.15, 'rest_done': 1.5, 'workout_done': 1.5, 'gtg_prompt': 1.0,
+                  'pr_hit': 1.0}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -246,12 +249,41 @@ def gtg_prompt(rng: np.random.Generator) -> dict[str, np.ndarray]:
     return out
 
 
+def pr_hit(rng: np.random.Generator) -> dict[str, np.ndarray]:
+    """A personal record (the live workout's PR toast, and its lock-screen notification). Brighter and quicker than
+    workout_done: a small sparkle that lands on top of the set_logged pop it follows."""
+    out = {}
+    # a: a quick rising C6 E6 G6 run that rings out on C7 over a soft C6/G6 bed, with a high glint on the landing.
+    buf = np.zeros(int(0.95 * SR))
+    for at, note, tau, gain in [(0.000, 'C6', 0.060, 0.65), (0.055, 'E6', 0.060, 0.70), (0.110, 'G6', 0.070, 0.75)]:
+        place(buf, glass_note(note_hz(note), 0.35, tau), at, gain)
+    place(buf, glass_note(note_hz('C7'), 0.80, 0.230, brightness=1.1), 0.165, 0.90)
+    place(buf, soft_note(note_hz('G6'), 0.78, 0.190, attack=0.004), 0.165, 0.35)
+    place(buf, soft_note(note_hz('C6'), 0.78, 0.200, attack=0.004), 0.165, 0.30)
+    t = timeline(0.01)
+    place(buf, tick(t, 6000, 3.0, 0.0008, rng), 0.165, 0.08)
+    out['a'] = buf
+    # b: a coin: a short B6 strike, then a long E7 (a fourth up).
+    buf = np.zeros(int(0.80 * SR))
+    place(buf, glass_note(note_hz('B6'), 0.20, 0.040), 0.000, 0.80)
+    place(buf, glass_note(note_hz('E7'), 0.70, 0.220), 0.075)
+    out['b'] = buf
+    # c: one bright C7 + G7 strike with an octave-down body: a single "ting".
+    buf = np.zeros(int(0.90 * SR))
+    place(buf, glass_note(note_hz('C7'), 0.85, 0.280, brightness=1.2), 0.000)
+    place(buf, glass_note(note_hz('G7'), 0.70, 0.180, brightness=0.8), 0.006, 0.45)
+    place(buf, soft_note(note_hz('C6'), 0.85, 0.250, attack=0.003), 0.000, 0.40)
+    out['c'] = buf
+    return out
+
+
 RECIPES = {
     'set_logged': set_logged,
     'gtg_logged': gtg_logged,
     'rest_done': rest_done,
     'workout_done': workout_done,
     'gtg_prompt': gtg_prompt,
+    'pr_hit': pr_hit,
 }
 
 DESCRIPTIONS = {
@@ -270,6 +302,9 @@ DESCRIPTIONS = {
     ('gtg_prompt', 'a'): 'Two soft taps rising a fourth (A5, D6).',
     ('gtg_prompt', 'b'): 'A double knock on one glass note (C6).',
     ('gtg_prompt', 'c'): 'One soft swelled B5 with an octave shimmer.',
+    ('pr_hit', 'a'): 'A quick rising C6 E6 G6 run ringing out on C7 over a soft bed.',
+    ('pr_hit', 'b'): 'A coin: a short B6, then a long E7.',
+    ('pr_hit', 'c'): 'One bright C7 and G7 strike with an octave-down body.',
 }
 
 
