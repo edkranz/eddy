@@ -151,7 +151,7 @@ struct SettingsView: View {
                     Text("Refused changes stay on this iPhone. Edit one to retry.")
                 }
             }
-            EddyListSection("Claude") {
+            EddyListSection("Agent") {
                 NavigationLink {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 } label: {

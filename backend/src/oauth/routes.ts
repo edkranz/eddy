@@ -65,7 +65,7 @@ oauthRoutes.post('/authorize', async (c) => {
 
     if (!appleWebConfigured(c.env)) {
       return htmlResponse(
-        messagePage(APPLE_NOT_CONFIGURED, 'This Eddy server has no Sign in with Apple web credentials yet (APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY). Try again after the owner sets them, or connect Claude Code with an API key from the Eddy app.'),
+        messagePage(APPLE_NOT_CONFIGURED, 'This Eddy server has no Sign in with Apple web credentials yet (APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY). Try again after the owner sets them, or connect your agent with an API key from the Eddy app (see /docs/mcp).'),
         503,
       );
     }
@@ -95,7 +95,7 @@ oauthRoutes.get('/apple/callback', async (c) => {
     return redirectWith(headers, authorizationErrorRedirect(request, 'access_denied', 'Sign in with Apple was cancelled'));
   }
   if (!appleWebConfigured(c.env)) {
-    return htmlResponse(messagePage(APPLE_NOT_CONFIGURED, 'Close this window and connect Claude Code with an API key from the Eddy app instead.'), 503, headers);
+    return htmlResponse(messagePage(APPLE_NOT_CONFIGURED, 'Close this window and connect your agent with an API key from the Eddy app instead (see /docs/mcp).'), 503, headers);
   }
   try {
     const idToken = await appleWeb.exchangeCode(c.env, code);

@@ -4,7 +4,7 @@ import UIKit
 struct APIKeysView: View {
     @State private var model: APIKeysViewModel
     @State private var isNaming = false
-    @State private var newName = "Claude Code"
+    @State private var newName = "My agent"
     @State private var pendingRevoke: APIKeySummary?
 
     init(service: any APIKeysService) {
@@ -32,6 +32,10 @@ struct APIKeysView: View {
                 EddyListSection("Revoked") {
                     ForEach(model.revokedKeys) { APIKeyRow(key: $0) }
                 }
+            }
+            EddyListSection("Connect an agent") {
+                AgentSetupLink { Label("Setup guide", systemImage: "safari") }
+                    .accessibilityIdentifier("agentSetupGuide")
             }
         }
         .eddyList()
@@ -120,11 +124,17 @@ private struct NewAPIKeySheet: View {
                 } footer: {
                     Text("Shown once. Copy it now.")
                 }
-                EddyListSection("Add to Claude Code") {
+                EddyListSection {
                     Text(command)
                         .font(.eddy(.caption))
                         .textSelection(.enabled)
                     Button("Copy command", systemImage: "terminal") { UIPasteboard.general.string = command }
+                    AgentSetupLink { Label("Other agents", systemImage: "safari") }
+                        .accessibilityIdentifier("agentSetup")
+                } header: {
+                    EddyListHeader("Connect an agent")
+                } footer: {
+                    Text("The command is for Claude Code. Other agents use the same key in an Authorization header.")
                 }
             }
             .eddyList()
