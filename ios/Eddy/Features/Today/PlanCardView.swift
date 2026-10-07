@@ -115,7 +115,7 @@ struct PlanExerciseSections: View {
     var formatter = UnitFormatter(system: .metric)
 
     var body: some View {
-        if let doc = PlanDocSummary.decode(plan.docData) {
+        if let doc = plan.templateDoc {   // memoised per docData
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 EddyListSection(blocks.count > 1 ? block.kind.title : "Exercises") {
@@ -140,7 +140,7 @@ struct PlanExerciseList: View {
     var formatter = UnitFormatter(system: .metric)
 
     var body: some View {
-        if let doc = PlanDocSummary.decode(plan.docData) {
+        if let doc = plan.templateDoc {   // memoised per docData (was decoded on every Today redraw)
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 EddySection(blocks.count > 1 ? block.kind.title : "Exercises") {
