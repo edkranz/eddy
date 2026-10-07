@@ -213,18 +213,43 @@ final class SyncEngine {
 
     // MARK: - Pull
 
+    /// Fetches made to prefetch pages (tests check one per table per page).
+    private(set) var prefetchFetches = 0
+
     private func applyPage(_ response: SyncResponse) throws -> Int {
+        let prefetch = try prefetch(response.changes)
         var applied = 0
-        for change in response.changes {
-            guard let type = types.first(where: { $0.tableName == change.table }) else {
-                continue   // a table from a newer milestone: ignore
+        try SyncPagePrefetch.$current.withValue(prefetch) {
+            for change in response.changes {
+                guard let type = types.first(where: { $0.tableName == change.table }) else {
+                    continue   // a table from a newer milestone: ignore
+                }
+                try type.apply(row: change.row, in: context)
+                applied += 1
             }
-            try type.apply(row: change.row, in: context)
-            applied += 1
         }
         try context.save()
         if response.cursor > cursor { cursor = response.cursor }
         return applied
+    }
+}
+
+extension SyncEngine {
+    /// One fetch per table for the page's rows (ids that appear once in the page).
+    fileprivate func prefetch(_ changes: [SyncChange]) throws -> SyncPagePrefetch {
+        var page = SyncPagePrefetch()
+        for (table, tableChanges) in Dictionary(grouping: changes, by: \.table) {
+            guard let type = types.first(where: { $0.tableName == table }) else { continue }
+            let ids = tableChanges.compactMap { $0.row.string("id").map(SyncPagePrefetch.normalized) }
+            let counts = Dictionary(ids.map { ($0, 1) }, uniquingKeysWith: +)
+            let once = counts.filter { $0.value == 1 }.map(\.key)
+            guard !once.isEmpty else { continue }
+            prefetchFetches += 1
+            let rows = try type.rows(syncIds: once, in: context)
+            page.ids[table] = Set(once)
+            page.rows[table] = Dictionary(rows.map { ($0.syncId, $0 as any PersistentModel) }, uniquingKeysWith: { first, _ in first })
+        }
+        return page
     }
 }
 

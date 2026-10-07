@@ -52,7 +52,7 @@ extension EquipmentProfile: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let p = existing ?? {
             let p = EquipmentProfile(id: id, name: "")
@@ -68,5 +68,11 @@ extension EquipmentProfile: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [EquipmentProfile] {
         try context.fetch(FetchDescriptor<EquipmentProfile>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [EquipmentProfile] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<EquipmentProfile>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

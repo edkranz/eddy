@@ -146,7 +146,7 @@ extension Exercise: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireString("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let ex = existing ?? {
             let ex = Exercise(id: id, name: id)
@@ -159,5 +159,10 @@ extension Exercise: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [Exercise] {
         try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [Exercise] {
+        try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { syncIds.contains($0.id) }))
     }
 }

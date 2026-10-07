@@ -117,7 +117,7 @@ extension PlannedWorkout: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         // JSON columns arrive as real JSON (or, tolerated, as a JSON string); keep the exact bytes.
         let docData = row.json("doc", as: JSONValue.self).flatMap { try? JSONEncoder().encode($0) }
@@ -144,5 +144,11 @@ extension PlannedWorkout: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [PlannedWorkout] {
         try context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [PlannedWorkout] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

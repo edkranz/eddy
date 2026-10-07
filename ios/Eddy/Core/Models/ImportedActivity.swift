@@ -126,7 +126,7 @@ extension ImportedActivity: SyncRecord {
         let hk = try row.requireString("hk_uuid")
         let startedAt = try row.requireDate("started_at")
         let endedAt = try row.requireDate("ended_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
 
         // A local row for the same HealthKit workout under another id (imported before the first pull after a
@@ -170,5 +170,11 @@ extension ImportedActivity: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [ImportedActivity] {
         try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [ImportedActivity] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }
