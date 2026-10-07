@@ -7,6 +7,8 @@ struct MonthCalendarView: View {
     @Binding var month: Date
     @Binding var selectedDay: Date?
     let workoutDays: Set<String>
+    /// Planned runs and rest days (`HistoryIndex.planMarkers`).
+    var planMarkers: [String: PlanDayMarker] = [:]
     let calendar: Calendar
 
     @ScaledMetric(relativeTo: .callout) private var cellHeight: CGFloat = 40
@@ -55,7 +57,9 @@ struct MonthCalendarView: View {
     }
 
     private func dayCell(_ day: Date) -> some View {
-        let hasWorkout = workoutDays.contains(EddyCalendar.dayKey(day, calendar: calendar))
+        let key = EddyCalendar.dayKey(day, calendar: calendar)
+        let hasWorkout = workoutDays.contains(key)
+        let marker = planMarkers[key]
         let isSelected = selectedDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
         let isToday = calendar.isDateInToday(day)
         return Button {
@@ -66,10 +70,22 @@ struct MonthCalendarView: View {
                     .font(.eddy(.body))
                     .fontWeight(isToday ? .bold : .regular)
                     .lineLimit(1)
-                Rectangle()
-                    .fill(hasWorkout ? EddyToken.ink : EddyToken.paper)
-                    .frame(width: 5, height: 5)
-                    .opacity(hasWorkout ? 1 : 0)
+                HStack(spacing: 3) {
+                    if hasWorkout {
+                        Rectangle().fill(EddyToken.ink).frame(width: 5, height: 5)
+                    }
+                    // ● a run: filled once done, outlined while planned.
+                    switch marker?.run {
+                    case .done: Circle().fill(EddyToken.ink).frame(width: 5, height: 5)
+                    case .planned: Circle().strokeBorder(EddyToken.ink, lineWidth: 1).frame(width: 5, height: 5)
+                    case nil: EmptyView()
+                    }
+                    // – a rest day.
+                    if marker?.rest == true {
+                        Rectangle().fill(EddyToken.ink2).frame(width: 6, height: 1.5)
+                    }
+                }
+                .frame(height: 5)
             }
             .foregroundStyle(.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,7 +96,7 @@ struct MonthCalendarView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone)))
-        .accessibilityValue(hasWorkout ? "Workout logged" : "")
+        .accessibilityValue(((hasWorkout ? ["Workout logged"] : []) + (marker?.spoken ?? [])).joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
