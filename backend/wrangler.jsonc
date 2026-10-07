@@ -8,8 +8,11 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
   // 17:00 UTC = 03:00 AEST (04:00 AEDT during daylight saving): the nightly recovery snapshot (src/cron/snapshots.ts).
-  "triggers": { "crons": ["0 17 * * *"] },
-  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "APPLE_SERVICES_ID": "au.eddy.web", "PUBLIC_BASE_URL": "https://api.eddy.au" },
+  // Every 15 minutes: Strava upload retries (src/strava/uploads.ts); one indexed D1 read when nothing is due.
+  "triggers": { "crons": ["0 17 * * *", "*/15 * * * *"] },
+  "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "APPLE_SERVICES_ID": "au.eddy.web", "PUBLIC_BASE_URL": "https://api.eddy.au",
+    // Strava gateway (repo strava-gateway). Its client key is the secret STRAVA_GATEWAY_KEY (wrangler secret put).
+    "STRAVA_GATEWAY_URL": "https://strava.eddy.au" },
   "d1_databases": [
     {
       "binding": "DB",

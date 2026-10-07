@@ -11,6 +11,7 @@ import { photoRoutes } from './photos/routes';
 import { planRoutes } from './plans/routes';
 import { referenceRoutes } from './reference/routes';
 import { skillRoutes } from './skills/routes';
+import { stravaRoutes } from './strava/routes';
 import { syncRoutes } from './sync/routes';
 import { trainingStateRoutes } from './training-state/routes';
 import { foodsRoutes } from './foods/routes';
@@ -34,6 +35,7 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/plans', planRoutes);
   app.route('/v1/skills', skillRoutes);
   app.route('/v1/foods', foodsRoutes);
+  app.route('/v1/strava', stravaRoutes);
   app.route('/oauth', oauthRoutes);
   app.route('/', webRoutes);
   return app;

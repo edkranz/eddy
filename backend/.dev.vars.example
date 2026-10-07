@@ -2,3 +2,5 @@
 DEV_AUTH=1
 SESSION_SECRET=local-dev-secret-change-me-0123456789abcdef
 PUBLIC_BASE_URL=http://localhost:8787
+# Strava gateway client key (sgw_…). Leave unset locally: Strava then reports "unavailable". Production: wrangler secret.
+# STRAVA_GATEWAY_KEY=
