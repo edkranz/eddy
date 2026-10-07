@@ -24,7 +24,8 @@ const MAX = z.number().int().min(1).max(500);
 const SCHEDULE_MODE = z.enum(GTG_SCHEDULE_MODES);
 const SCHEDULE_MODE_HELP =
   'How prompts follow the sets the user logs. "rest" (default): the next prompt comes interval_min after the last logged ' +
-  'set (or skip), so a late or early set shifts the rest of the day; the first prompt of the day is window_start. ' +
+  'set (or skip), so a late or early set shifts the rest of the day; the first prompt of the day is window_start; none ' +
+  'once the day\'s target (the prompts window/interval give) is done. ' +
   '"fit_window": keeps the day\'s target (the prompts window/interval give) and, after each logged set, spreads the sets ' +
   'still to do evenly to window_end, never closer than min_spacing_min; if they no longer fit, fewer are sent';
 const MIN_SPACING = z.number().int().min(GTG_MIN_SPACING.min).max(GTG_MIN_SPACING.max);

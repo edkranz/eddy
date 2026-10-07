@@ -75,7 +75,8 @@ export function gtgGrid(program: GtgScheduleProgram, date: string, tz: string): 
  * One local day's prompts for a program, given that day's answers (done or skipped sets of the program, any source).
  *
  * - No answer yet that day: the wall-clock grid, in both modes.
- * - `rest`: one interval after the latest answer, then every interval, inside [window_start, window_end].
+ * - `rest`: one interval after the latest answer, then every interval, inside [window_start, window_end]. Nothing once
+ *   the target is done.
  * - `fit_window`: the target is the grid's count. The sets still to do (target − done) are spread evenly from the
  *   latest answer (or window_start, if it came before the window) to window_end, the last one at window_end. When that
  *   would put them closer than min(min_spacing_min, interval_min), they come at that spacing instead and `short`
@@ -96,6 +97,8 @@ export function gtgDaySchedule(program: GtgScheduleProgram, date: string, tz: st
   const close = planStartEpoch(date, program.windowEnd, tz);
 
   if (scheduleModeOf(program) === 'rest') {
+    // The day's GTG is done: no prompt for a set past the target.
+    if (done >= target) return { prompts: [], target, done, short: 0 };
     const step = program.intervalMin * MINUTE;
     const prompts: number[] = [];
     for (let k = 1; ; k++) {

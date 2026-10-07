@@ -1153,10 +1153,14 @@ tick logs a set.
 On a day with an active GTG program that runs today and is not paused past the end of today's window
 (`GTGStats.dueToday`), Today's first section is the GTG card (`GTGTodayCard`):
 
-- **Header:** "GREASE THE GROOVE", "Next prompt 14:00" (or "Tue 09:00") and a live monospaced countdown. The next
-  prompt is `GTGScheduleInput.nextPrompt`: the adaptive schedule from today's sets (§9.8), manual pauses, holds before
-  planned sessions and an open workout all count, so the countdown is the time the schedule really uses. (This also
-  fixes Train → GTG and the program screen, whose "Next prompt" used to ignore holds.)
+- **Header:** "GREASE THE GROOVE", "Next prompt 14:00" and a live monospaced countdown. The next prompt is
+  `GTGScheduleInput.today` (`GTGStats.today`): the adaptive schedule from today's sets (§9.8), manual pauses, holds
+  before planned sessions and an open workout all count, so the countdown is the time the schedule really uses. Only
+  today's prompts count down (days run midnight to midnight in the settings time zone): once today's GTG is done
+  (every program's target reached, or no prompt of its schedule left today) the header reads "DONE FOR TODAY", and
+  with no prompt left today for another reason (a hold or a workout to the end of the day) it shows nothing; never a
+  countdown to a later day. Train → GTG, the program screen and the GTG day Live Activity (§9.6: its finished
+  summary until the window closes; not started on a day already done) follow the same rule.
 - **A row per program:** name, "4/9 sets · 20/45 reps today" with a thin progress line, the hold or pause, the
   fit-the-window shortfall ("2 sets won't fit before 17:00 at 30 min apart", §9.8), the engine's warning, the
   program's own next prompt when several are shown, and a max suggestion row when one is pending. Tapping the row
@@ -1183,7 +1187,8 @@ spacing, both DST changes, New York). Change both and the fixture together.
   (`GTGStats.dailyTarget`; there is no separate target column).
 - **`rest` (the default).** The next prompt is the latest answer + `interval_min`, then every `interval_min`, kept
   inside [`window_start`, `window_end`]. Hourly, set logged at 09:30 → 10:30, 11:30 … 16:30 (not 10:00). Logged at
-  09:10 → 10:10 … 16:10. A set at 08:30, before the window, makes the first prompt 09:30. Never past the window end.
+  09:10 → 10:10 … 16:10. A set at 08:30, before the window, makes the first prompt 09:30. Never past the window end,
+  and nothing more once the target is done (sets logged ahead of the prompts can finish the day early).
 - **`fit_window`.** After each answer, the sets still to do (target − done sets) are spread evenly from the answer
   (or `window_start`, if it came before the window) to `window_end`, the last one at `window_end`. 09:00–17:00
   hourly is 9 sets; set 1 at 09:05 → the other 8 at 10:04, 11:03, 12:03, 13:02, 14:01, 15:01, 16:00, 17:00. Ahead of

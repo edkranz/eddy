@@ -53,4 +53,21 @@ final class GTGUITests: XCTestCase {
         delete.tap()
         XCTAssertTrue(app.staticTexts["No GTG programs"].waitForExistence(timeout: 5))
     }
+
+    /// "Do all my sets and the timer counts down 16 hours to tomorrow": once today's target is in, the Today card's
+    /// header reads "Done for today" and no row names a next prompt.
+    func testTodayCardIsDoneForTheDayOnceTheTargetIsIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-demo-gtg-done"]
+        app.launch()
+
+        let header = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.label, "Done for today")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Next '")).firstMatch.exists)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "today-gtg-done"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
 }

@@ -1,0 +1,180 @@
+import Foundation
+import Testing
+@testable import Eddy
+
+/// "Do all my sets and the GTG timer counts down 16 hours to tomorrow": every GTG surface counts down to today's
+/// prompts only and calls the day done once its target is in or its window is over (`GTGStats.today`).
+@Suite struct GTGTodayStatusTests {
+    let tz = GTGTestSupport.sydney
+    let id = UUID()
+    /// Fri 2026-10-02 in Sydney is AEST (+10); DST starts on Sun 4 Oct.
+    let fridayTenThirty = GTGTestSupport.utc("2026-10-02T00:30:00Z")
+    /// Sat 2026-10-03 09:00 AEST: Friday's program's next day.
+    let saturdayNine = GTGTestSupport.utc("2026-10-02T23:00:00Z")
+
+    func program(_ mode: GTGScheduleMode = .rest, weekdays: Set<Int> = Set(1...7), id: UUID? = nil,
+                 intervalMin: Int = 60) -> GTGProgramSnapshot {
+        GTGProgramSnapshot(id: id ?? self.id, exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 5,
+                           windowStart: "09:00", windowEnd: "17:00", intervalMin: intervalMin, weekdays: weekdays,
+                           scheduleMode: mode)
+    }
+
+    /// Sets at Friday 09:00, 09:10, 09:20 … (local), all done.
+    func sets(_ count: Int, programId: UUID? = nil) -> [GTGSetSnapshot] {
+        (0..<count).map { i in
+            GTGSetSnapshot(programId: programId ?? id, reps: 5, status: .done,
+                           at: GTGTestSupport.utc("2026-10-01T23:00:00Z").addingTimeInterval(Double(i) * 600))
+        }
+    }
+
+    func today(_ programs: [GTGProgramSnapshot], now: Date, sets: [GTGSetSnapshot] = [], timeZone: TimeZone? = nil,
+               holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil) -> GTGTodayStatus {
+        GTGStats.today(for: programs, now: now, timeZone: timeZone ?? tz, holds: holds, suppressUntil: suppressUntil, sets: sets)
+    }
+
+    @Test func beforeTodaysFirstPromptTheCountdownShows() {
+        let sevenAM = GTGTestSupport.utc("2026-10-01T21:00:00Z")
+        let status = today([program()], now: sevenAM)
+        #expect(status.nextPrompt == GTGTestSupport.utc("2026-10-01T23:00:00Z"))   // 09:00 today
+        #expect(!status.isDone)
+    }
+
+    @Test func midWindowTheCountdownIsTodaysNextPrompt() {
+        let status = today([program()], now: fridayTenThirty, sets: sets(2))   // 09:00, 09:10
+        #expect(status.nextPrompt == GTGTestSupport.utc("2026-10-02T01:10:00Z"))  // rest: 10:10 has passed, 11:10
+        #expect(!status.isDone)
+    }
+
+    @Test(arguments: [GTGScheduleMode.rest, .fitWindow])
+    func theTargetReachedMidWindowEndsTheDay(_ mode: GTGScheduleMode) {
+        // 9 of 9 sets by 10:20: no countdown, and nothing scheduled for the rest of today (rest used to go on to 16:20).
+        let status = today([program(mode)], now: fridayTenThirty, sets: sets(9))
+        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        // The schedule itself: the next prompt that would be sent is tomorrow's first, never one later today.
+        #expect(GTGStats.nextPrompt(for: [program(mode)], now: fridayTenThirty, timeZone: tz, sets: sets(9)) == saturdayNine)
+        #expect(NotificationScheduler.prompts(for: [program(mode)], from: fridayTenThirty, timeZone: tz, sets: sets(9))
+            .allSatisfy { $0.fireDate >= saturdayNine })
+    }
+
+    @Test func untickingTheLastSetBringsTheCountdownBack() {
+        #expect(today([program()], now: fridayTenThirty, sets: sets(9)).isDone)
+        // The 10:20 set deleted (or unticked): 8 of 9, the rest-based prompt one interval after 10:10.
+        let status = today([program()], now: fridayTenThirty, sets: Array(sets(9).dropLast()))
+        #expect(status == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:10:00Z"), isDone: false))
+        let fit = today([program(.fitWindow)], now: fridayTenThirty, sets: Array(sets(9).dropLast()))
+        #expect(fit.nextPrompt.map { $0 > fridayTenThirty && $0 < saturdayNine } == true)
+        #expect(!fit.isDone)
+    }
+
+    @Test func afterTheWindowNothingCountsDownToTomorrow() {
+        let fiveThirty = GTGTestSupport.utc("2026-10-02T07:30:00Z")   // 17:30, 3 of 9 sets
+        #expect(today([program()], now: fiveThirty, sets: sets(3)) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        // The bug: the 8-day lookup's answer was tomorrow's 09:00, 15 h 30 min away.
+        #expect(GTGStats.nextPrompt(for: [program()], now: fiveThirty, timeZone: tz, sets: sets(3)) == saturdayNine)
+    }
+
+    @Test func aLastSetTooLateForAnotherPromptEndsTheDay() {
+        // Rest-based, a set at 16:30: the next would be 17:30, after the window. 1 of 9 sets, but no prompt is left.
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T06:30:00Z"))
+        let status = today([program()], now: GTGTestSupport.utc("2026-10-02T06:31:00Z"), sets: [set])
+        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true))
+    }
+
+    @Test func aDayTheProgramDoesNotRunHasNoCountdownAndIsNotDone() {
+        let monToThu = program(weekdays: [1, 2, 3, 4])   // Friday off
+        #expect(today([monToThu], now: fridayTenThirty) == GTGTodayStatus(nextPrompt: nil, isDone: false))
+        #expect(GTGStats.nextPrompt(for: [monToThu], now: fridayTenThirty, timeZone: tz) != nil)   // Monday's
+        #expect(today([], now: fridayTenThirty) == GTGTodayStatus())
+    }
+
+    @Test func oneProgramDoneAnotherStillGoing() {
+        let other = program(id: UUID(), intervalMin: 120)   // 09:00, 11:00 … 17:00, nothing logged
+        let status = today([program(), other], now: fridayTenThirty, sets: sets(9))
+        #expect(status == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:00:00Z"), isDone: false))   // 11:00
+    }
+
+    @Test func aHoldOrAWorkoutToTheEndOfTheDayIsNoCountdownButNotDone() {
+        let rest = DateInterval(start: fridayTenThirty, end: GTGTestSupport.utc("2026-10-02T09:30:00Z"))   // to 19:30
+        #expect(today([program()], now: fridayTenThirty, holds: [id: [rest]]) == GTGTodayStatus(nextPrompt: nil, isDone: false))
+        let midnight = GTGTestSupport.utc("2026-10-02T14:00:00Z")
+        #expect(today([program()], now: fridayTenThirty, suppressUntil: midnight) == GTGTodayStatus(nextPrompt: nil, isDone: false))
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: fridayTenThirty)
+        #expect(input.today(now: fridayTenThirty) == GTGTodayStatus(nextPrompt: nil, isDone: false))
+    }
+
+    /// "Today" is the settings time zone's day, midnight to midnight, DST days included.
+    @Test func todayFollowsTheSettingsTimeZoneAcrossDST() {
+        // Sun 4 Oct (Sydney springs forward at 02:00), 17:30 AEDT: Monday's 09:00 falls on the same UTC date, still
+        // not today.
+        let sundayEvening = GTGTestSupport.utc("2026-10-04T06:30:00Z")
+        let monday = GTGTestSupport.utc("2026-10-04T22:00:00Z")
+        #expect(GTGStats.nextPrompt(for: [program()], now: sundayEvening, timeZone: tz) == monday)
+        #expect(today([program()], now: sundayEvening) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        // 01:30 AEST on the same 23-hour day: 09:00 AEDT is today's first prompt.
+        let beforeTheJump = GTGTestSupport.utc("2026-10-03T15:30:00Z")
+        #expect(today([program()], now: beforeTheJump) == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-03T22:00:00Z"),
+                                                                           isDone: false))
+        // One instant, two settings time zones: 13:00 Friday in Sydney (14:00 next), 23:00 Thursday in New York
+        // (window over: done, no countdown to Friday).
+        let instant = GTGTestSupport.utc("2026-10-02T03:00:00Z")
+        let newYork = TimeZone(identifier: "America/New_York")!
+        #expect(today([program()], now: instant).nextPrompt == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+        #expect(today([program()], now: instant, timeZone: newYork) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+    }
+
+    @Test func theNextDayCountsDownAsUsual() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
+        #expect(input.today(now: fridayTenThirty) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        let saturdaySeven = GTGTestSupport.utc("2026-10-02T21:00:00Z")
+        #expect(input.today(now: saturdaySeven) == GTGTodayStatus(nextPrompt: saturdayNine, isDone: false))
+    }
+
+    // MARK: Surfaces
+
+    @MainActor @Test func theTodayCardShowsDoneAndNoCountdown() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
+        let done = GTGTodayLookups.compute(input: input, now: fridayTenThirty, programIds: [id], perProgram: true)
+        #expect(done.next == nil)
+        #expect(done.done)
+        #expect(done.nextByProgram[id] == nil)
+        var undone = input
+        undone.recentSets = Array(sets(9).dropLast())
+        let back = GTGTodayLookups.compute(input: undone, now: fridayTenThirty, programIds: [id], perProgram: true)
+        #expect(back.next == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
+        #expect(!back.done)
+    }
+
+    @MainActor @Test func theLiveActivityShowsTheFinishedDayNotTomorrowsCountdown() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
+        let state = GTGDayActivityController.state(input: input, now: fridayTenThirty)
+        #expect(state.nextPromptAt == nil)
+        #expect(state.finishedSummary == "Today: 9 sets · 45 reps")
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: fridayTenThirty).status == .finished("Today: 9 sets · 45 reps"))
+
+        var undone = input
+        undone.recentSets = Array(sets(9).dropLast())
+        let back = GTGDayActivityController.state(input: undone, now: fridayTenThirty)
+        #expect(back.finishedSummary == nil)
+        #expect(back.nextPromptAt == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
+    }
+
+    @MainActor @Test func theLiveActivityFinishesMidWindowAndIsNotStartedOnADoneDay() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let controller = GTGDayActivityController()
+        controller.isEnabled = { true }
+        controller.client = fake.client
+        let done = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
+        controller.refresh(input: done, now: fridayTenThirty, canStart: true, allowed: true)
+        #expect(controller.activityId == nil)
+
+        var going = done
+        going.recentSets = Array(sets(9).dropLast())
+        controller.refresh(input: going, now: fridayTenThirty, canStart: true, allowed: true)
+        #expect(controller.activityId != nil)
+        controller.refresh(input: done, now: fridayTenThirty, canStart: false, allowed: true)
+        await controller.settled()
+        #expect(fake.updates.last?.state.finishedSummary == "Today: 9 sets · 45 reps")
+        #expect(fake.updates.last?.state.nextPromptAt == nil)
+        #expect(fake.ended.isEmpty)   // it stays, finished, until the window closes
+    }
+}
