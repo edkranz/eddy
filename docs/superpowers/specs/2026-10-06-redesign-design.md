@@ -260,7 +260,8 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - **Accessibility sizes:** each set takes two lines: Set, Previous and Done, then the inputs and RIR, which grow with
   their text instead of clipping it.
 - **Header:** `micro` `ink2`.
-- **Current set:** the whole row is inverse. Editable values sit in the row; previous values are 70% `inverseFg`.
+- **Current set:** the whole row is inverse. Editable values sit in the row; previous values are 70% `inverseFg`. A
+  superset's leading bracket turns `inverseFg` on it.
 - **Future sets:** `ink2` placeholders.
 - **Done sets:** the green checkbox.
 - **Swipe-to-delete:** stays as it is.

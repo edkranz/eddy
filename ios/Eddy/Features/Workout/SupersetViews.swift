@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A List row background on paper (Grey Ledger: no hue): a superset's members carry a 2 pt ink bracket on the leading
-/// edge; `fill` paints the row (the current set's inverse block); `topRule` draws the full-bleed section rule above an
-/// exercise.
+/// edge (`inverseFg` on a filled row); `fill` paints the row (the current set's inverse block); `topRule` draws the
+/// full-bleed section rule above an exercise.
 struct SupersetRowBackground: View {
     let label: String?
     var fill: Color?
@@ -13,11 +13,16 @@ struct SupersetRowBackground: View {
         ZStack(alignment: .leading) {
             palette.paper
             if let fill { fill }
-            if label != nil { palette.ink.frame(width: 2) }
+            if label != nil { Self.bracket(palette, onInverse: fill != nil).frame(width: 2) }
         }
         .overlay(alignment: .top) {
             if topRule { EddyRule(.rule) }
         }
+    }
+
+    /// Ink on paper; `inverseFg` on the current set's inverse block, where ink would vanish.
+    static func bracket(_ palette: EddyPalette, onInverse: Bool) -> Color {
+        onInverse ? palette.inverseFg : palette.ink
     }
 }
 
