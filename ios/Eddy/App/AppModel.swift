@@ -10,6 +10,19 @@ final class SessionExpiryRelay {
     func fire() { auth?.sessionExpired() }
 }
 
+/// What a refresh does. In the foreground: upload pending photos, sync, fetch the reference delta and recovery, and
+/// look for new plans. In the background (BGAppRefresh, a HealthKit delivery, a notification action, a launch in the
+/// background): only the sync and the plan-ready check the notifications need; the rest waits for the app to open,
+/// so a background wake costs one sync request instead of up to four requests and a photo upload.
+enum RefreshScope: Equatable, Sendable {
+    case full
+    case background
+
+    init(appIsActive: Bool) { self = appIsActive ? .full : .background }
+
+    var includesForegroundWork: Bool { self == .full }
+}
+
 /// Owns the services and the live workout. Injected into the view tree with `.environment`.
 @MainActor
 @Observable
@@ -136,6 +149,7 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
+        if uiTesting { appIsActive = { true } }
         let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
@@ -193,30 +207,41 @@ final class AppModel {
     // MARK: - Lifecycle
 
     @ObservationIgnored private var refreshInFlight: Task<Void, Never>?
-    /// When a refresh last completed (successfully or not), and for which account.
-    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID)?
+    /// When a refresh last completed (successfully or not), for which account, and whether it was a full (foreground)
+    /// one.
+    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID, full: Bool)?
     /// Refreshes run (tests check launch's triggers share one).
     @ObservationIgnored private(set) var refreshesRun = 0
+    /// What the last refresh ran (tests check a background one skips the foreground-only work).
+    @ObservationIgnored private(set) var lastRefreshScope: RefreshScope?
+    /// True while the app is in the foreground. A refresh outside it does only what the background needs
+    /// (`RefreshScope`). UI tests (and unit tests, unless they set it) count as foreground.
+    @ObservationIgnored var appIsActive: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
     /// A plain refresh this soon after the last one stands down: launch calls it from sign-in, activation and the Health
     /// import within a second.
     static let refreshDebounce: TimeInterval = 10
 
     /// Called when signed in and whenever the app becomes active. A plain call joins a refresh in flight, or stands down
     /// when one finished within `refreshDebounce`; `force` (pull to refresh, Sync now) skips only the latter. A call
-    /// `afterLocalChange` always runs: the sync engine queues its follow-up push.
+    /// `afterLocalChange` always runs: the sync engine queues its follow-up push. In the foreground, a background-scoped
+    /// refresh (in flight or just finished) does not stand in for a full one.
     func refresh(afterLocalChange: Bool = false, force: Bool = false) async {
         guard auth.userId != nil, syncEngine != nil else { return }
         if !afterLocalChange {
-            if let refreshInFlight {
+            while let refreshInFlight {
                 await refreshInFlight.value
-                return
+                guard appIsActive(), lastRefresh?.full == false else { return }
             }
-            if !force, let last = lastRefresh, last.userId == auth.userId,
+            if !force, let last = lastRefresh, last.userId == auth.userId, last.full || !appIsActive(),
                Date.now.timeIntervalSince(last.at) < Self.refreshDebounce { return }
-            let task = Task { @MainActor in await self.performRefresh(afterLocalChange: false) }
+            let task = Task { @MainActor in
+                await self.performRefresh(afterLocalChange: false)
+                // Same main-actor step as the end of the run: a caller resuming after this starts a new refresh
+                // instead of joining a finished one.
+                self.refreshInFlight = nil
+            }
             refreshInFlight = task
             await task.value
-            refreshInFlight = nil
         } else {
             await performRefresh(afterLocalChange: true)
         }
@@ -224,33 +249,54 @@ final class AppModel {
 
     private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
+        let scope = RefreshScope(appIsActive: appIsActive())
         refreshesRun += 1
-        defer { lastRefresh = (.now, userId) }
+        lastRefreshScope = scope
+        defer { lastRefresh = (.now, userId, scope == .full) }
         activeSession?.flushPendingEdits()   // typing waiting for its save goes into this run's store
         await claimStore(for: userId)
         ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
         do {
-            // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
-            async let referenceRefreshed = reference.refresh()
-            // Photos added offline upload here too, not only while the photos screen is open (before the sync, which
-            // pushes their rows).
-            await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
-            let report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
-            _ = try await referenceRefreshed
+            let report: SyncReport
+            if scope.includesForegroundWork {
+                // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
+                async let referenceRefreshed = reference.refresh()
+                // Photos added offline upload here too, not only while the photos screen is open (before the sync,
+                // which pushes their rows).
+                photoUploadPasses += 1
+                await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
+                report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+                _ = try await referenceRefreshed
+            } else {
+                // In the background only the sync: a new photo's row is not pushed until its bytes are uploaded, and
+                // the next foreground refresh uploads them and fetches the reference delta.
+                report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            }
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
             // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
-            // fetched while the plan-ready check runs.
-            async let recovery: Void = trainingState.refresh(afterPush: report.pushed > 0)
+            // fetched while the plan-ready check runs. Only the app shows it: the background leaves it to the next
+            // foreground refresh.
+            async let recovery: Void = refreshRecovery(scope, afterPush: report.pushed > 0)
             // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
             if !isUITesting { await notifications.detectPlanReady() }
             await recovery
         } catch {
             lastSyncError = SyncStatusText.message(for: error)
         }
+    }
+
+    /// Photo upload passes and recovery fetches run by refreshes (tests check the background skips them).
+    @ObservationIgnored private(set) var photoUploadPasses = 0
+    @ObservationIgnored private(set) var recoveryRefreshes = 0
+
+    private func refreshRecovery(_ scope: RefreshScope, afterPush: Bool) async {
+        guard scope.includesForegroundWork else { return }
+        recoveryRefreshes += 1
+        await trainingState.refresh(afterPush: afterPush)
     }
 
     func syncNow() async {
