@@ -99,7 +99,8 @@ private struct WorkoutClock: View {
 
     var body: some View {
         if now.kind == .rest, let end = now.restEndsAt {
-            Text(timerInterval: Date.now...max(Date.now, end), countsDown: true)
+            let start = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
+            Text(timerInterval: start...max(start, end), countsDown: true)
         } else if now.kind == .restPaused {
             Text(WorkoutActivityNow.clock(now.restRemainingS ?? 0))
         } else {

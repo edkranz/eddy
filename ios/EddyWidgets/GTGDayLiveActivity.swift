@@ -67,7 +67,8 @@ private struct GTGCountdown: View {
     var body: some View {
         switch status {
         case .next(let date):
-            Text(timerInterval: Date.now...max(Date.now, date), countsDown: true)
+            let now = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
+            Text(timerInterval: now...max(now, date), countsDown: true)
         case .due:
             Text("Due")
         default:
