@@ -24,7 +24,8 @@ struct LiveActivityLockScreen<Content: View>: View {
             .font(.eddy(.body))
             // A lock screen Live Activity gets at most 160 pt: past xLarge its lines would be cut off.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .activityBackgroundTint(palette.paper)
+            // The activity is a card sheet (Ledger depth): the lighter surface the app's cards use.
+            .activityBackgroundTint(palette.card)
             .activitySystemActionForegroundColor(palette.ink)
     }
 }
@@ -79,7 +80,8 @@ struct ActivityEyebrow: View {
     }
 }
 
-/// The tick: a check in a square inverse block (the one primary action), with an optional caption ("+5").
+/// The tick: a check on an inverse key (the one primary action) with its offset print shadow inside the same square,
+/// and an optional caption ("+5").
 /// `filled: false` is the finished workout's static state: the green checked box (§7.3).
 struct TickBlock: View {
     var side: CGFloat = 60
@@ -96,9 +98,14 @@ struct TickBlock: View {
                     Text(caption).font(.eddyFixed(size: max(10, side * 0.2), weight: .extraBold)).lineLimit(1)
                 }
             }
-            .frame(width: side, height: side)
+            .frame(width: side - EddyDepthMetrics.keyOffset, height: side - EddyDepthMetrics.keyOffset)
             .foregroundStyle(palette.inverseFg)
-            .background(palette.inverseBg)
+            .background {
+                EddyKeySurface(face: palette.inverseBg, shadow: palette.keyShadow,
+                               shadowOffset: EddyDepthMetrics.keyOffset)
+            }
+            .padding(.trailing, EddyDepthMetrics.keyOffset)
+            .padding(.bottom, EddyDepthMetrics.keyOffset)
             .contentShape(Rectangle())
         } else {
             CheckedBox(side: side * 0.6)
@@ -114,7 +121,7 @@ struct CheckedBox: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(palette.check)
+            EddyKeySurface(face: palette.check, shadow: palette.checkShadow, shadowOffset: EddyDepthMetrics.keyOffset)
             EddyCheckShape()
                 .stroke(palette.checkMark, style: StrokeStyle(lineWidth: max(2.6, side * 0.06), lineCap: .square,
                                                               lineJoin: .miter))
@@ -125,7 +132,7 @@ struct CheckedBox: View {
     }
 }
 
-/// A secondary action: a 1 pt ink outlined square block with an icon or short text.
+/// A secondary action: a key (`cell` face, ink border, offset print shadow) with an icon or short text.
 struct OutlineBlock<Content: View>: View {
     var height: CGFloat = 36
     @ViewBuilder var content: Content
@@ -138,8 +145,9 @@ struct OutlineBlock<Content: View>: View {
             .lineLimit(1)
             .padding(.horizontal, 10)
             .frame(minWidth: height, minHeight: height)
-            .overlay {
-                Rectangle().strokeBorder(palette.ink, lineWidth: EddyStroke.frame)
+            .background {
+                EddyKeySurface(face: palette.cell, border: palette.keyEdge, shadow: palette.keyEdge,
+                               shadowOffset: EddyDepthMetrics.keyOffset)
             }
             .contentShape(Rectangle())
     }

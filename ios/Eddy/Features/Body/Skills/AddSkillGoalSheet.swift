@@ -18,7 +18,7 @@ struct AddSkillGoalSheet: View {
             .eddyList()
             .navigationTitle("Add skill goal")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
             }
             .alert("Couldn’t add the goal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

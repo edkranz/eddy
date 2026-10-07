@@ -20,13 +20,15 @@ struct GuidedPlayerView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Close", systemImage: "xmark") { closeTapped() }
-                }
+                        .eddyBarKey()
+                }.eddyBarKeys()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(model.voiceEnabled ? "Mute voice" : "Unmute voice",
                            systemImage: model.voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill") {
                         model.setVoice(!model.voiceEnabled)
                     }
-                }
+                        .eddyBarKey()
+                }.eddyBarKeys()
             }
         }
         .onAppear { model.startIfNeeded() }

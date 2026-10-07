@@ -9,7 +9,7 @@ struct ActivityDetailView: View {
 
     var body: some View {
         let p = ActivityPresentation(activity, imperial: app.formatter.system == .imperial)
-        Form {
+        List {
             EddyListSection {
                 LabeledContent("Started", value: activity.startedAt.formatted(
                     Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: app.timeZone)))

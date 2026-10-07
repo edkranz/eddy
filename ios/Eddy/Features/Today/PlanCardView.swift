@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A plan's status as a Grey Ledger tag: PLANNED and IN PROGRESS are inverse, DONE is the checkbox's green, SKIPPED is
+/// A plan's status as a Grey Ledger tag: PLANNED and IN PROGRESS are inverse, DONE is green with a tick, SKIPPED is
 /// outlined.
 struct StatusBadge: View {
     let status: PlannedWorkoutStatus
@@ -14,13 +14,22 @@ struct StatusBadge: View {
         }
     }
 
+    static func tone(_ status: PlannedWorkoutStatus) -> EddyStatusTag.Tone {
+        switch status {
+        case .planned, .started: .ink
+        case .done: .done
+        case .skipped: .outlined
+        }
+    }
+
     var body: some View {
-        EddyStatusTag(text: Self.text(status), outlined: status == .skipped, checked: status == .done)
+        EddyStatusTag(text: Self.text(status), tone: Self.tone(status))
             .accessibilityLabel(Self.text(status))
     }
 }
 
-/// The plan's name, meta, reason, warnings and Start / Skip.
+/// The plan's name, meta, reason, warnings and Start / Skip. Today's card leaves the reason out (it shows the
+/// exercises instead) and links the name to the plan's page, where the reason is.
 struct PlanSummaryRow: View {
     let plan: PlannedWorkout
     let profileName: String?
@@ -31,12 +40,33 @@ struct PlanSummaryRow: View {
     var onEditTime: (() -> Void)?
     /// Today shows the status in the section's label row instead.
     var showsStatus = true
+    /// Claude's reason (the plan's page); Today's card leaves it out.
+    var showsRationale = true
+    /// The plan's page, opened from its name (Today).
+    var detail: AnyView?
+    /// Shown between the name and the actions (Today: the exercises).
+    var exercises: AnyView?
 
     var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(plan.name).eddyText(.title)
+                    if let detail {
+                        NavigationLink {
+                            detail
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(plan.name).eddyText(.title).multilineTextAlignment(.leading)
+                                Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens the plan and Claude's reasons")
+                        .accessibilityIdentifier("planDetail")
+                    } else {
+                        Text(plan.name).eddyText(.title)
+                    }
                     if let profileName {
                         Text(profileName).eddyText(.caption).foregroundStyle(.ink2)
                     }
@@ -63,9 +93,10 @@ struct PlanSummaryRow: View {
                     .accessibilityIdentifier("planMenu")
                 }
             }
-            if let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
+            if showsRationale, let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
                 PlanRationaleView(text: rationale)
             }
+            if let exercises { exercises }
             ForEach(plan.warnings, id: \.self) { warning in
                 EddyWarning(warning.message, style: .caption)
             }
@@ -122,7 +153,7 @@ struct PlanExerciseSections: View {
                 EddyListSection(blocks.count > 1 ? block.kind.title : "Exercises") {
                     ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
                         PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
-                                        formatter: formatter, index: index + 1)
+                                        formatter: formatter, index: index + 1, showsChevron: false)
                     }
                 }
             }
@@ -134,7 +165,8 @@ struct PlanExerciseSections: View {
     }
 }
 
-/// The plan's exercises on Today: a section per block, rows divided by hairlines (Grey Ledger §7.7).
+/// The plan's exercises inside Today's plan card: rows divided by dotted rules, a `micro` title per block when there
+/// is more than one (Grey Ledger §7.7).
 struct PlanExerciseList: View {
     let plan: PlannedWorkout
     let exerciseNames: [String: String]
@@ -143,21 +175,22 @@ struct PlanExerciseList: View {
     var body: some View {
         if let doc = plan.templateDoc {   // memoised per docData (was decoded on every Today redraw)
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                EddySection(blocks.count > 1 ? block.kind.title : "Exercises") {
-                    VStack(spacing: 0) {
-                        ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
-                            if index > 0 { EddyRule(.hairline) }
-                            PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
-                                            formatter: formatter, index: index + 1, showsThumbnail: false)
-                        }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    if blocks.count > 1 {
+                        Text(block.kind.title).eddyText(.micro).foregroundStyle(.ink2).padding(.top, 8)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
+                        EddyRule(.dotted)
+                        PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
+                                        formatter: formatter, index: index + 1, showsThumbnail: false)
                     }
                 }
+                EddyRule(.dotted)
             }
         } else {
-            EddySection("Exercises") {
-                Text("This plan's exercises couldn't be read.").foregroundStyle(.ink2)
-            }
+            Text("This plan's exercises couldn't be read.").eddyText(.caption).foregroundStyle(.ink2)
         }
     }
 }
@@ -171,6 +204,8 @@ struct PlanExerciseRow: View {
     var lines: [String]?
     var index: Int?
     var showsThumbnail = true
+    /// Off in a List, which draws its own disclosure chevron.
+    var showsChevron = true
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
 
@@ -206,7 +241,9 @@ struct PlanExerciseRow: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                if showsChevron {
+                    Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                }
             }
             .padding(.vertical, EddyLayout.rowPad)
             .contentShape(Rectangle())
@@ -216,7 +253,8 @@ struct PlanExerciseRow: View {
     }
 }
 
-/// One session on Today: its variants as chips (by equipment profile), the plan section, then its exercises.
+/// One session on Today, one card: its variants as chips (by equipment profile), the plan's name (opening its page),
+/// its exercises, warnings and Start / Skip.
 struct PlanGroupSections: View {
     let group: PlanGroup
     let title: String
@@ -264,19 +302,23 @@ struct PlanGroupSections: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Where are you training?")
             }
+            let profileName = plan.equipmentProfileId.flatMap { profileNames[$0] }
             PlanSummaryRow(
                 plan: plan,
-                profileName: plan.equipmentProfileId.flatMap { profileNames[$0] },
+                profileName: profileName,
                 onStart: { onStart(plan) },
                 onSkip: { onSkip(plan) },
                 onRestore: { onRestore(plan) },
                 onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) },
-                showsStatus: false
+                showsStatus: false,
+                showsRationale: false,
+                detail: AnyView(PlanDetailView(plan: plan, exerciseNames: exerciseNames, profileName: profileName,
+                                               formatter: formatter)),
+                exercises: AnyView(PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter))
             )
         }, trailing: {
             StatusBadge(status: plan.statusValue)
         })
-        PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
     }
 }
 

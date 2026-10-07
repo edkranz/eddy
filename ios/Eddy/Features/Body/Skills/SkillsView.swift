@@ -53,7 +53,9 @@ struct SkillsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showingAddGoal = true } label: { Label("Add skill goal", systemImage: "plus") }
+                    .eddyBarKey()
             }
+            .eddyBarKeys()
         }
         .sheet(isPresented: $showingAddGoal) { AddSkillGoalSheet() }
         .task(id: goals.map(\.skillId)) { await refreshAll() }

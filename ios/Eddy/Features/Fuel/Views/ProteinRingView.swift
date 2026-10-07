@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Protein today (Grey Ledger): a `stat`-sized number with its target, an ink gauge, and the 7-day average. Named for
-/// the ring it replaced.
+/// Protein today (Grey Ledger): a `stat`-sized number with its target and an ink gauge (the 7-day average is in Fuel's
+/// chart). Named for the ring it replaced.
 struct ProteinRingView: View {
     let summary: ProteinSummaryValue
     /// Kept for callers; the gauge fills the width it is given.
@@ -16,7 +16,7 @@ struct ProteinRingView: View {
         if let target = summary.targetG {
             return "Protein today \(Int(summary.todayG.rounded())) of \(Int(target.rounded())) grams"
         }
-        return "Protein today \(Int(summary.todayG.rounded())) grams, no target set"
+        return "Protein today \(Int(summary.todayG.rounded())) grams, no target set. Log your weight to set one"
     }
 
     var body: some View {
@@ -40,11 +40,6 @@ struct ProteinRingView: View {
             .accessibilityLabel(accessibilityText)
             .accessibilityIdentifier("protein-ring")
 
-            if summary.targetG == nil {
-                Text("Log your weight to set a target.").eddyText(.caption).foregroundStyle(.ink2)
-            } else {
-                Text("7-day avg \(Int(summary.avg7dG.rounded())) g").eddyText(.caption).foregroundStyle(.ink2)
-            }
         }
     }
 }

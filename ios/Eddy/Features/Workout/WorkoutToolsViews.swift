@@ -17,7 +17,7 @@ struct PlateCalculatorView: View {
         let bar = settings?.barKg ?? 20
         let plates = settings?.plates ?? UserSettings.defaultPlates
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     LabeledContent("Target (\(formatter.weightUnit))") {
                         WeightField(label: formatter.weightUnit, kg: $targetKg, formatter: formatter)
@@ -89,7 +89,7 @@ struct WarmupSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 EddyListSection {
                     LabeledContent("Working weight (\(formatter.weightUnit))") {
                         WeightField(label: formatter.weightUnit, kg: $workingKg, formatter: formatter)
@@ -106,14 +106,15 @@ struct WarmupSheet: View {
             .navigationTitle("Warm-up sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") {
                         try? session.insertWarmups(warmups, into: wex)
                         dismiss()
                     }
                     .disabled(warmups.isEmpty)
-                }
+                    .eddyBarKey(.primary)
+                }.eddyBarKeys()
             }
         }
     }
@@ -176,7 +177,7 @@ struct SwapExerciseView: View {
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .navigationTitle("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }
             .task {
                 history = ExerciseFilter.historyCounts(in: context)
                 let service = SubstitutesService(api: app.isUITesting ? nil : app.api, context: context)

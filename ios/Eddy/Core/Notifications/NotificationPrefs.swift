@@ -52,6 +52,7 @@ struct NotificationPrefs: Equatable, Sendable {
     var restAdjustS = 15
     /// Minutes the finished-workout Live Activity stays on the lock screen; 0 ends it with the workout.
     var finishedDismissMin = 0
+    /// A ticked set that beats the exercise's best: a toast in the app, a notification when it was ticked from the
     /// lock screen.
     var personalRecords = true
 

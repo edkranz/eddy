@@ -478,3 +478,42 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
 5. **The bright current-set row in Dark.** It is an ink (near-white) block. Keep it, or use `ink2` for a softer block
    in Dark only?
 6. **App icon and sign-in wordmark** in Grey Ledger: in scope or later?
+
+## 14. Ledger depth (2026-10-07)
+
+The user keeps Grey Ledger (mono, papers, ink, uppercase micro labels, the inverse current set) but found it flat and
+cluttered. Approved direction: mockup v2 ("more cards, same Book look").
+
+**Depth tokens** (`EddyPalette.Depth`, every theme): the paper goes one step deeper and sections sit on a lighter
+`card` with a 1 pt `cardEdge`, a 1 pt `cardPrint` edge under it and one soft shadow (`shadow` × `shadowOpacity`, 5 pt
+blur, 3 pt down). Keys print a hard 2 pt offset shadow: `keyShadow` under ink (primary) keys, `keyEdge` (border and
+shadow) for secondary keys and the checkbox, `checkShadow` under a ticked box. On inverse blocks keys and fields use
+`inverseRaised` faces with `inverseKeyShadow`; text on inverse is `inverseText` (the card on Book and Light, the paper on
+Dark). Inputs get a `field` face. Increase Contrast draws `cardEdge` and `cardPrint` in `ink2`.
+
+| | Book | Light | Dark |
+|---|---|---|---|
+| paper | `#E8DFCC` | `#E1E3E3` | `#0C0D0E` |
+| card | `#F8F3E7` | `#F6F7F7` | `#18191B` |
+| cardEdge / cardPrint | `#DCD0BA` / `#CDBFA6` | `#D3D6D7` / `#C3C7C9` | `#2E3134` / `#000000` |
+| shadow | ink at 9% | ink at 8% | black at 45% |
+| keyShadow / keyEdge | `#8F806D` / ink | `#7C8083` / ink | `#6B7074` / `#9DA2A5` |
+| field / inverseRaised | `#EFE6D4` / `#3A2F25` | `#ECEDEE` / `#2A2C2E` | `#202225` / `#C9CCCD` |
+
+**Shapes.** Cards and tiles 4 pt corners, keys 3 pt, tags 2 pt, the floating rest card 6 pt (`EddyRadius`); radii and
+shadows stay in `Core/Design` and `Shared/Design` (the design check still bans them elsewhere).
+
+**Components.** `EddySection` is a card (`EddyCard`); `EddySummaryGrid` draws stat tiles; List and Form sections are
+square card groups (`eddyRows`: card fill and side edges per row, the section separators close the top in `cardEdge`
+and the bottom in `cardPrint`; Forms are plain Lists because iOS 26 rounds every Form section). Buttons, chips, the
+checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`, no glass) and `[+ ADD SET]`
+(dashed) are keys; pressed, the face drops onto its shadow, or darkens under Reduce Motion. `EddyStatusTag` gains a
+green DONE tone. The live workout draws one card per exercise across its rows (`EddyCardPiece`; supersets carry a 3 pt
+ink rule) and the rest timer is a floating inverse card with a thin progress bar (no ruler). Live Activities sit on the
+card colour with key blocks; their sizes are unchanged.
+
+**Copy cut.** Today: the plan's rationale (now on the plan's page, opened from its name), "Recovering: …", "As of …",
+"7-day avg", "Log your weight to set a target", GTG's "· N per set", "reps today" and "3 of 15"; Recovery: the As-of
+tile and line, "Tap a muscle · pinch to zoom · double-tap to reset" (now the map's VoiceOver hint); the rest card's long
+"Next: …" line (now "next Bench Press · set 2/3"); long Settings and Notifications footers. Stale recovery data still
+shows its warning; VoiceOver keeps the full counts.

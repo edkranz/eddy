@@ -42,7 +42,9 @@ struct MeasurementsView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Label("Add measurement", systemImage: "plus") }
+                    .eddyBarKey()
             }
+            .eddyBarKeys()
         }
         .sheet(isPresented: $adding) {
             AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }

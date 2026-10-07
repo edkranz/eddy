@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Text field bound to an optional number, drawn as a Grey Ledger input: `data` type over a 1 pt underline. Keeps its own text while typing so partial input
+/// Text field bound to an optional number, drawn as a Grey Ledger input: `data` type on a `field` face over a 1 pt
+/// underline (a raised face on the inverse current set). Keeps its own text while typing so partial input
 /// like "62." is not reformatted, and writes the parsed value on every change. While it has focus the value written
 /// back (`initial`, maybe rounded: "62.55" shows as "62.6") never replaces what is being typed; it shows once focus leaves.
 /// Focus puts the cursor after the last character, wherever the tap landed, so the next digit extends the value.
@@ -38,6 +39,7 @@ struct NumericField: View {
             .font(.eddy(.data))
             .foregroundStyle(fg)
             .padding(.vertical, 6)
+            .background(onInverse ? palette.inverseRaised : palette.field)
             .overlay(alignment: .bottom) {
                 Rectangle().fill(onInverse ? palette.inverseFg.opacity(0.6) : palette.ink2).frame(height: 1)
             }

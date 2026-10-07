@@ -37,7 +37,10 @@ struct APIKeysView: View {
         .eddyList()
         .navigationTitle("API keys")
         .toolbar {
-            Button { isNaming = true } label: { Label("New key", systemImage: "plus") }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { isNaming = true } label: { Label("New key", systemImage: "plus") }.eddyBarKey()
+            }
+            .eddyBarKeys()
         }
         .overlay { if model.isLoading && model.keys.isEmpty { ProgressView() } }
         .task { await model.load() }
@@ -126,7 +129,10 @@ private struct NewAPIKeySheet: View {
             }
             .eddyList()
             .navigationTitle(key.name)
-            .toolbar { Button("Done", action: onDone) }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone).eddyBarKey(.primary) }
+                    .eddyBarKeys()
+            }
         }
         .interactiveDismissDisabled()
     }

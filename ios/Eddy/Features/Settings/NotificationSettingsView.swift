@@ -38,7 +38,7 @@ struct NotificationSettingsView: View {
         let prefs = settings.notificationPrefs
         let permission = app.permissions.snapshot
         let activitiesOff = !app.permissions.liveActivitiesEnabled
-        return Form {
+        return List {
             PermissionBanner(snapshot: permission, request: { Task { await app.permissions.request() } }, openSettings: openSettings)
 
             if TimeZone.current.identifier != settings.timezone {
@@ -65,7 +65,7 @@ struct NotificationSettingsView: View {
                 } header: {
                     EddyListHeader("Workouts")
                 } footer: {
-                    Text("Reminders are sent for planned workouts that have a start time and a reminder. Claude sets them when it plans; change them on the plan in Today. Plan ready tells you when Claude writes today's or tomorrow's plan.")
+                    Text("Reminders need a start time on the plan.")
                 }
 
                 EddyListSection {
@@ -113,7 +113,7 @@ struct NotificationSettingsView: View {
         } else if permission.timeSensitiveSupported, permission.canSchedule, !permission.timeSensitive {
             Text("Time Sensitive is off in iOS Settings, so the rest-over alert waits for Focus.")
         } else {
-            Text("The Live Activity shows the next set and the rest countdown on the lock screen, with Done set, Skip and Pause. Personal records celebrates a set that beats your best, with a notification when you tick it from the lock screen.")
+            Text("The next set and rest on the lock screen, and a cheer when a set beats your best.")
         }
     }
 
@@ -182,7 +182,7 @@ struct NotificationSettingsView: View {
         } header: {
             EddyListHeader("Timing")
         } footer: {
-            Text("The suggested reminder pre-fills a plan's \"Time and reminder…\"; a reminder Claude set on the plan always wins. iOS keeps at most 64 notifications waiting, so far-ahead GTG prompts are topped up when you open Eddy.")
+            Text("A reminder Claude set on a plan always wins.")
         }
     }
 
@@ -284,7 +284,7 @@ private struct GTGDefaultWindowView: View {
     }
 
     var body: some View {
-        Form {
+        List {
             EddyListSection {
                 DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
                 DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)

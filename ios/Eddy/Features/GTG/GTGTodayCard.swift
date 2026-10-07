@@ -6,8 +6,9 @@ import SwiftUI
 /// time the pending notification really uses), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
-/// logged" sound. `TodayView` shows it as the first section while `GTGStats.dueToday` is not empty (Grey Ledger: a
-/// section with the `countdown`, an ink gauge of prompts answered and the green GTG checkbox).
+/// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
+/// with the countdown to the next prompt in its label row, "3/15 sets", an ink gauge of prompts answered and the GTG
+/// checkbox key).
 struct GTGTodayCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
@@ -55,10 +56,12 @@ struct GTGTodayCard: View {
                     input?.nextPrompt(now: date, programIds: dueIds)
                 }
                 EddySection("Grease the groove", content: {
-                    header(clock, from: minute.date)
-                    ForEach(programs.filter { dueIds.contains($0.id) }, id: \.id) { program in
+                    if model.permissions.snapshot.status == .denied {
+                        Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
+                    }
+                    ForEach(Array(programs.filter { dueIds.contains($0.id) }.enumerated()), id: \.element.id) { index, program in
                         let name = names[program.id] ?? program.exerciseId
-                        EddyRule(.hairline)
+                        if index > 0 { EddyRule(.dotted) }
                         row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
                             holds: holds, input: input, showsNext: due.count > 1)
                         if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
@@ -68,14 +71,7 @@ struct GTGTodayCard: View {
                         }
                     }
                 }, trailing: {
-                    // Redrawn when the shown prompt passes (and by the minute view), not every second.
-                    TimelineView(clock.schedule(from: minute.date)) { context in
-                        if let next = clock.prompt(at: context.date) {
-                            Text("Next prompt " + Self.when(next, now: context.date, timeZone: timeZone))
-                                .eddyText(.micro)
-                                .foregroundStyle(.ink2)
-                        }
-                    }
+                    header(clock, from: minute.date)
                 })
             }
         }
@@ -83,25 +79,28 @@ struct GTGTodayCard: View {
 
     // MARK: Header: the countdown
 
-    /// The countdown: a system-driven timer text (no per-second redraw of the view), redrawn when its prompt passes so
-    /// it moves on to the next one.
+    /// "NEXT 29:04" in the card's label row: a system-driven timer text (no per-second redraw of the view), redrawn
+    /// when its prompt passes so it moves on to the next one. VoiceOver reads the prompt's time as well.
     private func header(_ clock: GTGPromptClock, from start: Date) -> some View {
         TimelineView(clock.schedule(from: start)) { context in
             let now = context.date
             let next = clock.prompt(at: now)
-            VStack(alignment: .leading, spacing: 4) {
-                if let next, next > now {
-                    Text(timerInterval: now...next, countsDown: true)
-                        .eddyText(.countdown)
-                } else if let next {
-                    Text(GTGStats.countdown(to: next, now: now)).eddyText(.countdown)
+            HStack(spacing: 5) {
+                if let next {
+                    Text("Next")
+                    if next > now {
+                        Text(timerInterval: now...next, countsDown: true).monospacedDigit()
+                    } else {
+                        Text(GTGStats.countdown(to: next, now: now))
+                    }
                 } else {
-                    Text("No prompts scheduled").eddyText(.body).foregroundStyle(.ink2)
-                }
-                if model.permissions.snapshot.status == .denied {
-                    Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
+                    Text("No prompts")
                 }
             }
+            .eddyText(.label)
+            .foregroundStyle(.ink)
+            .lineLimit(1)
+            .fixedSize()
             .accessibilityElement(children: .combine)
             .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
                 + GTGStats.countdown(to: $0, now: now) } ?? "No prompts scheduled")
@@ -130,22 +129,18 @@ struct GTGTodayCard: View {
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(name).eddyText(.headline).foregroundStyle(.ink)
-                    Text(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
-                         + " · \(program.repsPerSet) per set")
+                    Text(Self.shortProgress(today, target: target))
                         .eddyText(.caption)
                         .foregroundStyle(.ink2)
                         .contentTransition(reduceMotion ? .identity : .numericText())
+                        // The full counts stay with VoiceOver.
+                        .accessibilityLabel(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
+                                            + ", \(program.repsPerSet) per set")
                     if target > 0 {
-                        HStack(spacing: 8) {
-                            EddyGauge(percent: min(100, Double(today.sets) / Double(target) * 100))
-                            Text("\(today.sets) of \(target)")
-                                .eddyText(.caption)
-                                .foregroundStyle(.ink2)
-                                .fixedSize()
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Prompts answered")
-                        .accessibilityValue("\(today.sets) of \(target)")
+                        EddyGauge(percent: min(100, Double(today.sets) / Double(target) * 100))
+                            .padding(.top, 2)
+                            .accessibilityLabel("Prompts answered")
+                            .accessibilityValue("\(today.sets) of \(target)")
                     }
                     if let until = program.activePause() {
                         Text("Paused until \(until.formatted(style))").eddyText(.caption).foregroundStyle(.ink2)
@@ -182,7 +177,12 @@ struct GTGTodayCard: View {
                                                                                       timeZone: timeZone))
     }
 
-    /// "4/9 sets · 20/45 reps today"; without a target "4 sets · 20 reps today".
+    /// "4/9 sets"; without a target "4 sets".
+    static func shortProgress(_ today: GTGDaySummary, target: Int) -> String {
+        target > 0 ? "\(today.sets)/\(target) sets" : "\(today.sets) \(today.sets == 1 ? "set" : "sets")"
+    }
+
+    /// "4/9 sets · 20/45 reps today"; without a target "4 sets · 20 reps today" (VoiceOver's reading).
     static func progress(_ today: GTGDaySummary, target: Int, repsPerSet: Int) -> String {
         guard target > 0 else { return GTGProgramSummary.today(today) }
         return "\(today.sets)/\(target) sets · \(today.reps)/\(target * repsPerSet) reps today"
