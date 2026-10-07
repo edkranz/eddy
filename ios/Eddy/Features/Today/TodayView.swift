@@ -7,7 +7,8 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @Query(TodayQueries.recent) private var recent: [Workout]
-    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }, sort: \PlannedWorkout.date) private var plans: [PlannedWorkout]
+    /// Plans from the day before yesterday on: Today shows today and the week ahead (`reconcile` fetches what it needs).
+    @Query(TodayQueries.plans) private var plans: [PlannedWorkout]
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
@@ -227,8 +228,11 @@ struct TodayView: View {
 
     /// A finished workout that references a plan marks the plan done (also covers workouts from another device).
     private func reconcile() {
-        let finished = Set(linkedWorkouts.filter { $0.endedAt != nil }.compactMap(\.plannedWorkoutId))
-        if PlanStatusReconciler.reconcile(plans: plans, finishedPlanIds: finished) > 0 {
+        let finished = Array(Set(linkedWorkouts.filter { $0.endedAt != nil }.compactMap(\.plannedWorkoutId)))
+        // Their plans may be older than the plans Today lists: fetched by id.
+        let linked = (try? context.fetch(FetchDescriptor<PlannedWorkout>(
+            predicate: #Predicate { $0.deletedAt == nil && finished.contains($0.id) }))) ?? []
+        if PlanStatusReconciler.reconcile(plans: linked, finishedPlanIds: Set(finished)) > 0 {
             try? context.save()
             app.syncSoon()
         }
@@ -237,6 +241,15 @@ struct TodayView: View {
 
 /// Kept outside `TodayView`: `@Query(TodayView.recent)` is a circular macro reference that Xcode 27's compiler rejects.
 enum TodayQueries {
+    static var plans: FetchDescriptor<PlannedWorkout> {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let first = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+                                                 timeZone: calendar.timeZone)
+        return FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil && $0.date >= first },
+                                               sortBy: [SortDescriptor(\.date)])
+    }
+
     static var recent: FetchDescriptor<Workout> {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
                                          sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
