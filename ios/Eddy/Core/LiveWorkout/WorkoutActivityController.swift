@@ -133,7 +133,7 @@ enum WorkoutActivityReconciler {
 }
 
 /// Starts, updates, ends and re-adopts the workout Live Activity (notifications spec §8.1). Only the activity id is
-/// kept: an `Activity` isn't Sendable, so each change looks it up again in a nonisolated helper.
+/// kept; ActivityKit goes through `client`.
 @MainActor
 final class WorkoutActivityController {
     private(set) var activityId: String?
@@ -141,20 +141,25 @@ final class WorkoutActivityController {
     private var lastUpdate = Date.distantPast
     private var pending: WorkoutActivityAttributes.ContentState?
     private var throttle: Task<Void, Never>?
+    /// The last queued ActivityKit call; each waits for the one before, so they reach iOS in order.
+    private var queue: Task<Void, Never>?
     private var cleanedLegacy = false
     /// At most one update every 0.5 s (spec §8.1).
     static let minUpdateInterval: TimeInterval = 0.5
 
     var isEnabled: @MainActor () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled }
+    var client: LiveActivityClient<WorkoutActivityAttributes> = .live
 
     /// Starts the activity for `attributes`, or updates the one already running for that workout.
     func startOrUpdate(_ attributes: WorkoutActivityAttributes, state: WorkoutActivityAttributes.ContentState) {
+        // Swiped away, or ended by iOS: forget it, so the workout gets a new one (requests only work in the foreground).
+        if let id = activityId, !client.activities().contains(where: { $0.id == id && $0.isLive }) { clear() }
         if workoutId != attributes.workoutId {
             reconcile(liveWorkoutId: attributes.workoutId)
         }
         guard activityId == nil else { update(state); return }
         guard isEnabled() else { return }
-        activityId = try? Activity.request(attributes: attributes, content: Self.content(state), pushType: nil).id
+        activityId = try? client.request(attributes, Self.content(state))
         workoutId = attributes.workoutId
         lastUpdate = .now
     }
@@ -168,6 +173,8 @@ final class WorkoutActivityController {
         guard throttle == nil else { return }
         throttle = Task { [weak self] in
             try? await Task.sleep(for: .seconds(wait))
+            // Cancelled by `flushNow` or `clear`: the sleep ends early, and nothing is left to send.
+            guard !Task.isCancelled else { return }
             self?.throttle = nil
             self?.flush()
         }
@@ -178,7 +185,7 @@ final class WorkoutActivityController {
         pending = nil
         lastUpdate = .now
         let content = Self.content(state)
-        Task { await Self.update(id, content) }
+        enqueue { client in await client.update(id, content) }
     }
 
     /// Finish: a final state, dismissed after `dismissAfter` (`notifications.live_workout.finished_dismiss_min`).
@@ -187,27 +194,31 @@ final class WorkoutActivityController {
         clear()
         let content = Self.content(state)
         let dismissAt = Date.now.addingTimeInterval(dismissAfter)
-        Task { await Self.end(id, content, dismissAt: dismissAt) }
+        enqueue { client in await client.end(id, content, .after(dismissAt)) }
     }
 
     /// Discard, sign-out, the switch turned off: end every workout activity at once.
     func endAll() {
         clear()
-        Task { await Self.endEvery(except: nil) }
+        // Taken now, so a workout started right after keeps its new activity.
+        let ids = client.activities().map(\.id)
+        enqueue { client in for id in ids { await client.end(id, nil, .immediate) } }
     }
 
     /// Launch, app activation and every intent: adopt the live workout's activity, end the others (and, once, any
-    /// rest-only activity left by an older build).
+    /// rest-only activity left by an older build). Only live activities count: a finished workout's "Workout done"
+    /// is already ended and stays until its `finished_dismiss_min`, and a dismissed one can't show anything.
     func reconcile(liveWorkoutId: String?) {
-        let decision = WorkoutActivityReconciler.decide(activities: Self.currentActivities(), liveWorkoutId: liveWorkoutId)
+        let activities = client.activities().filter(\.isLive).map { (id: $0.id, workoutId: $0.attributes.workoutId) }
+        let decision = WorkoutActivityReconciler.decide(activities: activities, liveWorkoutId: liveWorkoutId)
         if decision.adopt != activityId { clear() }
         activityId = decision.adopt
         workoutId = decision.adopt == nil ? nil : liveWorkoutId
         let ending = decision.end
         let legacy = !cleanedLegacy
         cleanedLegacy = true
-        Task {
-            for id in ending { await Self.end(id, nil, dismissAt: nil) }
+        enqueue { client in
+            for id in ending { await client.end(id, nil, .immediate) }
             if legacy { await Self.endLegacyRestActivities() }
         }
     }
@@ -215,7 +226,21 @@ final class WorkoutActivityController {
     /// What the adopted activity shows now, e.g. so a relaunched app takes back the rest it counts down.
     func adoptedState() -> WorkoutActivityAttributes.ContentState? {
         guard let id = activityId else { return nil }
-        return Self.contentState(of: id)
+        return client.activities().first { $0.id == id }?.content
+    }
+
+    /// Sends a held-back update now and waits until ActivityKit has it: the Live Activity buttons call it before
+    /// their intent returns, since iOS may suspend the app (launched in the background for the tap) right after.
+    func flushNow() async {
+        throttle?.cancel()
+        throttle = nil
+        flush()
+        await settled()
+    }
+
+    /// Waits for the queued ActivityKit calls.
+    func settled() async {
+        await queue?.value
     }
 
     private func clear() {
@@ -226,41 +251,18 @@ final class WorkoutActivityController {
         workoutId = nil
     }
 
+    private func enqueue(_ work: @escaping @MainActor (LiveActivityClient<WorkoutActivityAttributes>) async -> Void) {
+        let previous = queue
+        let client = self.client
+        queue = Task { @MainActor in
+            await previous?.value
+            await work(client)
+        }
+    }
+
     static func content(_ state: WorkoutActivityAttributes.ContentState) -> ActivityContent<WorkoutActivityAttributes.ContentState> {
         // While resting the content goes stale when the rest ends, and the widget shows "Go".
         ActivityContent(state: state, staleDate: state.phase == .resting ? state.restEndsAt : nil)
-    }
-
-    // MARK: ActivityKit (nonisolated: the Activity stays local to each function)
-
-    private nonisolated static func currentActivities() -> [(id: String, workoutId: String)] {
-        Activity<WorkoutActivityAttributes>.activities.map { (id: $0.id, workoutId: $0.attributes.workoutId) }
-    }
-
-    private nonisolated static func contentState(of id: String) -> WorkoutActivityAttributes.ContentState? {
-        Activity<WorkoutActivityAttributes>.activities.first { $0.id == id }?.content.state
-    }
-
-    private nonisolated static func update(_ id: String, _ content: ActivityContent<WorkoutActivityAttributes.ContentState>) async {
-        guard let activity = Activity<WorkoutActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
-        await activity.update(content)
-    }
-
-    /// `dismissAt` nil ends the activity immediately.
-    private nonisolated static func end(_ id: String, _ content: ActivityContent<WorkoutActivityAttributes.ContentState>?,
-                                        dismissAt: Date?) async {
-        guard let activity = Activity<WorkoutActivityAttributes>.activities.first(where: { $0.id == id }) else { return }
-        if let dismissAt {
-            await activity.end(content, dismissalPolicy: .after(dismissAt))
-        } else {
-            await activity.end(content, dismissalPolicy: .immediate)
-        }
-    }
-
-    private nonisolated static func endEvery(except keep: String?) async {
-        for activity in Activity<WorkoutActivityAttributes>.activities where activity.id != keep {
-            await activity.end(nil, dismissalPolicy: .immediate)
-        }
     }
 
     private nonisolated static func endLegacyRestActivities() async {

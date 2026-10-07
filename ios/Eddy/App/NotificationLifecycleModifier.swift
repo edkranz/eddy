@@ -57,6 +57,8 @@ struct NotificationLifecycleModifier: ViewModifier {
                     app.workoutActivity.reconcile(liveWorkoutId: app.activeSession?.workout.id.wireString)
                     app.refreshWorkoutActivity()
                     await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true)
+                    // Like the workout activity: adopt today's GTG activity again, end yesterday's.
+                    app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
                     app.refreshGTGDayActivity(canStart: true)
                 }
             }
