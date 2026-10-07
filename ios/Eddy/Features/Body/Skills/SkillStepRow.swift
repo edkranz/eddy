@@ -29,7 +29,8 @@ struct SkillStepRow: View {
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-        .listRowBackground(status == .current ? palette.cell : palette.paper)
+        // A row of the ladder's card; the current step is highlighted.
+        .listRowBackground(EddyCardRowFill(fill: status == .current ? palette.cell : nil))
         .accessibilityElement(children: .combine)
         .accessibilityValue(status.rawValue)
     }

@@ -68,15 +68,17 @@ extension View {
         listStyle(.plain).eddyScreen().eddyCardColumn()
     }
 
-    /// List rows as a card group: card fill with side edges, hairline separators between rows, the card edge above
-    /// the first row and the print edge under the last. Apply to a `Section` or `ForEach` inside a List or Form.
+    /// List rows as a card group: card fill with side edges, the card edge above each row (the top of the card, then
+    /// the rules between rows) and the print edge under the last. Apply to a `Section` or `ForEach` inside a List or
+    /// Form styled with `eddyList` or `eddyForm`.
     func eddyRows() -> some View {
         modifier(EddyRowsModifier())
     }
 
-    /// Narrows a List's rows to the card column (`cardMargin` from the screen edges).
+    /// Narrows a List to the card column (`cardMargin` from the screen edges), paper either side. The List itself is
+    /// narrowed, not just its content, so its rows and their separators span exactly the column.
     func eddyCardColumn() -> some View {
-        contentMargins(.horizontal, EddyLayout.cardMargin, for: .scrollContent)
+        modifier(EddyCardColumnModifier())
     }
 }
 
@@ -90,30 +92,52 @@ struct EddyScreenModifier: ViewModifier {
     }
 }
 
-struct EddyRowsModifier: ViewModifier {
+struct EddyCardColumnModifier: ViewModifier {
+    // Content margins would only inset the rows' backgrounds: the system separators are laid out across the List's
+    // full width, from the rows' text insets, so the cards' top and bottom edges started at the screen edge and
+    // stopped short of the card's trailing edge.
     @Environment(\.eddyPalette) private var palette
 
     func body(content: Content) -> some View {
         content
-            // Separators run edge to edge inside the card, so the section's top and bottom ones close it.
-            .alignmentGuide(.listRowSeparatorLeading) { _ in -EddyLayout.gutter * 2 }
-            .listRowBackground(EddyCardRowFill())
-            .listRowSeparatorTint(palette.hairline)
-            .listSectionSeparator(.visible)
-            .listSectionSeparatorTint(palette.cardEdge, edges: .top)
-            .listSectionSeparatorTint(palette.cardPrint, edges: .bottom)
+            .padding(.horizontal, EddyLayout.cardMargin)
+            .background(palette.paper)
     }
 }
 
-/// A card group row's background: the card fill between 1 pt side edges. The system draws the top and bottom edges
-/// (section separators) and the separators between rows.
+struct EddyRowsModifier: ViewModifier {
+    /// Far past any row: the system stops the separator at the row's ends (and the List clips it to the column).
+    nonisolated private static let reach: CGFloat = 10_000
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            // The rows draw the card's top edge and the rules between rows (`EddyCardRowFill`): the system's top
+            // separator ignores the trailing guide, and a row takes one separator tint for its top and bottom.
+            .listRowBackground(EddyCardRowFill())
+            .listRowSeparator(.hidden)
+            .listSectionSeparator(.hidden, edges: .top)
+            // The print edge under the last row is the section's bottom separator: only the system knows which row
+            // is last. Its guides run far past the row, so it reaches both ends of the row, which is the card column.
+            .listSectionSeparator(.visible, edges: .bottom)
+            .listSectionSeparatorTint(palette.cardPrint, edges: .bottom)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in -Self.reach }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width + Self.reach }
+    }
+}
+
+/// A card group row's background: the card fill (or `fill`) between 1 pt side edges, with the 1 pt card edge along
+/// its top: the card's top edge above the first row, the rule between rows below it. The system draws the print edge
+/// under the last row (the section's bottom separator).
 struct EddyCardRowFill: View {
+    var fill: Color?
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        palette.card
+        (fill ?? palette.card)
             .overlay(alignment: .leading) { palette.cardEdge.frame(width: 1) }
             .overlay(alignment: .trailing) { palette.cardEdge.frame(width: 1) }
+            .overlay(alignment: .top) { palette.cardEdge.frame(height: 1) }
             .accessibilityHidden(true)
     }
 }
