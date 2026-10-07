@@ -7,7 +7,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 paths=(Eddy EddyWidgets Shared)
-exclude='(/Core/Design/|/Shared/Design/|BodyMapArtwork\.swift)'
+# grep prints paths relative to ios/ ("Shared/Design/…", "Eddy/Core/Design/…"), so anchor at the start or a slash.
+exclude='^([^:]*/)?(Core/Design|Shared/Design)/|^[^:]*BodyMapArtwork\.swift:'
 patterns=(
   # Hard-coded hues and system greys.
   '\.(red|orange|green|blue|yellow|purple|pink|teal|mint|cyan|indigo|brown)\b'
@@ -16,6 +17,12 @@ patterns=(
   '\.(tertiary|quaternary)\b'
   'accentColor'
   'system(Grouped)?Background'
+  # Literal colours and UIKit system colours: every colour comes from EddyPalette.
+  '(Color|UIColor)\((red|hue|white|hex|cgColor):'
+  'Color\(\.(sRGB|sRGBLinear|displayP3)\b'
+  '\.system(Red|Orange|Green|Blue|Yellow|Purple|Pink|Teal|Mint|Cyan|Indigo|Brown|Gray[0-9]?)\b'
+  '(Color|UIColor)\.(black|white|gray|lightGray|darkGray)\b'
+  '(foregroundStyle|foregroundColor|tint|fill|stroke|strokeBorder|background|border|listRowBackground|listRowSeparatorTint|presentationBackground)\(\.(primary|secondary|black|white|gray)\b'
   # System text styles and fonts: use Font.eddy / .eddyText.
   '\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b'
   '\.font\(\.system\('
