@@ -32,7 +32,8 @@
 ## 2. Themes
 
 Settings → **Appearance** offers four choices, in this order. **Book is the default** for new and existing users. The
-choice is stored on this iPhone only and is not synced.
+choice is stored on this iPhone only and is not synced to the server. On the paid team build it is also shared with
+this iPhone's widget extension through the App Group, so the Live Activities draw the same paper (§7.12).
 
 | Choice | Paper | iOS colour scheme forced | Notes |
 |---|---|---|---|
@@ -44,9 +45,14 @@ choice is stored on this iPhone only and is not synced.
 **Storage.**
 - `@AppStorage("eddy.appearance")`, with values `book | light | dark | system` and default `book`. An existing install has no stored value, so it gets Book.
 - This is the same "on this iPhone only" pattern as the Sounds and Haptics toggles on the notifications branch.
+- The root also writes the choice to the App Group's defaults (`group.au.eddy.app`, key `eddy.appearance`) whenever it
+  changes (`EddySharedAppearance.publish`). Free (Personal Team) builds have no App Group: `groupDefaults()` is nil and
+  nothing is written.
 - The Appearance section goes next to "Sounds and haptics" in `Features/Settings/SettingsView.swift`.
 - Each row shows the theme name and a one-line description; the selected row gets an ink ✓.
-- Footer: "Saved on this iPhone only. Live Activities follow the lock screen's light or dark look."
+- Footer, paid build: "Saved on this iPhone only. Live Activities use the same paper; with System they follow the lock
+  screen's light or dark look." Free build (`FREE_SIGNING`): "Saved on this iPhone only. Live Activities follow the lock
+  screen's light or dark look."
 
 **Mechanics.**
 - The asset catalog has only Any and Dark appearances, so it cannot hold a third palette. Tokens therefore live in
@@ -121,7 +127,8 @@ struct EddyPalette: Sendable, Equatable {
 - superset markers (letter plus bracket rule);
 - every chart (ink marks, dashed targets, hollow points for approximate values).
 
-The only system-coloured element left is the destructive role in system alerts.
+The only system-coloured element left is the destructive role in system alerts. Swipe actions, destructive ones
+included, are tinted with the palette (`.eddySwipeTint()`): `ink`, or `muted` in Dark so the white label stays readable.
 
 Hard-coded hues to remove: `.red` ×16, `.orange` ×9, `.green` ×8, `.blue` (StatusBadge), `.yellow` ×1, and the superset palette
 `[.blue, .orange, .purple, .green, .pink, .teal]` (`Features/Workout/SupersetViews.swift`). The other sites are in
@@ -273,9 +280,14 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - Warnings: `body` `ink` with a leading `!` in a 1 pt square. No orange.
 
 ### 7.12 Live Activities (`ios/EddyWidgets`, from the notifications branch)
-- **Colour scheme:** they follow the **lock screen's** light or dark look. The widget extension can't see the in-app
-  choice: free signing has no App Group, and nothing reads the group container. So Book shows as light there.
-- **Colours:** `LiveActivityStyle.swift`'s `.primary` / `.background` approach already matches. Keep it.
+- **Paper (decision 3, resolved):** the lock screen uses the paper chosen in the app. The widget extension reads it
+  from the App Group (`EddySharedAppearance.read`), so Book stays warm even on a dark lock screen, and Light and Dark
+  stay as chosen. With System, with nothing shared yet, and on free builds (no App Group), it follows the lock screen's
+  light or dark look. Increase Contrast applies as in the app (§6).
+- **Colours:** `LiveActivityLockScreen` injects the palette, sets `activityBackgroundTint(paper)` and
+  `activitySystemActionForegroundColor(ink)`. Widget views use the palette's concrete `Color`s (e.g.
+  `activitySecondary()` for `ink2`) rather than the environment-resolved `EddyToken` style.
+- **Dynamic Island:** always the Dark tokens on the island's black (`islandStyle()`).
 - **Restyle:**
   - JetBrains Mono roles (fonts bundled in the widget target);
   - `ActivityEyebrow` uses `micro`;
@@ -284,6 +296,9 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   - the finished state's static check becomes the green checked box (§7.3);
   - the rest countdown uses `timer`, with a linear `ink` progress bar instead of a ring;
   - no recovery colours.
+- **Check on a device:** the lock screen's rest layout (eyebrow, the 46 pt `timer`, a detail line, the progress bar and
+  the 32 pt secondary buttons, inside 16 pt padding) may exceed the 160 pt a Live Activity is allowed, especially at
+  large Dynamic Type sizes. Verify it before release and shrink the timer or drop a line if it is clipped.
 
 ## 8. Body map
 
@@ -403,9 +418,8 @@ Re-run `EddyUITests/ScreenshotTour.swift` after each phase, in all three themes,
    - Recommendation: (a).
 2. **RIR colour.** Colour the RIR value as an effort scale (0–1 red, 2–3 amber, 4+ green)? The colour rule allows it.
    Proposed: off, to keep the logger calm.
-3. **Live Activities in Book.** Book is the default, but Live Activities follow the lock screen's light or dark look
-   (cool Light or Dark tokens), so the lock screen won't be warm. Is that acceptable, or should the app share the
-   theme through the App Group on the paid team (with free builds falling back)?
+3. **Live Activities in Book.** *Resolved:* the app shares the theme through the App Group on the paid team, and free
+   builds fall back to the lock screen's light or dark look (§2, §7.12).
 4. **Exercise thumbnails.** Full-colour GIF frames sit in exercise rows. Options: grayscale in lists and colour on the
    exercise page; hide them in lists; or leave them as they are.
 5. **The bright current-set row in Dark.** It is an ink (near-white) block. Keep it, or use `ink2` for a softer block
