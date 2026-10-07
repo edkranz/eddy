@@ -31,6 +31,42 @@ import UserNotifications
                 == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
     }
 
+    /// perf M1: stopping once `limit` prompts are found before the next day changes no result.
+    @Test func theEarlyExitKeepsTheResult() {
+        let other = GTGProgramSnapshot(id: UUID(), exerciseId: "dips", exerciseName: "Dips", repsPerSet: 8, windowStart: "07:30",
+                                       windowEnd: "21:00", intervalMin: 45, weekdays: [2, 5])
+        let cases: [[GTGProgramSnapshot]] = [
+            [program()], [program(weekdays: [3])], [program(pausedUntil: now.addingTimeInterval(3 * 86_400))],
+            [program(), other], [program(weekdays: [7]), other],
+        ]
+        for programs in cases {
+            let all = NotificationScheduler.prompts(for: programs, from: now, timeZone: tz, horizon: 8 * 86_400, limit: 10_000)
+            for limit in [1, 3, 20] {
+                #expect(NotificationScheduler.prompts(for: programs, from: now, timeZone: tz, horizon: 8 * 86_400, limit: limit)
+                        == Array(all.prefix(limit)))
+            }
+        }
+    }
+
+    /// perf M1: once the cached prompt passes, the next one is looked up once, not on every redraw until it passes too.
+    @MainActor @Test func thePromptClockLooksUpEachNextPromptOnce() {
+        let first = now.addingTimeInterval(60)
+        var lookups = 0
+        let clock = GTGPromptClock(cached: first) { date in
+            lookups += 1
+            return Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 600).rounded(.down) * 600 + 600)
+        }
+        #expect(clock.prompt(at: now) == first)
+        #expect(lookups == 0)
+        let second = clock.prompt(at: first)
+        for offset in stride(from: 1.0, to: 300, by: 1) { _ = clock.prompt(at: first.addingTimeInterval(offset)) }
+        #expect(lookups == 1)
+        let third = clock.prompt(at: second ?? first)
+        #expect(lookups == 2)
+        #expect(third.map { $0 > (second ?? first) } == true)
+        #expect(clock.schedule(from: now).entries(from: now, mode: .normal).map { $0 } == [now, first])
+    }
+
     /// The fix for "Next ignores holds": the schedule input's next prompt comes after a hold before a planned session.
     @Test func scheduleInputNextPromptSkipsAHoldBeforeAPlannedSession() {
         let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",

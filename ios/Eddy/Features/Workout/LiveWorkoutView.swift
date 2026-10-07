@@ -361,6 +361,11 @@ struct RestTimerBar: View {
     var step = 15
 
     var body: some View {
+        // No rest running: no per-second timeline at all (the bar is empty).
+        if timer.state.isActive(at: .now) { panel }
+    }
+
+    private var panel: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             if timer.state.isActive(at: context.date) {
                 let remaining = timer.state.remaining(at: context.date)

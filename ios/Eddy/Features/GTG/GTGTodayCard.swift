@@ -48,7 +48,7 @@ struct GTGTodayCard: View {
                     input?.nextPrompt(now: date, programIds: dueIds)
                 }
                 EddySection("Grease the groove", content: {
-                    header(clock)
+                    header(clock, from: minute.date)
                     ForEach(programs.filter { dueIds.contains($0.id) }, id: \.id) { program in
                         let name = names[program.id] ?? program.exerciseId
                         EddyRule(.hairline)
@@ -61,9 +61,10 @@ struct GTGTodayCard: View {
                         }
                     }
                 }, trailing: {
-                    TimelineView(.periodic(from: .now, by: 1)) { second in
-                        if let next = clock.prompt(at: second.date) {
-                            Text("Next prompt " + Self.when(next, now: second.date, timeZone: timeZone))
+                    // Redrawn when the shown prompt passes (and by the minute view), not every second.
+                    TimelineView(clock.schedule(from: minute.date)) { context in
+                        if let next = clock.prompt(at: context.date) {
+                            Text("Next prompt " + Self.when(next, now: context.date, timeZone: timeZone))
                                 .eddyText(.micro)
                                 .foregroundStyle(.ink2)
                         }
@@ -75,16 +76,18 @@ struct GTGTodayCard: View {
 
     // MARK: Header: the countdown
 
-    /// The countdown: the only part of the section that redraws every second.
-    private func header(_ clock: GTGPromptClock) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { second in
-            let now = second.date
+    /// The countdown: a system-driven timer text (no per-second redraw of the view), redrawn when its prompt passes so
+    /// it moves on to the next one.
+    private func header(_ clock: GTGPromptClock, from start: Date) -> some View {
+        TimelineView(clock.schedule(from: start)) { context in
+            let now = context.date
             let next = clock.prompt(at: now)
             VStack(alignment: .leading, spacing: 4) {
-                if let next {
-                    Text(GTGStats.countdown(to: next, now: now))
+                if let next, next > now {
+                    Text(timerInterval: now...next, countsDown: true)
                         .eddyText(.countdown)
-                        .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                } else if let next {
+                    Text(GTGStats.countdown(to: next, now: now)).eddyText(.countdown)
                 } else {
                     Text("No prompts scheduled").eddyText(.body).foregroundStyle(.ink2)
                 }
@@ -216,14 +219,32 @@ struct GTGTodayCard: View {
     }
 }
 
-/// The next prompt as of the section's last once-a-minute redraw. Once that time has passed, the per-second views look
-/// up the one after it themselves, so the countdown never sits at 0:00 waiting for the minute.
-private struct GTGPromptClock {
+/// The next prompt as of the section's last once-a-minute redraw. Once that time has passed, the views redrawn at that
+/// moment look up the one after it (once: the result is kept until it passes too), so the countdown never sits at 0:00
+/// waiting for the minute.
+final class GTGPromptClock {
     let cached: Date?
-    let resolve: (Date) -> Date?
+    private let resolve: (Date) -> Date?
+    private var resolved: (at: Date, prompt: Date?)?
+    /// Schedule lookups made (tests check they are not repeated).
+    private(set) var resolves = 0
+
+    init(cached: Date?, resolve: @escaping (Date) -> Date?) {
+        self.cached = cached
+        self.resolve = resolve
+    }
 
     func prompt(at date: Date) -> Date? {
         guard let cached, cached <= date else { return cached }
-        return resolve(date)
+        if let resolved, resolved.at <= date, resolved.prompt.map({ $0 > date }) ?? true { return resolved.prompt }
+        resolves += 1
+        let next = resolve(date)
+        resolved = (date, next)
+        return next
+    }
+
+    /// Redraw at `start` and when the cached prompt passes; the section's minute view rebuilds the clock after that.
+    func schedule(from start: Date) -> ExplicitTimelineSchedule<[Date]> {
+        .explicit([start] + [cached].compactMap { $0 }.filter { $0 > start })
     }
 }
