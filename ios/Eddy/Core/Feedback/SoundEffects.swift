@@ -31,21 +31,36 @@ enum EddySound: String, CaseIterable, Sendable {
 /// The audio session uses `.ambient`: the silent switch mutes the sounds, they mix with the user's music without
 /// ducking or pausing it, and they stop when the app is in the background. Playing is a no-op when the user turned
 /// sounds off (`isEnabled`) or a file is missing from the bundle.
+///
+/// Battery: the session is released `idleRelease` after the last sound ends, so an hour-long workout with a pop per
+/// set does not keep the app's audio session (and the audio route) active between sets. The next sound activates it
+/// again (`AVAudioPlayer.play()` does, in a few milliseconds; the players stay prepared).
 @MainActor
 final class SoundEffects {
     static let shared = SoundEffects()
     /// `UserDefaults` key for the in-app sounds switch. Unset means on.
     static let enabledKey = "eddy.sounds.enabled"
+    /// How long after the last sound ends the session is released (back-to-back sets keep it).
+    static let idleRelease: Duration = .seconds(5)
 
     private let defaults: UserDefaults
     private let bundle: Bundle
     private var players: [EddySound: AVAudioPlayer] = [:]
     /// Sounds whose file is missing or unreadable, so `play` does not retry the lookup every time.
     private var unavailable: Set<EddySound> = []
+    /// True from a play until the session is released.
+    private(set) var holdsSession = false
+    private var releaseTask: Task<Void, Never>?
+    /// Releases the shared session if no one else switched it to another category (the guided player's voice cues).
+    private let releaseSession: @MainActor () -> Void
+    /// Sessions released (tests).
+    private(set) var releases = 0
 
-    init(defaults: UserDefaults = .standard, bundle: Bundle = .main) {
+    init(defaults: UserDefaults = .standard, bundle: Bundle = .main,
+         releaseSession: @escaping @MainActor () -> Void = SoundEffects.releaseAmbientSession) {
         self.defaults = defaults
         self.bundle = bundle
+        self.releaseSession = releaseSession
     }
 
     var isEnabled: Bool {
@@ -71,6 +86,34 @@ final class SoundEffects {
         // playing player keeps it prepared; `stop()` would undo `prepareToPlay()` and add latency.
         player.currentTime = 0
         player.play()
+        holdsSession = true
+        scheduleRelease(after: player.duration)
+    }
+
+    private func scheduleRelease(after duration: TimeInterval) {
+        releaseTask?.cancel()
+        releaseTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration) + Self.idleRelease)
+            guard !Task.isCancelled else { return }
+            self?.releaseIfIdle()
+        }
+    }
+
+    /// Releases the session when no sound is playing (and none was played since the last release).
+    func releaseIfIdle() {
+        guard holdsSession, !players.values.contains(where: \.isPlaying) else { return }
+        holdsSession = false
+        releases += 1
+        releaseSession()
+    }
+
+    /// Deactivates the shared session only while it is still the sounds' `.ambient` one: a guided routine's voice cues
+    /// switch it to `.playback` and manage it themselves (`GuidedCueSpeaker`). `.ambient` never interrupted other
+    /// apps' audio, so there is no one to notify.
+    static func releaseAmbientSession() {
+        let session = AVAudioSession.sharedInstance()
+        guard session.category == .ambient else { return }
+        try? session.setActive(false, options: [])
     }
 
     private func player(for sound: EddySound) -> AVAudioPlayer? {
