@@ -104,7 +104,7 @@ struct PlanSummaryRow: View {
         case .started:
             EmptyView()   // the tag says "In progress"; finishing the workout marks the plan done
         case .done:
-            EmptyView()   // the tag says "Done"
+            DonePlanPRLine(planId: plan.id)   // the tag says "Done"; the workout's best PR, if it set one
         }
     }
 }

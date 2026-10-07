@@ -97,6 +97,8 @@ struct LiveWorkoutView: View {
                 }
             }
             .eddyList()
+            // PR toasts, under the top bar (on the list, so the bar's buttons stay free).
+            .overlay(alignment: .top) { PRToastOverlay(tracker: app.achievements) }
             .environment(\.defaultMinListRowHeight, 0)
             // The number pad has no return key: the first scroll puts it away.
             .scrollDismissesKeyboard(.immediately)

@@ -16,6 +16,9 @@ enum EddySound: String, CaseIterable, Sendable {
     case workoutDone = "workout_done"
     /// The GTG prompt notification's sound.
     case gtgPrompt = "gtg_prompt"
+    /// A personal record: the live workout's PR toast, and its notification when the set was ticked from the lock
+    /// screen.
+    case prHit = "pr_hit"
 
     var fileName: String { "\(rawValue).wav" }
 

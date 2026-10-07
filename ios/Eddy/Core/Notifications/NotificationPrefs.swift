@@ -52,6 +52,8 @@ struct NotificationPrefs: Equatable, Sendable {
     var restAdjustS = 15
     /// Minutes the finished-workout Live Activity stays on the lock screen; 0 ends it with the workout.
     var finishedDismissMin = 0
+    /// lock screen.
+    var personalRecords = true
 
     // gtg
     var gtgEnabled = true
@@ -107,6 +109,7 @@ struct NotificationPrefs: Equatable, Sendable {
         restAlertLeadS = int(live, "rest_alert_lead_s", Range.restAlertLeadS, d.restAlertLeadS)
         restAdjustS = int(live, "rest_adjust_s", Range.restAdjustS, d.restAdjustS)
         finishedDismissMin = int(live, "finished_dismiss_min", Range.finishedDismissMin, d.finishedDismissMin)
+        personalRecords = bool(live, "personal_records", d.personalRecords)
 
         let gtg = section("gtg")
         gtgEnabled = bool(gtg, "enabled", d.gtgEnabled)
@@ -155,6 +158,7 @@ struct NotificationPrefs: Equatable, Sendable {
             "rest_alert_lead_s": .from(restAlertLeadS),
             "rest_adjust_s": .from(restAdjustS),
             "finished_dismiss_min": .from(finishedDismissMin),
+            "personal_records": .bool(personalRecords),
         ])
         var window = root["gtg"]?.objectValue?["default_window"]?.objectValue ?? [:]
         window["start"] = .string(gtgDefaultWindow.start)
@@ -186,6 +190,9 @@ struct NotificationPrefs: Equatable, Sendable {
     var sendsPlanReady: Bool { enabled && planReady }
     /// The rest-over alert (and guided cues) may be scheduled.
     var schedulesRestAlert: Bool { enabled && restAlert != .off }
+    /// A PR set from the lock screen may be announced with a notification (the in-app toast needs only
+    /// `personalRecords`).
+    var sendsPersonalRecords: Bool { enabled && personalRecords }
     /// The workout Live Activity may run.
     var showsWorkoutActivity: Bool { enabled && liveActivity }
     /// The GTG day Live Activity may run.

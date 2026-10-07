@@ -19,6 +19,7 @@ extension AppModel {
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
     func attach(_ session: WorkoutSession) {
         session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        attachAchievements(session)
         refreshWorkoutActivity()
     }
 
@@ -240,6 +241,7 @@ extension AppModel: LiveWorkoutCommandHandling {
     /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
     /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
     private func settleIntent() async {
+        await achievements.settle()   // a PR set's notification
         await workoutActivity.flushNow()
         await restTimer.alertSettled()
     }

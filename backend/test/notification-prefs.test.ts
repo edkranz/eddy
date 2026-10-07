@@ -16,7 +16,7 @@ const DEFAULTS = {
   enabled: true,
   workout_reminders: { enabled: true, default_remind_before_min: 30, snooze_min: 15 },
   plan_ready: { enabled: true },
-  live_workout: { live_activity: true, rest_alert: 'sound', time_sensitive: true, rest_alert_lead_s: 0, rest_adjust_s: 15, finished_dismiss_min: 0 },
+  live_workout: { live_activity: true, rest_alert: 'sound', time_sensitive: true, rest_alert_lead_s: 0, rest_adjust_s: 15, finished_dismiss_min: 0, personal_records: true },
   gtg: {
     enabled: true, live_activity: true, show_progress: true, pause_before_sessions: true, pause_lead_h: 4, resume_after_h: 2,
     fatigue_hold_all_day: true, notify_pauses: false, snooze_min: 15, horizon_h: 72,
@@ -79,6 +79,16 @@ describe('NotificationPrefs', () => {
     const out = applyNotificationPatch(null, NotificationPrefsPatch.parse(echoed));
     expect(out).toEqual({ ...DEFAULTS, gtg: { ...DEFAULTS.gtg, pause_lead_h: 3 } });
     expect(NotificationPrefsPatch.safeParse({ v: 2 }).success).toBe(false);
+  });
+
+  it('has live_workout.personal_records, on by default, settable and resettable by a patch', () => {
+    expect(resolveNotificationPrefs(null).live_workout.personal_records).toBe(true);
+    expect(resolveNotificationPrefs({ live_workout: { personal_records: 'no' } }).live_workout.personal_records).toBe(true);
+    const off = applyNotificationPatch(null, NotificationPrefsPatch.parse({ live_workout: { personal_records: false } }));
+    expect(off.live_workout).toMatchObject({ personal_records: false, rest_alert: 'sound' });
+    const reset = applyNotificationPatch(off, NotificationPrefsPatch.parse({ live_workout: { personal_records: null } }));
+    expect(reset.live_workout.personal_records).toBe(true);
+    expect(validNotificationsColumn({ live_workout: { personal_records: 1 } })).toBe(false);
   });
 
   it('rejects unknown patch keys and out-of-range values', () => {
