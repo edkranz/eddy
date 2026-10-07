@@ -37,6 +37,8 @@ struct SupersetLabel: View {
         }
         .foregroundStyle(.ink)
         .textCase(nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .eddyHeaderBackground()
         .accessibilityElement(children: .combine)
     }
 }

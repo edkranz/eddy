@@ -242,6 +242,8 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - The GTG card, Today's plan, Recovery and Protein are sections.
 - Replaces `insetGrouped` List cards: `List` uses `.listStyle(.plain)`, `.listRowSeparatorTint(hairline)`,
   `.scrollContentBackground(.hidden)` and the `paper` background.
+- Plain lists pin section headers while rows scroll under them, so headers (`EddyListHeader`, `EddyListSection`
+  headers, "SUPERSET A") sit on `paper`, full width.
 
 ### 7.6 Summary grid
 - A 2×2 grid (Today) or 4-up row (Recovery counts, workout telemetry), with hairline `rule` above and below and dotted

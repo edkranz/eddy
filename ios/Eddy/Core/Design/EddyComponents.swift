@@ -518,14 +518,14 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
             Section {
                 content
             } header: {
-                header
+                header.eddyHeaderBackground()
             }
             .eddyRows()
         } else {
             Section {
                 content
             } header: {
-                header
+                header.eddyHeaderBackground()
             } footer: {
                 footer
                     .font(.eddy(.caption))
@@ -583,8 +583,29 @@ struct EddyListHeader: View {
                 .foregroundStyle(.ink)
         }
         .padding(.top, 6)
+        .eddyHeaderBackground()
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Paper behind a List section header. `.eddyList()` lists are plain, so their headers pin to the top while rows
+/// scroll under them; without a fill the rows would show through. The fill runs past the header's insets to the
+/// screen edges.
+struct EddyHeaderBackground: ViewModifier {
+    @Environment(\.eddyPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.background {
+            Rectangle().fill(palette.paper).padding(.horizontal, -EddyLayout.gutter * 2)
+        }
+    }
+}
+
+extension View {
+    /// Paper behind a section header that may pin over scrolling rows.
+    func eddyHeaderBackground() -> some View {
+        modifier(EddyHeaderBackground())
     }
 }
 
