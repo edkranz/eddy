@@ -258,6 +258,8 @@ struct PlanGroupSections: View {
                         group.variants.first { $0.id == id }.map { label($0) } ?? ""
                     }
                 }
+                // A labelled container: without .contain the label would replace each chip's own.
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel("Where are you training?")
             }
             PlanSummaryRow(
