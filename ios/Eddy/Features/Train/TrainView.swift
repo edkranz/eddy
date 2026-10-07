@@ -45,7 +45,7 @@ struct TrainView: View {
     private var store: RoutineStore { RoutineStore(context: context) }
 
     var body: some View {
-        NavigationStack {
+        EddyTabStack {
             VStack(spacing: 0) {
                 // Grey Ledger §7.9: the segments as chips, scrolling sideways when they don't fit.
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -66,6 +66,7 @@ struct TrainView: View {
                 }
                 // Segment content sits close under the picker, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
+                .scrollsToTopOnTabReselect()
             }
             .eddyScreen()
             .navigationTitle("Train")

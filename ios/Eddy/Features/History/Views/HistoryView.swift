@@ -28,7 +28,7 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        EddyTabStack {
             List {
                 EddyListSection {
                     NavigationLink {
@@ -54,6 +54,7 @@ struct HistoryView: View {
                 }
             }
             .eddyList()
+            .scrollsToTopOnTabReselect()
             .navigationTitle("History")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

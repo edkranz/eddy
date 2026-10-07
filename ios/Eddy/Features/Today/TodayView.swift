@@ -45,7 +45,7 @@ struct TodayView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        EddyTabStack {
             let groups = TodayPlanner.groups(on: today, from: plans)
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
@@ -142,6 +142,7 @@ struct TodayView: View {
                 }
                 .padding(.bottom, 24)
             }
+            .scrollsToTopOnTabReselect()
             .eddyScreen()
             .navigationTitle("Today")
             .toolbar(.hidden, for: .navigationBar)

@@ -261,7 +261,14 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
 - Text-only labels in `micro`: TODAY, TRAIN, BODY, HISTORY, FUEL.
 - The active tab is an inverse block.
 - A `rule` hairline on top and the `paper` background.
-- See decision 1 in §12 for how to build it. Also restyle the Body segmented control as chips: inactive chips have a
+- Built per decision 1a (§13): a `TabView(selection:)` keeps each tab's state with the system bar hidden
+  (`.toolbar(.hidden, for: .tabBar)`), and `EddyTabBar` sits in each tab's bottom safe area (hidden while the keyboard
+  is up). Only the selected tab is on screen, so a tab's `.task` and `.onAppear` run again when it comes back.
+- Re-tapping the selected tab pops it to its root, or scrolls it to the top when it is already there. The tab's own
+  state (Train's segment, History's month) is kept.
+- Accessibility: the bar has the tab bar trait, the active tab the selected trait; labels stop growing at xxxLarge and
+  show the large content viewer on a long press.
+- Also restyle the Body segmented control as chips: inactive chips have a
   1 pt `hairline` border and `ink2` text; the active chip is inverse.
 
 ### 7.10 Rest panel

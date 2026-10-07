@@ -50,7 +50,7 @@ struct FuelView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        EddyTabStack {
             List {
                 EddyListSection {
                     ProteinRingView(summary: summary, size: 160)
@@ -105,6 +105,7 @@ struct FuelView: View {
                 }
             }
             .eddyList()
+            .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
             .sheet(item: $sheet) { sheetContent($0) }
             .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },

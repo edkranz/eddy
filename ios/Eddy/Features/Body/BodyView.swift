@@ -17,7 +17,7 @@ struct BodyView: View {
     @State private var segment: BodySegment = .recovery
 
     var body: some View {
-        NavigationStack {
+        EddyTabStack {
             VStack(spacing: 0) {
                 // Grey Ledger §7.9: the segments as chips (inactive hairline-bordered, active inverse).
                 EddyChips(options: BodySegment.allCases, selection: $segment) { $0.title }
@@ -35,6 +35,7 @@ struct BodyView: View {
                 }
                 // Segment content sits close under the chips, the same on every segment.
                 .contentMargins(.top, 8, for: .scrollContent)
+                .scrollsToTopOnTabReselect()
             }
             .eddyScreen()
             .navigationTitle("Body")
