@@ -39,6 +39,8 @@ final class AppModel {
     /// The workout and GTG day Live Activities (notifications spec §8.1, §9.6).
     @ObservationIgnored let workoutActivity = WorkoutActivityController()
     @ObservationIgnored let gtgDayActivity = GTGDayActivityController()
+    /// Live PR detection and the PR toast (`AppModel+Achievements`).
+    @ObservationIgnored let achievements: PRTracker
     /// Last time's sets per exercise for the Live Activity's "Last:" line (filled as the live workout loads them).
     @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
     /// How many times the workout activity's state was built (tests check a burst builds it once).
@@ -106,6 +108,7 @@ final class AppModel {
         self.permissions = permissions
         notifications = NotificationCoordinator(container: container, center: center, defaults: defaults, gtg: gtg,
                                                 permissions: permissions)
+        achievements = PRTracker(container: container, center: center)
 
         let tokens: any TokenStore = uiTesting
             ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
@@ -178,6 +181,7 @@ final class AppModel {
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
         notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
+        configureAchievements()
         if !uiTesting {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
@@ -283,6 +287,7 @@ final class AppModel {
     func finishActiveWorkout() -> WorkoutSummary? {
         guard let session = activeSession else { return nil }
         restTimer.skip()
+        achievements.end()
         let summary = try? session.finish()
         finishWorkoutActivity(session, summary: summary)
         if summary != nil, let planId = session.workout.plannedWorkoutId {
@@ -300,6 +305,7 @@ final class AppModel {
 
     func discardActiveWorkout() {
         restTimer.skip()
+        achievements.end()
         workoutActivity.endAll()
         let planId = activeSession?.workout.plannedWorkoutId
         try? activeSession?.discard()
@@ -388,6 +394,7 @@ final class AppModel {
     private func resetAccountState() async {
         restTimer.skip()
         activeSession = nil
+        achievements.end()
         workoutActivity.endAll()
         gtgDayActivity.endAll()
         activityPrevious = [:]

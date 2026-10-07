@@ -75,6 +75,8 @@ struct LiveWorkoutView: View {
                 .listRowSeparatorTint(palette.hairline)
             }
             .eddyList()
+            // PR toasts, under the top bar (on the list, so the bar's buttons stay free).
+            .overlay(alignment: .top) { PRToastOverlay(tracker: app.achievements) }
             .environment(\.defaultMinListRowHeight, 0)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(session.workout.name)
