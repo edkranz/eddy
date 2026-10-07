@@ -22,6 +22,7 @@ struct GTGProgramDetailView: View {
     private var name: String { GTGExerciseNames.name(for: program.exerciseId, in: context) }
 
     var body: some View {
+        let name = self.name   // one fetch per body (it was read three times)
         let snapshots = sets.map(\.snapshot)
         let today = GTGStats.today(snapshots, programId: program.id, now: .now, timeZone: timeZone)
         List {
