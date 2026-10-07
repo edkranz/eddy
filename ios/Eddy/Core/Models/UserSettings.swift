@@ -4,6 +4,7 @@ import SwiftData
 /// Table `user_settings`. One row per user; `id == user_id`.
 @Model
 final class UserSettings {
+    #Index<UserSettings>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var units: String
     var timezone: String
@@ -34,7 +35,7 @@ final class UserSettings {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     /// Matches the server column default (backend/migrations/0012_dumbbell_increment.sql).
     static let defaultDumbbellIncrementKg: Double = 2

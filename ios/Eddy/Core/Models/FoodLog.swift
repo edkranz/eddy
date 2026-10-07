@@ -4,6 +4,7 @@ import SwiftData
 /// One protein entry (table `food_logs`, M9).
 @Model
 final class FoodLog {
+    #Index<FoodLog>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var at: Date
     /// "afcd-…", "off-…", "usda-…" or a CustomFood wire id; nil for quick add.
@@ -17,7 +18,7 @@ final class FoodLog {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), at: Date, foodId: String? = nil, grams: Double? = nil, proteinG: Double,
          kcal: Double? = nil, note: String? = nil, now: Date = .now) {

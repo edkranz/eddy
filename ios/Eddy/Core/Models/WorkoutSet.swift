@@ -4,6 +4,7 @@ import SwiftData
 /// Table `sets`.
 @Model
 final class WorkoutSet {
+    #Index<WorkoutSet>([\.workoutExerciseId], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var workoutExerciseId: UUID
     var sort: Int
@@ -29,7 +30,7 @@ final class WorkoutSet {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), workoutExerciseId: UUID, sort: Int, type: SetType = .normal,
          side: SetSide? = nil, weightKg: Double? = nil, addedKg: Double? = nil, assistKg: Double? = nil,

@@ -16,6 +16,12 @@ enum EddySchema {
         Food.self, CustomFood.self, FoodLog.self, SavedMeal.self,
     ]
 
+    /// Every indexed model's `needsSync` carries this hash modifier (perf H5). SwiftData leaves `#Index` out of an
+    /// entity's version hash, so adding indexes alone would open an existing store as it is, without them; the changed
+    /// hash makes SwiftData run a lightweight migration, which builds the new indexes and keeps every row
+    /// (`EddySchemaTests.aStoreFromBeforeTheIndexesMigratesInPlace`). Change it whenever indexes are added again.
+    static let indexHashModifier = "indexes-1"
+
     /// Opens the store. If an on-disk store cannot be opened (for example a development build
     /// changed a property type and SwiftData cannot migrate it), the store files are deleted and
     /// a fresh store is created. The sync cursor and reference version in `defaults` describe the

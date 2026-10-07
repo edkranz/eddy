@@ -5,6 +5,7 @@ import SwiftData
 /// A new local photo is not synced as a row: `PhotoUploader` uploads it and the server creates the row.
 @Model
 final class ProgressPhoto {
+    #Index<ProgressPhoto>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var r2Key: String
     var pose: String
@@ -13,7 +14,7 @@ final class ProgressPhoto {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
     /// Local only: true once the image is in R2 (after upload, or for rows pulled from the server).
     var isUploaded: Bool
 

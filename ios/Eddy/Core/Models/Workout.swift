@@ -6,6 +6,7 @@ import SwiftData
 /// Imported workouts are never in progress, whatever their `endedAt`.
 @Model
 final class Workout {
+    #Index<Workout>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var startedAt: Date
@@ -20,7 +21,7 @@ final class Workout {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, startedAt: Date = .now, endedAt: Date? = nil,
          routineId: UUID? = nil, equipmentProfileId: UUID? = nil, source: String = "app",

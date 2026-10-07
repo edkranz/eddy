@@ -9,6 +9,7 @@ enum GTGSetStatus: String, Codable, Sendable {
 /// One grease-the-groove prompt answered (table `gtg_sets`, M8). A skip is stored with `reps` 0.
 @Model
 final class GTGSet {
+    #Index<GTGSet>([\.at], [\.programId], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var programId: UUID
     var exerciseId: String
@@ -22,7 +23,7 @@ final class GTGSet {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), programId: UUID, exerciseId: String, reps: Int,
          status: GTGSetStatus, at: Date, promptAt: Date? = nil, now: Date = .now) {

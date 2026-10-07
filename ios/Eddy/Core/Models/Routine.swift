@@ -4,6 +4,7 @@ import SwiftData
 /// Table `routines`. The TemplateDoc is stored as JSON bytes so it round-trips exactly.
 @Model
 final class Routine {
+    #Index<Routine>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var folderId: UUID?
     var name: String
@@ -14,7 +15,7 @@ final class Routine {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), folderId: UUID? = nil, name: String, notes: String? = nil,
          doc: TemplateDoc = .empty, sort: Int = 0, createdAt: Date = .now, updatedAt: Date = .now,

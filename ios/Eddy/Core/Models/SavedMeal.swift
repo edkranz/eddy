@@ -4,6 +4,7 @@ import SwiftData
 /// A named group of food lines logged together (table `saved_meals`, M9).
 @Model
 final class SavedMeal {
+    #Index<SavedMeal>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var itemsData: Data
@@ -11,7 +12,7 @@ final class SavedMeal {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, items: [SavedMealItem], now: Date = .now) {
         self.id = id

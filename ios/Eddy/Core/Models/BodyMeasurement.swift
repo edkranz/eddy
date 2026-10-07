@@ -4,6 +4,7 @@ import SwiftData
 /// Table `body_measurements` (spec §5). `value` is stored in `unit`: kg (weight), cm (lengths) or % (body_fat).
 @Model
 final class BodyMeasurement {
+    #Index<BodyMeasurement>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var kind: String
     var value: Double
@@ -14,7 +15,7 @@ final class BodyMeasurement {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), kind: String, value: Double, unit: String, source: String = "manual",
          at: Date, now: Date = .now) {

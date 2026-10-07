@@ -5,6 +5,7 @@ import SwiftData
 /// The server validates and resolves overrides (engine/params.ts `resolveMuscleParams`); the app never computes recovery.
 @Model
 final class MuscleOverride {
+    #Index<MuscleOverride>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var muscleId: String
     var tauH: Double?
@@ -15,7 +16,7 @@ final class MuscleOverride {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), muscleId: String, tauH: Double? = nil, capacityC: Double? = nil,
          weeklyTargetMin: Double? = nil, weeklyTargetMax: Double? = nil, now: Date = .now) {

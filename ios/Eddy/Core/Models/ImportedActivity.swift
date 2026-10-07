@@ -19,6 +19,7 @@ enum ActivityIntensity: String, CaseIterable, Identifiable, Sendable {
 /// `intensityOverride`, which the user sets in History. `duplicateOf` is server-owned (v1.1 §2): pulled, never pushed.
 @Model
 final class ImportedActivity {
+    #Index<ImportedActivity>([\.hkUuid], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var hkUuid: String
     var type: String
@@ -38,7 +39,7 @@ final class ImportedActivity {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(
         id: UUID = UUIDv7.make(), hkUuid: String, type: String, startedAt: Date, endedAt: Date,

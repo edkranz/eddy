@@ -4,6 +4,7 @@ import SwiftData
 /// A user's own food. Synced as a `foods` row; the server always stores source 'custom' (contracts §0 items 7, 11).
 @Model
 final class CustomFood {
+    #Index<CustomFood>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var brand: String?
@@ -17,7 +18,7 @@ final class CustomFood {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, brand: String? = nil, barcode: String? = nil,
          proteinPer100g: Double, kcalPer100g: Double? = nil, servings: [FoodServing] = [], now: Date = .now) {

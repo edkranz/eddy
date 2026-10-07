@@ -4,6 +4,7 @@ import SwiftData
 /// Table `routine_folders`.
 @Model
 final class RoutineFolder {
+    #Index<RoutineFolder>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var sort: Int
@@ -11,7 +12,7 @@ final class RoutineFolder {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, sort: Int = 0, createdAt: Date = .now,
          updatedAt: Date = .now, needsSync: Bool = true) {

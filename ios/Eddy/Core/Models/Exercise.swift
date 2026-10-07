@@ -5,6 +5,7 @@ import SwiftData
 /// otherwise a custom exercise that syncs like any user row.
 @Model
 final class Exercise {
+    #Index<Exercise>([\.needsSync])
     @Attribute(.unique) var id: String
     var userId: String?
     var name: String
@@ -28,7 +29,7 @@ final class Exercise {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: String, userId: String? = nil, name: String, source: String = "custom",
          category: ExerciseCategory = .strength, equipment: [String] = [],

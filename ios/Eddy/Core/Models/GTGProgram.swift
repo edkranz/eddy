@@ -5,6 +5,7 @@ import SwiftData
 /// window on ISO weekdays. The window never crosses midnight (`windowEnd` is after `windowStart`).
 @Model
 final class GTGProgram {
+    #Index<GTGProgram>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var exerciseId: String
     var repsPerSet: Int
@@ -27,7 +28,7 @@ final class GTGProgram {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), exerciseId: String, repsPerSet: Int,
          windowStart: String = "09:00", windowEnd: String = "17:00", intervalMin: Int = 60,

@@ -24,6 +24,7 @@ struct PlanWarning: Codable, Hashable, Sendable {
 /// The doc and warnings are stored as JSON bytes so they round-trip.
 @Model
 final class PlannedWorkout {
+    #Index<PlannedWorkout>([\.date], [\.status], [\.needsSync])
     @Attribute(.unique) var id: UUID
     /// Local date, YYYY-MM-DD.
     var date: String
@@ -46,7 +47,7 @@ final class PlannedWorkout {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(
         id: UUID = UUIDv7.make(), date: String, name: String, status: PlannedWorkoutStatus = .planned,
