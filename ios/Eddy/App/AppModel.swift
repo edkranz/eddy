@@ -239,10 +239,12 @@ final class AppModel {
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
+            // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
+            // fetched while the plan-ready check runs.
+            async let recovery: Void = trainingState.refresh(afterPush: report.pushed > 0)
             // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
             if !isUITesting { await notifications.detectPlanReady() }
-            // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push).
-            await trainingState.refresh(afterPush: report.pushed > 0)
+            await recovery
         } catch {
             lastSyncError = SyncStatusText.message(for: error)
         }
