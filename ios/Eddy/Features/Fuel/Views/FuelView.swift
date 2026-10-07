@@ -78,6 +78,7 @@ struct FuelView: View {
                                 Button(role: .destructive) { perform { try store.delete(log) } } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                .eddySwipeTint()
                                 Button { sheet = .edit(log) } label: { Label("Edit", systemImage: "pencil") }
                             }
                     }
@@ -143,7 +144,7 @@ struct FuelView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }
+                        Button("Delete meal", role: .destructive) { perform { try store.deleteMeal(meal) } }.tint(EddyToken.ink)
                     }
                 }
             }

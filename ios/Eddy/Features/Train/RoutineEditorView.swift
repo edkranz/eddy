@@ -112,7 +112,7 @@ struct RoutineEditorView: View {
                     }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
-                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }
+                    Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.tint(EddyToken.ink)
                 } label: { Image(systemName: "ellipsis").font(.eddy(.headline)).frame(width: EddyLayout.minTap, height: EddyLayout.minTap) }
                 .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }
@@ -121,7 +121,7 @@ struct RoutineEditorView: View {
                 TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
                                   formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
                     .swipeActions {
-                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }
+                        Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }.eddySwipeTint()
                     }
                     .listRowBackground(SupersetRowBackground(label: label))
             }

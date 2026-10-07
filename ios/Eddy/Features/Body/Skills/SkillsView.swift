@@ -38,10 +38,10 @@ struct SkillsView: View {
                 }
                 .accessibilityIdentifier("skill-goal-\(goal.skillId)")
                 .swipeActions {
-                    Button("Delete", role: .destructive) { delete(goal) }
+                    Button("Delete", role: .destructive) { delete(goal) }.eddySwipeTint()
                 }
                 .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }
+                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }.tint(EddyToken.ink)
                 }
             }
             .eddyRows()

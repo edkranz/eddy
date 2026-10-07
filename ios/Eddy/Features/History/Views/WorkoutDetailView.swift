@@ -51,7 +51,7 @@ struct WorkoutDetailView: View {
             if detail != nil {
                 Menu {
                     Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
-                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }
+                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.tint(EddyToken.ink)
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
