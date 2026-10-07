@@ -38,6 +38,8 @@ final class NotificationCoordinator {
         var requestPermission: Bool
         var startsGTGActivity: Bool
     }
+    /// App activation reschedules only when the last recompute is older than this (`skipIfRanWithin`).
+    static let activationWindow: TimeInterval = 60
     /// True while signing out: reschedules do nothing, so none can add the old account's notifications back between
     /// `removeAll` and the wipe of its data.
     var holdsReschedules = false
@@ -123,18 +125,20 @@ final class NotificationCoordinator {
     }
 
     /// The reminder and GTG categories in one write (keeping any registered elsewhere): written separately, each
-    /// scheduler's read of the other's could miss a write iOS had not applied yet, and drop it.
+    /// scheduler's read of the other's could miss a write iOS had not applied yet, and drop it. Not written when
+    /// unchanged (most reschedules): each write is an XPC call that iOS persists.
     private func registerCategories() async {
         let prefs = settings().prefs
         let programs = (try? context.fetch(FetchDescriptor<GTGProgram>(
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? []
-        var categories = await center.categories()
-        categories = categories.filter {
+        let current = await center.categories()
+        var categories = current.filter {
             !NotificationIdentifiers.isPlanReminderCategory($0.identifier) && !NotificationIdentifiers.isGTGCategory($0.identifier)
         }
         categories.formUnion(WorkoutReminderScheduler.categories(snoozeMin: prefs.reminderSnoozeMin))
         categories.formUnion(GTGNotificationContent.categories(repCounts: Set(programs.map(\.repsPerSet)),
                                                                snoozeMin: prefs.gtgSnoozeMin))
+        guard categories != current else { return }
         center.setCategories(categories)
     }
 

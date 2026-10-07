@@ -80,6 +80,21 @@ import UserNotifications
         #expect(ids.contains { NotificationIdentifiers.isGTGCategory($0) })
     }
 
+    /// Battery: most reschedules change nothing. The second one reads the categories but does not write them again,
+    /// and adds or removes no request.
+    @Test func anUnchangedRescheduleWritesNothing() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        await coordinator.rescheduleAll(now: wednesdayNoon)
+        let pending = center.pending.map(\.identifier)
+
+        await coordinator.rescheduleAll(now: wednesdayNoon)
+
+        #expect(center.categoryWrites.count == 1)
+        #expect(coordinator.gtg.lastRescheduleChanges == 0)
+        #expect(center.pending.map(\.identifier) == pending)
+    }
+
     /// Finding: a GTG-only reschedule (after a GTG log) ran beside the coordinator's, so GTG could size its budget
     /// before the reminders were added and the total passed 60.
     @Test func overlappingReschedulesStayWithinTheBudget() async throws {
