@@ -146,14 +146,18 @@ struct PlanExerciseSections: View {
     let exerciseNames: [String: String]
     var formatter = UnitFormatter(system: .metric)
 
+    @Environment(\.modelContext) private var context
+
     var body: some View {
         if let doc = plan.templateDoc {   // memoised per docData
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
+            let cards = Exercise.cards(for: doc.allItems.map(\.exerciseId), in: context)   // one fetch, not one per row
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 EddyListSection(blocks.count > 1 ? block.kind.title : "Exercises") {
                     ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
                         PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
-                                        formatter: formatter, index: index + 1, showsChevron: false)
+                                        formatter: formatter, index: index + 1,
+                                        thumbnail: cards[item.exerciseId]?.thumbnail, showsChevron: false)
                     }
                 }
             }
@@ -204,13 +208,13 @@ struct PlanExerciseRow: View {
     var lines: [String]?
     var index: Int?
     var showsThumbnail = true
+    /// The thumbnail's URL, looked up by the list (`Exercise.cards`, one fetch for every row).
+    var thumbnail: URL?
     /// Off in a List, which draws its own disclosure chevron.
     var showsChevron = true
-    @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let exercise = try? Exercise.find(id: item.exerciseId, in: context)
         NavigationLink {
             ExercisePageView(exerciseId: item.exerciseId)
         } label: {
@@ -223,11 +227,11 @@ struct PlanExerciseRow: View {
                         .padding(.top, 2)
                 }
                 if showsThumbnail {
-                    ExerciseThumbnailView(url: ExerciseThumbnail.url(for: exercise?.media ?? []), size: 32)
+                    ExerciseThumbnailView(url: thumbnail, size: 32)
                         .padding(.trailing, 10)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise?.name ?? name)
+                    Text(name)
                         .eddyText(.body, weight: .semibold)
                         .foregroundStyle(.ink)
                         .multilineTextAlignment(.leading)
