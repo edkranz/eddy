@@ -8,7 +8,7 @@ struct ActivityDetailView: View {
     let activity: ImportedActivity
 
     var body: some View {
-        let p = ActivityPresentation(activity, imperial: app.settings?.units == UnitSystem.imperial.rawValue)
+        let p = ActivityPresentation(activity, imperial: app.formatter.system == .imperial)
         Form {
             EddyListSection {
                 LabeledContent("Started", value: activity.startedAt.formatted(

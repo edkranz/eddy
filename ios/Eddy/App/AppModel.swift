@@ -55,6 +55,12 @@ final class AppModel {
 
     var context: ModelContext { container.mainContext }
 
+    /// The settings row as values (`AppModel+Settings`): rebuilt when the row is saved or the account changes.
+    var settingsSnapshot = SettingsSnapshot()
+    /// How many times the snapshot was rebuilt (tests check reads do not fetch).
+    @ObservationIgnored var settingsFetches = 0
+    @ObservationIgnored var settingsObserver: (any NSObjectProtocol)?
+
     /// The app's one model. Created at launch by `EddyApp` (also when iOS launches the app in the background for a
     /// Live Activity button or a notification action), so the intents and the delegate can reach it.
     static let shared = AppModel()
@@ -144,6 +150,9 @@ final class AppModel {
         } else {
             _ = try? reference.loadBundledIfNeeded()
         }
+        ensureSettingsRow()
+        reloadSettings()
+        observeSettings()
         activeSession = try? WorkoutSession.resume(in: context)
 
         health = HealthSyncCoordinator(
@@ -179,6 +188,7 @@ final class AppModel {
     func refresh(afterLocalChange: Bool = false) async {
         guard let userId = auth.userId, let syncEngine else { return }
         await claimStore(for: userId)
+        ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -208,24 +218,6 @@ final class AppModel {
         Task { await refresh(afterLocalChange: true) }
     }
 
-    // MARK: - Settings
-
-    /// The signed-in user's settings (created with defaults if missing).
-    var settings: UserSettings? {
-        guard let id = auth.userId else { return nil }
-        return try? UserSettings.current(userId: id, in: context)
-    }
-
-    var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
-
-    /// Settings → "Log effort (RIR)" (off by default).
-    var tracksRIR: Bool { settings?.tracksRIR ?? false }
-
-    /// The time zone chosen in Settings (user_settings.timezone); dates and times are shown in it.
-    var timeZone: TimeZone {
-        TimeZone(identifier: settings?.timezone ?? "") ?? .current
-    }
-
     // MARK: - Workouts
 
     func startEmptyWorkout() {
@@ -236,7 +228,7 @@ final class AppModel {
 
     func startWorkout(routine: Routine) {
         guard activeSession == nil else { return }
-        activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: settings?.defaultRestS ?? 120,
+        activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: defaultRestS,
                                                   profileId: todaysProfileId(), in: context)
         prepareRestTimer()
     }
@@ -296,7 +288,7 @@ final class AppModel {
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
         let today = TodayPlanner.localDateString(now, timeZone: timeZone)
-        if let picked = settings?.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
+        if let picked = settingsSnapshot.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
             return picked
         }
         return profiles.first { $0.defaultWeekdays.contains(iso) }?.id
@@ -329,6 +321,7 @@ final class AppModel {
         lastSyncedAt = nil
         HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
+        reloadSettings()
     }
 
     /// Makes the local store belong to `userId` (`LocalStore.claim`: wipes rows, cursor, Health anchors and photos
@@ -337,6 +330,7 @@ final class AppModel {
     @discardableResult
     func claimStore(for userId: UUID) async -> Bool {
         guard (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true else { return false }
+        reloadSettings()   // the wipe's batch delete names no rows in its save notification
         await resetAccountState()
         return true
     }

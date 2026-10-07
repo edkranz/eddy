@@ -49,17 +49,22 @@ struct TodayView: View {
             let groups = TodayPlanner.groups(on: today, from: plans)
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
+            // Read once per body: each is used by several sections and rows.
+            let formatter = app.formatter
+            let timeZone = app.timeZone
+            let preferredProfileId = groups.isEmpty ? nil : app.todaysProfileId()
+            let showsGTG = hasGTGToday
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
-                    if hasGTGToday {
+                    if showsGTG {
                         GTGTodayCard()
                             .onAppear { SoundEffects.shared.preload() }
                     }
                     TodaySummaryGrid()
                         .padding(.horizontal, EddyLayout.gutter)
-                        .padding(.top, hasGTGToday ? 0 : 8)
+                        .padding(.top, showsGTG ? 0 : 8)
                         .padding(.bottom, EddyLayout.sectionBottom)
                     if groups.isEmpty {
                         EddySection("Plan") {
@@ -73,10 +78,10 @@ struct TodayView: View {
                         PlanGroupSections(
                             group: group,
                             title: groups.count > 1 ? "Plan" : "Today's plan",
-                            preferredProfileId: app.todaysProfileId(),
+                            preferredProfileId: preferredProfileId,
                             exerciseNames: names,
                             profileNames: profileNames,
-                            formatter: app.formatter,
+                            formatter: formatter,
                             onSelectProfile: { app.pickTodaysProfile($0) },
                             onStart: perform { try start($0) },
                             onSkip: perform { try actions.skip($0) },
@@ -99,7 +104,7 @@ struct TodayView: View {
                         VStack(spacing: 0) {
                             NavigationLink {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
-                                                  profileNames: profileNames, formatter: app.formatter)
+                                                  profileNames: profileNames, formatter: formatter)
                             } label: {
                                 linkRow("This week")
                             }
@@ -123,7 +128,7 @@ struct TodayView: View {
                                 if index > 0 { EddyRule(.hairline) }
                                 NavigationLink(value: w.id) {
                                     HStack {
-                                        WorkoutRow(workout: w, timeZone: app.timeZone)
+                                        WorkoutRow(workout: w, timeZone: timeZone)
                                         Spacer(minLength: 8)
                                         Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
                                     }

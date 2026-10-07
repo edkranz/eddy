@@ -109,7 +109,7 @@ struct LiveWorkoutView: View {
             }
             .sheet(isPresented: $addingExercise) {
                 ExercisePickerView { e in
-                    _ = try? session.addExercise(e.id, restS: app.settings?.defaultRestS ?? 120)
+                    _ = try? session.addExercise(e.id, restS: app.defaultRestS)
                 }
                 .presentationBackground(.paper)
             }
@@ -207,7 +207,7 @@ struct LiveWorkoutView: View {
                 let typeIndex = Self.typeIndex(of: set, in: sets)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
                            previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
-                           formatter: app.formatter, bands: app.settings?.bands ?? UserSettings.defaultBands,
+                           formatter: app.formatter, bands: app.settingsSnapshot.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
                            supersetLabel: wex.superset, showRIR: app.tracksRIR, isCurrent: set.id == currentSetId) {

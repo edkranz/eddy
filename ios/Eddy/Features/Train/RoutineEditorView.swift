@@ -66,7 +66,7 @@ struct RoutineEditorView: View {
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
-                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.settings?.defaultRestS)
+                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.defaultRestS)
                 }
             }
             .sheet(item: $supersetTarget) { target in
@@ -127,10 +127,10 @@ struct RoutineEditorView: View {
             }
             Group {
                 Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.eddy(.body))
-                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120 },
+                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.defaultRestS },
                                        set: { draft.entries[index].item.restS = $0 }),
                         in: 0...600, step: 15) {
-                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.settings?.defaultRestS ?? 120)))")
+                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.defaultRestS)))")
                 }
                 TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
                                                  set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))

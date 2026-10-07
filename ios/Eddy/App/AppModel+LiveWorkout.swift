@@ -5,9 +5,6 @@ import UIKit
 /// The live workout's lock-screen side (notifications spec §8): the workout Live Activity, the rest that follows a
 /// completed set, and the Live Activity buttons (`LiveWorkoutCommandHandling`).
 extension AppModel {
-    /// The synced notification settings (defaults before the settings row exists).
-    var notificationPrefs: NotificationPrefs { settings?.notificationPrefs ?? NotificationPrefs() }
-
     func restAlertConfig() -> RestAlertConfig {
         let prefs = notificationPrefs
         let snapshot = permissions.snapshot
@@ -77,7 +74,7 @@ extension AppModel {
     /// After a set of `wex` is completed (in the app or from the lock screen): the rest timer, if the exercise rests,
     /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert.
     func startRest(after wex: WorkoutExercise, in session: WorkoutSession) {
-        guard let rest = session.restSeconds(after: wex, defaultRestS: settings?.defaultRestS ?? 120) else {
+        guard let rest = session.restSeconds(after: wex, defaultRestS: defaultRestS) else {
             refreshWorkoutActivity()
             return
         }
