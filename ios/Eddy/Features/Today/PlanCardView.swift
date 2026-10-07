@@ -1,25 +1,25 @@
 import SwiftUI
 
+/// A plan's status as a Grey Ledger tag: PLANNED, IN PROGRESS and DONE are inverse; SKIPPED is outlined.
 struct StatusBadge: View {
     let status: PlannedWorkoutStatus
 
-    var body: some View {
-        let (text, color): (String, Color) = switch status {
-        case .planned: ("Planned", .blue)
-        case .started: ("In progress", .orange)
-        case .done: ("Done", .green)
-        case .skipped: ("Skipped", .secondary)
+    static func text(_ status: PlannedWorkoutStatus) -> String {
+        switch status {
+        case .planned: "Planned"
+        case .started: "In progress"
+        case .done: "Done"
+        case .skipped: "Skipped"
         }
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(color.opacity(0.15), in: .capsule)
-            .foregroundStyle(color)
+    }
+
+    var body: some View {
+        EddyStatusTag(text: Self.text(status), outlined: status == .skipped)
+            .accessibilityLabel(Self.text(status))
     }
 }
 
-/// The plan's name, status, reason, warnings and Start / Skip, as one List row.
+/// The plan's name, meta, reason, warnings and Start / Skip.
 struct PlanSummaryRow: View {
     let plan: PlannedWorkout
     let profileName: String?
@@ -28,28 +28,35 @@ struct PlanSummaryRow: View {
     var onRestore: (() -> Void)?
     /// "Time and reminder…" (notifications §6.7), offered while the plan is planned.
     var onEditTime: (() -> Void)?
+    /// Today shows the status in the section's label row instead.
+    var showsStatus = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(plan.name).font(.title3.bold())
+        VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(plan.name).eddyText(.title)
                     if let profileName {
-                        Label(profileName, systemImage: "dumbbell").font(.subheadline).foregroundStyle(.secondary)
+                        Text(profileName).eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let time = Self.timeLine(plan) {
-                        Label(time, systemImage: plan.remindBeforeMin == nil ? "clock" : "bell")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        Text(time)
+                            .eddyText(.caption)
+                            .foregroundStyle(.ink2)
                             .accessibilityIdentifier("planTime")
                     }
                 }
-                Spacer()
-                StatusBadge(status: plan.statusValue)
+                Spacer(minLength: 8)
+                if showsStatus { StatusBadge(status: plan.statusValue) }
                 if plan.statusValue == .planned, let onEditTime {
                     Menu {
                         Button("Time and reminder…", systemImage: "clock", action: onEditTime)
                     } label: {
-                        Image(systemName: "ellipsis.circle").font(.title3)
+                        Image(systemName: "ellipsis")
+                            .font(.eddy(.headline))
+                            .foregroundStyle(.ink)
+                            .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Plan options")
                     .accessibilityIdentifier("planMenu")
@@ -59,9 +66,7 @@ struct PlanSummaryRow: View {
                 PlanRationaleView(text: rationale)
             }
             ForEach(plan.warnings, id: \.self) { warning in
-                Label(warning.message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
+                EddyWarning(warning.message, style: .caption)
             }
             actions
         }
@@ -81,31 +86,29 @@ struct PlanSummaryRow: View {
     private var actions: some View {
         switch plan.statusValue {
         case .planned:
-            HStack {
-                if let onStart {
-                    Button(action: onStart) { Text("Start").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+            if let onStart, let onSkip {
+                EddyButtonPair {
+                    EddyButton("Start", action: onStart).accessibilityIdentifier("planStart")
+                } secondary: {
+                    EddyButton("Skip", kind: .secondary, action: onSkip).accessibilityIdentifier("planSkip")
                 }
-                if let onSkip {
-                    Button(action: onSkip) { Text("Skip").frame(maxWidth: .infinity) }
-                        .buttonStyle(.bordered)
-                }
+                .padding(.top, 2)
+            } else if let onStart {
+                EddyButton("Start", action: onStart).accessibilityIdentifier("planStart")
             }
-            .padding(.top, 2)
         case .skipped:
             if let onRestore {
-                Button(action: onRestore) { Text("Restore").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
+                EddyButton("Restore", kind: .secondary, action: onRestore)
             }
         case .started:
-            EmptyView()   // the badge says "In progress"; finishing the workout marks the plan done
+            EmptyView()   // the tag says "In progress"; finishing the workout marks the plan done
         case .done:
-            EmptyView()   // the badge says "Done"
+            EmptyView()   // the tag says "Done"
         }
     }
 }
 
-/// The plan's exercises: one row each (List draws the dividers), a section per block when there are several.
+/// The plan's exercises as List sections (a plan from "This week"): one row each, a section per block.
 struct PlanExerciseSections: View {
     let plan: PlannedWorkout
     let exerciseNames: [String: String]
@@ -115,24 +118,58 @@ struct PlanExerciseSections: View {
         if let doc = PlanDocSummary.decode(plan.docData) {
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                Section(blocks.count > 1 ? block.kind.title : "Exercises") {
-                    ForEach(Array(block.items.enumerated()), id: \.offset) { _, item in
-                        PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId, formatter: formatter)
+                EddyListSection(blocks.count > 1 ? block.kind.title : "Exercises") {
+                    ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
+                        PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
+                                        formatter: formatter, index: index + 1)
                     }
                 }
             }
         } else {
-            Section { Text("This plan's exercises couldn't be read.").foregroundStyle(.secondary) }
+            EddyListSection {
+                Text("This plan's exercises couldn't be read.").foregroundStyle(.ink2)
+            }
         }
     }
 }
 
-/// An exercise in a plan or routine: thumbnail, name and set lines. Tapping opens the exercise page.
+/// The plan's exercises on Today: a section per block, rows divided by hairlines (Grey Ledger §7.7).
+struct PlanExerciseList: View {
+    let plan: PlannedWorkout
+    let exerciseNames: [String: String]
+    var formatter = UnitFormatter(system: .metric)
+
+    var body: some View {
+        if let doc = PlanDocSummary.decode(plan.docData) {
+            let blocks = doc.blocks.filter { !$0.items.isEmpty }
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                EddySection(blocks.count > 1 ? block.kind.title : "Exercises") {
+                    VStack(spacing: 0) {
+                        ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { EddyRule(.hairline) }
+                            PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
+                                            formatter: formatter, index: index + 1, showsThumbnail: false)
+                        }
+                    }
+                }
+            }
+        } else {
+            EddySection("Exercises") {
+                Text("This plan's exercises couldn't be read.").foregroundStyle(.ink2)
+            }
+        }
+    }
+}
+
+/// An exercise in a plan or routine: an index column, the name and its set lines ("3 × 6–8 · 62.5 kg · RIR 2").
+/// Tapping opens the exercise page. Thumbnails, where shown, are grayscale.
 struct PlanExerciseRow: View {
     let item: TemplateItem
     let name: String
     let formatter: UnitFormatter
     var lines: [String]?
+    var index: Int?
+    var showsThumbnail = true
     @Environment(\.modelContext) private var context
     @Environment(AppModel.self) private var app
 
@@ -141,25 +178,43 @@ struct PlanExerciseRow: View {
         NavigationLink {
             ExercisePageView(exerciseId: item.exerciseId)
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ExerciseCardHeader(name: exercise?.name ?? name, thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+            HStack(alignment: .top, spacing: 0) {
+                if let index {
+                    Text("\(index)")
+                        .eddyText(.caption)
+                        .foregroundStyle(.ink2)
+                        .frame(width: 18, alignment: .leading)
+                        .padding(.top, 2)
+                }
+                if showsThumbnail {
+                    ExerciseThumbnailView(url: ExerciseThumbnail.url(for: exercise?.media ?? []), size: 32)
+                        .padding(.trailing, 10)
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.subheadline).foregroundStyle(.secondary)
+                    Text(exercise?.name ?? name)
+                        .eddyText(.body, weight: .semibold)
+                        .foregroundStyle(.ink)
+                        .multilineTextAlignment(.leading)
+                    ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()),
+                            id: \.offset) { _, line in
+                        Text(line).eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let notes = item.notes, !notes.isEmpty {
-                        Text(notes).font(.caption).foregroundStyle(.secondary).italic()
+                        Text(notes).eddyText(.caption).foregroundStyle(.ink2).italic()
                     }
                 }
-                .padding(.leading, 56)
+                Spacer(minLength: 8)
+                Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, EddyLayout.rowPad)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityIdentifier("planExercise-\(item.exerciseId)")
     }
 }
 
-/// One session with its variants (a picker by equipment profile) as List sections.
+/// One session on Today: its variants as chips (by equipment profile), the plan section, then its exercises.
 struct PlanGroupSections: View {
     let group: PlanGroup
     let title: String
@@ -184,20 +239,26 @@ struct PlanGroupSections: View {
         plan.equipmentProfileId.flatMap { profileNames[$0] } ?? plan.name
     }
 
+    private var selection: Binding<UUID> {
+        Binding(
+            get: { selected.id },
+            set: { id in
+                selectedId = id
+                onSelectProfile(group.variants.first { $0.id == id }?.equipmentProfileId)
+            }
+        )
+    }
+
     var body: some View {
         let plan = selected
-        Section(title) {
+        EddySection(title, content: {
             if group.variants.count > 1 {
-                Picker("Where are you training?", selection: Binding(
-                    get: { selected.id },
-                    set: { id in
-                        selectedId = id
-                        onSelectProfile(group.variants.first { $0.id == id }?.equipmentProfileId)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    EddyChips(options: group.variants.map(\.id), selection: selection) { id in
+                        group.variants.first { $0.id == id }.map { label($0) } ?? ""
                     }
-                )) {
-                    ForEach(group.variants) { variant in Text(label(variant)).tag(variant.id) }
                 }
-                .pickerStyle(.segmented)
+                .accessibilityLabel("Where are you training?")
             }
             PlanSummaryRow(
                 plan: plan,
@@ -205,10 +266,13 @@ struct PlanGroupSections: View {
                 onStart: { onStart(plan) },
                 onSkip: { onSkip(plan) },
                 onRestore: { onRestore(plan) },
-                onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) }
+                onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) },
+                showsStatus: false
             )
-        }
-        PlanExerciseSections(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
+        }, trailing: {
+            StatusBadge(status: plan.statusValue)
+        })
+        PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
     }
 }
 
@@ -221,9 +285,12 @@ struct PlanDetailView: View {
 
     var body: some View {
         List {
-            Section { PlanSummaryRow(plan: plan, profileName: profileName) }
+            EddyListSection {
+                PlanSummaryRow(plan: plan, profileName: profileName).padding(.vertical, EddyLayout.rowPad)
+            }
             PlanExerciseSections(plan: plan, exerciseNames: exerciseNames, formatter: formatter)
         }
+        .eddyList()
         .navigationTitle(plan.name)
         .navigationBarTitleDisplayMode(.inline)
     }

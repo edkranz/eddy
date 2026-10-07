@@ -10,9 +10,9 @@ struct UpcomingPlansView: View {
     var body: some View {
         List {
             ForEach(days) { day in
-                Section(day.date == today ? "Today" : TodayPlanner.displayTitle(for: day.date)) {
+                EddyListSection(day.date == today ? "Today" : TodayPlanner.displayTitle(for: day.date)) {
                     if day.groups.isEmpty {
-                        Text("Nothing planned").foregroundStyle(.secondary)
+                        Text("Nothing planned").foregroundStyle(.ink2)
                     }
                     ForEach(day.groups) { group in
                         ForEach(group.variants) { plan in
@@ -20,26 +20,27 @@ struct UpcomingPlansView: View {
                                 PlanDetailView(plan: plan, exerciseNames: exerciseNames,
                                                profileName: plan.equipmentProfileId.flatMap { profileNames[$0] }, formatter: formatter)
                             } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(plan.name)
+                                HStack(alignment: .firstTextBaseline) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(plan.name).eddyText(.body, weight: .semibold)
                                         if let profile = plan.equipmentProfileId.flatMap({ profileNames[$0] }) {
-                                            Text(profile).font(.caption).foregroundStyle(.secondary)
+                                            Text(profile).eddyText(.caption).foregroundStyle(.ink2)
                                         }
                                     }
                                     Spacer()
                                     if !plan.warnings.isEmpty {
-                                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                            .accessibilityLabel("\(plan.warnings.count) warnings")
+                                        EddyBang().accessibilityLabel("\(plan.warnings.count) warnings")
                                     }
                                     StatusBadge(status: plan.statusValue)
                                 }
+                                .padding(.vertical, 4)
                             }
                         }
                     }
                 }
             }
         }
+        .eddyList()
         .navigationTitle("This week")
     }
 }

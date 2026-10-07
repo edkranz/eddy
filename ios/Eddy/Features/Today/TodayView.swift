@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Today: recovery card, Claude's planned workout(s) for today with Start / Skip, the week ahead, and recent workouts.
+/// Today (Grey Ledger §9): the GTG section, a summary grid, Claude's planned workout(s) with Start / Skip and their
+/// exercises, recovery, protein, the week ahead and recent workouts, as ruled sections on paper.
 struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
@@ -48,76 +49,103 @@ struct TodayView: View {
             let groups = TodayPlanner.groups(on: today, from: plans)
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
-            List {
-                // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
-                if hasGTGToday {
-                    Section { GTGTodayCard() }
-                        .onAppear { SoundEffects.shared.preload() }
-                }
-                Section { MiniHeatmapCard() }
-                Section("Protein") {
-                    ProteinRingCard(size: 110)
-                }
-                if groups.isEmpty {
-                    Section("Plan") {
-                        Text("No plan yet. Ask Claude, then pull to refresh.")
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("noPlanToday")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
+                    if hasGTGToday {
+                        GTGTodayCard()
+                            .onAppear { SoundEffects.shared.preload() }
+                    }
+                    TodaySummaryGrid()
+                        .padding(.horizontal, EddyLayout.gutter)
+                        .padding(.top, hasGTGToday ? 0 : 8)
+                        .padding(.bottom, EddyLayout.sectionBottom)
+                    if groups.isEmpty {
+                        EddySection("Plan") {
+                            Text("No plan yet. Ask Claude, then pull to refresh.")
+                                .eddyText(.body)
+                                .foregroundStyle(.ink2)
+                                .accessibilityIdentifier("noPlanToday")
+                        }
+                    }
+                    ForEach(groups) { group in
+                        PlanGroupSections(
+                            group: group,
+                            title: groups.count > 1 ? "Plan" : "Today's plan",
+                            preferredProfileId: app.todaysProfileId(),
+                            exerciseNames: names,
+                            profileNames: profileNames,
+                            formatter: app.formatter,
+                            onSelectProfile: { app.pickTodaysProfile($0) },
+                            onStart: perform { try start($0) },
+                            onSkip: perform { try actions.skip($0) },
+                            onRestore: perform { actions.restore($0) },
+                            onEditTime: { timeTarget = $0 }
+                        )
+                    }
+                    if let suggestion = mobilitySuggestion {
+                        EddySection("Stretch dose") {
+                            MobilitySuggestionCard(
+                                suggestion: suggestion,
+                                muscleName: { id in muscles.first { $0.id == id }?.name ?? id },
+                                onStart: { startSuggested(suggestion) },
+                                onDismiss: { mobilityDismissedOn = today })
+                        }
+                    }
+                    EddySection("Recovery") { MiniHeatmapCard() }
+                    EddySection("Protein") { ProteinRingCard(size: 110) }
+                    EddySection("Training") {
+                        VStack(spacing: 0) {
+                            NavigationLink {
+                                UpcomingPlansView(days: week, today: today, exerciseNames: names,
+                                                  profileNames: profileNames, formatter: app.formatter)
+                            } label: {
+                                linkRow("This week")
+                            }
+                            .buttonStyle(.plain)
+                            EddyRule(.hairline)
+                            Button {
+                                app.startEmptyWorkout()
+                            } label: {
+                                linkRow("Start empty workout", glyph: "+")
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("startEmptyWorkout")
+                        }
+                    }
+                    EddySection("Recent workouts") {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if recent.isEmpty {
+                                Text("No workouts yet").eddyText(.body).foregroundStyle(.ink2)
+                            }
+                            ForEach(Array(recent.enumerated()), id: \.element.id) { index, w in
+                                if index > 0 { EddyRule(.hairline) }
+                                NavigationLink(value: w.id) {
+                                    HStack {
+                                        WorkoutRow(workout: w, timeZone: app.timeZone)
+                                        Spacer(minLength: 8)
+                                        Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                                    }
+                                    .padding(.vertical, EddyLayout.rowPad)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if let error = app.lastSyncError {
+                        EddySection {
+                            EddyWarning(error, style: .caption)
+                        }
                     }
                 }
-                ForEach(groups) { group in
-                    PlanGroupSections(
-                        group: group,
-                        title: groups.count > 1 ? "Plan" : "Today's plan",
-                        preferredProfileId: app.todaysProfileId(),
-                        exerciseNames: names,
-                        profileNames: profileNames,
-                        formatter: app.formatter,
-                        onSelectProfile: { app.pickTodaysProfile($0) },
-                        onStart: perform { try start($0) },
-                        onSkip: perform { try actions.skip($0) },
-                        onRestore: perform { actions.restore($0) },
-                        onEditTime: { timeTarget = $0 }
-                    )
-                }
-                if let suggestion = mobilitySuggestion {
-                    Section {
-                        MobilitySuggestionCard(
-                            suggestion: suggestion,
-                            muscleName: { id in muscles.first { $0.id == id }?.name ?? id },
-                            onStart: { startSuggested(suggestion) },
-                            onDismiss: { mobilityDismissedOn = today })
-                    }
-                }
-                Section {
-                    NavigationLink {
-                        UpcomingPlansView(days: week, today: today, exerciseNames: names, profileNames: profileNames,
-                                          formatter: app.formatter)
-                    } label: {
-                        Label("This week", systemImage: "calendar")
-                    }
-                    Button {
-                        app.startEmptyWorkout()
-                    } label: {
-                        Label("Start empty workout", systemImage: "plus.circle.fill")
-                    }
-                    .accessibilityIdentifier("startEmptyWorkout")
-                }
-                Section("Recent workouts") {
-                    if recent.isEmpty {
-                        Text("No workouts yet").foregroundStyle(.secondary)
-                    }
-                    ForEach(recent) { w in
-                        NavigationLink(value: w.id) { WorkoutRow(workout: w) }
-                    }
-                }
-                if let error = app.lastSyncError {
-                    Section { Text(error).font(.footnote).foregroundStyle(.secondary) }
-                }
+                .padding(.bottom, 24)
             }
+            .eddyScreen()
             .navigationTitle("Today")
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
-            .toolbar { SettingsToolbarButton() }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
             .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
@@ -130,6 +158,38 @@ struct TodayView: View {
                 Text(errorMessage ?? "")
             }
         }
+    }
+
+    /// The date and Settings in `label` above the `display` title (Grey Ledger §9).
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .center) {
+                Text(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide)))
+                    .eddyText(.label)
+                    .foregroundStyle(.ink2)
+                Spacer()
+                SettingsToolbarButton()
+                    .font(.eddy(.headline))
+                    .foregroundStyle(.ink)
+                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+            }
+            Text("Today")
+                .eddyText(.display)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.horizontal, EddyLayout.gutter)
+        .padding(.bottom, 12)
+    }
+
+    /// A link row: `body` text and a trailing glyph, 44 pt tall.
+    private func linkRow(_ title: String, glyph: String = "›") -> some View {
+        HStack {
+            Text(title).eddyText(.body).foregroundStyle(.ink)
+            Spacer()
+            Text(glyph).eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
+        }
+        .frame(minHeight: EddyLayout.minTap)
+        .contentShape(Rectangle())
     }
 
     /// M7: a plan whose doc is `guided: true` (and has timed items) opens the follow-along player; others start live.

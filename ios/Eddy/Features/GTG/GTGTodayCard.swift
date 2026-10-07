@@ -6,8 +6,8 @@ import SwiftUI
 /// time the pending notification really uses), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
-/// logged" sound. `TodayView` shows it as the first List section while `GTGStats.dueToday` is not empty; each piece
-/// below is its own row.
+/// logged" sound. `TodayView` shows it as the first section while `GTGStats.dueToday` is not empty (Grey Ledger: a
+/// section with the `countdown`, an ink gauge of prompts answered and the green GTG checkbox).
 struct GTGTodayCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
@@ -22,6 +22,7 @@ struct GTGTodayCard: View {
     @State private var ticks: [UUID: Int] = [:]
     /// The program whose tick just logged (the block shows it for a moment, and a second tap waits).
     @State private var justLogged: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {
         let since = Date.now.addingTimeInterval(-36 * 3600)
@@ -40,48 +41,50 @@ struct GTGTodayCard: View {
         let holds = input?.holds(now: .now) ?? []
         let sets = recent.map(\.snapshot)
         if !due.isEmpty {
-            header(input: input, programIds: dueIds)
-            ForEach(programs.filter { dueIds.contains($0.id) }, id: \.id) { program in
-                let name = names[program.id] ?? program.exerciseId
-                row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets, holds: holds,
-                    input: input, showsNext: due.count > 1)
-                if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
-                                             repsPerSet: program.repsPerSet,
-                                             handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
-                    GTGMaxSuggestionRow(program: program, exerciseName: name)
-                }
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let next = input?.nextPrompt(now: timeline.date, programIds: dueIds)
+                EddySection("Grease the groove", content: {
+                    header(next: next, now: timeline.date)
+                    ForEach(programs.filter { dueIds.contains($0.id) }, id: \.id) { program in
+                        let name = names[program.id] ?? program.exerciseId
+                        EddyRule(.hairline)
+                        row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
+                            holds: holds, input: input, showsNext: due.count > 1)
+                        if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
+                                                     repsPerSet: program.repsPerSet,
+                                                     handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
+                            GTGMaxSuggestionRow(program: program, exerciseName: name)
+                        }
+                    }
+                }, trailing: {
+                    if let next {
+                        Text("Next prompt " + Self.when(next, now: timeline.date, timeZone: timeZone))
+                            .eddyText(.micro)
+                            .foregroundStyle(.ink2)
+                    }
+                })
             }
         }
     }
 
     // MARK: Header: the countdown
 
-    private func header(input: GTGScheduleInput?, programIds: Set<UUID>) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let now = timeline.date
-            let next = input?.nextPrompt(now: now, programIds: programIds)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("GREASE THE GROOVE")
-                    .font(.caption2.monospaced().weight(.semibold))
-                    .tracking(1.2)
-                    .foregroundStyle(.secondary)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) } ?? "No prompts scheduled")
-                        .font(.subheadline)
-                    Spacer(minLength: 8)
-                    if let next {
-                        Text(GTGStats.countdown(to: next, now: now))
-                            .font(.title2.monospacedDigit().weight(.semibold))
-                            .contentTransition(.numericText(countsDown: true))
-                    }
-                }
-                if model.permissions.snapshot.status == .denied {
-                    Text("Notifications are off: log from here.").font(.caption).foregroundStyle(.secondary)
-                }
+    private func header(next: Date?, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let next {
+                Text(GTGStats.countdown(to: next, now: now))
+                    .eddyText(.countdown)
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+            } else {
+                Text("No prompts scheduled").eddyText(.body).foregroundStyle(.ink2)
             }
-            .padding(.vertical, 2)
+            if model.permissions.snapshot.status == .denied {
+                Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
+            }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
+            + GTGStats.countdown(to: $0, now: now) } ?? "No prompts scheduled")
         .accessibilityIdentifier("gtgTodayHeader")
     }
 
@@ -105,39 +108,46 @@ struct GTGTodayCard: View {
                 GTGProgramDetailView(program: program)
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(name).font(.body.weight(.semibold))
-                    Text(Self.progress(today, target: target, repsPerSet: program.repsPerSet))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
+                    Text(name).eddyText(.headline).foregroundStyle(.ink)
+                    Text(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
+                         + " · \(program.repsPerSet) per set")
+                        .eddyText(.caption)
+                        .foregroundStyle(.ink2)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
                     if target > 0 {
-                        ProgressView(value: min(1, Double(today.sets) / Double(target)))
-                            .progressViewStyle(.linear)
-                            .tint(.primary)
-                            .scaleEffect(x: 1, y: 0.5, anchor: .center)
+                        HStack(spacing: 8) {
+                            EddyGauge(percent: min(100, Double(today.sets) / Double(target) * 100))
+                            Text("\(today.sets) of \(target)")
+                                .eddyText(.caption)
+                                .foregroundStyle(.ink2)
+                                .fixedSize()
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Prompts answered")
+                        .accessibilityValue("\(today.sets) of \(target)")
                     }
                     if let until = program.activePause() {
-                        Label("Paused until \(until.formatted(style))", systemImage: "pause")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("Paused until \(until.formatted(style))").eddyText(.caption).foregroundStyle(.ink2)
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
-                        Label(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone), systemImage: "hand.raised")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
+                            .eddyText(.caption).foregroundStyle(.ink2)
                     } else if showsNext, let next = input?.nextPrompt(now: .now, programIds: [program.id]) {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
-                            .font(.caption.monospaced()).foregroundStyle(.secondary)
+                            .eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let note = shortNote(snapshot, sets: sets) {
-                        Text(note).font(.caption).foregroundStyle(.secondary)
+                        Text(note).eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let warning = warnings[program.id.wireString] {
-                        Label(warning, systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.secondary)
+                        EddyWarning(warning, style: .caption)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .buttonStyle(.plain)
             tick(program, name: name)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, EddyLayout.rowPad)
     }
 
     /// Fit the window (§9.8): while today's window is open, how many of the day's sets no longer fit at the minimum
@@ -157,27 +167,16 @@ struct GTGTodayCard: View {
         return "\(today.sets)/\(target) sets · \(today.reps)/\(target * repsPerSet) reps today"
     }
 
-    /// The inverse block: a check over "+5". One tap logs one set.
+    /// The GTG checkbox (Grey Ledger §7.3): each tap logs one set at the program's reps; the box fills green for
+    /// 1.2 s, then empties, ready for the next set. A second tap in that window is ignored.
     private func tick(_ program: GTGProgram, name: String) -> some View {
         let logged = justLogged == program.id
         let count = ticks[program.id] ?? 0
-        return Button {
+        return EddyCheckbox(isOn: logged, variant: .large, caption: "+\(program.repsPerSet)",
+                            label: "Log \(program.repsPerSet) \(name)", value: logged ? "logged" : "") {
             log(program)
-        } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "checkmark")
-                    .font(.title3.weight(.bold))
-                    .symbolEffect(.bounce, value: count)
-                Text("+\(program.repsPerSet)").font(.caption.monospaced().weight(.semibold))
-            }
-            .frame(width: 60, height: 56)
         }
-        .buttonStyle(TickBlockButtonStyle(filled: !logged))
-        .scaleEffect(logged ? 1.08 : 1)
-        .animation(.spring(response: 0.28, dampingFraction: 0.5), value: logged)
-        .successHaptic(trigger: count) { old, new in new > old }
-        .disabled(logged)
-        .accessibilityLabel("Log \(program.repsPerSet) \(name)")
+        .loggedHaptic(trigger: count) { old, new in new > old }
         .accessibilityIdentifier("gtgTick-\(name)")
     }
 
@@ -193,35 +192,14 @@ struct GTGTodayCard: View {
 
     private func log(_ program: GTGProgram) {
         let id = program.id
+        guard justLogged != id else { return }   // the box is still green: one set per tap
         ticks[id] = (ticks[id] ?? 0) + 1
         justLogged = id
         SoundEffects.shared.play(.gtgLogged)
         Task {
             await model.logGTGSetNow(programId: id)
-            try? await Task.sleep(for: .milliseconds(700))
+            try? await Task.sleep(for: .milliseconds(1200))
             if justLogged == id { justLogged = nil }
         }
-    }
-}
-
-/// The primary action as an inverse block (the monochrome redesign): primary fill with a background-coloured glyph;
-/// outlined for a moment after it logged.
-struct TickBlockButtonStyle: ButtonStyle {
-    var filled = true
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        return configuration.label
-            .foregroundStyle(filled ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-            .background {
-                if filled {
-                    shape.fill(.primary)
-                } else {
-                    shape.strokeBorder(.primary, lineWidth: 1)
-                }
-            }
-            .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

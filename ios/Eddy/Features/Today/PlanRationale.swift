@@ -16,30 +16,38 @@ enum PlanRationale {
     }
 }
 
+/// The plan's reason as `›` lines in `ink2`: two lines with "More", every paragraph when expanded.
 struct PlanRationaleView: View {
     let text: String
     @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let parts = PlanRationale.paragraphs(text)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             if expanded {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(parts.enumerated()), id: \.offset) { _, p in Text(p) }
-                }
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, p in line(p, limit: nil) }
             } else {
-                Text(parts.joined(separator: " ")).lineLimit(2)
+                line(parts.joined(separator: " "), limit: 2)
             }
             if PlanRationale.isLong(text) {
-                Button(expanded ? "Less" : "More") { withAnimation(.snappy) { expanded.toggle() } }
-                    .font(.footnote.weight(.semibold))
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.tint)
-                    .accessibilityIdentifier("rationaleMore")
+                Button(expanded ? "Less" : "More") {
+                    withAnimation(reduceMotion ? nil : .snappy) { expanded.toggle() }
+                }
+                .eddyText(.label)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.ink)
+                .frame(minHeight: EddyLayout.minTap)
+                .accessibilityIdentifier("rationaleMore")
             }
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func line(_ text: String, limit: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+            Text(text).eddyText(.body).foregroundStyle(.ink2).lineLimit(limit)
+        }
     }
 }

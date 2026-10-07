@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Self-contained ring for Today: reads local logs, settings and latest weight.
+/// Self-contained protein summary for Today (number and ink gauge): reads local logs, settings and latest weight.
 struct ProteinRingCard: View {
     var size: CGFloat = 120
     @Query private var logs: [FoodLog]
@@ -25,6 +25,6 @@ struct ProteinRingCard: View {
             bodyweightKg: weights.first?.value
         )
         ProteinRingView(summary: summary, size: size)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

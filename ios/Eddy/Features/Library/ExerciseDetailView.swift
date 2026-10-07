@@ -108,8 +108,8 @@ struct ExerciseCardHeader: View {
         HStack(spacing: 12) {
             ExerciseThumbnailView(url: thumbnail)
             Text(name)
-                .font(.headline)
-                .foregroundStyle(.primary)
+                .eddyText(.headline)
+                .foregroundStyle(.ink)
                 .multilineTextAlignment(.leading)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
