@@ -28,7 +28,7 @@ export function registerPlanTools(server: McpServer, ctx: ToolContext): void {
       title: 'Get planned workouts',
       description:
         'Planned workouts dated from `from` to `to` inclusive (local dates, at most 62 days apart). Each has kind (strength, run or rest), status (planned, started, done, skipped), created_by, rationale, variant_group, equipment_profile_id, the doc (a TemplateDoc for strength, the run description for run, {v, note} for rest), the engine_warnings stored when it was last written, start_time and remind_before_min (null when unset) and the derived starts_at and remind_at instants. ' +
-        'Run plans also have activity_id (the Apple Health run matched to it, or null) and match_locked (the user linked or unlinked a run by hand, so automatic matching leaves the plan alone); a matched run has status done and actual: {activity_id, distance_km, duration_min, pace_min_per_km, hr_avg} from that run, to compare with the plan. ' +
+        'Run plans also have activity_id (the Apple Health run matched to it, or null) and match_locked (the user linked or unlinked a run by hand, so automatic matching leaves the plan alone); a matched run has status done and actual: {activity_id, distance_km, duration_min, pace ("m:ss" per km, e.g. "5:18", the same format as the pace targets of a run plan), pace_min_per_km (decimal minutes per km, e.g. 5.3 for 5:18; prefer pace), hr_avg} from that run, to compare with the plan. ' +
         'Call this before creating a plan so you update instead of duplicating.',
       inputSchema: z.object({ from: LocalDate, to: LocalDate }),
       annotations: { readOnlyHint: true },

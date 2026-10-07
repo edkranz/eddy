@@ -180,7 +180,7 @@ describe('matched runs on get_planned_workouts (spec 4)', () => {
     });
     expect(created.planned_workout).toMatchObject({ status: 'done', activity_id: a, match_locked: false });
     const { planned_workouts: [plan] } = await callJson<{ planned_workouts: Plan[] }>(client, 'get_planned_workouts', { from: date, to: date });
-    expect(plan!.actual).toEqual({ activity_id: a, distance_km: 8.2, duration_min: 41, pace_min_per_km: 5, hr_avg: 150 });
+    expect(plan!.actual).toEqual({ activity_id: a, distance_km: 8.2, duration_min: 41, pace: '5:00', pace_min_per_km: 5, hr_avg: 150 });
     // Matched runs are done, so they are locked.
     expect(await callError(client, 'update_planned_workout', { id: plan!.id, run: { type: 'easy', distance_km: 10 } })).toMatch(/already done/);
   });
@@ -195,6 +195,32 @@ describe('matched runs on get_planned_workouts (spec 4)', () => {
     expect(r.activity_id).toBeNull();
     const moved = await callJson<Written>(client, 'update_planned_workout', { id: r.id, date: '2026-10-02' });
     expect(moved.planned_workout).toMatchObject({ status: 'done', activity_id: a });
+  });
+
+  it('gives actual pace as "m:ss" per km, rounded to the second', async () => {
+    const { client, userId } = await setup();
+    const date = '2026-10-01';
+    // 8.2 km in 43:30 is 318.3 s/km; 5 km in 29:58 is 359.6 s/km, which rounds up to 6:00.
+    const runs: [string, number, string, string, number][] = [
+      [uuidv7(), 8200, `${date}T06:40:00.000Z`, `${date}T07:23:30.000Z`, 5.3],
+      [uuidv7(), 5000, `${date}T17:00:00.000Z`, `${date}T17:29:58.000Z`, 5.99],
+    ];
+    for (const [id, distance_m, started_at, ended_at] of runs) {
+      await insertActivity(userId, { id, type: 'run', started_at, ended_at, distance_m });
+    }
+    for (const start_time of ['06:30', '17:00']) {
+      await callJson<Written>(client, 'create_planned_workout', { date, kind: 'run', run: { type: 'easy', distance_km: 5 }, start_time, rationale: 'r' });
+    }
+    const { planned_workouts } = await callJson<{ planned_workouts: Plan[] }>(client, 'get_planned_workouts', { from: date, to: date });
+    expect(planned_workouts.map((p) => [p.actual?.pace, p.actual?.pace_min_per_km])).toEqual([['5:18', 5.3], ['6:00', 5.99]]);
+  });
+
+  it('describes the units of actual pace on get_planned_workouts', async () => {
+    const { client } = await setup();
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === 'get_planned_workouts')!.description!;
+    expect(description).toMatch(/pace \("m:ss" per km/);
+    expect(description).toMatch(/pace_min_per_km \(decimal minutes per km/);
   });
 
   it('refuses a run or rest plan as a logged workout\'s plan', async () => {

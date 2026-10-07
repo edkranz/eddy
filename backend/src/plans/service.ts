@@ -115,6 +115,12 @@ const reminderNeedsStart = () => bad(REMINDER_NEEDS_START_MESSAGE);
 
 const round = (v: number, dp: number): number => Math.round(v * 10 ** dp) / 10 ** dp;
 
+/** Seconds per km as "m:ss", rounded to the second (359.6 s → "6:00"). */
+export function formatPace(secondsPerKm: number): string {
+  const total = Math.round(secondsPerKm);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /** §4: `actual` for run plans holding a live activity, from that activity's distance, duration and heart rate. */
 async function attachActuals(db: D1Database, userId: string, plans: PlannedWorkoutDto[]): Promise<PlannedWorkoutDto[]> {
   const ids = [...new Set(plans.filter((p) => p.kind === 'run' && p.activity_id !== null).map((p) => p.activity_id!))];
@@ -135,6 +141,7 @@ async function attachActuals(db: D1Database, userId: string, plans: PlannedWorko
         activity_id: a.id,
         distance_km: km === null ? null : round(km, 2),
         duration_min: round(minutes, 1),
+        pace: km === null || minutes === 0 ? null : formatPace((minutes * 60) / km),
         pace_min_per_km: km === null || minutes === 0 ? null : round(minutes / km, 2),
         hr_avg: a.hr_avg !== null && a.hr_avg > 0 ? Math.round(a.hr_avg) : null,
       });

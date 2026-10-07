@@ -43,6 +43,9 @@ export interface RunActual {
   activity_id: string;
   distance_km: number | null;
   duration_min: number;
+  /** Average pace as "m:ss" per km, e.g. "5:18"; null without a distance. */
+  pace: string | null;
+  /** The same pace in decimal minutes per km (5.3 = 5:18), kept for older callers. */
   pace_min_per_km: number | null;
   hr_avg: number | null;
 }

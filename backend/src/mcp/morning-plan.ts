@@ -19,7 +19,7 @@ export function buildMorningPlanPrompt(
    - Plans have a kind: strength, run or rest. If a plan for ${date} has status "planned", improve it with update_planned_workout instead of creating another one.
    - If a plan for ${date} is "started", "done" or "skipped", do not change it. Tell me, then stop. (A strength session may share ${date} with a planned run.)
    - Keep the rest of the week in mind so today's session fits the week.
-   - Also call get_planned_workouts for the 7 days before ${date}. Compare each planned run with its actual (distance_km, duration_min, pace_min_per_km, hr_avg; missing when no Apple Health run matched it) and adjust the week's runs to what I actually ran.
+   - Also call get_planned_workouts for the 7 days before ${date}. Compare each planned run with its actual (distance_km, duration_min, pace as "m:ss" per km, hr_avg; missing when no Apple Health run matched it) and adjust the week's runs to what I actually ran.
 3. Call list_equipment_profiles. Use equipment_profile_today when it is set. If you cannot tell where I will train on ${date}, create one plan per likely profile with variant_group "${date}".
 4. Read the resource eddy://docs/training-science and follow it. The key rules:
    - Train a muscle only if it will be at least 85-90% recovered at my training time and is still under its weekly target_max. Prefer muscles furthest below target_min.
