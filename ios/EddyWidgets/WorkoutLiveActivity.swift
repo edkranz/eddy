@@ -11,10 +11,7 @@ import WidgetKit
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
-            LiveActivityLockScreen {
-                WorkoutLockScreenView(context: context)
-                    .padding(16)
-            }
+            WorkoutLockScreen(attributes: context.attributes, state: context.state, isStale: context.isStale)
         } dynamicIsland: { context in
             let now = WorkoutActivityNow.make(context.state, isStale: context.isStale)
             let workoutId = context.attributes.workoutId
@@ -111,54 +108,89 @@ private struct WorkoutClock: View {
     }
 }
 
-private struct WorkoutLockScreenView: View {
-    let context: ActivityViewContext<WorkoutActivityAttributes>
+/// The lock screen presentation. It must fit the 160 pt a Live Activity gets (spec §7.12): the type is capped at
+/// xLarge (`LiveActivityLockScreen`), every line is one line, and while resting the workout line gives way to the timer.
+struct WorkoutLockScreen: View {
+    let attributes: WorkoutActivityAttributes
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
 
     var body: some View {
-        let state = context.state
-        let now = WorkoutActivityNow.make(state, isStale: context.isStale)
-        let workoutId = context.attributes.workoutId
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                ActivityEyebrow(context.attributes.workoutName)
-                Spacer()
-                if now.kind != .finished {
-                    Text("\(state.completedSets)/\(state.totalSets) sets ·")
-                        .font(.eddy(.caption)).activitySecondary()
-                    Text(context.attributes.startedAt, style: .timer)
-                        .font(.eddy(.caption)).activitySecondary()
-                        .frame(maxWidth: 64, alignment: .trailing)
+        LiveActivityLockScreen {
+            WorkoutLockScreenView(attributes: attributes, state: state, isStale: isStale)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+    }
+}
+
+private struct WorkoutLockScreenView: View {
+    let attributes: WorkoutActivityAttributes
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        let now = WorkoutActivityNow.make(state, isStale: isStale)
+        let workoutId = attributes.workoutId
+        let resting = now.kind == .rest || now.kind == .restPaused
+        VStack(alignment: .leading, spacing: 8) {
+            // The workout line; while resting the timer, its bar and the rest buttons take the room.
+            if !resting {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    ActivityEyebrow(attributes.workoutName)
+                    Spacer()
+                    if now.kind != .finished {
+                        Text("\(state.completedSets)/\(state.totalSets) sets ·")
+                            .font(.eddy(.caption)).activitySecondary().lineLimit(1)
+                        Text(attributes.startedAt, style: .timer)
+                            .font(.eddy(.caption)).activitySecondary().lineLimit(1)
+                            .frame(maxWidth: 64, alignment: .trailing)
+                    }
                 }
             }
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     ActivityEyebrow(now.eyebrow)
-                    if now.kind == .rest || now.kind == .restPaused {
-                        WorkoutClock(now: now, state: state).font(.eddy(.timer)).tracking(EddyTextStyle.timer.tracking)
+                    if resting {
+                        // `timer` at a lock-screen size: the 46 pt role would not leave room for the rest of it.
+                        WorkoutClock(now: now, state: state)
+                            .font(.eddyFixed(size: WorkoutLockScreen.timerSize, weight: .light))
+                            .tracking(WorkoutLockScreen.timerSize * EddyTextStyle.timer.trackingFraction)
+                            .lineLimit(1)
                     } else {
-                        Text(now.title).font(.eddy(.title)).lineLimit(1)
+                        Text(now.title).font(.eddy(.title)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     if let detail = now.detail {
-                        Text(detail).font(.eddy(.body)).lineLimit(2)
+                        Text(detail).font(.eddy(.body)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     if let footnote = now.footnote {
                         Text(footnote).font(.eddy(.caption)).activitySecondary().lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8)
-                WorkoutTickButton(now: now, workoutId: workoutId, side: 64)
+                // Skip set sits beside the tick; the rest buttons go on the bar's line.
+                if !resting && !now.secondary.isEmpty {
+                    WorkoutSecondaryButtons(now: now, workoutId: workoutId, height: 40)
+                }
+                WorkoutTickButton(now: now, workoutId: workoutId, side: 60)
             }
-            if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
-                RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
-            }
-            if !now.secondary.isEmpty {
-                HStack(spacing: 8) {
+            if resting {
+                HStack(alignment: .center, spacing: 8) {
+                    if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
+                        RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
+                    } else {
+                        Spacer()
+                    }
                     WorkoutSecondaryButtons(now: now, workoutId: workoutId, height: 32)
-                    Spacer()
                 }
             }
         }
     }
+}
+
+extension WorkoutLockScreen {
+    /// The rest countdown on the lock screen.
+    static let timerSize: CGFloat = 34
 }
 
 /// The one big tick: `CompleteSetIntent` for the set the activity shows, or `SkipIntent` (no set) to end the rest.

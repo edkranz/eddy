@@ -73,6 +73,7 @@ targets:
     scheme:
       testTargets:
         - EddyTests
+        - EddyWidgetsTests
         - EddyUITests
       gatherCoverageData: false
   EddyWidgets:
@@ -115,6 +116,23 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+  # Layout checks for the Live Activities: the widget extension's views compiled straight into a test bundle with no
+  # host app (an extension cannot host tests).
+  EddyWidgetsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: EddyWidgetsTests
+      - path: EddyWidgets
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "EddyWidgetsBundle.swift"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.eddy.app.widgets-tests
         GENERATE_INFOPLIST_FILE: YES
   EddyUITests:
     type: bundle.ui-testing

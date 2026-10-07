@@ -303,9 +303,18 @@ No Light weight below 20 pt. In Dark, text below 30 pt is Regular or heavier.
   - the finished state's static check becomes the green checked box (§7.3);
   - the rest countdown uses `timer`, with a linear `ink` progress bar instead of a ring;
   - no recovery colours.
-- **Check on a device:** the lock screen's rest layout (eyebrow, the 46 pt `timer`, a detail line, the progress bar and
-  the 32 pt secondary buttons, inside 16 pt padding) may exceed the 160 pt a Live Activity is allowed, especially at
-  large Dynamic Type sizes. Verify it before release and shrink the timer or drop a line if it is clipped.
+- **Fitting the 160 pt lock screen.** A lock screen Live Activity gets at most 160 pt; anything taller is cut off.
+  - The lock screen caps Dynamic Type at xLarge and pads 16 pt across, 12 pt down.
+  - Every line is one line (`lineLimit(1)`; the title and detail may shrink to 80%).
+  - Workout: the rest countdown is `timer` Light at a fixed 34 pt, not 46. While resting, the workout line
+    ("PUSH A · 10/18 sets · 12:04") is hidden, and `+30s` and Pause sit on the progress bar's line. Otherwise Skip set
+    (40 pt) sits beside the 60 pt tick.
+  - GTG: the status line sits under the eyebrow, beside the countdown. One program gets a 56 pt tick; two get 40 pt
+    ticks and the countdown in `headline`; three, or a finished day with two, go side by side in columns.
+  - `EddyWidgetsTests/LiveActivityLayoutTests` lays out the real views at 343 and 370 pt wide, from Large to AX5, and
+    fails above 160 pt. Measured at Large / xLarge (and above): workout ready 125 / 137, resting 141 / 146, finished
+    108 / 118; GTG with one program 125 / 128, two 142 / 157, three 144 / 156.
+  - Still check on a device: the system may add its own margins.
 
 ## 8. Body map
 

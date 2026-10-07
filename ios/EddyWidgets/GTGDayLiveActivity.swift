@@ -9,11 +9,8 @@ import WidgetKit
 struct GTGDayLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GTGDayAttributes.self) { context in
-            LiveActivityLockScreen {
-                GTGDayLockScreenView(now: GTGDayActivityNow.make(context.state, isStale: context.isStale),
-                                     timeZone: TimeZone(identifier: context.attributes.timezone) ?? .current)
-                    .padding(16)
-            }
+            GTGDayLockScreen(now: GTGDayActivityNow.make(context.state, isStale: context.isStale),
+                             timeZone: TimeZone(identifier: context.attributes.timezone) ?? .current)
         } dynamicIsland: { context in
             let now = GTGDayActivityNow.make(context.state, isStale: context.isStale)
             let timeZone = TimeZone(identifier: context.attributes.timezone) ?? .current
@@ -105,9 +102,10 @@ private struct GTGStatusLine: View {
 private struct GTGRows: View {
     let now: GTGDayActivityNow
     let tickSide: CGFloat
+    var spacing: CGFloat = 8
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(now.rows) { row in
                 HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -128,20 +126,73 @@ private struct GTGRows: View {
     }
 }
 
+/// The lock screen presentation, inside the 160 pt a Live Activity gets (spec §7.12): the status line sits under the
+/// eyebrow beside the countdown, two programs share the room with smaller ticks, and three (or a finished day's two)
+/// go side by side.
+struct GTGDayLockScreen: View {
+    let now: GTGDayActivityNow
+    let timeZone: TimeZone
+
+    var body: some View {
+        LiveActivityLockScreen {
+            GTGDayLockScreenView(now: now, timeZone: timeZone)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+    }
+}
+
 private struct GTGDayLockScreenView: View {
     let now: GTGDayActivityNow
     let timeZone: TimeZone
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                ActivityEyebrow("Grease the groove")
-                Spacer()
-                GTGCountdown(status: now.status).font(.eddy(.countdown))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ActivityEyebrow("Grease the groove")
+                    GTGStatusLine(status: now.status, timeZone: timeZone).lineLimit(1)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 4)
+                GTGCountdown(status: now.status)
+                    .font(now.rows.count > 1 ? .eddy(.headline, weight: .bold) : .eddy(.countdown))
+                    .lineLimit(1)
+                    .frame(maxWidth: 140, alignment: .trailing)
             }
-            GTGStatusLine(status: now.status, timeZone: timeZone)
-            // One program gets the big tick; more share the space.
-            GTGRows(now: now, tickSide: now.rows.count > 1 ? 48 : 60)
+            if now.rows.count > 2 || (now.rows.count > 1 && !now.showsTicks) {
+                GTGColumns(now: now, tickSide: 44)
+            } else {
+                // One program gets the big tick; two share the space.
+                GTGRows(now: now, tickSide: now.rows.count > 1 ? 40 : 56, spacing: 4)
+            }
+        }
+    }
+}
+
+/// Three programs side by side: name, progress and the tick in a column each.
+private struct GTGColumns: View {
+    let now: GTGDayActivityNow
+    let tickSide: CGFloat
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(now.rows) { row in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).font(.eddy(.headline)).lineLimit(1)
+                    Text(row.progress).font(.eddy(.caption)).activitySecondary().lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    if now.showsTicks {
+                        Button(intent: LogGTGSetIntent(programId: row.id)) {
+                            TickBlock(side: tickSide, caption: row.tickLabel)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Log \(row.tickLabel) \(row.name)")
+                        .padding(.top, 4)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 }

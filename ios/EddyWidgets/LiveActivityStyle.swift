@@ -22,6 +22,8 @@ struct LiveActivityLockScreen<Content: View>: View {
             .foregroundStyle(palette.ink)
             .tint(palette.ink)
             .font(.eddy(.body))
+            // A lock screen Live Activity gets at most 160 pt: past xLarge its lines would be cut off.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .activityBackgroundTint(palette.paper)
             .activitySystemActionForegroundColor(palette.ink)
     }
