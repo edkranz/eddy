@@ -130,7 +130,7 @@ describe('planned workout start_time and remind_before_min (MCP)', () => {
     }
     // The lock covers the time and reminder too (updatePlannedWorkout returns 409 for them).
     expect(tools.find((t) => t.name === 'update_planned_workout')!.description)
-      .toMatch(/locked: their status, date, doc, equipment profile, start_time and remind_before_min cannot change/);
+      .toMatch(/locked: their status, kind, date, doc, equipment profile, start_time and remind_before_min cannot change/);
   });
 });
 

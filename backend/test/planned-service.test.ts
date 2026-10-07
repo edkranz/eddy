@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CreatePlanInput, createPlannedWorkout, deletePlannedWorkout, getPlannedWorkout, listPlannedWorkouts, updatePlannedWorkout,
 } from '../src/plans/service';
+import type { TemplateDoc } from '../src/shared/template-doc';
 import { createTestUser } from './helpers';
 import { apiFetch, insertEquipmentProfile, planDoc, seedTestExercises, setUserSettings } from './m4-fixtures';
 
@@ -58,7 +59,7 @@ describe('planned workout service', () => {
     const { planned_workout: p } = await createPlannedWorkout(env.DB, userId, input(ex.bench), { createdBy: 'claude', now: NOW });
     const renamed = await updatePlannedWorkout(env.DB, userId, { id: p.id, name: 'Push B', doc: planDoc(ex.pushup, 2) }, NOW);
     expect(renamed.planned_workout.name).toBe('Push B');
-    expect(renamed.planned_workout.doc.blocks[0]!.items[0]!.exercise_id).toBe(ex.pushup);
+    expect((renamed.planned_workout.doc as TemplateDoc).blocks[0]!.items[0]!.exercise_id).toBe(ex.pushup);
     const skipped = await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'skipped' }, NOW);
     expect(skipped.planned_workout.status).toBe('skipped');
   });
