@@ -30,16 +30,20 @@ struct DonePlanPRLine: View {
                 .accessibilityIdentifier("planPR")
             }
         }
-        .task(id: planId) { load() }
+        .task(id: planId) { await load() }
     }
 
-    private func load() {
+    /// The records are worked out from every earlier workout of each exercise, so on a background context: this runs
+    /// each time Today appears.
+    private func load() async {
         let id: UUID? = planId
-        let workout = try? context.fetch(FetchDescriptor<Workout>(
+        var descriptor = FetchDescriptor<Workout>(
             predicate: #Predicate { $0.plannedWorkoutId == id && $0.endedAt != nil && $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first
-        guard let workout else { return }
-        let rows = (try? PRSummaryLoader.hits(workoutId: workout.id, store: HistoryStore(context: context))) ?? []
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        descriptor.fetchLimit = 1
+        guard let workoutId = (try? context.fetch(descriptor))?.first?.id else { return }
+        let rows = await PRSummaryLoader.hits(workoutId: workoutId, container: context.container)
+        guard !Task.isCancelled else { return }
         top = PRSummaryLoader.top(rows)
         others = max(0, rows.count - 1)
     }

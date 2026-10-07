@@ -294,4 +294,25 @@ final class PRTestEnvironment {
         app.discardActiveWorkout()
         #expect(app.achievements.toast == nil)
     }
+
+    /// Integration (perf's background paths × achievements): a set ticked from the lock screen's Live Activity adds its
+    /// PR notification before the intent returns (iOS may suspend the app right after); the push runs on afterwards.
+    @Test func aLockScreenTickAddsItsPRNotificationBeforeTheIntentReturns() async throws {
+        let center = FakeGTGCenter()
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: center)
+        app.achievements.environment.isAppActive = { false }
+        app.achievements.environment.canNotify = { true }
+        let routine = try #require(try app.context.fetch(FetchDescriptor<Routine>()).first { $0.name == UITestSeeder.routineName })
+        app.startWorkout(routine: routine)
+        let session = try #require(app.activeSession)
+        let set = try #require(session.sets(for: session.exercises[0]).first)
+        try session.update(set) { $0.weightKg = 62.5; $0.reps = 8 }   // seeded last time: 60 × 8
+
+        await app.completeSet(workoutId: session.workout.id.wireString, setId: set.id.uuidString)
+
+        #expect(set.isCompleted)
+        #expect(center.pending.map(\.identifier).contains(NotificationIdentifiers.personalRecord + set.id.wireString))
+        #expect(app.achievements.toast == nil)
+        app.discardActiveWorkout()
+    }
 }

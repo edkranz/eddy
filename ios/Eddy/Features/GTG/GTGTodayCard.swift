@@ -23,6 +23,8 @@ struct GTGTodayCard: View {
     @State private var ticks: [UUID: Int] = [:]
     /// The program whose tick just logged (the block shows it for a moment, and a second tap waits).
     @State private var justLogged: UUID?
+    /// The minute's schedule lookups, kept across redraws (`GTGTodayLookups`).
+    @State private var lookupMemo = RenderMemo<GTGTodayLookups.Key, GTGTodayLookups.Values>()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {
@@ -46,13 +48,19 @@ struct GTGTodayCard: View {
         let due = GTGStats.dueToday(snapshots, now: .now, timeZone: timeZone)
         let dueIds = Set(due.map(\.id))
         let input = model.gtgScheduleInput()
+        let inputVersion = model.gtgInputLoads   // bumped whenever the input is loaded again
         let sets = recent.map(\.snapshot)
         if !due.isEmpty {
             // The rows (today's counts, holds, pauses) move on once a minute; only the countdown and the "Next prompt"
             // time tick every second, so the section isn't rebuilt (and its animations restarted) every second.
             TimelineView(.periodic(from: .now, by: 60)) { minute in
-                let holds = input?.holds(now: minute.date) ?? []
-                let clock = GTGPromptClock(cached: input?.nextPrompt(now: minute.date, programIds: dueIds)) { date in
+                // Each lookup simulates up to 8 days of prompts: once per minute and input, not on every redraw.
+                let lookups = lookupMemo.value(for: GTGTodayLookups.Key(inputVersion: inputVersion, minute: minute.date,
+                                                                        programIds: dueIds, perProgram: due.count > 1)) {
+                    GTGTodayLookups.compute(input: input, now: minute.date, programIds: dueIds, perProgram: due.count > 1)
+                }
+                let holds = lookups.holds
+                let clock = GTGPromptClock(cached: lookups.next) { date in
                     input?.nextPrompt(now: date, programIds: dueIds)
                 }
                 EddySection("Grease the groove", content: {
@@ -63,7 +71,7 @@ struct GTGTodayCard: View {
                         let name = names[program.id] ?? program.exerciseId
                         if index > 0 { EddyRule(.dotted) }
                         row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
-                            holds: holds, input: input, showsNext: due.count > 1)
+                            holds: holds, next: lookups.nextByProgram[program.id], target: lookups.targets[program.id] ?? 0)
                         if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
                                                      repsPerSet: program.repsPerSet,
                                                      handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
@@ -118,10 +126,10 @@ struct GTGTodayCard: View {
 
     // MARK: A program
 
+    /// `next`: the program's own next prompt, when the card shows more than one program.
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
-                     holds: [GTGHold], input: GTGScheduleInput?, showsNext: Bool) -> some View {
+                     holds: [GTGHold], next: Date?, target: Int) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
-        let target = snapshot.map { GTGStats.dailyTarget($0, now: .now, timeZone: timeZone) } ?? 0
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         return HStack(alignment: .center, spacing: 14) {
             NavigationLink {
@@ -147,7 +155,7 @@ struct GTGTodayCard: View {
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
                         Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
                             .eddyText(.caption).foregroundStyle(.ink2)
-                    } else if showsNext, let next = input?.nextPrompt(now: .now, programIds: [program.id]) {
+                    } else if let next {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
                             .eddyText(.caption).foregroundStyle(.ink2)
                     }
@@ -231,11 +239,12 @@ struct GTGTodayCard: View {
 /// moment look up the one after it (once: the result is kept until it passes too), so the countdown never sits at 0:00
 /// waiting for the minute.
 final class GTGPromptClock {
+    // An Int first, never a Date: see `NotificationCoordinator.PendingReschedule` (Xcode 27 -O miscompile).
+    /// Schedule lookups made (tests check they are not repeated).
+    private(set) var resolves = 0
     let cached: Date?
     private let resolve: (Date) -> Date?
     private var resolved: (at: Date, prompt: Date?)?
-    /// Schedule lookups made (tests check they are not repeated).
-    private(set) var resolves = 0
 
     init(cached: Date?, resolve: @escaping (Date) -> Date?) {
         self.cached = cached
@@ -254,5 +263,36 @@ final class GTGPromptClock {
     /// Redraw at `start` and when the cached prompt passes; the section's minute view rebuilds the clock after that.
     func schedule(from start: Date) -> ExplicitTimelineSchedule<[Date]> {
         .explicit([start] + [cached].compactMap { $0 }.filter { $0 > start })
+    }
+}
+
+/// The Today GTG card's schedule lookups for one minute of one schedule input: the holds, the next prompt (the
+/// countdown) and, with several programs, each one's next prompt, plus each program's daily target. Every next-prompt
+/// lookup simulates up to 8 days of prompts; the card's body runs on every Today redraw, so they are worked out once
+/// per minute and input instead (`RenderMemo`).
+enum GTGTodayLookups {
+    struct Key: Equatable {
+        /// `AppModel.gtgInputLoads`: changes whenever the schedule input is loaded again.
+        let inputVersion: Int
+        let minute: Date
+        let programIds: Set<UUID>
+        let perProgram: Bool
+    }
+
+    struct Values {
+        var holds: [GTGHold] = []
+        var next: Date?
+        var nextByProgram: [UUID: Date] = [:]
+        var targets: [UUID: Int] = [:]
+    }
+
+    static func compute(input: GTGScheduleInput?, now: Date, programIds: Set<UUID>, perProgram: Bool) -> Values {
+        guard let input else { return Values() }
+        var values = Values(holds: input.holds(now: now), next: input.nextPrompt(now: now, programIds: programIds))
+        for program in input.programs where programIds.contains(program.id) {
+            values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
+            if perProgram { values.nextByProgram[program.id] = input.nextPrompt(now: now, programIds: [program.id]) }
+        }
+        return values
     }
 }

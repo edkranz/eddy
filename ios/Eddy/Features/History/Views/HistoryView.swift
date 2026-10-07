@@ -14,12 +14,10 @@ struct HistoryView: View {
     }
 
     /// `calendar` is built once per body and passed in: as a computed property it was rebuilt for every workout the
-    /// filter visited.
-    private func visible(_ calendar: Calendar) -> [Workout] {
-        if let selectedDay {
-            return workouts.filter { calendar.isDate($0.startedAt, inSameDayAs: selectedDay) }
-        }
-        return workouts.filter { calendar.isDate($0.startedAt, equalTo: month, toGranularity: .month) }
+    /// filter visited. `inMonth`: the shown month's workouts (a selected day is always in the shown month).
+    private func visible(_ inMonth: [Workout], _ calendar: Calendar) -> [Workout] {
+        guard let selectedDay else { return inMonth }
+        return inMonth.filter { calendar.isDate($0.startedAt, inSameDayAs: selectedDay) }
     }
 
     private func sectionTitle(_ calendar: Calendar) -> String {
@@ -31,7 +29,9 @@ struct HistoryView: View {
 
     var body: some View {
         let calendar = self.calendar
-        let shown = visible(calendar)
+        let range = HistoryIndex.monthRange(month, calendar: calendar)
+        let inMonth = workouts.filter { range.contains($0.startedAt) }   // date compares only
+        let shown = visible(inMonth, calendar)
         EddyTabStack {
             List {
                 EddyListSection {
@@ -43,7 +43,7 @@ struct HistoryView: View {
                 }
                 EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
-                                      workoutDays: HistoryIndex.dayKeys(workouts.map(\.startedAt), calendar: calendar),
+                                      workoutDays: HistoryIndex.dayKeys(inMonth.map(\.startedAt), calendar: calendar),
                                       calendar: calendar)
                 }
                 EddyListSection(sectionTitle(calendar)) {

@@ -176,7 +176,26 @@ final class NotificationCoordinator {
             .map { WorkoutReminderScheduler.notificationRequest(for: $0, timeZone: timeZone) }
         let diff = PendingRequestDiff.plan(pending: pendingRequests.filter { ours.contains($0.identifier) }, wanted: chosen)
         center.removePending(diff.remove)
+        center.removePending(Self.gtgRoomForReminders(pending: pendingRequests.filter { pending.contains($0.identifier) },
+                                                      removing: diff.remove, adding: diff.add))
         await PendingRequestDiff.addAll(diff.add, to: center)
+    }
+
+    /// GTG's prompts and hold notes are not counted against the reminders (the GTG step after them replaces them
+    /// against what is left), but until it runs they are still pending. A GTG-only reschedule that ran first sized
+    /// them without these reminders, so adding the reminders could pass the budget (63 of 60 in the Release run of
+    /// `overlappingReschedulesStayWithinTheBudget`). The ids of the latest-firing ones that make room; the GTG step
+    /// refills to its budget.
+    static func gtgRoomForReminders(pending: [UNNotificationRequest], removing: [String],
+                                    adding: [UNNotificationRequest]) -> [String] {
+        let removed = Set(removing)
+        let left = pending.filter { !removed.contains($0.identifier) }
+        let leftIds = Set(left.map(\.identifier))
+        let excess = left.count + adding.filter { !leftIds.contains($0.identifier) }.count - NotificationBudget.maxPendingTotal
+        guard excess > 0 else { return [] }
+        let gtg = left.filter { GTGNotificationService.isReplacedOnReschedule($0.identifier) }
+        return gtg.sorted { (PendingRequestDiff.fireDate($0) ?? .distantFuture) > (PendingRequestDiff.fireDate($1) ?? .distantFuture) }
+            .prefix(excess).map(\.identifier)
     }
 
     /// The ids among `ids` of live plans that are still `planned`.

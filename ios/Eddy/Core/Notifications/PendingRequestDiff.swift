@@ -40,6 +40,20 @@ enum PendingRequestDiff {
         }
     }
 
+    /// When a pending request fires: the instant its content names (a relative trigger counts from when it was added),
+    /// else its trigger's next date.
+    static func fireDate(_ request: UNNotificationRequest) -> Date? {
+        let info = request.content.userInfo
+        if let named = ((info[fireAtKey] ?? info[GTGNotificationContent.promptAtKey]) as? String).flatMap(ISO8601.date(from:)) {
+            return named
+        }
+        switch request.trigger {
+        case let calendar as UNCalendarNotificationTrigger: return calendar.nextTriggerDate()
+        case let interval as UNTimeIntervalNotificationTrigger: return interval.nextTriggerDate()
+        default: return nil
+        }
+    }
+
     private static func namesItsInstant(_ content: UNNotificationContent) -> Bool {
         content.userInfo[fireAtKey] != nil || content.userInfo[GTGNotificationContent.promptAtKey] != nil
     }

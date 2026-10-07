@@ -316,6 +316,14 @@ final class ScreenshotTour: XCTestCase {
             snap("live-keyboard")
             app.swipeDown()
         }
+        // A heavier set than any before: the PR toast over the top of the list, the rest card below.
+        if open(app.textFields["weight-0-1"].firstMatch) {
+            app.textFields["weight-0-1"].typeText("200")
+            if open(app.buttons["complete-0-1"].firstMatch), app.buttons["prToast"].waitForExistence(timeout: 3) {
+                let data = XCUIScreen.main.screenshot().pngRepresentation   // the toast goes after 2.5 s
+                try? data.write(to: directory.appending(path: "live-pr-toast\(suffix).png"))
+            }
+        }
         // Minimised: the resume bar above the tab bar, on another tab.
         if app.buttons["minimiseWorkout"].waitForExistence(timeout: 3) {
             app.buttons["minimiseWorkout"].tap()

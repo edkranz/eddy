@@ -14,6 +14,9 @@ struct RoutineEditorView: View {
     @State private var picking = false
     @State private var error: String?
     @State private var supersetTarget: SupersetTarget?
+    /// The entries' exercises (name, thumbnail, tracking), fetched once per change of the exercise list: the body runs
+    /// on every keystroke in a set field, and fetched one exercise per entry each time.
+    @State private var cardMemo = RenderMemo<[String], [String: ExerciseCard]>()
 
     struct SupersetTarget: Identifiable {
         let id: UUID
@@ -26,7 +29,13 @@ struct RoutineEditorView: View {
         _draft = State(initialValue: d)
     }
 
+    private var cards: [String: ExerciseCard] {
+        let ids = draft.entries.map(\.item.exerciseId)
+        return cardMemo.value(for: ids) { Exercise.cards(for: ids, in: context) }
+    }
+
     var body: some View {
+        let cards = self.cards
         NavigationStack {
             List {
                 EddyListSection {
@@ -46,7 +55,7 @@ struct RoutineEditorView: View {
                     Text("Plays timed and stretch items hands-free.")
                 }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
-                    entrySection(index: index, entry: entry)
+                    entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
                 }
                 EddyListSection {
                     Button("Add exercise", systemImage: "plus") { picking = true }
@@ -77,7 +86,8 @@ struct RoutineEditorView: View {
                     let block = draft.entries[index].block
                     SupersetPickerSheet(
                         candidates: draft.entries.filter { $0.id != target.id && $0.block == block }.map {
-                            .init(id: $0.id, name: name(of: $0.item.exerciseId), label: $0.item.superset)
+                            .init(id: $0.id, name: cards[$0.item.exerciseId]?.name ?? $0.item.exerciseId,
+                                  label: $0.item.superset)
                         },
                         selected: draft.supersetMembers(of: index)
                     ) { members in
@@ -88,20 +98,15 @@ struct RoutineEditorView: View {
         }
     }
 
-    private func name(of exerciseId: String) -> String {
-        (try? Exercise.find(id: exerciseId, in: context))?.name ?? exerciseId
-    }
-
     @ViewBuilder
-    private func entrySection(index: Int, entry: RoutineDraft.Entry) -> some View {
-        let exercise = try? Exercise.find(id: entry.item.exerciseId, in: context)
+    private func entrySection(index: Int, entry: RoutineDraft.Entry, exercise: ExerciseCard?) -> some View {
         let tracking = exercise?.tracking ?? .weightReps
         let label = entry.item.superset
         let continuesSuperset = label != nil && index > 0 && draft.entries[index - 1].item.superset == label
         EddyListSection {
             HStack {
                 ExerciseCardHeader(name: exercise?.name ?? entry.item.exerciseId,
-                                   thumbnail: ExerciseThumbnail.url(for: exercise?.media ?? []))
+                                   thumbnail: exercise?.thumbnail)
                 Spacer(minLength: 8)
                 Menu {
                     Picker("Block", selection: $draft.entries[index].block) {

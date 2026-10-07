@@ -10,6 +10,13 @@ struct NotificationSettingsView: View {
     @Environment(\.openURL) private var openURL
     @Query(filter: #Predicate<GTGProgram> { $0.deletedAt == nil }, sort: \GTGProgram.createdAt) private var programs: [GTGProgram]
     @AppStorage(NotificationDeviceSettings.deliverOnThisDeviceKey) private var deliverOnThisDevice = true
+    /// The programs' exercise names, fetched once per change of the program list: every stepper tap redraws the screen.
+    @State private var nameMemo = RenderMemo<[String], [String: String]>()
+
+    private var programNames: [String: String] {
+        let ids = programs.map(\.exerciseId)
+        return nameMemo.value(for: ids) { Exercise.names(for: ids, in: context) }
+    }
 
     /// The Settings row's trailing value.
     static func summary(prefs: NotificationPrefs, permission: NotificationSettingsSnapshot) -> String {
@@ -122,8 +129,9 @@ struct NotificationSettingsView: View {
         EddyListSection {
             Toggle("Prompts", isOn: bind(store, prefs, \.gtgEnabled))
             if prefs.gtgEnabled {
+                let names = programNames
                 ForEach(programs, id: \.id) { program in
-                    GTGProgramSettingsRow(program: program)
+                    GTGProgramSettingsRow(program: program, name: names[program.exerciseId] ?? program.exerciseId)
                 }
                 Toggle("Show today's progress", isOn: bind(store, prefs, \.gtgShowProgress))
                 Toggle("Lock-screen summary (Live Activity)", isOn: bind(store, prefs, \.gtgLiveActivity))
@@ -242,11 +250,12 @@ private struct PermissionBanner: View {
 /// One GTG program on the Notifications screen: its schedule, prompts a day and an active switch; opens the editor.
 private struct GTGProgramSettingsRow: View {
     let program: GTGProgram
+    /// The exercise's name (the screen looks every program's up in one fetch).
+    let name: String
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
 
     var body: some View {
-        let name = GTGExerciseNames.name(for: program.exerciseId, in: context)
         let draft = GTGProgramDraft(program: program)
         HStack {
             NavigationLink {

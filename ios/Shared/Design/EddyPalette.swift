@@ -167,6 +167,8 @@ struct EddyPalette: Equatable, Sendable {
     var cardPrint: Color { resolved(.cardPrint).color }
     /// The soft drop shadow (colour with its opacity).
     var cardShadow: Color { tokens.depth.shadow.color.opacity(tokens.depth.shadowOpacity) }
+    /// The stronger shadow of what floats over the page (the rest card, the PR toast).
+    var floatingShadow: Color { tokens.depth.shadow.color.opacity(min(1, tokens.depth.shadowOpacity * 3.5)) }
     var keyShadow: Color { tokens.depth.keyShadow.color }
     var keyEdge: Color { tokens.depth.keyEdge.color }
     var field: Color { tokens.depth.field.color }

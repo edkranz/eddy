@@ -111,6 +111,23 @@ import UserNotifications
         #expect(center.pending.count == NotificationBudget.maxPendingTotal)
     }
 
+    /// Finding (Release only, every run): the overlap above lets either job reach the queue first, and under -O the
+    /// direct GTG one did. GTG then filled the whole budget (no reminders pending yet), and the coordinator's reminder
+    /// step added its 4 before the GTG step after it trimmed the prompts: 63 pending. The same order, made explicit.
+    @Test func remindersAddedAfterAFullGTGScheduleStayWithinTheBudget() async throws {
+        let (coordinator, center, context) = try make()
+        try fill(context, center)
+        center.yieldOnAdd = true
+
+        await coordinator.gtg.reschedule(now: wednesdayNoon)
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal - 1)   // no reminders yet: 3 + 56 prompts
+        await coordinator.rescheduleAll(now: wednesdayNoon)
+
+        #expect(center.maxPending <= NotificationBudget.maxPendingTotal)
+        #expect(center.pending.count == NotificationBudget.maxPendingTotal)
+        #expect(center.pending.filter { NotificationCoordinator.isScheduledReminder($0.identifier) }.count == 4)
+    }
+
     /// TestFlight build 14 crashed at launch (an over-release inside `rescheduleAll`): the launch triggers (sign-in,
     /// activation with `skipIfRanWithin`, the data `onChange`s, a GTG log) overlap. Replays that burst many times, also
     /// while a recompute is running and right after one finished, so a Release + Address Sanitizer run catches it.

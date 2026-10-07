@@ -147,12 +147,20 @@ struct SwapExerciseView: View {
     @State private var search = ""
     /// Exercise id → times logged; the shared search ranks the user's own exercises higher.
     @State private var history: [String: Int] = [:]
+    /// The library as values (`ExerciseLibraryIndex`), and the last ranked search: the library screen's search, so a
+    /// keystroke ranks ~1,000 exercises once, off the main actor after a pause, instead of rebuilding and ranking them
+    /// on the main actor in every render.
+    @State private var library = ExerciseLibrarySnapshot()
+    @State private var ranked: (text: String, ids: [String])?
 
     var body: some View {
-        let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
-        let matching = ExerciseFilter.apply(ExerciseQuery(text: search), to: exercises, history: history)
-        let byId = Dictionary(matching.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let list = SwapList.make(suggested: items, matching: matching.map(\.id), current: exerciseId, searching: searching)
+        let shown = library.orBuilt(from: exercises)
+        let searching = !ExerciseSearch.tokens(search).isEmpty
+        // While the first ranking of a search runs, the previous one (or the whole library) stays.
+        let matching = searching ? ranked?.ids ?? shown.candidates.map(\.id) : shown.candidates.map(\.id)
+        let byId = shown.byId
+        let list = SwapList.make(suggested: items, matching: matching, current: exerciseId,
+                                 searching: searching && ranked != nil)
         NavigationStack {
             List {
                 if loading || !list.suggested.isEmpty {
@@ -174,7 +182,16 @@ struct SwapExerciseView: View {
                 }
             }
             .eddyList()
+            .background { ExerciseLibraryIndex(library: $library) }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
+            .task(id: ExerciseRanking.Key(query: ExerciseQuery(text: search), generation: library.generation,
+                                          historyCount: history.count)) {
+                if ExerciseSearch.tokens(search).isEmpty { ranked = nil; return }
+                let text = search
+                if let ids = await ExerciseRanking.rank(ExerciseQuery(text: text), in: library.candidates, history: history) {
+                    ranked = (text, ids)
+                }
+            }
             .navigationTitle("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }

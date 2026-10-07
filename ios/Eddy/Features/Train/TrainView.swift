@@ -213,12 +213,14 @@ struct RoutineDetailView: View {
                     }
                     .padding(.vertical, 6)
                 }
+                let cards = Exercise.cards(for: routine.doc.allItems.map(\.exerciseId), in: context)   // one fetch
                 ForEach(routine.doc.blocks, id: \.kind) { block in
                     EddyListSection(block.kind.title) {
                         ForEach(block.items) { item in
-                            PlanExerciseRow(item: item, name: item.exerciseId, formatter: app.formatter,
+                            PlanExerciseRow(item: item, name: cards[item.exerciseId]?.name ?? item.exerciseId,
+                                            formatter: app.formatter,
                                             lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []),
-                                            showsChevron: false)
+                                            thumbnail: cards[item.exerciseId]?.thumbnail, showsChevron: false)
                         }
                     }
                 }

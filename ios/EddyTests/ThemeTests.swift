@@ -359,6 +359,33 @@ struct DesignComponentTests {
         #expect(RestTimerBar.progress(remaining: 10, total: 0) == 0)
     }
 
+    /// Perf: the rest card draws a fixed countdown range that the system counts down, so its body runs only when the
+    /// rest changes. Read a second apart, a running rest gives the same end and the same bar; a paused one is frozen.
+    @Test func restCardClockIsFixedUntilTheRestChanges() throws {
+        let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+        var state = RestTimerState()
+        #expect(RestTimerBar.Clock(state, now: t0) == nil)
+        state.start(seconds: 90, now: t0)
+        let a = try #require(RestTimerBar.Clock(state, now: t0.addingTimeInterval(6)))
+        let b = try #require(RestTimerBar.Clock(state, now: t0.addingTimeInterval(7)))
+        #expect(a.range.upperBound == t0.addingTimeInterval(90))
+        #expect(b.range.upperBound == a.range.upperBound)
+        #expect(a.fullRange == t0...t0.addingTimeInterval(90))
+        #expect(b.fullRange == a.fullRange)
+        #expect(!a.paused && a.total == 90)
+
+        state.adjust(by: 15, now: t0.addingTimeInterval(7))   // +15: the bar's start stays where the rest began
+        let adjusted = try #require(RestTimerBar.Clock(state, now: t0.addingTimeInterval(8)))
+        #expect(adjusted.fullRange == t0...t0.addingTimeInterval(105))
+
+        state.pause(now: t0.addingTimeInterval(10))
+        let paused = try #require(RestTimerBar.Clock(state, now: t0.addingTimeInterval(30)))
+        #expect(paused.paused)
+        #expect(paused.remaining == 95)
+        #expect(RestTimerBar.Clock(state, now: t0.addingTimeInterval(500))?.remaining == 95)
+        #expect(RestTimerBar.Clock(RestTimerState.idle, now: t0) == nil)
+    }
+
     @Test func clocksAreZeroPadded() {
         #expect(RestTimerBar.clock(84) == "01:24")
         #expect(RestTimerBar.clock(0) == "00:00")

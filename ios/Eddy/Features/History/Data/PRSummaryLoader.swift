@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 struct PRHitRow: Identifiable, Sendable, Equatable {
     let id: String
@@ -8,8 +9,14 @@ struct PRHitRow: Identifiable, Sendable, Equatable {
     var kind: AchievementKind = .heaviestWeight
 }
 
-@MainActor
 enum PRSummaryLoader {
+    /// `hits` on a background context (Today's done plan, read each time Today appears): the main actor only waits.
+    static func hits(workoutId: UUID, container: ModelContainer) async -> [PRHitRow] {
+        await Task.detached(priority: .utility) {
+            (try? hits(workoutId: workoutId, store: HistoryStore(context: ModelContext(container)))) ?? []
+        }.value
+    }
+
     /// The records `workoutId` set against earlier workouts: History's set records (`PRDetector`), then the workout
     /// totals the live toasts also celebrate (`LivePRDetector.sessionRecords`).
     static func hits(workoutId: UUID, store: HistoryStore) throws -> [PRHitRow] {

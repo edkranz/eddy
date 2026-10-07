@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The minimised live workout, above the tab bar on every tab: the name, the workout clock and, while resting, the
-/// rest countdown. Tapping it brings the workout back full screen. Paper under a 1 pt ink rule, like the rest panel.
+/// rest countdown. Tapping it brings the workout back full screen. On the tab bar's sheet (Ledger depth), so the two read
+/// as one bar.
 /// Both clocks are system-drawn timer texts: nothing here redraws once a second.
 struct WorkoutResumeBar: View {
     let name: String
@@ -31,8 +32,7 @@ struct WorkoutResumeBar: View {
             .padding(.horizontal, EddyLayout.gutter)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: EddyLayout.minTap)
-            .background(palette.paper)
-            .overlay(alignment: .top) { EddyRule(.frame) }
+            .background { EddyBarSurface(edge: .top) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -43,10 +43,9 @@ struct WorkoutResumeBar: View {
         .accessibilityIdentifier("resumeWorkout")
     }
 
-    /// The rest countdown while one runs (counted down by the system), or the frozen time left while paused.
+    /// The rest countdown while one runs (counted down by the system), or the frozen time left while paused: the rest
+    /// card's, so both read "01:24".
     private var restText: Text? {
-        if rest.isPaused { return Text(RestTimerBar.clock(rest.remaining(at: .now))) }
-        guard let endsAt = rest.endsAt, endsAt > .now else { return nil }
-        return Text(timerInterval: Date.now...endsAt, countsDown: true)
+        RestTimerBar.Clock(rest, now: .now)?.countdown
     }
 }

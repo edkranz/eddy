@@ -68,6 +68,17 @@ final class Exercise {
         return Dictionary(rows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// What a row of exercises shows for each of `ids` (name, thumbnail, tracking), in one fetch: a routine's or a plan's
+    /// rows, instead of one `find` per row per render. Missing ids are absent.
+    static func cards(for ids: some Sequence<String>, in context: ModelContext) -> [String: ExerciseCard] {
+        let list = Array(Set(ids))
+        guard !list.isEmpty else { return [:] }
+        let rows = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { list.contains($0.id) }))) ?? []
+        return Dictionary(rows.map { ($0.id, ExerciseCard(name: $0.name, thumbnail: ExerciseThumbnail.url(for: $0.media),
+                                                          tracking: $0.tracking)) },
+                          uniquingKeysWith: { first, _ in first })
+    }
+
     /// Copies every non-sync column from a wire row.
     /// Tolerant decoding: JSON columns may arrive as JSON values or JSON strings, and
     /// `instructions` may be a string or an array of strings.
@@ -165,4 +176,11 @@ extension Exercise: SyncRecord {
     static func rows(syncIds: [String], in context: ModelContext) throws -> [Exercise] {
         try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { syncIds.contains($0.id) }))
     }
+}
+
+/// An exercise as a list row shows it (`Exercise.cards`): a value, so a view can keep it across redraws.
+struct ExerciseCard: Equatable {
+    var name: String
+    var thumbnail: URL?
+    var tracking: TrackingType
 }
