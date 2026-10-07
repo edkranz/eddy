@@ -36,27 +36,31 @@ function addDays(date: string, n: number): string {
 }
 
 /**
- * Planned sessions from `fromDate` up to the day before `beforeDate`. Keeps one variant per variant_group per day.
- * A started or done plan is left out: its logged sets are already in the history. Each is placed at its own
- * start_time, else at `fallbackTime` (preferred_training_time).
+ * Planned sessions from `fromDate` to `toDate` (inclusive). Keeps one variant per variant_group per day, and leaves out
+ * the candidate (`excludeId`) and its alternatives (its variant_group on its date). A started or done plan is left out:
+ * its logged sets are already in the history. Each is placed at its own start_time, else at `fallbackTime`
+ * (preferred_training_time); the caller keeps those before or after the candidate, so same-day plans count too.
  */
-async function earlierSessions(
-  db: D1Database, userId: string, fromDate: string, beforeDate: string, excludeId: string | undefined,
+async function plannedSessions(
+  db: D1Database, userId: string, fromDate: string, toDate: string,
+  candidate: { date: string; excludeId: string | undefined; variantGroup: string | null },
   fallbackTime: string, timezone: string, now: number,
 ): Promise<ProjectedPlan[]> {
-  if (beforeDate <= fromDate) return [];
+  if (toDate < fromDate) return [];
   const { results } = await db
     .prepare(`SELECT * FROM planned_workouts WHERE user_id = ? AND deleted_at IS NULL AND status = 'planned'
-              AND date >= ? AND date < ? ORDER BY date, created_at`)
-    .bind(userId, fromDate, beforeDate)
+              AND date >= ? AND date <= ? ORDER BY date, created_at`)
+    .bind(userId, fromDate, toDate)
     .all<Record<string, unknown>>();
   const seen = new Set<string>();
   const out: ProjectedPlan[] = [];
   for (const raw of results) {
     const row = decodeRow(SYNC_TABLES.planned_workouts!, raw);
     const id = row.id as string;
-    if (id === excludeId) continue;
-    const key = `${row.date as string}|${(row.variant_group as string | null) ?? id}`;
+    const group = (row.variant_group as string | null) ?? null;
+    if (id === candidate.excludeId) continue;
+    if (candidate.variantGroup !== null && group === candidate.variantGroup && row.date === candidate.date) continue;
+    const key = `${row.date as string}|${group ?? id}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const time = typeof row.start_time === 'string' && isHhMm(row.start_time) ? row.start_time : fallbackTime;
@@ -71,13 +75,13 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
   const settings = await loadPlanSettings(db, userId);
   const at = Math.max(planStartEpoch(args.date, args.startTime ?? settings.preferredTrainingTime, settings.timezone), now);
   const today = localDate(new Date(now).toISOString(), settings.timezone);
-  const earlierPlans = (
-    await earlierSessions(db, userId, today, args.date, args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
-  ).filter((p) => p.at < at);
-  // M5 straight_arm_spacing looks 48 h ahead too: sessions on the next two days (never fatigue-projected).
-  const laterPlans = (
-    await earlierSessions(db, userId, addDays(args.date, 1), addDays(args.date, 3), args.excludePlanId, settings.preferredTrainingTime, settings.timezone, now)
-  ).filter((p) => p.at > at);
+  const candidate = { date: args.date, excludeId: args.excludePlanId, variantGroup: args.variantGroup ?? null };
+  const sessions = (from: string, to: string) =>
+    plannedSessions(db, userId, from, to, candidate, settings.preferredTrainingTime, settings.timezone, now);
+  // Notifications §6.5: plans on the candidate's own date count too, on whichever side of its start they fall.
+  const earlierPlans = (await sessions(today, args.date)).filter((p) => p.at < at);
+  // M5 straight_arm_spacing looks 48 h ahead too: later sessions that day and on the next two (never fatigue-projected).
+  const laterPlans = (await sessions(args.date, addDays(args.date, 2))).filter((p) => p.at > at);
   // M6 interference compares the candidate with planned sessions from the day before to the day after.
   const otherPlanned = await loadOtherPlanned(db, userId, args.date, {
     excludeId: args.excludePlanId ?? null, variantGroup: args.variantGroup ?? null, now,

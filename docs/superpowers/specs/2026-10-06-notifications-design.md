@@ -585,7 +585,10 @@ Server validation runs only inside existing requests: it adds no server-initiate
 on it.
 
 - Wherever validation places a session, a plan's own `start_time` replaces `preferred_training_time` when set:
-  - `validation-service.ts:68` (the candidate plan) and `earlierSessions`;
+  - `validation-service.ts` (the candidate plan) and `plannedSessions`. With per-plan times, the earlier sessions
+    (fatigue projection) run from today to the candidate's date and the later ones (straight-arm spacing) from its
+    date to two days after; each keeps only the sessions before or after the candidate's start, so two plans on one
+    day see each other. The candidate itself and its alternatives (its `variant_group` on its date) are left out;
   - `other-planned.ts:45`;
   - `gtg/repo.ts` `listUpcomingPlannedSessions`, which feeds `TrainingState.gtg[].warning`.
 - `preferred_training_time` stays the fallback **for validation only**. Recovery warnings and the stored
