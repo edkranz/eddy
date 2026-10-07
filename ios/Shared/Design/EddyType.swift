@@ -180,13 +180,18 @@ extension Font {
 }
 
 extension UIFont {
-    /// A Grey Ledger role for UIKit (navigation bars, segmented controls), scaled with Dynamic Type. Falls back to the
-    /// system font when the face is missing.
-    static func eddy(_ style: EddyTextStyle, weight: EddyWeight? = nil) -> UIFont {
+    /// A Grey Ledger role for UIKit (navigation bars, segmented controls), scaled with Dynamic Type: for `typeSize`, or
+    /// the app's current text size when nil, and no larger than `maximumPointSize`. Falls back to the system font when
+    /// the face is missing.
+    static func eddy(_ style: EddyTextStyle, weight: EddyWeight? = nil, maximumPointSize: CGFloat? = nil,
+                     typeSize: DynamicTypeSize? = nil) -> UIFont {
         let face = weight ?? style.weight
         let base = UIFont(name: face.postScriptName, size: style.size)
             ?? .systemFont(ofSize: style.size, weight: face.uiWeight)
-        return UIFontMetrics(forTextStyle: style.uiTextStyle).scaledFont(for: base)
+        let traits = typeSize.map { UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0)) }
+        // 0 means no maximum.
+        return UIFontMetrics(forTextStyle: style.uiTextStyle)
+            .scaledFont(for: base, maximumPointSize: maximumPointSize ?? 0, compatibleWith: traits)
     }
 }
 

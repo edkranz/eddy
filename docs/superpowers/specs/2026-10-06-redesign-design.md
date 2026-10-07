@@ -61,8 +61,9 @@ this iPhone's widget extension through the App Group, so the Live Activities dra
   from `@Environment(\.colorScheme)`.
 - The root also applies `.preferredColorScheme(...)` from the table above and `.tint(palette.ink)`.
 - `AccentColor.colorset` is set to Book's ink (Any) and Dark's ink (Dark) as a fallback for anything outside the environment.
-- UIKit appearances (navigation bar titles, segmented control, and the tab bar if it stays system) are re-applied
-  whenever the palette changes.
+- UIKit appearances (navigation bar titles, bar buttons, toolbars and the segmented control) are re-applied whenever
+  the palette or the Dynamic Type size changes, to new bars and to the bars already on screen. Their fonts scale with
+  Dynamic Type up to a cap: inline title 22 pt, large title 40 pt, bar buttons 22 pt, segments 17 pt.
 
 ## 3. Tokens
 
