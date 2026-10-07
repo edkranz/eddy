@@ -22,6 +22,8 @@ struct LiveWorkoutView: View {
     @State private var supersetTarget: WorkoutExercise?
     @Environment(\.eddyPalette) private var palette
     @Environment(\.scenePhase) private var scenePhase
+    /// Skill-step badges for every exercise from one set of queries (was 3 queries per exercise).
+    var skillBadges = SkillStepBadges()   // internal: a private one would make the memberwise init private
 
     struct ExercisePageTarget: Identifiable {
         let id: String
@@ -48,7 +50,8 @@ struct LiveWorkoutView: View {
         let exercises = session.exercises
         let current = currentSetId(exercises)
         // Read once per body, not once per row.
-        let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands)
+        let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands,
+                               skillBadges: skillBadges.byExercise)
         return NavigationStack {
             List {
                 ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
@@ -200,7 +203,7 @@ struct LiveWorkoutView: View {
                 Group {
                     NextTargetHint(exerciseId: wex.exerciseId, units: rows.formatter)
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
-                    SkillStepBadgeView(exerciseId: wex.exerciseId)
+                    SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])
                     if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }
                 }
                 .padding(.leading, 56)
@@ -289,6 +292,7 @@ struct LiveWorkoutView: View {
         let formatter: UnitFormatter
         let showRIR: Bool
         let bands: [BandSpec]
+        let skillBadges: [String: SkillStepBadgeInfo]
     }
 
     /// Position of the set among sets of the same kind (warm-ups vs everything else).
