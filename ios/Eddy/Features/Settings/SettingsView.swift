@@ -22,10 +22,11 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            if let userId = app.auth.userId, let settings = try? UserSettings.current(userId: userId, in: context) {
+            if let userId = app.auth.userId, let settings = app.settings {
                 form(SettingsStore(context: context, userId: userId), settings)
             } else {
-                ProgressView()
+                // The row is created at sign-in; this only covers a store wiped meanwhile.
+                ProgressView().task { app.ensureSettingsRow() }
             }
         }
     }

@@ -5,6 +5,7 @@ import SwiftData
 /// otherwise a custom exercise that syncs like any user row.
 @Model
 final class Exercise {
+    #Index<Exercise>([\.needsSync])
     @Attribute(.unique) var id: String
     var userId: String?
     var name: String
@@ -28,7 +29,7 @@ final class Exercise {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: String, userId: String? = nil, name: String, source: String = "custom",
          category: ExerciseCategory = .strength, equipment: [String] = [],
@@ -57,6 +58,14 @@ final class Exercise {
         var d = FetchDescriptor<Exercise>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1
         return try context.fetch(d).first
+    }
+
+    /// Names for `ids` in one fetch (a list of plans or routines, instead of one `find` per item). Missing ids are absent.
+    static func names(for ids: some Sequence<String>, in context: ModelContext) -> [String: String] {
+        let list = Array(Set(ids))
+        guard !list.isEmpty else { return [:] }
+        let rows = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { list.contains($0.id) }))) ?? []
+        return Dictionary(rows.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Copies every non-sync column from a wire row.
@@ -137,7 +146,7 @@ extension Exercise: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireString("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let ex = existing ?? {
             let ex = Exercise(id: id, name: id)
@@ -150,5 +159,10 @@ extension Exercise: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [Exercise] {
         try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [Exercise] {
+        try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { syncIds.contains($0.id) }))
     }
 }

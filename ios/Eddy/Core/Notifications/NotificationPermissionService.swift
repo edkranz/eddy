@@ -57,8 +57,22 @@ final class NotificationPermissionService {
         self.clock = clock
     }
 
-    /// Re-reads iOS's settings; on scene activation and after a request.
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
+
+    /// Re-reads iOS's settings; on scene activation and after a request. A call while a read is in flight joins it
+    /// (launch triggers it from sign-in and activation at once).
     func refresh() async {
+        if let refreshing {
+            await refreshing.value
+            return
+        }
+        let task = Task { @MainActor in await self.read() }
+        refreshing = task
+        await task.value
+        refreshing = nil
+    }
+
+    private func read() async {
         let next = await center.settingsSnapshot()
         let activities = readsActivities ? ActivityAuthorizationInfo().areActivitiesEnabled : true
         let changed = next != snapshot || activities != liveActivitiesEnabled
@@ -82,7 +96,7 @@ final class NotificationPermissionService {
     func request() async -> Bool {
         pendingExplanation = nil
         let granted = await center.requestAuthorization()
-        await refresh()
+        await read()   // not an in-flight read from before the answer
         return granted
     }
 

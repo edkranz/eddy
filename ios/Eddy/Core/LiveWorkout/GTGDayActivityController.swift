@@ -8,6 +8,8 @@ import Foundation
 final class GTGDayActivityController {
     private(set) var activityId: String?
     private var date: String?
+    /// What the activity shows (requested or last updated): an equal state is not sent again.
+    private var lastSent: GTGDayAttributes.ContentState?
     /// The last queued ActivityKit call; each waits for the one before, so they reach iOS in order.
     private var queue: Task<Void, Never>?
     var isEnabled: @MainActor () -> Bool = { ActivityAuthorizationInfo().areActivitiesEnabled }
@@ -68,6 +70,7 @@ final class GTGDayActivityController {
             state.nextPromptAt = nil
             activityId = nil
             date = nil
+            lastSent = nil
             let content = ActivityContent(state: state, staleDate: nil)
             enqueue { client in await client.end(id, content, .default) }
             return
@@ -76,10 +79,13 @@ final class GTGDayActivityController {
         // into "Prompt due" until the next update.
         let content = ActivityContent(state: state, staleDate: state.heldUntil ?? state.nextPromptAt)
         if let id = activityId {
+            guard state != lastSent else { return }
+            lastSent = state
             enqueue { client in await client.update(id, content) }
         } else if canStart, now >= window.start, isEnabled() {
             activityId = try? client.request(GTGDayAttributes(date: today, timezone: input.timeZone.identifier), content)
             date = activityId == nil ? nil : today
+            lastSent = activityId == nil ? nil : state
         }
     }
 
@@ -88,6 +94,7 @@ final class GTGDayActivityController {
     func reconcile(today: String) {
         let live = client.activities().filter(\.isLive)
         let keep = live.last { $0.attributes.date == today }?.id
+        if keep != activityId { lastSent = nil }
         activityId = keep
         date = keep == nil ? nil : today
         let ending = live.map(\.id).filter { $0 != keep }
@@ -102,6 +109,7 @@ final class GTGDayActivityController {
         guard activityId != nil || !ids.isEmpty else { return }
         activityId = nil
         date = nil
+        lastSent = nil
         enqueue { client in for id in ids { await client.end(id, nil, .immediate) } }
     }
 
@@ -110,6 +118,7 @@ final class GTGDayActivityController {
         guard let id = activityId, !client.activities().contains(where: { $0.id == id && $0.isLive }) else { return }
         activityId = nil
         date = nil
+        lastSent = nil
     }
 
     /// Waits for the queued ActivityKit calls.

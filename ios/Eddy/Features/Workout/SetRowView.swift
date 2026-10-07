@@ -185,7 +185,7 @@ struct SetRowView: View {
         case .distanceDuration:
             NumericField(placeholder: formatter.system == .metric ? "km" : "mi",
                          initial: set.distanceM.map { UnitFormatter.trim($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
-                edit { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
+                stage { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
             }
             .setColumn(SetTable.field)
             .accessibilityIdentifier("distance-\(idSuffix)")
@@ -199,7 +199,7 @@ struct SetRowView: View {
         NumericField(placeholder: Self.weightPlaceholder(previousKg: previous?[keyPath: snapshotPath(kp)], formatter: formatter,
                                                          dumbbellTotal: dumbbellTotal && kp == \WorkoutSet.weightKg),
                      initial: formatter.inputString(kg: set[keyPath: kp])) { text in
-            edit { $0[keyPath: kp] = NumericField.parse(text).map(formatter.kg(fromInput:)) }
+            stage { $0[keyPath: kp] = NumericField.parse(text).map(formatter.kg(fromInput:)) }
         }
         .accessibilityIdentifier("\(id)-\(idSuffix)")
     }
@@ -209,14 +209,14 @@ struct SetRowView: View {
             ?? set.targetRepsMax.map { max in set.targetRepsMin.map { "\($0)-\(max)" } ?? "\(max)" }
             ?? "reps"
         return NumericField(placeholder: placeholder, initial: set.reps.map(String.init) ?? "", keyboard: .numberPad) { text in
-            edit { $0.reps = NumericField.parse(text).map { Int($0) } }
+            stage { $0.reps = NumericField.parse(text).map { Int($0) } }
         }
         .accessibilityIdentifier("reps-\(idSuffix)")
     }
 
     private func secondsInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String, placeholder: String) -> some View {
         NumericField(placeholder: placeholder, initial: set[keyPath: kp].map { UnitFormatter.trim($0) } ?? "", keyboard: .numberPad) { text in
-            edit { $0[keyPath: kp] = NumericField.parse(text) }
+            stage { $0[keyPath: kp] = NumericField.parse(text) }
         }
         .accessibilityIdentifier("\(id)-\(idSuffix)")
     }
@@ -302,6 +302,11 @@ struct SetRowView: View {
 
     private func edit(_ change: (WorkoutSet) -> Void) {
         try? session.update(set, change)
+    }
+
+    /// A keystroke in one of the row's fields: staged, saved after a pause (`WorkoutSession.stage`).
+    private func stage(_ change: (WorkoutSet) -> Void) {
+        session.stage(set, change)
     }
 
     private func snapshotPath(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>) -> KeyPath<SetSnapshot, Double?> {

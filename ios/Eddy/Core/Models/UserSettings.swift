@@ -4,6 +4,7 @@ import SwiftData
 /// Table `user_settings`. One row per user; `id == user_id`.
 @Model
 final class UserSettings {
+    #Index<UserSettings>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var units: String
     var timezone: String
@@ -34,7 +35,7 @@ final class UserSettings {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     /// Matches the server column default (backend/migrations/0012_dumbbell_increment.sql).
     static let defaultDumbbellIncrementKg: Double = 2
@@ -134,7 +135,7 @@ extension UserSettings: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let s = existing ?? {
             let s = UserSettings(id: id)
@@ -178,5 +179,11 @@ extension UserSettings: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [UserSettings] {
         try context.fetch(FetchDescriptor<UserSettings>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [UserSettings] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<UserSettings>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

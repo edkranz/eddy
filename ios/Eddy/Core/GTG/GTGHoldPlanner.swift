@@ -146,6 +146,8 @@ enum GTGHoldPlanner {
             content.body = "\(first.planName) at \(first.startsAt.formatted(style)) trains your \(muscles). Prompts resume after it."
             content.threadIdentifier = GTGNotificationContent.threadID
             content.interruptionLevel = .passive
+            // Names its instant, so a reschedule can keep it pending when nothing changed (`PendingRequestDiff`).
+            content.userInfo = [PendingRequestDiff.fireAtKey: ISO8601.string(from: first.interval.start)]
             let trigger = GTGNotificationContent.trigger(at: first.interval.start, now: now)
             return (first.interval.start, UNNotificationRequest(identifier: NotificationIdentifiers.gtgHold + first.planId.wireString,
                                                                 content: content, trigger: trigger))

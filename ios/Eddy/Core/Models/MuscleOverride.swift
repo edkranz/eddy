@@ -5,6 +5,7 @@ import SwiftData
 /// The server validates and resolves overrides (engine/params.ts `resolveMuscleParams`); the app never computes recovery.
 @Model
 final class MuscleOverride {
+    #Index<MuscleOverride>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var muscleId: String
     var tauH: Double?
@@ -15,7 +16,7 @@ final class MuscleOverride {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), muscleId: String, tauH: Double? = nil, capacityC: Double? = nil,
          weeklyTargetMin: Double? = nil, weeklyTargetMax: Double? = nil, now: Date = .now) {
@@ -57,7 +58,7 @@ extension MuscleOverride: SyncRecord {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
         let muscleId = try row.requireString("muscle_id")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let o = existing ?? {
             let o = MuscleOverride(id: id, muscleId: muscleId)
@@ -74,5 +75,11 @@ extension MuscleOverride: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [MuscleOverride] {
         try context.fetch(FetchDescriptor<MuscleOverride>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [MuscleOverride] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<MuscleOverride>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored let gtgDayActivity = GTGDayActivityController()
     /// Last time's sets per exercise for the Live Activity's "Last:" line (filled as the live workout loads them).
     @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
+    /// How many times the workout activity's state was built (tests check a burst builds it once).
+    @ObservationIgnored var workoutActivityBuilds = 0
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
 
@@ -54,6 +56,15 @@ final class AppModel {
     nonisolated static let lastSyncedAtKey = "eddy.sync.lastSyncedAt"
 
     var context: ModelContext { container.mainContext }
+
+    /// The settings row as values (`AppModel+Settings`): rebuilt when the row is saved or the account changes.
+    var settingsSnapshot = SettingsSnapshot()
+    /// How many times the snapshot was rebuilt (tests check reads do not fetch).
+    @ObservationIgnored var settingsFetches = 0
+    @ObservationIgnored var settingsObserver: (any NSObjectProtocol)?
+    /// `gtgScheduleInput()`'s cache, and how many times it loaded (tests).
+    @ObservationIgnored var gtgInputCache: GTGInputCache?
+    @ObservationIgnored var gtgInputLoads = 0
 
     /// The app's one model. Created at launch by `EddyApp` (also when iOS launches the app in the background for a
     /// Live Activity button or a notification action), so the intents and the delegate can reach it.
@@ -144,6 +155,9 @@ final class AppModel {
         } else {
             _ = try? reference.loadBundledIfNeeded()
         }
+        ensureSettingsRow()
+        reloadSettings()
+        observeSettings()
         activeSession = try? WorkoutSession.resume(in: context)
 
         health = HealthSyncCoordinator(
@@ -160,7 +174,7 @@ final class AppModel {
         systemPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
-        notifications.onRescheduled = { [weak self] in self?.refreshGTGDayActivity() }
+        notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
         if !uiTesting {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
@@ -175,55 +189,75 @@ final class AppModel {
 
     // MARK: - Lifecycle
 
-    /// Called when signed in and whenever the app becomes active.
-    func refresh(afterLocalChange: Bool = false) async {
+    @ObservationIgnored private var refreshInFlight: Task<Void, Never>?
+    /// When a refresh last completed (successfully or not), and for which account.
+    @ObservationIgnored private(set) var lastRefresh: (at: Date, userId: UUID)?
+    /// Refreshes run (tests check launch's triggers share one).
+    @ObservationIgnored private(set) var refreshesRun = 0
+    /// A plain refresh this soon after the last one stands down: launch calls it from sign-in, activation and the Health
+    /// import within a second.
+    static let refreshDebounce: TimeInterval = 10
+
+    /// Called when signed in and whenever the app becomes active. A plain call joins a refresh in flight, or stands down
+    /// when one finished within `refreshDebounce`; `force` (pull to refresh, Sync now) skips only the latter. A call
+    /// `afterLocalChange` always runs: the sync engine queues its follow-up push.
+    func refresh(afterLocalChange: Bool = false, force: Bool = false) async {
+        guard auth.userId != nil, syncEngine != nil else { return }
+        if !afterLocalChange {
+            if let refreshInFlight {
+                await refreshInFlight.value
+                return
+            }
+            if !force, let last = lastRefresh, last.userId == auth.userId,
+               Date.now.timeIntervalSince(last.at) < Self.refreshDebounce { return }
+            let task = Task { @MainActor in await self.performRefresh(afterLocalChange: false) }
+            refreshInFlight = task
+            await task.value
+            refreshInFlight = nil
+        } else {
+            await performRefresh(afterLocalChange: true)
+        }
+    }
+
+    private func performRefresh(afterLocalChange: Bool) async {
         guard let userId = auth.userId, let syncEngine else { return }
+        refreshesRun += 1
+        defer { lastRefresh = (.now, userId) }
+        activeSession?.flushPendingEdits()   // typing waiting for its save goes into this run's store
         await claimStore(for: userId)
+        ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
         do {
-            try await reference.refresh()
-            // Photos added offline upload here too, not only while the photos screen is open.
+            // The reference delta does not depend on the sync: fetched alongside the photo upload and the sync.
+            async let referenceRefreshed = reference.refresh()
+            // Photos added offline upload here too, not only while the photos screen is open (before the sync, which
+            // pushes their rows).
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
-            try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            let report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
+            _ = try await referenceRefreshed
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
+            // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
+            // fetched while the plan-ready check runs.
+            async let recovery: Void = trainingState.refresh(afterPush: report.pushed > 0)
             // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
             if !isUITesting { await notifications.detectPlanReady() }
-            // The server recomputes recovery from what was just pushed.
-            await trainingState.refresh()
+            await recovery
         } catch {
             lastSyncError = SyncStatusText.message(for: error)
         }
     }
 
     func syncNow() async {
-        await refresh()
+        await refresh(force: true)
     }
 
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in
     /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground.
     func requestSync() {
         Task { await refresh(afterLocalChange: true) }
-    }
-
-    // MARK: - Settings
-
-    /// The signed-in user's settings (created with defaults if missing).
-    var settings: UserSettings? {
-        guard let id = auth.userId else { return nil }
-        return try? UserSettings.current(userId: id, in: context)
-    }
-
-    var formatter: UnitFormatter { settings?.formatter ?? UnitFormatter(system: .metric) }
-
-    /// Settings → "Log effort (RIR)" (off by default).
-    var tracksRIR: Bool { settings?.tracksRIR ?? false }
-
-    /// The time zone chosen in Settings (user_settings.timezone); dates and times are shown in it.
-    var timeZone: TimeZone {
-        TimeZone(identifier: settings?.timezone ?? "") ?? .current
     }
 
     // MARK: - Workouts
@@ -236,7 +270,7 @@ final class AppModel {
 
     func startWorkout(routine: Routine) {
         guard activeSession == nil else { return }
-        activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: settings?.defaultRestS ?? 120,
+        activeSession = try? WorkoutSession.start(routine: routine, defaultRestS: defaultRestS,
                                                   profileId: todaysProfileId(), in: context)
         prepareRestTimer()
     }
@@ -296,7 +330,7 @@ final class AppModel {
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
         let today = TodayPlanner.localDateString(now, timeZone: timeZone)
-        if let picked = settings?.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
+        if let picked = settingsSnapshot.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
             return picked
         }
         return profiles.first { $0.defaultWeekdays.contains(iso) }?.id
@@ -329,6 +363,7 @@ final class AppModel {
         lastSyncedAt = nil
         HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
+        reloadSettings()
     }
 
     /// Makes the local store belong to `userId` (`LocalStore.claim`: wipes rows, cursor, Health anchors and photos
@@ -337,6 +372,7 @@ final class AppModel {
     @discardableResult
     func claimStore(for userId: UUID) async -> Bool {
         guard (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true else { return false }
+        reloadSettings()   // the wipe's batch delete names no rows in its save notification
         await resetAccountState()
         return true
     }
@@ -353,5 +389,6 @@ final class AppModel {
         await notifications.removeAll()
         trainingState.clear()
         skillProgress.clear()
+        PhotoDecoding.thumbnails.removeAll()   // decoded progress photos of the previous account
     }
 }

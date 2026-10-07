@@ -84,8 +84,15 @@ enum GTGNotificationContent {
         FeedbackSettings.soundsEnabled(defaults) ? EddySound.gtgPrompt.notificationSound : .default
     }
 
+    private static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return encoder
+    }()
+
     static func content(for items: [GTGPromptProgram], progress: String? = nil, promptAt: Date? = nil) -> UNMutableNotificationContent? {
-        guard !items.isEmpty, let data = try? JSONEncoder().encode(items),
+        // Sorted keys: the same prompt always encodes to the same string, so a reschedule sees it unchanged.
+        guard !items.isEmpty, let data = try? Self.encoder.encode(items),
               let json = String(data: data, encoding: .utf8) else { return nil }
         let content = UNMutableNotificationContent()
         content.title = "Grease the groove"

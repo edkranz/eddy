@@ -9,7 +9,7 @@ struct ActivitiesListView: View {
     @State private var showDuplicates = false
 
     var body: some View {
-        let imperial = app.settings?.units == UnitSystem.imperial.rawValue
+        let imperial = app.formatter.system == .imperial
         let listed = ImportedActivity.listed(activities, showDuplicates: showDuplicates)
         List {
             if activities.isEmpty {

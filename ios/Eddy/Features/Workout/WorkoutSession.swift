@@ -2,8 +2,10 @@ import Foundation
 import Observation
 import SwiftData
 
-/// The live workout. Every mutation is saved immediately so a crash or kill loses nothing;
-/// `WorkoutSession.resume(in:)` reopens the in-progress workout on next launch.
+/// The live workout. Every structural mutation is saved immediately so a crash or kill loses nothing;
+/// `WorkoutSession.resume(in:)` reopens the in-progress workout on next launch. Typing in a set's field (`stage`)
+/// changes the row at once and saves ~0.5 s after the last keystroke, or sooner with any other change, a set ticked,
+/// finish, the app leaving the foreground or a sync (`flushPendingEdits`).
 ///
 /// Rows of an in-progress workout have never been synced (SyncEngine holds them back), so
 /// removing a set or exercise, or discarding the workout, deletes the SwiftData rows outright
@@ -13,8 +15,25 @@ import SwiftData
 final class WorkoutSession {
     let context: ModelContext
     let workout: Workout
-    /// Bumped on every mutation so SwiftUI views re-read the fetched rows.
+    /// Bumped on every structural mutation so SwiftUI views re-read the fetched rows. A staged field edit does not
+    /// bump it: the row's own (observed) property redraws the row.
     private(set) var revision = 0
+    /// The workout's exercises, their sets and their library rows, fetched once per revision.
+    @ObservationIgnored private var cache: Cache?
+    /// Fetches made to fill `cache` (tests check a redraw does not fetch).
+    @ObservationIgnored private(set) var fetchCount = 0
+    /// The save a staged field edit waits for.
+    @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private let saveDelay: Duration
+    static let stagedSaveDelay: Duration = .milliseconds(500)
+
+    private struct Cache {
+        let revision: Int
+        let exercises: [WorkoutExercise]
+        let sets: [UUID: [WorkoutSet]]
+        let library: [String: Exercise]
+        let libraryIds: Set<String>
+    }
     /// Notifications §8.1: sets skipped from the lock screen ("Skip"). The Live Activity's cursor passes over them.
     /// Kept in UserDefaults (`eddy.liveWorkout.skipped.<workoutId>`) so they survive the app being killed; never synced.
     private(set) var skippedSetIds: Set<UUID>
@@ -23,11 +42,13 @@ final class WorkoutSession {
     @ObservationIgnored private let defaults: UserDefaults
     private let clock: () -> Date
 
-    init(workout: Workout, context: ModelContext, defaults: UserDefaults = .standard, clock: @escaping () -> Date = { .now }) {
+    init(workout: Workout, context: ModelContext, defaults: UserDefaults = .standard, clock: @escaping () -> Date = { .now },
+         saveDelay: Duration = WorkoutSession.stagedSaveDelay) {
         self.workout = workout
         self.context = context
         self.defaults = defaults
         self.clock = clock
+        self.saveDelay = saveDelay
         let stored = defaults.stringArray(forKey: Self.skippedKey(workout.id)) ?? []
         skippedSetIds = Set(stored.compactMap(UUID.init(uuidString:)))
     }
@@ -105,16 +126,44 @@ final class WorkoutSession {
 
     var exercises: [WorkoutExercise] {
         _ = revision
-        return (try? WorkoutExercise.forWorkout(workout.id, in: context)) ?? []
+        return loaded().exercises
     }
 
     func sets(for wex: WorkoutExercise) -> [WorkoutSet] {
         _ = revision
-        return (try? WorkoutSet.forExercise(wex.id, in: context)) ?? []
+        let cache = loaded()
+        if let sets = cache.sets[wex.id] { return sets }
+        if cache.exercises.contains(where: { $0.id == wex.id }) { return [] }
+        return (try? WorkoutSet.forExercise(wex.id, in: context)) ?? []   // inserted since the last load
     }
 
     func exercise(for wex: WorkoutExercise) -> Exercise? {
-        try? Exercise.find(id: wex.exerciseId, in: context)
+        let cache = loaded()
+        if cache.libraryIds.contains(wex.exerciseId) { return cache.library[wex.exerciseId] }
+        return try? Exercise.find(id: wex.exerciseId, in: context)
+    }
+
+    /// One fetch each for the exercises, all their sets and their library rows, reused until the next mutation.
+    private func loaded() -> Cache {
+        if let cache, cache.revision == revision { return cache }
+        let exercises = (try? WorkoutExercise.forWorkout(workout.id, in: context)) ?? []
+        let wexIds = exercises.map(\.id)
+        let sets = (try? context.fetch(FetchDescriptor<WorkoutSet>(
+            predicate: #Predicate { wexIds.contains($0.workoutExerciseId) && $0.deletedAt == nil },
+            sortBy: [SortDescriptor(\.sort)]))) ?? []
+        let libraryIds = Array(Set(exercises.map(\.exerciseId)))
+        let library = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { libraryIds.contains($0.id) }))) ?? []
+        fetchCount += 3
+        let cache = Cache(revision: revision, exercises: exercises, sets: Dictionary(grouping: sets, by: \.workoutExerciseId),
+                          library: Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                          libraryIds: Set(libraryIds))
+        self.cache = cache
+        return cache
+    }
+
+    /// Rows were inserted or deleted: the next read fetches again.
+    private func invalidate() {
+        cache = nil
     }
 
     // MARK: - Exercises
@@ -134,6 +183,7 @@ final class WorkoutSession {
         for s in sets(for: wex) { context.delete(s) }
         context.delete(wex)
         try context.save()
+        invalidate()
         try renumberExercises()
         try commit()
     }
@@ -231,6 +281,34 @@ final class WorkoutSession {
         try commit()
     }
 
+    /// A keystroke in a set's field: the row changes now (its observed property redraws it) and is saved
+    /// `stagedSaveDelay` after the last keystroke, or with the next commit or `flushPendingEdits`. The list is not
+    /// re-read and the Live Activity not rebuilt per keystroke.
+    func stage(_ set: WorkoutSet, _ edit: (WorkoutSet) -> Void) {
+        edit(set)
+        set.touch(at: clock())
+        workout.updatedAt = clock()
+        pendingSave?.cancel()
+        let delay = saveDelay
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.flushPendingEdits()
+        }
+    }
+
+    /// A staged edit is waiting for its save.
+    var hasPendingEdits: Bool { pendingSave != nil }
+
+    /// Saves staged edits now (the app leaving the foreground, a sync, finish) and lets the Live Activity follow.
+    func flushPendingEdits() {
+        guard let pending = pendingSave else { return }
+        pending.cancel()
+        pendingSave = nil
+        try? context.save()
+        onChange?()
+    }
+
     /// Marks a set done. Empty inputs take the previous performance (tap-the-check-to-repeat).
     func complete(_ set: WorkoutSet, fallback: SetSnapshot? = nil) throws {
         if let f = fallback {
@@ -312,6 +390,7 @@ final class WorkoutSession {
                               tracking: ex?.tracking ?? .weightReps, sets: done.map(SetSnapshot.init)))
         }
         try context.save()
+        invalidate()
         try renumberExercises()
         workout.endedAt = now
         workout.touch(at: now)
@@ -331,7 +410,10 @@ final class WorkoutSession {
         }
         forgetSkipped()
         context.delete(workout)
+        pendingSave?.cancel()
+        pendingSave = nil
         try context.save()
+        invalidate()
         revision += 1
     }
 
@@ -348,6 +430,7 @@ final class WorkoutSession {
                                   notes: notes, restS: restS, createdAt: clock(), updatedAt: clock())
         context.insert(wex)
         try context.save()
+        invalidate()
         return wex
     }
 
@@ -360,7 +443,10 @@ final class WorkoutSession {
 
     private func commit() throws {
         workout.updatedAt = clock()
+        pendingSave?.cancel()   // this save writes the staged edits too
+        pendingSave = nil
         try context.save()
+        invalidate()
         revision += 1
         onChange?()
     }

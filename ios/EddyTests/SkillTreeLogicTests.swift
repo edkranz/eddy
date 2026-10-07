@@ -152,6 +152,22 @@ struct SkillGoalActionsTests {
         SkillGoalActions.pause(goal)
         #expect(SkillStepBadgeResolver.badge(forExercise: "frog-stand", goals: goals, steps: steps, skills: skills) == nil)
     }
+
+    /// perf M8: the workout resolves every exercise's badge at once, with the per-exercise answer.
+    @Test func allBadgesAtOnceMatchTheOneByOneAnswer() throws {
+        let container = try seeded()
+        let context = container.mainContext
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        SkillGoalActions.setCurrentStep(goal, to: "planche-frog-stand")
+        let goals = try context.fetch(FetchDescriptor<SkillGoal>())
+        let steps = try context.fetch(FetchDescriptor<SkillStep>())
+        let skills = try context.fetch(FetchDescriptor<Skill>())
+        let all = SkillStepBadgeResolver.badges(goals: goals, steps: steps, skills: skills)
+        for exerciseId in Set(steps.compactMap(\.exerciseId)).union(["pullups"]) {
+            #expect(all[exerciseId] == SkillStepBadgeResolver.badge(forExercise: exerciseId, goals: goals, steps: steps, skills: skills))
+        }
+        #expect(all["frog-stand"]?.text == "Planche · step 2/3")
+    }
 }
 
 @MainActor

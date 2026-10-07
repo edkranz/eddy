@@ -63,13 +63,17 @@ struct PhotoCompareView: View {
         .navigationTitle("Compare")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            if let data = await PhotoImageLoader.data(for: older.id, isUploaded: older.isUploaded, api: api, store: .shared) {
-                olderImage = UIImage(data: data)
-            }
-            if let data = await PhotoImageLoader.data(for: newer.id, isUploaded: newer.isUploaded, api: api, store: .shared) {
-                newerImage = UIImage(data: data)
-            }
+            // Both at once, each decoded off the main actor.
+            let (olderId, olderUploaded, newerId, newerUploaded) = (older.id, older.isUploaded, newer.id, newer.isUploaded)
+            async let olderLoaded = Self.load(olderId, uploaded: olderUploaded, api: api)
+            async let newerLoaded = Self.load(newerId, uploaded: newerUploaded, api: api)
+            (olderImage, newerImage) = await (olderLoaded, newerLoaded)
         }
+    }
+
+    private static func load(_ id: UUID, uploaded: Bool, api: PhotoAPI) async -> UIImage? {
+        guard let data = await PhotoImageLoader.data(for: id, isUploaded: uploaded, api: api, store: .shared) else { return nil }
+        return await PhotoDecoding.decode(data, maxPixels: PhotoDecoding.screenPixels)
     }
 
     private func picture(_ image: UIImage?) -> some View {

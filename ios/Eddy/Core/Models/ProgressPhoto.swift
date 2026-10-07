@@ -5,6 +5,7 @@ import SwiftData
 /// A new local photo is not synced as a row: `PhotoUploader` uploads it and the server creates the row.
 @Model
 final class ProgressPhoto {
+    #Index<ProgressPhoto>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var r2Key: String
     var pose: String
@@ -13,7 +14,7 @@ final class ProgressPhoto {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
     /// Local only: true once the image is in R2 (after upload, or for rows pulled from the server).
     var isUploaded: Bool
 
@@ -46,7 +47,7 @@ extension ProgressPhoto: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let p = existing ?? {
             let p = ProgressPhoto(id: id, r2Key: "", pose: "front", at: .distantPast)
@@ -62,5 +63,11 @@ extension ProgressPhoto: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [ProgressPhoto] {
         try context.fetch(FetchDescriptor<ProgressPhoto>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [ProgressPhoto] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<ProgressPhoto>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

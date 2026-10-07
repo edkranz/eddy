@@ -12,9 +12,42 @@ struct ExerciseListContent: View {
     @State private var creating = false
     /// Exercise id → times logged; search ranks the user's own exercises higher.
     @State private var history: [String: Int] = [:]
+    /// The library as values, rebuilt only when the rows change (`libraryVersion`), not per keystroke.
+    @State private var library = LibrarySnapshot()
+    /// The last ranked search and the query it answers; ranking runs off the main actor after a short pause in typing.
+    @State private var ranked: (query: ExerciseQuery, ids: [String])?
+
+    /// Pause after a keystroke before ranking ~1,000 exercises.
+    static let searchDebounce: Duration = .milliseconds(150)
+
+    struct LibrarySnapshot {
+        var candidates: [ExerciseFilter.Candidate] = []
+        var byId: [String: Exercise] = [:]
+    }
+
+    static func snapshot(_ exercises: [Exercise]) -> LibrarySnapshot {
+        LibrarySnapshot(candidates: ExerciseFilter.candidates(exercises),
+                        byId: Dictionary(exercises.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    /// Changes when a row is added, removed or edited (a reference refresh, a custom exercise).
+    private var libraryVersion: [Date] {
+        [Date(timeIntervalSince1970: Double(exercises.count)), exercises.lazy.map(\.updatedAt).max() ?? .distantPast]
+    }
+
+    /// The ids to list: the newest ranking while the next one runs; without text (or before the first ranking) the
+    /// filtered library, which is cheap and needs no pause.
+    private func resultIds(_ library: LibrarySnapshot) -> [String] {
+        if !ExerciseSearch.tokens(query.text).isEmpty, let ranked, ranked.query.muscle == query.muscle,
+           ranked.query.equipment == query.equipment, ranked.query.category == query.category { return ranked.ids }
+        return ExerciseFilter.results(ExerciseQuery(muscle: query.muscle, equipment: query.equipment, category: query.category),
+                                      in: library.candidates)
+    }
 
     var body: some View {
-        let results = ExerciseFilter.apply(query, to: exercises, history: history)
+        // Before the snapshot task's first run, build it for this one render.
+        let shown = library.candidates.isEmpty && !exercises.isEmpty ? Self.snapshot(exercises) : library
+        let results = resultIds(shown).compactMap { shown.byId[$0] }
         List {
             EddyListSection {
                 filterBar
@@ -33,6 +66,21 @@ struct ExerciseListContent: View {
         .eddyList()
         .searchable(text: $query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
         .task { history = ExerciseFilter.historyCounts(in: context) }
+        .task(id: libraryVersion) {
+            library = Self.snapshot(exercises)
+            ranked = nil
+        }
+        .task(id: RankKey(query: query, libraryCount: library.candidates.count, historyCount: history.count)) {
+            guard !ExerciseSearch.tokens(query.text).isEmpty else { ranked = nil; return }
+            try? await Task.sleep(for: Self.searchDebounce)
+            guard !Task.isCancelled else { return }
+            let (q, candidates, history) = (query, library.candidates, history)
+            let ids = await Task.detached(priority: .userInitiated) {
+                ExerciseFilter.results(q, in: candidates, history: history)
+            }.value
+            guard !Task.isCancelled else { return }
+            ranked = (q, ids)
+        }
         .toolbar {
             Button { creating = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel("New custom exercise")
@@ -73,6 +121,12 @@ struct ExerciseListContent: View {
             .overlay { Rectangle().strokeBorder(.hairline, lineWidth: EddyStroke.frame) }
             .frame(minHeight: EddyLayout.minTap)
     }
+}
+
+private struct RankKey: Equatable {
+    let query: ExerciseQuery
+    let libraryCount: Int
+    let historyCount: Int
 }
 
 struct ExerciseRow: View {

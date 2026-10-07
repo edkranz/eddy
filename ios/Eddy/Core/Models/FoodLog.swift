@@ -4,6 +4,7 @@ import SwiftData
 /// One protein entry (table `food_logs`, M9).
 @Model
 final class FoodLog {
+    #Index<FoodLog>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var at: Date
     /// "afcd-…", "off-…", "usda-…" or a CustomFood wire id; nil for quick add.
@@ -17,7 +18,7 @@ final class FoodLog {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), at: Date, foodId: String? = nil, grams: Double? = nil, proteinG: Double,
          kcal: Double? = nil, note: String? = nil, now: Date = .now) {
@@ -65,7 +66,7 @@ extension FoodLog: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let log = existing ?? {
             let l = FoodLog(id: id, at: incoming, proteinG: 0, now: incoming)
@@ -83,5 +84,11 @@ extension FoodLog: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [FoodLog] {
         try context.fetch(FetchDescriptor<FoodLog>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [FoodLog] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<FoodLog>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

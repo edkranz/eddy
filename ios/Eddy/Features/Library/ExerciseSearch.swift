@@ -88,23 +88,26 @@ enum ExerciseSearch {
 
     // MARK: Matching
 
-    /// Optimal string alignment distance (Levenshtein plus adjacent transpositions).
+    /// Optimal string alignment distance (Levenshtein plus adjacent transpositions). Keeps three rows (the
+    /// transposition looks two back) instead of the whole matrix: it runs for many words per keystroke.
     static func editDistance(_ a: String, _ b: String) -> Int {
         let a = Array(a.utf8), b = Array(b.utf8)
         if a.isEmpty { return b.count }
         if b.isEmpty { return a.count }
-        var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
+        var twoBack = [Int](repeating: 0, count: b.count + 1)
+        var previous = Array(0...b.count)
+        var current = [Int](repeating: 0, count: b.count + 1)
         for i in 1...a.count {
+            current[0] = i
             for j in 1...b.count {
                 let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                var v = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] { v = min(v, d[i - 2][j - 2] + 1) }
-                d[i][j] = v
+                var v = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] { v = min(v, twoBack[j - 2] + 1) }
+                current[j] = v
             }
+            (twoBack, previous, current) = (previous, current, twoBack)
         }
-        return d[a.count][b.count]
+        return previous[b.count]
     }
 
     private static func tolerance(_ length: Int) -> Int { length <= 3 ? 0 : length <= 6 ? 1 : 2 }

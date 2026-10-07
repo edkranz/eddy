@@ -6,6 +6,7 @@ import SwiftData
 /// Imported workouts are never in progress, whatever their `endedAt`.
 @Model
 final class Workout {
+    #Index<Workout>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var startedAt: Date
@@ -20,7 +21,7 @@ final class Workout {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, startedAt: Date = .now, endedAt: Date? = nil,
          routineId: UUID? = nil, equipmentProfileId: UUID? = nil, source: String = "app",
@@ -83,7 +84,7 @@ extension Workout: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let w = existing ?? {
             let w = Workout(id: id, name: "")
@@ -107,5 +108,11 @@ extension Workout: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [Workout] {
         try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [Workout] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

@@ -125,14 +125,14 @@ struct TrainingStateStoreTests {
         #expect(next.state == nil) // another account never sees this user's heatmap
     }
 
-    /// A refresh requested while one is in flight (e.g. the post-sync refresh racing the Today card's .task)
+    /// A refresh requested after a push while one is in flight (the post-sync refresh racing the Today card's .task)
     /// must not be dropped: the in-flight fetch may predate the push, so one more fetch runs afterwards.
     @Test func refreshRequestedDuringAnInFlightRefreshRunsAgain() async throws {
         let gate = FetchGate()
         let store = TrainingStateStore(fetch: { try await gate.fetch() }, cacheURL: tempURL())
         let first = Task { await store.refresh() }
         await gate.waitForCalls(1)
-        let second = Task { await store.refresh() }
+        let second = Task { await store.refresh(afterPush: true) }
         await Task.yield()
         await gate.release()
         await first.value
@@ -169,6 +169,38 @@ struct TrainingStateStoreTests {
         await running.value
         #expect(store.state == nil)
         #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// perf M3: a plain refresh (a card's .task, the Recovery screen) joins a fetch in flight instead of queueing one.
+    @Test func aPlainRefreshDuringAFetchJoinsIt() async throws {
+        let gate = FetchGate()
+        let store = TrainingStateStore(fetch: { try await gate.fetch() }, cacheURL: tempURL())
+        let first = Task { await store.refresh() }
+        await gate.waitForCalls(1)
+        let second = Task { await store.refresh() }
+        let third = Task { await store.refresh() }
+        await Task.yield()
+        await gate.release()
+        _ = await (first.value, second.value, third.value)
+        #expect(await gate.calls == 1)
+    }
+
+    /// perf M3: a response that differs only in `as_of` updates `asOf` but leaves `state` (and its readers) alone.
+    @Test func aNewAsOfAloneDoesNotReplaceTheState() async throws {
+        let later = Locked(false)
+        let store = TrainingStateStore(fetch: {
+            var json = TrainingStateTests.json
+            if later.value { json = json.replacingOccurrences(of: "2026-09-30T", with: "2026-10-01T") }
+            return Data(json.utf8)
+        }, cacheURL: tempURL())
+        await store.refresh()
+        let firstAsOf = try #require(store.asOf)
+        let changed = ObservationFlag()
+        withObservationTracking { _ = store.state } onChange: { changed.fire() }
+        later.mutate { $0 = true }
+        await store.refresh()
+        #expect(store.asOf != firstAsOf)
+        #expect(changed.fired == false)
     }
 
     @Test func lookups() async throws {

@@ -20,6 +20,33 @@ protocol SyncRecord: PersistentModel {
     static func apply(row: Row, in context: ModelContext) throws
     /// Rows with `needsSync == true`.
     static func fetchDirty(in context: ModelContext) throws -> [Self]
+    /// The local rows (live or tombstoned) whose `syncId` is among `syncIds`, in one fetch.
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [Self]
+}
+
+/// The local rows a sync page touches, fetched with one query per table before the page is applied
+/// (`SyncEngine.applyPage`), instead of one `find` per row. Set as a task local for the synchronous apply loop only.
+struct SyncPagePrefetch: @unchecked Sendable {   // holds main-context models; read only inside that same apply loop
+    /// Table → wire id → local row. Only ids that appear once in the page: a repeated id falls back to `find`, which
+    /// sees the row an earlier change in the page inserted.
+    var rows: [String: [String: any PersistentModel]] = [:]
+    /// Table → the ids looked up (an id here but not in `rows` has no local row).
+    var ids: [String: Set<String>] = [:]
+
+    @TaskLocal static var current: SyncPagePrefetch?
+
+    /// The row with wire id `id`: from the page's prefetch when it covers the id, else `find`.
+    static func existing<T: SyncRecord>(_ id: String, find: () throws -> T?) rethrows -> T? {
+        if let page = current, page.ids[T.tableName]?.contains(id) == true {
+            return page.rows[T.tableName]?[id] as? T
+        }
+        return try find()
+    }
+
+    /// Wire ids compare as `syncId` does: lowercase UUID strings; other ids (exercise slugs) as sent.
+    static func normalized(_ id: String) -> String {
+        UUID(uuidString: id)?.wireString ?? id
+    }
 }
 
 extension SyncRecord {

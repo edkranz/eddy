@@ -7,7 +7,8 @@ struct TodayView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @Query(TodayQueries.recent) private var recent: [Workout]
-    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }, sort: \PlannedWorkout.date) private var plans: [PlannedWorkout]
+    /// Plans from the day before yesterday on: Today shows today and the week ahead (`reconcile` fetches what it needs).
+    @Query(TodayQueries.plans) private var plans: [PlannedWorkout]
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
@@ -38,10 +39,7 @@ struct TodayView: View {
 
     /// Names for the exercises the listed plans use (not the whole library).
     private func exerciseNames(for plans: [PlannedWorkout]) -> [String: String] {
-        let ids = Set(plans.compactMap(\.templateDoc).flatMap { $0.allItems.map(\.exerciseId) })
-        var names: [String: String] = [:]
-        for id in ids { names[id] = (try? Exercise.find(id: id, in: context))?.name }
-        return names
+        Exercise.names(for: plans.compactMap(\.templateDoc).flatMap { $0.allItems.map(\.exerciseId) }, in: context)
     }
 
     var body: some View {
@@ -49,17 +47,22 @@ struct TodayView: View {
             let groups = TodayPlanner.groups(on: today, from: plans)
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
+            // Read once per body: each is used by several sections and rows.
+            let formatter = app.formatter
+            let timeZone = app.timeZone
+            let preferredProfileId = groups.isEmpty ? nil : app.todaysProfileId()
+            let showsGTG = hasGTGToday
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
                     // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
-                    if hasGTGToday {
+                    if showsGTG {
                         GTGTodayCard()
                             .onAppear { SoundEffects.shared.preload() }
                     }
                     TodaySummaryGrid()
                         .padding(.horizontal, EddyLayout.gutter)
-                        .padding(.top, hasGTGToday ? 0 : 8)
+                        .padding(.top, showsGTG ? 0 : 8)
                         .padding(.bottom, EddyLayout.sectionBottom)
                     if groups.isEmpty {
                         EddySection("Plan") {
@@ -73,10 +76,10 @@ struct TodayView: View {
                         PlanGroupSections(
                             group: group,
                             title: groups.count > 1 ? "Plan" : "Today's plan",
-                            preferredProfileId: app.todaysProfileId(),
+                            preferredProfileId: preferredProfileId,
                             exerciseNames: names,
                             profileNames: profileNames,
-                            formatter: app.formatter,
+                            formatter: formatter,
                             onSelectProfile: { app.pickTodaysProfile($0) },
                             onStart: perform { try start($0) },
                             onSkip: perform { try actions.skip($0) },
@@ -99,7 +102,7 @@ struct TodayView: View {
                         VStack(spacing: 0) {
                             NavigationLink {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
-                                                  profileNames: profileNames, formatter: app.formatter)
+                                                  profileNames: profileNames, formatter: formatter)
                             } label: {
                                 linkRow("This week")
                             }
@@ -123,7 +126,7 @@ struct TodayView: View {
                                 if index > 0 { EddyRule(.hairline) }
                                 NavigationLink(value: w.id) {
                                     HStack {
-                                        WorkoutRow(workout: w, timeZone: app.timeZone)
+                                        WorkoutRow(workout: w, timeZone: timeZone)
                                         Spacer(minLength: 8)
                                         Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
                                     }
@@ -226,8 +229,11 @@ struct TodayView: View {
 
     /// A finished workout that references a plan marks the plan done (also covers workouts from another device).
     private func reconcile() {
-        let finished = Set(linkedWorkouts.filter { $0.endedAt != nil }.compactMap(\.plannedWorkoutId))
-        if PlanStatusReconciler.reconcile(plans: plans, finishedPlanIds: finished) > 0 {
+        let finished = Array(Set(linkedWorkouts.filter { $0.endedAt != nil }.compactMap(\.plannedWorkoutId)))
+        // Their plans may be older than the plans Today lists: fetched by id.
+        let linked = (try? context.fetch(FetchDescriptor<PlannedWorkout>(
+            predicate: #Predicate { $0.deletedAt == nil && finished.contains($0.id) }))) ?? []
+        if PlanStatusReconciler.reconcile(plans: linked, finishedPlanIds: Set(finished)) > 0 {
             try? context.save()
             app.syncSoon()
         }
@@ -236,6 +242,15 @@ struct TodayView: View {
 
 /// Kept outside `TodayView`: `@Query(TodayView.recent)` is a circular macro reference that Xcode 27's compiler rejects.
 enum TodayQueries {
+    static var plans: FetchDescriptor<PlannedWorkout> {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let first = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+                                                 timeZone: calendar.timeZone)
+        return FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil && $0.date >= first },
+                                               sortBy: [SortDescriptor(\.date)])
+    }
+
     static var recent: FetchDescriptor<Workout> {
         var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil && $0.deletedAt == nil },
                                          sortBy: [SortDescriptor(\.startedAt, order: .reverse)])

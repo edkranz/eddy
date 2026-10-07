@@ -6,9 +6,9 @@ struct DecodedGIF {
     let duration: TimeInterval
 }
 
-@MainActor
+/// Pure and thread-safe: `ExerciseMediaView` decodes off the main actor.
 enum GIFDecoder {
-    static func decode(_ data: Data) -> DecodedGIF? {
+    nonisolated static func decode(_ data: Data) -> DecodedGIF? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let count = CGImageSourceGetCount(source)
         guard count > 0 else { return nil }
@@ -23,7 +23,7 @@ enum GIFDecoder {
     }
 
     /// Browsers treat delays under 20 ms as 100 ms; do the same.
-    private static func frameDelay(_ source: CGImageSource, _ index: Int) -> TimeInterval {
+    nonisolated private static func frameDelay(_ source: CGImageSource, _ index: Int) -> TimeInterval {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any] else { return 0.1 }
         let delay = (gif[kCGImagePropertyGIFUnclampedDelayTime] as? Double)

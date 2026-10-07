@@ -10,6 +10,46 @@ struct SyncEngineTests {
         SyncResponse(cursor: cursor, hasMore: hasMore, changes: changes, rejected: rejected)
     }
 
+    /// perf M7: a page's rows are looked up with one fetch per table (was one per row), and the result is the same:
+    /// existing rows updated in place, new ones inserted once, an id repeated in the page applied in order.
+    @Test func aPageIsPrefetchedWithOneFetchPerTable() async throws {
+        let context = try makeContext()
+        context.insert(Exercise(id: "bench", name: "Bench"))
+        let local = RoutineFolder(name: "Old", createdAt: t0, updatedAt: t0)
+        local.needsSync = false
+        context.insert(local)
+        try context.save()
+
+        func folder(_ id: UUID, _ name: String, _ seq: Int) -> SyncChange {
+            SyncChange(table: "routine_folders", row: [
+                "id": .string(id.wireString.uppercased()), "name": .string(name), "sort": .number(0),
+                "created_at": .string(iso(t0)), "updated_at": .string(iso(t0.addingTimeInterval(Double(seq)))),
+                "deleted_at": .null, "server_seq": .number(Double(seq))])
+        }
+        let fresh = (0..<40).map { _ in UUIDv7.make() }
+        let repeated = UUIDv7.make()
+        var changes = fresh.enumerated().map { folder($1, "F\($0)", $0 + 1) }
+        changes.append(folder(local.id, "Renamed", 50))
+        changes.append(folder(repeated, "First", 51))
+        changes.append(folder(repeated, "Second", 52))
+        var exercise = Exercise(id: "bench", name: "Bench press").toRow()
+        exercise["updated_at"] = .string(iso(t0.addingTimeInterval(60)))
+        changes.append(SyncChange(table: "exercises", row: exercise))
+
+        let engine = SyncEngine(context: context, api: FakeSyncAPI(responses: [response(cursor: 9, changes: changes)]),
+                                defaults: makeDefaults())
+        let report = try await engine.sync()
+
+        #expect(report.pulled == changes.count)
+        #expect(engine.prefetchFetches == 2)                       // routine_folders and exercises
+        let folders = try context.fetch(FetchDescriptor<RoutineFolder>())
+        #expect(folders.count == 42)                               // 40 new, the local one, the repeated one once
+        #expect(local.name == "Renamed")
+        #expect(try RoutineFolder.find(id: repeated, in: context)?.name == "Second")
+        #expect(try Exercise.find(id: "bench", in: context)?.name == "Bench press")
+        #expect(try context.fetchCount(FetchDescriptor<Exercise>()) == 1)
+    }
+
     @Test func pushesDirtyRowsThenPullsAllPagesAndSavesCursor() async throws {
         let context = try makeContext()
         let defaults = makeDefaults()

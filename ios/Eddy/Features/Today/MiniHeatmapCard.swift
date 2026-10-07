@@ -25,7 +25,7 @@ struct MiniHeatmapCard: View {
                         Text("Recovering: \(tired.joined(separator: ", "))")
                             .eddyText(.caption).foregroundStyle(.ink2)
                     }
-                    let asOf = RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil,
+                    let asOf = RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil,
                                                         timeZone: app.timeZone)
                     if store.state != nil && store.isStale() {
                         EddyWarning(asOf, style: .caption)

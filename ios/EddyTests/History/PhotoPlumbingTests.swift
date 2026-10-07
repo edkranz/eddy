@@ -92,7 +92,7 @@ struct PhotoPlumbingTests {
         let context = container.mainContext
         let body = Data(#"{"error":{"code":"storage_unavailable","message":"Photo storage is not set up yet"}}"#.utf8)
         let uploader = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (503, body, [:]) }), store: tempStore())
-        let photo = try uploader.importPhoto(TestImages.jpeg(width: 300, height: 400), pose: "front", at: .now, in: context)
+        let photo = try await uploader.importPhoto(TestImages.jpeg(width: 300, height: 400), pose: "front", at: .now, in: context)
         #expect(await uploader.uploadPending(in: context) == 0)
         #expect(uploader.storageUnavailable)
         #expect(photo.isUploaded == false)
@@ -109,8 +109,8 @@ struct PhotoPlumbingTests {
         }
         let uploader = PhotoUploader(api: PhotoAPI(transport: transport), store: store)
 
-        let front = try uploader.importPhoto(TestImages.jpeg(width: 3000, height: 4000), pose: "front", at: .now, in: context)
-        let back = try uploader.importPhoto(TestImages.jpeg(width: 300, height: 400), pose: "back", at: .now, in: context)
+        let front = try await uploader.importPhoto(TestImages.jpeg(width: 3000, height: 4000), pose: "front", at: .now, in: context)
+        let back = try await uploader.importPhoto(TestImages.jpeg(width: 300, height: 400), pose: "back", at: .now, in: context)
         #expect(front.isUploaded == false)
         #expect(UIImage(data: try #require(store.load(id: front.id)))?.size.height == 2048)
 
@@ -120,12 +120,30 @@ struct PhotoPlumbingTests {
         #expect(back.isUploaded == false)
     }
 
-    @Test func importRejectsNonImages() throws {
+    @Test func importRejectsNonImages() async throws {
         let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let uploader = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }), store: tempStore())
-        #expect(throws: PhotoImportError.unreadableImage) {
-            try uploader.importPhoto(Data("nope".utf8), pose: "front", at: .now, in: container.mainContext)
+        await #expect(throws: PhotoImportError.unreadableImage) {
+            _ = try await uploader.importPhoto(Data("nope".utf8), pose: "front", at: .now, in: container.mainContext)
         }
+    }
+
+    // MARK: perf M5
+
+    @Test func thumbnailsAreDecodedDownsampled() async throws {
+        let big = try #require(await PhotoDecoding.decode(TestImages.jpeg(width: 1536, height: 2048),
+                                                          maxPixels: PhotoDecoding.thumbnailPixels))
+        #expect(big.size.height == 600)
+        #expect(big.size.width == 450)
+        let small = try #require(PhotoDecoding.image(TestImages.jpeg(width: 300, height: 400), maxPixels: 600))
+        #expect(small.size.height == 400)                // never scaled up
+        #expect(PhotoDecoding.image(Data("nope".utf8), maxPixels: 600) == nil)
+
+        let id = UUID()
+        PhotoDecoding.thumbnails.store(big, for: id)
+        #expect(PhotoDecoding.thumbnails.image(for: id) === big)
+        PhotoDecoding.thumbnails.removeAll()
+        #expect(PhotoDecoding.thumbnails.image(for: id) == nil)
     }
 
     @Test func removeAllDeletesEveryCachedPhoto() throws {
@@ -142,7 +160,7 @@ struct PhotoPlumbingTests {
         let context = container.mainContext
         let store = tempStore()
         let setup = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }), store: store)
-        let photo = try setup.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: context)
+        let photo = try await setup.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: context)
         let id = photo.id
 
         // The user deletes the photo while its upload is in flight; the server still answers 201.
@@ -156,11 +174,11 @@ struct PhotoPlumbingTests {
         #expect(store.load(id: id) == nil)
     }
 
-    @Test func deleteTombstonesThePhotoAndRemovesTheCachedFile() throws {
+    @Test func deleteTombstonesThePhotoAndRemovesTheCachedFile() async throws {
         let container = try ModelContainer(for: ProgressPhoto.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let store = tempStore()
         let uploader = PhotoUploader(api: PhotoAPI(transport: MockTransport { _ in (500, Data(), [:]) }), store: store)
-        let photo = try uploader.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: container.mainContext)
+        let photo = try await uploader.importPhoto(TestImages.jpeg(width: 30, height: 40), pose: "front", at: .now, in: container.mainContext)
         try uploader.delete(photo, in: container.mainContext)
         #expect(photo.deletedAt != nil && photo.needsSync)
         #expect(store.load(id: photo.id) == nil)

@@ -19,6 +19,7 @@ enum ActivityIntensity: String, CaseIterable, Identifiable, Sendable {
 /// `intensityOverride`, which the user sets in History. `duplicateOf` is server-owned (v1.1 §2): pulled, never pushed.
 @Model
 final class ImportedActivity {
+    #Index<ImportedActivity>([\.hkUuid], [\.needsSync])
     @Attribute(.unique) var id: UUID
     var hkUuid: String
     var type: String
@@ -38,7 +39,7 @@ final class ImportedActivity {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(
         id: UUID = UUIDv7.make(), hkUuid: String, type: String, startedAt: Date, endedAt: Date,
@@ -125,7 +126,7 @@ extension ImportedActivity: SyncRecord {
         let hk = try row.requireString("hk_uuid")
         let startedAt = try row.requireDate("started_at")
         let endedAt = try row.requireDate("ended_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
 
         // A local row for the same HealthKit workout under another id (imported before the first pull after a
@@ -169,5 +170,11 @@ extension ImportedActivity: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [ImportedActivity] {
         try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [ImportedActivity] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<ImportedActivity>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

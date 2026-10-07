@@ -4,6 +4,7 @@ import SwiftData
 /// A named group of food lines logged together (table `saved_meals`, M9).
 @Model
 final class SavedMeal {
+    #Index<SavedMeal>([\.needsSync])
     @Attribute(.unique) var id: UUID
     var name: String
     var itemsData: Data
@@ -11,7 +12,7 @@ final class SavedMeal {
     var updatedAt: Date
     var deletedAt: Date?
     var serverSeq: Int
-    var needsSync: Bool
+    @Attribute(hashModifier: EddySchema.indexHashModifier) var needsSync: Bool
 
     init(id: UUID = UUIDv7.make(), name: String, items: [SavedMealItem], now: Date = .now) {
         self.id = id
@@ -54,7 +55,7 @@ extension SavedMeal: SyncRecord {
     static func apply(row: Row, in context: ModelContext) throws {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
-        let existing = try find(id: id, in: context)
+        let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let meal = existing ?? {
             let m = SavedMeal(id: id, name: "", items: [], now: incoming)
@@ -68,5 +69,11 @@ extension SavedMeal: SyncRecord {
 
     static func fetchDirty(in context: ModelContext) throws -> [SavedMeal] {
         try context.fetch(FetchDescriptor<SavedMeal>(predicate: #Predicate { $0.needsSync }))
+    }
+
+    /// The local rows among `syncIds` in one fetch (a sync page's prefetch).
+    static func rows(syncIds: [String], in context: ModelContext) throws -> [SavedMeal] {
+        let ids = syncIds.compactMap(UUID.init(uuidString:))
+        return try context.fetch(FetchDescriptor<SavedMeal>(predicate: #Predicate { ids.contains($0.id) }))
     }
 }

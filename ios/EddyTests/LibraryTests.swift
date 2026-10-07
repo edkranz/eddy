@@ -21,6 +21,47 @@ struct ExerciseFilterTests {
         ]
     }
 
+    // MARK: perf M4
+
+    /// The snapshot path the library screen ranks off the main actor gives what `apply` gives.
+    @Test func candidateResultsMatchApply() {
+        let candidates = ExerciseFilter.candidates(sample())
+        #expect(candidates.map(\.id) == ["bench", "squat", "db-bench", "pike", "pushups"])
+        let queries = [ExerciseQuery(), ExerciseQuery(text: "bench"), ExerciseQuery(text: "push up"),
+                       ExerciseQuery(text: "benhc"), ExerciseQuery(muscle: "chest"), ExerciseQuery(text: "press", equipment: "barbell"),
+                       ExerciseQuery(category: .stretch), ExerciseQuery(equipment: EquipmentCatalog.bodyweightFilter)]
+        for q in queries {
+            #expect(ExerciseFilter.results(q, in: candidates, history: ["db-bench": 2])
+                    == ExerciseFilter.apply(q, to: sample(), history: ["db-bench": 2]).map(\.id))
+        }
+    }
+
+    /// The three-row edit distance equals the full-matrix optimal string alignment distance.
+    @Test func editDistanceMatchesTheFullMatrix() {
+        func reference(_ a: String, _ b: String) -> Int {
+            let a = Array(a.utf8), b = Array(b.utf8)
+            if a.isEmpty { return b.count }
+            if b.isEmpty { return a.count }
+            var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
+            for i in 0...a.count { d[i][0] = i }
+            for j in 0...b.count { d[0][j] = j }
+            for i in 1...a.count {
+                for j in 1...b.count {
+                    let cost = a[i - 1] == b[j - 1] ? 0 : 1
+                    var v = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                    if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] { v = min(v, d[i - 2][j - 2] + 1) }
+                    d[i][j] = v
+                }
+            }
+            return d[a.count][b.count]
+        }
+        let words = ["", "a", "ab", "ba", "bench", "bnech", "benhc", "press", "pres", "deadlift", "dedalift", "squat",
+                     "sqaut", "pullup", "pulldown", "ca", "abc", "acb", "bca"]
+        for a in words {
+            for b in words { #expect(ExerciseSearch.editDistance(a, b) == reference(a, b), "\(a) / \(b)") }
+        }
+    }
+
     @Test func emptyQueryReturnsAllAlphabetically() {
         #expect(ExerciseFilter.apply(ExerciseQuery(), to: sample()).map(\.id) == ["bench", "squat", "db-bench", "pike", "pushups"])
     }

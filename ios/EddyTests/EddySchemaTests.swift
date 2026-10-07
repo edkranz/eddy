@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import SwiftData
 import Testing
 @testable import Eddy
@@ -74,6 +75,93 @@ struct EddySchemaTests {
         let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
         if let actual = attrs[.protectionKey] as? FileProtectionType {
             #expect(actual == .completeUntilFirstUserAuthentication)
+        }
+    }
+
+    // MARK: Indexes (perf H5)
+
+    /// The columns each table must have an index on: the foreign keys the app fetches by, and `needsSync`, which
+    /// every sync run's outbox filters every synced table on.
+    static let indexedColumns: [String: [String]] = [
+        "ZWORKOUTSET": ["ZWORKOUTEXERCISEID", "ZNEEDSSYNC"],
+        "ZWORKOUTEXERCISE": ["ZWORKOUTID", "ZEXERCISEID", "ZNEEDSSYNC"],
+        "ZGTGSET": ["ZAT", "ZPROGRAMID", "ZNEEDSSYNC"],
+        "ZPLANNEDWORKOUT": ["ZDATE", "ZSTATUS", "ZNEEDSSYNC"],
+        "ZIMPORTEDACTIVITY": ["ZHKUUID", "ZNEEDSSYNC"],
+        "ZWORKOUT": ["ZNEEDSSYNC"],
+        "ZUSERSETTINGS": ["ZNEEDSSYNC"],
+        "ZFOODLOG": ["ZNEEDSSYNC"],
+    ]
+
+    /// Each table's indexed columns (single-column indexes), read from the SQLite file.
+    static func indexedColumns(at url: URL) throws -> [String: Set<String>] {
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        let sql = "SELECT m.tbl_name, i.name FROM sqlite_master m, pragma_index_info(m.name) i WHERE m.type = 'index'"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw CocoaError(.fileReadUnknown) }
+        defer { sqlite3_finalize(statement) }
+        var result: [String: Set<String>] = [:]
+        while sqlite3_step(statement) == SQLITE_ROW {
+            guard let table = sqlite3_column_text(statement, 0), let column = sqlite3_column_text(statement, 1) else { continue }
+            result[String(cString: table), default: []].insert(String(cString: column))
+        }
+        return result
+    }
+
+    @Test func aNewStoreHasTheForeignKeyAndOutboxIndexes() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "Eddy.store")
+        let container = try EddySchema.makeContainer(url: url, defaults: makeDefaults())
+        let context = ModelContext(container)
+        context.insert(Muscle(id: "chest", name: "Chest", region: "upper"))
+        try context.save()
+
+        let indexed = try Self.indexedColumns(at: url)
+        for (table, columns) in Self.indexedColumns {
+            for column in columns {
+                #expect(indexed[table]?.contains(column) == true, "\(table).\(column) has no index")
+            }
+        }
+    }
+
+    /// A store written by a build without the indexes (`Fixtures/legacy-schema-v1.store`, every synced table with a
+    /// row) opens in place by lightweight migration: no rows lost, the sync cursor kept (a replaced store would reset
+    /// it), and the indexes created.
+    @Test func aStoreFromBeforeTheIndexesMigratesInPlace() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "Eddy.store")
+        try FileManager.default.copyItem(at: RepoFixtures.repoRoot.appending(path: "ios/EddyTests/Fixtures/legacy-schema-v1.store"),
+                                         to: url)
+        let defaults = makeDefaults()
+        defaults.set(42, forKey: SyncEngine.cursorKey)
+        defaults.set(7, forKey: ReferenceLoader.versionKey)
+
+        let container = try EddySchema.makeContainer(url: url, defaults: defaults)
+
+        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 42)
+        #expect(defaults.integer(forKey: ReferenceLoader.versionKey) == 7)
+        let context = ModelContext(container)
+        #expect(try context.fetchCount(FetchDescriptor<Muscle>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<WorkoutSet>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<WorkoutExercise>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<GTGSet>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<PlannedWorkout>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<ImportedActivity>()) == 1)
+        #expect(try context.fetchCount(FetchDescriptor<UserSettings>()) == 1)
+        let wexId = try #require(try context.fetch(FetchDescriptor<WorkoutExercise>()).first?.id)
+        #expect(try WorkoutSet.forExercise(wexId, in: context).count == 1)
+
+        let indexed = try Self.indexedColumns(at: url)
+        for (table, columns) in Self.indexedColumns {
+            for column in columns {
+                #expect(indexed[table]?.contains(column) == true, "\(table).\(column) has no index after migration")
+            }
         }
     }
 }

@@ -30,6 +30,10 @@ targets:
           - "Info.plist"
           - "*.entitlements"
       - path: Shared
+      # The bundled reference.json's version, written beside it by the data build (`pnpm -C data build`), so launch
+      # can skip reading the 2 MB file when that version is already loaded (ReferenceLoader.bundledReferenceVersion).
+      - path: ../data/version.json
+        buildPhase: resources
     dependencies:
       - target: EddyWidgets
         embed: true

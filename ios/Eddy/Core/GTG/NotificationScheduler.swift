@@ -109,6 +109,9 @@ enum NotificationScheduler {
                 }
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            // A day's prompts fall on that day, so once `limit` prompts lie before the next day starts no later day
+            // can change the result (`nextPrompt` asks for 1 over 8 days, every redraw).
+            if byDate.count >= limit, let last = byDate.keys.sorted().dropFirst(limit - 1).first, last < next { break }
             day = next
         }
 

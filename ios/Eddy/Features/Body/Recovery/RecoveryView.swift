@@ -21,7 +21,7 @@ struct RecoveryView: View {
         let sorted = sortedStates(states)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                EddySummaryGrid(items: counts(sorted, asOf: store.state?.asOf), columns: 4)
+                EddySummaryGrid(items: counts(sorted, asOf: store.asOf), columns: 4)
                     .padding(.horizontal, EddyLayout.gutter)
                     .padding(.bottom, 12)
 
@@ -37,7 +37,7 @@ struct RecoveryView: View {
                     .padding(.horizontal, EddyLayout.gutter)
                     .padding(.vertical, 12)
 
-                let asOf = RecoverySummary.asOfText(store.state?.asOf, failed: store.lastError != nil, timeZone: app.timeZone)
+                let asOf = RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil, timeZone: app.timeZone)
                 Group {
                     if store.isStale() {
                         EddyWarning(asOf, style: .caption)
@@ -67,7 +67,7 @@ struct RecoveryView: View {
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
         .sheet(item: $selection) { sel in
-            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.state?.asOf,
+            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.asOf,
                               timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.paper)

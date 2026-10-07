@@ -14,7 +14,7 @@ struct LiveActivityLockScreen<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        let shared = EddySharedAppearance.read(from: EddySharedAppearance.groupDefaults())
+        let shared = EddySharedAppearance.read(from: LiveActivityGroupDefaults.shared)
         let palette = EddySharedAppearance.liveActivityPalette(shared: shared, lockScreen: colorScheme)
             .withIncreasedContrast(contrast == .increased)
         content
@@ -27,6 +27,12 @@ struct LiveActivityLockScreen<Content: View>: View {
             .activityBackgroundTint(palette.paper)
             .activitySystemActionForegroundColor(palette.ink)
     }
+}
+
+/// The App Group's defaults, looked up once per process: the lookup checks the group container on disk, and the lock
+/// screen view ran it on every render. The value read from it stays live.
+private enum LiveActivityGroupDefaults {
+    nonisolated(unsafe) static let shared = EddySharedAppearance.groupDefaults()   // UserDefaults is thread-safe
 }
 
 extension View {
