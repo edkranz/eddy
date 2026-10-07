@@ -4,29 +4,50 @@ import Testing
 import UserNotifications
 @testable import Eddy
 
+/// A fake `NotificationCenterClient` (M8's name kept: every scheduler's tests use it).
 @MainActor
-final class FakeGTGCenter: GTGNotificationCenter {
+final class FakeGTGCenter: NotificationCenterClient {
     var status: UNAuthorizationStatus = .authorized
+    var lockScreen = true
+    var timeSensitive = false
     var pending: [UNNotificationRequest] = []
     var delivered: [String] = []
+    /// Delivered requests with content (`deliveredRequests`), for the stale-prompt cleanup (§9.8).
+    var deliveredRequestList: [UNNotificationRequest] = []
     var categorySet: Set<UNNotificationCategory> = []
+    /// Every `setCategories` call, in order.
+    var categoryWrites: [Set<UNNotificationCategory>] = []
+    /// The most requests pending at once.
+    var maxPending = 0
     /// Suspends inside `add`, like the real center, so overlapping reschedules can interleave.
     var yieldOnAdd = false
     var authorizationRequests = 0
 
     func authorizationStatus() async -> UNAuthorizationStatus { status }
+    func settingsSnapshot() async -> NotificationSettingsSnapshot {
+        NotificationSettingsSnapshot(status: status, alert: status == .authorized, sound: status == .authorized,
+                                     lockScreen: lockScreen, timeSensitive: timeSensitive, timeSensitiveSupported: timeSensitive)
+    }
     func requestAuthorization() async -> Bool { authorizationRequests += 1; status = .authorized; return true }
     func pendingRequests() async -> [UNNotificationRequest] { pending }
     func deliveredIdentifiers() async -> [String] { delivered }
+    func deliveredRequests() async -> [UNNotificationRequest] { deliveredRequestList }
     func add(_ request: UNNotificationRequest) async {
         if yieldOnAdd { await Task.yield() }
         pending.removeAll { $0.identifier == request.identifier }
         pending.append(request)
+        maxPending = max(maxPending, pending.count)
     }
     func removePending(_ ids: [String]) { pending.removeAll { ids.contains($0.identifier) } }
-    func removeDelivered(_ ids: [String]) { delivered.removeAll { ids.contains($0) } }
+    func removeDelivered(_ ids: [String]) {
+        delivered.removeAll { ids.contains($0) }
+        deliveredRequestList.removeAll { ids.contains($0.identifier) }
+    }
     func categories() async -> Set<UNNotificationCategory> { categorySet }
-    func setCategories(_ categories: Set<UNNotificationCategory>) { categorySet = categories }
+    func setCategories(_ categories: Set<UNNotificationCategory>) {
+        categorySet = categories
+        categoryWrites.append(categories)
+    }
 
     var gtgIDs: [String] { pending.map(\.identifier).filter { $0.hasPrefix(GTGNotificationContent.identifierPrefix) } }
 }
@@ -116,6 +137,20 @@ final class FakeGTGCenter: GTGNotificationCenter {
         #expect(center.gtgIDs.contains(GTGNotificationContent.identifier(for: GTGTestSupport.utc("2026-10-02T01:00:00Z"))))
     }
 
+    /// Finding: the countdowns (Today card, GTG screens, Live Activity) ignored a guided session that had logged
+    /// nothing yet (its workout row starts with the first hold), so they showed a prompt that would not fire.
+    @Test func theNextPromptFollowsAGuidedSessionToo() throws {
+        let context = try GTGTestSupport.container().mainContext
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
+                                  weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        sydneySettings(context)
+        try context.save()
+        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // Fri 10:30 local
+        #expect(try GTGScheduleInput.load(from: context, now: now).nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let guided = try GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: now)
+        #expect(guided.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))   // Sat 09:00, as scheduled
+    }
+
     @Test func removeAllClearsPendingAndDeliveredGTGOnly() async throws {
         let context = try GTGTestSupport.container().mainContext
         let center = FakeGTGCenter()
@@ -131,7 +166,8 @@ final class FakeGTGCenter: GTGNotificationCenter {
         let center = FakeGTGCenter()
         center.categorySet = [UNNotificationCategory(identifier: "OTHER", actions: [], intentIdentifiers: [])]
         await GTGNotificationService(container: context.container, center: center).registerCategory()
-        #expect(Set(center.categorySet.map(\.identifier)) == ["OTHER", GTGNotificationContent.categoryID])
+        #expect(Set(center.categorySet.map(\.identifier))
+                == ["OTHER", GTGNotificationContent.categoryID, GTGNotificationContent.multiCategoryID])
     }
 
     @Test func aLoggedSetIsVisibleToTheSyncOutboxOnTheMainContext() async throws {
@@ -170,21 +206,27 @@ final class FakeGTGCenter: GTGNotificationCenter {
     }
 
     /// A program Claude created over MCP reaches the app by sync; the user never opened the editor, so opening the
-    /// app must ask for notification permission once instead of silently scheduling nothing.
+    /// app must offer notification permission (the explanation screen first) instead of silently scheduling nothing.
     @Test func foregroundRescheduleAsksForPermissionWhenAProgramExists() async throws {
         let context = try GTGTestSupport.container().mainContext
         let center = FakeGTGCenter()
         center.status = .notDetermined
-        let service = GTGNotificationService(container: context.container, center: center)
+        let permissions = NotificationPermissionService(center: center, defaults: makeDefaults(), readsActivities: false)
+        let service = GTGNotificationService(container: context.container, center: center, defaults: makeDefaults())
+        service.permissions = permissions
         await service.reschedule(now: .now, requestPermissionIfNeeded: true)
-        #expect(center.authorizationRequests == 0) // no program yet: never ask at launch
+        #expect(permissions.pendingExplanation == nil) // no program yet: never ask at launch
 
         context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, weekdays: [1, 2, 3, 4, 5, 6, 7]))
         try context.save()
         await service.reschedule(now: .now)
-        #expect(center.authorizationRequests == 0) // background paths never prompt
+        #expect(permissions.pendingExplanation == nil) // background paths never prompt
         await service.reschedule(now: .now, requestPermissionIfNeeded: true)
+        #expect(permissions.pendingExplanation == .gtgProgram)
+        #expect(center.authorizationRequests == 0)      // iOS is only asked after "Turn on"
+        await permissions.request()
         #expect(center.authorizationRequests == 1)
+        await service.reschedule(now: .now)
         #expect(!center.gtgIDs.isEmpty)
     }
 }

@@ -1,23 +1,31 @@
 // M8: D1 reads for grease-the-groove programs and sets, and the engine's GTG inputs.
+import type { GtgScheduleMode } from '../engine/gtg-schedule';
 import type { EngineGtgProgram, EngineGtgSet, EnginePlannedSession } from '../engine/types';
 import { parseJsonColumn } from '../lib/json';
-import { addDays, localDateOf, parseHhmm, wallTimeToEpoch } from '../lib/zoned';
+import { addDays, isHhMm, localDateOf, planStartEpoch } from '../lib/zoned';
 import { TemplateDoc } from '../shared/template-doc';
 
 export interface GtgProgramRow {
   id: string; exercise_id: string; reps_per_set: number; window_start: string; window_end: string;
   interval_min: number; weekdays: number[]; active: boolean; current_max: number | null;
-  max_tested_at: string | null; created_at: string; updated_at: string; deleted_at: string | null;
+  max_tested_at: string | null;
+  /** Notifications §9.4: ISO instant a manual pause ends; prompts before it are skipped. */
+  paused_until: string | null;
+  /** Notifications §9.8: 'rest' (next prompt one interval after the last answer) or 'fit_window'. */
+  schedule_mode: GtgScheduleMode;
+  /** fit_window never spaces prompts closer than this many minutes (or the interval, if shorter). */
+  min_spacing_min: number;
+  created_at: string; updated_at: string; deleted_at: string | null;
 }
 export interface GtgSetRow {
   id: string; program_id: string; exercise_id: string; reps: number; status: 'done' | 'skipped'; at: string;
 }
 export interface MaxTestRow { exercise_id: string; reps: number; at: string }
 
-interface RawProgram extends Omit<GtgProgramRow, 'weekdays' | 'active'> { weekdays: string; active: number }
+interface RawProgram extends Omit<GtgProgramRow, 'weekdays' | 'active' | 'schedule_mode'> { weekdays: string; active: number; schedule_mode: string }
 
 const PROGRAM_COLUMNS = `id, exercise_id, reps_per_set, window_start, window_end, interval_min, weekdays, active,
-  current_max, max_tested_at, created_at, updated_at, deleted_at`;
+  current_max, max_tested_at, paused_until, schedule_mode, min_spacing_min, created_at, updated_at, deleted_at`;
 const DAY_MS = 86_400_000;
 
 /** A malformed weekdays column reads as "no days" (the program then never prompts) instead of failing the request. */
@@ -31,13 +39,19 @@ function parseWeekdays(raw: string): number[] {
 }
 
 function toProgramRow(r: RawProgram): GtgProgramRow {
-  return { ...r, weekdays: parseWeekdays(r.weekdays), active: r.active === 1 };
+  return {
+    ...r, weekdays: parseWeekdays(r.weekdays), active: r.active === 1,
+    schedule_mode: r.schedule_mode === 'fit_window' ? 'fit_window' : 'rest',
+  };
 }
 
 export function toEngineProgram(r: GtgProgramRow): EngineGtgProgram {
+  const pausedUntil = r.paused_until ? Date.parse(r.paused_until) : NaN;
   return {
     id: r.id, exerciseId: r.exercise_id, repsPerSet: r.reps_per_set, windowStart: r.window_start,
     windowEnd: r.window_end, intervalMin: r.interval_min, weekdays: r.weekdays, active: r.active,
+    pausedUntil: Number.isFinite(pausedUntil) ? pausedUntil : null,
+    scheduleMode: r.schedule_mode, minSpacingMin: r.min_spacing_min,
   };
 }
 
@@ -88,15 +102,15 @@ export async function listMaxTests(db: D1Database, userId: string): Promise<MaxT
   return results;
 }
 
+/** Planned sessions in the next 2 local days, each at its own start_time (notifications §6.5), else at `preferredTime`. */
 async function listUpcomingPlannedSessions(
   db: D1Database, userId: string, now: number, tz: string, preferredTime: string,
 ): Promise<EnginePlannedSession[]> {
   const today = localDateOf(now, tz);
   const { results } = await db
-    .prepare(`SELECT id, date, doc FROM planned_workouts
+    .prepare(`SELECT id, date, start_time, doc FROM planned_workouts
               WHERE user_id = ?1 AND deleted_at IS NULL AND status = 'planned' AND date >= ?2 AND date <= ?3`)
-    .bind(userId, today, addDays(today, 2)).all<{ id: string; date: string; doc: string }>();
-  const minutes = parseHhmm(preferredTime) ?? 7 * 60;
+    .bind(userId, today, addDays(today, 2)).all<{ id: string; date: string; start_time: string | null; doc: string }>();
   const out: EnginePlannedSession[] = [];
   for (const r of results) {
     let raw: unknown = null;
@@ -106,8 +120,8 @@ async function listUpcomingPlannedSessions(
       continue;
     }
     const parsed = TemplateDoc.safeParse(raw);
-    const at = wallTimeToEpoch(r.date, minutes, tz) ?? wallTimeToEpoch(r.date, minutes + 60, tz);
-    if (!parsed.success || at === null) continue;
+    if (!parsed.success) continue;
+    const at = planStartEpoch(r.date, r.start_time && isHhMm(r.start_time) ? r.start_time : preferredTime, tz);
     const mainExerciseIds = parsed.data.blocks
       .filter((b) => b.kind === 'main')
       .flatMap((b) => b.items.filter((i) => i.sets.some((s) => s.type !== 'warmup')).map((i) => i.exercise_id));

@@ -7,6 +7,12 @@ export interface SyncTableDef {
   bool: readonly string[];
   /** Columns that identify a row besides `id` (unique per user). A pushed row whose key matches another id is rejected. */
   naturalKey?: readonly string[];
+  /**
+   * When true, deleted rows (tombstones) never hold the natural key: a pushed tombstone is not checked, and a live row
+   * may reuse the key of a deleted one. Off for activities, so a deleted HealthKit workout stays deleted when the
+   * same hk_uuid is imported again under a new id.
+   */
+  naturalKeyLiveOnly?: boolean;
 }
 
 export const SC_COLUMNS = ['user_id', 'created_at', 'updated_at', 'deleted_at', 'server_seq'] as const;
@@ -20,8 +26,10 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'today_profile',
       // v1.1: kg between dumbbells, per dumbbell (migration 0012); dumbbell weights are logged as totals.
       'dumbbell_increment_kg',
+      // Notifications: JSON NotificationPrefs (settings/notifications.ts) or null = defaults (migration 0013).
+      'notifications',
     ],
-    json: ['plates', 'bands', 'preferences', 'today_profile'],
+    json: ['plates', 'bands', 'preferences', 'today_profile', 'notifications'],
     bool: [],
   },
   equipment_profiles: {
@@ -68,7 +76,11 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
   },
   // M4
   planned_workouts: {
-    columns: ['id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings'],
+    columns: [
+      'id', 'date', 'name', 'status', 'created_by', 'rationale', 'equipment_profile_id', 'variant_group', 'doc', 'engine_warnings',
+      // Notifications: local 'HH:MM' start and minutes-before reminder (migration 0014).
+      'start_time', 'remind_before_min',
+    ],
     json: ['doc', 'engine_warnings'],
     bool: [],
   },
@@ -98,11 +110,25 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'exercise_id', 'reps_per_set', 'window_start', 'window_end', 'interval_min', 'weekdays', 'active',
       'current_max', 'max_tested_at',
+      // Notifications: ISO instant a manual pause ends (migration 0013).
+      'paused_until',
+      // Adaptive schedule (migration 0015): 'rest' | 'fit_window', and fit_window's minimum spacing in minutes.
+      'schedule_mode', 'min_spacing_min',
     ],
     json: ['weekdays'],
     bool: ['active'],
   },
-  gtg_sets: { columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at'], json: [], bool: [] },
+  // prompt_at (migration 0013): the instant of the notification prompt a set answers, so two devices answering the
+  // same prompt keep one row. Null for sets logged from Today, MCP or the Live Activity, which are never rejected.
+  // Besides the natural key, sync/gtg-prompts.ts rejects a new answer to a prompt another set already answered.
+  gtg_sets: {
+    columns: ['id', 'program_id', 'exercise_id', 'reps', 'status', 'at', 'prompt_at'],
+    json: [],
+    bool: [],
+    naturalKey: ['program_id', 'prompt_at'],
+    // A set deleted on one device must not make another device's answer to the same prompt a duplicate.
+    naturalKeyLiveOnly: true,
+  },
   // M9 protein. Custom foods only: `source` and `ref_version` are deliberately NOT listed, so the column
   // defaults ('custom' / NULL) always apply and a client can never forge an AFCD/OFF/USDA row. Global rows
   // (user_id NULL) are never pulled, and a push onto one is rejected as `forbidden`.

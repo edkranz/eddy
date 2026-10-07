@@ -6,7 +6,7 @@ const NOW = Date.parse('2026-10-01T23:00:00.000Z'); // Fri 2 Oct 09:00 Sydney
 const program: GtgProgramRow = {
   id: 'p1', exercise_id: 'pullups', reps_per_set: 5, window_start: '09:00', window_end: '17:00',
   interval_min: 60, weekdays: [1, 2, 3, 4, 5], active: true, current_max: 10,
-  max_tested_at: '2026-09-20T00:00:00.000Z', created_at: '2026-09-01T00:00:00.000Z',
+  max_tested_at: '2026-09-20T00:00:00.000Z', paused_until: null, schedule_mode: 'rest', min_spacing_min: 30, created_at: '2026-09-01T00:00:00.000Z',
   updated_at: '2026-09-20T00:00:00.000Z', deleted_at: null,
 };
 const set = (id: string, at: string, o: Partial<GtgSetRow> = {}): GtgSetRow =>
@@ -52,5 +52,24 @@ describe('buildGtgSummary', () => {
     const s = buildGtgSummary({ now: NOW, timezone: 'Australia/Sydney', days: 1, programs: [noMax], sets: [], maxTests: [], exerciseNames: new Map() });
     expect(s.programs[0]!.latest_max_test).toBeNull();
     expect(s.programs[0]!.suggested_reps_per_set).toBeNull();
+  });
+
+  it('reports the schedule mode and the next prompt of the adaptive schedule', () => {
+    const base = { now: NOW, timezone: 'Australia/Sydney', days: 1, maxTests: [], exerciseNames: new Map<string, string>() };
+    // Nothing logged today: the grid's next prompt after 09:00 is 10:00.
+    const grid = buildGtgSummary({ ...base, programs: [program], sets: [] }).programs[0]!;
+    expect(grid.schedule_mode).toBe('rest');
+    expect(grid.min_spacing_min).toBe(30);
+    expect(grid.next_prompt_at).toBe('2026-10-02T00:00:00.000Z');
+    // A set at 09:30 (rest-based): the next prompt is 10:30, not 10:00.
+    const late = buildGtgSummary({ ...base, now: NOW + 40 * 60_000, programs: [program], sets: [set('a', '2026-10-01T23:30:00.000Z')] });
+    expect(late.programs[0]!.next_prompt_at).toBe('2026-10-02T00:30:00.000Z');
+    // Fit the window: 9 sets 09:00–17:00, one done at 09:30 → 8 more spread to 17:00 (56 min 15 s apart, floored).
+    const fit = buildGtgSummary({
+      ...base, now: NOW + 40 * 60_000, programs: [{ ...program, schedule_mode: 'fit_window' }], sets: [set('a', '2026-10-01T23:30:00.000Z')],
+    });
+    expect(fit.programs[0]!.schedule_mode).toBe('fit_window');
+    expect(fit.programs[0]!.next_prompt_at).toBe('2026-10-02T00:26:00.000Z');
+    expect(buildGtgSummary({ ...base, programs: [{ ...program, active: false }], sets: [] }).programs[0]!.next_prompt_at).toBeNull();
   });
 });

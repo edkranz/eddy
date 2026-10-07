@@ -1,20 +1,61 @@
+import { z } from 'zod';
 import { refreshDuplicatesFor } from '../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
+import { GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../engine/gtg-schedule';
 import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
 import { toIso } from '../lib/time';
+import { isHhMm } from '../lib/zoned';
+import { validNotificationsColumn } from '../settings/notifications';
 import { TemplateDoc } from '../shared/template-doc';
-import { findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
+import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
+import { dropRacedAnswers, findAnsweredPrompt } from './gtg-prompts';
 import { MAX_PULL, type Rejection, type SyncChange } from './protocol';
 
 /** Extra per-table checks on the decoded wire row. Return a rejection reason, or null when valid. */
 const validDoc = (row: Record<string, unknown>) =>
   !('doc' in row) || TemplateDoc.safeParse(row.doc).success ? null : 'invalid_doc';
+/**
+ * A full ISO-8601 instant: a real date, a time with seconds, and Z or a ±HH:MM offset (what the app sends, and what
+ * update_gtg_program accepts). Date() alone would also read '1', a bare date or a local time with no offset.
+ */
+const IsoInstant = z.string().datetime({ offset: true });
+/** A column the row leaves out is fine (the server keeps its value); one that is present must be null or an ISO instant. */
+const validIso = (row: Record<string, unknown>, col: string) =>
+  !(col in row) || row[col] === null || (IsoInstant.safeParse(row[col]).success && toIso(row[col]) !== null);
+/**
+ * Notifications §6.3: start_time is null or 'HH:MM'; remind_before_min is null or 0..1440 and needs start_time. An app
+ * that sends remind_before_min always sends start_time with it, so a non-null reminder without a start time in the
+ * same row is rejected (older builds send neither, which keeps both stored values).
+ */
+function validPlanTime(row: Record<string, unknown>): string | null {
+  if ('start_time' in row && row.start_time !== null && !(typeof row.start_time === 'string' && isHhMm(row.start_time))) {
+    return 'invalid_start_time';
+  }
+  if (!('remind_before_min' in row) || row.remind_before_min === null) return null;
+  const m = row.remind_before_min;
+  if (typeof m !== 'number' || !Number.isInteger(m) || m < 0 || m > 1440) return 'invalid_reminder';
+  return typeof row.start_time === 'string' ? null : 'invalid_reminder';
+}
+/** Notifications §9.8: schedule_mode and min_spacing_min, when present, are a known mode and 10..240 minutes. */
+function validGtgSchedule(row: Record<string, unknown>): string | null {
+  if ('schedule_mode' in row && !(GTG_SCHEDULE_MODES as readonly unknown[]).includes(row.schedule_mode)) return 'invalid_schedule_mode';
+  if (!('min_spacing_min' in row)) return null;
+  const m = row.min_spacing_min;
+  return typeof m === 'number' && Number.isInteger(m) && m >= GTG_MIN_SPACING.min && m <= GTG_MIN_SPACING.max
+    ? null : 'invalid_min_spacing';
+}
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
   routines: validDoc,
-  planned_workouts: validDoc,
+  planned_workouts: (row) => validDoc(row) ?? validPlanTime(row),
+  user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
+  gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) : 'invalid_paused_until',
+  gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
 };
+
+/** ISO-instant columns stored in one canonical form, so natural keys (gtg_sets.prompt_at) compare equal across devices. */
+const ISO_COLUMNS: Record<string, readonly string[]> = { gtg_programs: ['paused_until'], gtg_sets: ['prompt_at'] };
 
 interface Candidate {
   table: string;
@@ -26,6 +67,9 @@ interface Candidate {
 }
 
 type Encoded = { ok: true; candidate: Candidate } | { ok: false; reason: string };
+
+/** A tombstone on a live-only natural-key table (gtg_sets): it holds no key, and frees the one its row held. */
+const releasesKey = (c: Candidate) => c.def.naturalKeyLiveOnly === true && typeof c.values.get('deleted_at') === 'string';
 
 function encodeValue(def: SyncTableDef, col: string, v: unknown): { ok: true; value: unknown } | { ok: false } {
   if (def.json.includes(col)) return { ok: true, value: v === null ? null : toJsonColumn(v) };
@@ -59,9 +103,15 @@ function encode(userId: string, change: SyncChange): Encoded {
   const values = new Map<string, unknown>();
   for (const col of def.columns) {
     if (!Object.hasOwn(row, col)) continue;
-    const enc = encodeValue(def, col, row[col]);
+    const raw = ISO_COLUMNS[change.table]?.includes(col) && row[col] !== null ? toIso(row[col]) : row[col];
+    const enc = encodeValue(def, col, raw);
     if (!enc.ok) return { ok: false, reason: `invalid_value:${col}` };
     values.set(col, enc.value);
+  }
+  // Notifications §6.3: a reminder needs a start time. A row that clears start_time without sending
+  // remind_before_min would otherwise keep the stored reminder (omitted columns are preserved) on an untimed plan.
+  if (change.table === 'planned_workouts' && values.get('start_time') === null && !values.has('remind_before_min')) {
+    values.set('remind_before_min', null);
   }
   values.set('user_id', userId);
   values.set('created_at', createdAt);
@@ -139,10 +189,16 @@ export async function applyChanges(
   for (const c of byKey.values()) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
   for (const [table, list] of byTable) {
     const existing = await loadExisting(db, table, list.map((c) => c.id));
+    // Tombstones in this push that win LWW release their row's key and prompt: a set the user deleted offline must not
+    // block the set logged in its place. They are written before the other rows (below), so the unique index agrees.
+    const released = new Set(list.filter((c) => {
+      const cur = existing.get(c.id);
+      return releasesKey(c) && (!cur || (cur.user_id === userId && c.updatedAt >= cur.updated_at));
+    }).map((c) => c.id));
     // Natural keys (contracts §5 rule 3a): owners already in D1 (one bulk lookup) and keys claimed earlier in this push.
     const def = list[0]!.def;
     const keyed = def.naturalKey ? list.map((c) => ({ ...Object.fromEntries(c.values), id: c.id })) : [];
-    const stored = await findNaturalKeyConflicts(db, table, def, userId, keyed);
+    const stored = await findNaturalKeyConflicts(db, table, def, userId, keyed, released);
     const claimed = new Map<string, string>();
     for (const c of list) {
       const cur = existing.get(c.id);
@@ -150,7 +206,8 @@ export async function applyChanges(
         rejected.push({ table, id: c.id, reason: 'forbidden' });
         continue;
       }
-      if (c.def.naturalKey) {
+      // A tombstone holds no natural key on a live-only table, so it is neither checked nor claimed.
+      if (c.def.naturalKey && !releasesKey(c)) {
         const key = naturalKeyOf(c.def, Object.fromEntries(c.values));
         const duplicateOf = (key !== null ? claimed.get(key) : undefined) ?? stored.get(c.id);
         if (duplicateOf) {
@@ -159,11 +216,23 @@ export async function applyChanges(
         }
         if (key !== null) claimed.set(key, c.id);
       }
+      // Notifications §9.3: a new answer to a prompt that another set already answered (adaptive schedules can show
+      // two devices different prompts for one slot until they sync).
+      if (table === 'gtg_sets' && !cur) {
+        const answeredBy = await findAnsweredPrompt(db, userId, c.id, c.values, { ignore: released });
+        if (answeredBy) {
+          rejected.push({ table, id: c.id, reason: `duplicate: prompt already answered by ${answeredBy}` });
+          continue;
+        }
+      }
       if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
       accepted.push({ c, exists: cur !== undefined });
     }
   }
   if (accepted.length === 0) return { applied: 0, rejected };
+  // Key-releasing tombstones first (a stable sort keeps the rest in push order), so a live row taking the freed key is
+  // inserted after the old owner left the partial unique index.
+  accepted.sort((a, b) => Number(releasesKey(b.c)) - Number(releasesKey(a.c)));
 
   // Seqs are reserved inside the same transaction as the writes (see db/seq.ts).
   const n = accepted.length;
@@ -183,12 +252,48 @@ export async function applyChanges(
         written.push(c);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        rejected.push({ table: c.table, id: c.id, reason: `constraint: ${message}` });
+        const duplicate = /UNIQUE constraint failed/i.test(message) ? await uniqueDuplicateReason(db, c, userId) : null;
+        rejected.push({ table: c.table, id: c.id, reason: duplicate ?? `constraint: ${message}` });
       }
     }
   }
+  const inserted = new Set(accepted.filter((a) => !a.exists).map((a) => a.c.id));
+  const raced = await dropRacedGtgAnswers(db, userId, written.filter((c) => c.table === 'gtg_sets' && inserted.has(c.id)));
+  for (const r of raced) rejected.push({ table: 'gtg_sets', id: r.id, reason: `duplicate: prompt already answered by ${r.answeredBy}` });
   await refreshActivityDuplicates(db, userId, written);
-  return { applied: written.length, rejected };
+  return { applied: written.length - raced.length, rejected };
+}
+
+/**
+ * Notifications §9.3: re-checks new GTG answers after the write (see dropRacedAnswers). The rows are already
+ * committed, so a failure is logged and does not fail the push; at worst a raced double answer stays, as before.
+ */
+async function dropRacedGtgAnswers(db: D1Database, userId: string, inserted: Candidate[]): Promise<{ id: string; answeredBy: string }[]> {
+  if (inserted.length === 0) return [];
+  try {
+    return await dropRacedAnswers(db, userId, inserted);
+  } catch (err) {
+    console.error('gtg prompt re-check failed', err);
+    return [];
+  }
+}
+
+/**
+ * Contracts §5 rule 3a under a race: a unique natural-key index (gtg_sets.prompt_at, activities.hk_uuid) can still
+ * fail the write when another push claimed the key after this push's lookup, or when a partial row left a key column
+ * out. Report that as the same `duplicate:` rejection the lookup gives, so clients drop their copy as usual.
+ */
+async function uniqueDuplicateReason(db: D1Database, c: Candidate, userId: string): Promise<string | null> {
+  const key = c.def.naturalKey;
+  if (!key || key.length === 0) return null;
+  const row: Record<string, unknown> = { ...Object.fromEntries(c.values), id: c.id };
+  if (key.some((col) => row[col] === undefined)) {
+    const stored = await db.prepare(`SELECT ${key.join(', ')} FROM ${c.table} WHERE id = ? AND user_id = ?`)
+      .bind(c.id, userId).first<Record<string, unknown>>();
+    for (const col of key) if (row[col] === undefined) row[col] = stored?.[col];
+  }
+  const other = await findNaturalKeyConflict(db, c.table, c.def, userId, row);
+  return other ? `duplicate: ${key.join(',')} already used by ${other}` : null;
 }
 
 /**

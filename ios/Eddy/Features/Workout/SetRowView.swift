@@ -186,6 +186,7 @@ struct SetRowView: View {
                 try? session.uncomplete(set)
             } else {
                 try? session.complete(set, fallback: previous)
+                SoundEffects.shared.play(.setLogged)
                 onCompleted()
             }
         } label: {
@@ -194,6 +195,8 @@ struct SetRowView: View {
                 .foregroundStyle(set.isCompleted ? .green : .secondary)
         }
         .buttonStyle(.plain)
+        // A crisp tap when the set is ticked (Settings → Haptics); unticking stays quiet.
+        .loggedHaptic(trigger: set.isCompleted) { old, new in !old && new }
         .accessibilityIdentifier("complete-\(idSuffix)")
     }
 

@@ -26,6 +26,8 @@ struct PlanSummaryRow: View {
     var onStart: (() -> Void)?
     var onSkip: (() -> Void)?
     var onRestore: (() -> Void)?
+    /// "Time and reminder…" (notifications §6.7), offered while the plan is planned.
+    var onEditTime: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -35,9 +37,23 @@ struct PlanSummaryRow: View {
                     if let profileName {
                         Label(profileName, systemImage: "dumbbell").font(.subheadline).foregroundStyle(.secondary)
                     }
+                    if let time = Self.timeLine(plan) {
+                        Label(time, systemImage: plan.remindBeforeMin == nil ? "clock" : "bell")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("planTime")
+                    }
                 }
                 Spacer()
                 StatusBadge(status: plan.statusValue)
+                if plan.statusValue == .planned, let onEditTime {
+                    Menu {
+                        Button("Time and reminder…", systemImage: "clock", action: onEditTime)
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.title3)
+                    }
+                    .accessibilityLabel("Plan options")
+                    .accessibilityIdentifier("planMenu")
+                }
             }
             if let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
                 PlanRationaleView(text: rationale)
@@ -51,6 +67,14 @@ struct PlanSummaryRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("plan-\(plan.id.wireString)")
+    }
+
+    /// "17:30 · reminder 30 min before", or nil for an untimed plan.
+    static func timeLine(_ plan: PlannedWorkout) -> String? {
+        guard let startTime = plan.startTime else { return nil }
+        let time = PlanTime.display(startTime)
+        guard let minutes = plan.remindBeforeMin else { return time }
+        return "\(time) · reminder \(PlanTime.reminderLabel(minutes).lowercased())"
     }
 
     @ViewBuilder
@@ -147,6 +171,7 @@ struct PlanGroupSections: View {
     let onStart: (PlannedWorkout) -> Void
     let onSkip: (PlannedWorkout) -> Void
     let onRestore: (PlannedWorkout) -> Void
+    var onEditTime: ((PlannedWorkout) -> Void)?
 
     @State private var selectedId: UUID?
 
@@ -179,7 +204,8 @@ struct PlanGroupSections: View {
                 profileName: plan.equipmentProfileId.flatMap { profileNames[$0] },
                 onStart: { onStart(plan) },
                 onSkip: { onSkip(plan) },
-                onRestore: { onRestore(plan) }
+                onRestore: { onRestore(plan) },
+                onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) }
             )
         }
         PlanExerciseSections(plan: plan, exerciseNames: exerciseNames, formatter: formatter)

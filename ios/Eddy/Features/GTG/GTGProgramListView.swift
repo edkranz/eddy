@@ -23,8 +23,8 @@ struct GTGProgramListView: View {
         let snapshots = recent.map(\.snapshot)
         let names = Dictionary(programs.map { ($0.id, GTGExerciseNames.name(for: $0.exerciseId, in: context)) },
                                uniquingKeysWith: { first, _ in first })
-        let next = GTGStats.nextPrompt(for: programs.filter(\.active).map { $0.snapshot(exerciseName: names[$0.id] ?? $0.exerciseId) },
-                                       now: .now, timeZone: timeZone)
+        // Honours pauses, holds before planned sessions and an open workout or guided session, like the schedule itself.
+        let next = model.gtgScheduleInput()?.nextPrompt(now: .now)
         List {
             Section {
                 ForEach(programs, id: \.id) { program in

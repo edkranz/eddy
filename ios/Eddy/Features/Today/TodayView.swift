@@ -11,6 +11,7 @@ struct TodayView: View {
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
     @State private var guidedSession: GuidedSession?
+    @State private var timeTarget: PlannedWorkout?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
@@ -18,6 +19,11 @@ struct TodayView: View {
     private var today: String { TodayPlanner.localDateString(.now, timeZone: app.timeZone) }
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
     private var actions: TodayActions { TodayActions(host: app) }
+
+    /// An active program runs today and is not paused for the rest of it (`GTGStats.dueToday`).
+    private var hasGTGToday: Bool {
+        !GTGStats.dueToday(gtgPrograms.map { $0.snapshot(exerciseName: $0.exerciseId) }, now: .now, timeZone: app.timeZone).isEmpty
+    }
 
     /// M7: suggest a bundled guided routine when a flexibility-goal muscle is under 10 stretch minutes this week.
     private var mobilitySuggestion: MobilitySuggestion? {
@@ -43,10 +49,12 @@ struct TodayView: View {
             let week = TodayPlanner.upcoming(from: today, days: 7, plans: plans)
             let names = exerciseNames(for: week.flatMap { $0.groups.flatMap(\.variants) })
             List {
-                Section { MiniHeatmapCard() }
-                if !gtgPrograms.isEmpty {
+                // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
+                if hasGTGToday {
                     Section { GTGTodayCard() }
+                        .onAppear { SoundEffects.shared.preload() }
                 }
+                Section { MiniHeatmapCard() }
                 Section("Protein") {
                     ProteinRingCard(size: 110)
                 }
@@ -68,7 +76,8 @@ struct TodayView: View {
                         onSelectProfile: { app.pickTodaysProfile($0) },
                         onStart: perform { try start($0) },
                         onSkip: perform { try actions.skip($0) },
-                        onRestore: perform { actions.restore($0) }
+                        onRestore: perform { actions.restore($0) },
+                        onEditTime: { timeTarget = $0 }
                     )
                 }
                 if let suggestion = mobilitySuggestion {
@@ -112,6 +121,9 @@ struct TodayView: View {
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
             .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
+            .sheet(item: $timeTarget) { plan in
+                PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
+            }
             .alert("Couldn't update the plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {

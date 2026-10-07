@@ -1,0 +1,178 @@
+import ActivityKit
+import Foundation
+import Testing
+@testable import Eddy
+
+/// ActivityKit in memory: `request` starts an active activity, `end` ends it (so it stays listed, like a finished
+/// activity waiting for its dismissal policy), and every call is recorded.
+@MainActor
+final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.ContentState: Sendable {
+    private(set) var list: [LiveActivityInfo<Attributes>] = []
+    private(set) var updates: [(id: String, state: Attributes.ContentState)] = []
+    private(set) var ended: [String] = []
+    private var counter = 0
+
+    var client: LiveActivityClient<Attributes> {
+        LiveActivityClient(
+            activities: { [unowned self] in list },
+            request: { [unowned self] attributes, content in
+                counter += 1
+                let id = "activity\(counter)"
+                list.append(LiveActivityInfo(id: id, attributes: attributes, state: .active, content: content.state))
+                return id
+            },
+            update: { [unowned self] id, content in updates.append((id, content.state)) },
+            end: { [unowned self] id, _, _ in
+                ended.append(id)
+                set(id, .ended)
+            })
+    }
+
+    /// Adds an activity, e.g. one left by an earlier launch.
+    func add(_ id: String, _ attributes: Attributes, _ state: Attributes.ContentState, activityState: ActivityState = .active) {
+        list.append(LiveActivityInfo(id: id, attributes: attributes, state: activityState, content: state))
+    }
+
+    /// iOS changed an activity's state (the user swiped it away, or it ended).
+    func set(_ id: String, _ state: ActivityState) {
+        list = list.map { $0.id == id ? LiveActivityInfo(id: $0.id, attributes: $0.attributes, state: state, content: $0.content) : $0 }
+    }
+
+    func isLive(_ id: String) -> Bool {
+        list.first { $0.id == id }?.isLive ?? false
+    }
+}
+
+@MainActor
+@Suite struct GTGDayActivityControllerTests {
+    let tz = GTGTestSupport.sydney
+    let program = GTGProgramSnapshot(id: UUID(), exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 5,
+                                     windowStart: "08:00", windowEnd: "20:00", intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7])
+    let tuesdayTen = GTGTestSupport.utc("2026-10-05T23:00:00Z")    // Tue 6 Oct, 10:00 AEDT
+    let wednesdayTen = GTGTestSupport.utc("2026-10-06T23:00:00Z")  // Wed 7 Oct, 10:00 AEDT
+
+    func controller(_ fake: FakeLiveActivities<GTGDayAttributes>) -> GTGDayActivityController {
+        let controller = GTGDayActivityController()
+        controller.isEnabled = { true }
+        controller.client = fake.client
+        return controller
+    }
+
+    var input: GTGScheduleInput { GTGScheduleInput(programs: [program], timeZone: tz, activeWorkoutStartedAt: nil) }
+
+    /// Finding: on a new day `refresh` ended yesterday's activity with a task that listed the activities only when it
+    /// ran, so it also ended the one `refresh` had just started.
+    @Test func aNewDaysActivitySurvivesEndingYesterdays() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let controller = controller(fake)
+        controller.refresh(input: input, now: tuesdayTen, canStart: true, allowed: true)
+        let yesterday = controller.activityId
+        #expect(yesterday != nil)
+
+        controller.refresh(input: input, now: wednesdayTen, canStart: true, allowed: true)
+        await controller.settled()
+
+        let today = controller.activityId
+        #expect(today != nil && today != yesterday)
+        #expect(fake.ended == [yesterday].compactMap { $0 })
+        #expect(fake.isLive(today ?? ""))
+    }
+
+    /// The user swiped the activity away: the controller forgets it and starts a new one next time it may.
+    @Test func aDismissedActivityIsStartedAgain() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let controller = controller(fake)
+        controller.refresh(input: input, now: tuesdayTen, canStart: true, allowed: true)
+        let first = controller.activityId
+        fake.set(first ?? "", .dismissed)
+
+        controller.refresh(input: input, now: tuesdayTen.addingTimeInterval(60), canStart: true, allowed: true)
+        await controller.settled()
+
+        #expect(controller.activityId != nil && controller.activityId != first)
+        #expect(fake.updates.isEmpty)
+    }
+
+    @Test func reconcileAdoptsOnlyALiveActivity() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let state = GTGDayActivityController.state(input: input, now: tuesdayTen)
+        fake.add("finished", GTGDayAttributes(date: "2026-10-06", timezone: tz.identifier), state, activityState: .ended)
+        let controller = controller(fake)
+
+        controller.reconcile(today: "2026-10-06")
+        await controller.settled()
+
+        #expect(controller.activityId == nil)
+        #expect(fake.ended.isEmpty)
+    }
+}
+
+@MainActor
+@Suite struct WorkoutActivityControllerTests {
+    let attributes = WorkoutActivityAttributes(workoutId: "w1", workoutName: "Push", startedAt: GTGTestSupport.utc("2026-10-06T23:00:00Z"))
+
+    func state(_ completed: Int, phase: WorkoutActivityAttributes.ContentState.Phase = .ready) -> WorkoutActivityAttributes.ContentState {
+        WorkoutActivityAttributes.ContentState(phase: phase, exerciseName: "Bench", setLabel: "Set \(completed + 1)/4", target: nil,
+                                               previous: nil, nextUp: nil, nextSetId: nil, restEndsAt: nil, restRemainingS: nil,
+                                               restTotalS: nil, completedSets: completed, totalSets: 4, restAdjustS: 15, summary: nil)
+    }
+
+    func controller(_ fake: FakeLiveActivities<WorkoutActivityAttributes>) -> WorkoutActivityController {
+        let controller = WorkoutActivityController()
+        controller.isEnabled = { true }
+        controller.client = fake.client
+        return controller
+    }
+
+    /// Finding: a lock-screen button's update waited for the 0.5 s throttle, after the intent had returned.
+    @Test func flushNowSendsTheThrottledUpdateBeforeReturning() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        let controller = controller(fake)
+        controller.startOrUpdate(attributes, state: state(0))
+        controller.update(state(1))                  // inside the throttle window: held back
+        #expect(fake.updates.isEmpty)
+
+        await controller.flushNow()
+
+        #expect(fake.updates.map(\.state.completedSets) == [1])
+        try? await Task.sleep(for: .seconds(WorkoutActivityController.minUpdateInterval + 0.2))
+        #expect(fake.updates.count == 1)             // the cancelled throttle sends nothing more
+    }
+
+    /// Finding: activation reconciles with no live workout once the workout finished, which ended the "Workout done"
+    /// activity at once instead of after `finished_dismiss_min`.
+    @Test func reconcileLeavesAFinishedActivityToItsDismissalPolicy() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        let controller = controller(fake)
+        controller.startOrUpdate(attributes, state: state(0))
+        let id = controller.activityId
+        controller.finish(state(4, phase: .finished), dismissAfter: 600)
+        await controller.settled()
+        #expect(fake.ended == [id].compactMap { $0 })
+
+        controller.reconcile(liveWorkoutId: nil)
+        await controller.settled()
+
+        #expect(fake.ended.count == 1)
+    }
+
+    /// Finding: a dismissed (or iOS-ended) activity was adopted and updated forever, so the workout had no activity.
+    @Test func aDismissedActivityIsNeitherAdoptedNorUpdated() async {
+        let fake = FakeLiveActivities<WorkoutActivityAttributes>()
+        fake.add("old", attributes, state(0), activityState: .dismissed)
+        let controller = controller(fake)
+        controller.reconcile(liveWorkoutId: "w1")
+        #expect(controller.activityId == nil)
+
+        controller.startOrUpdate(attributes, state: state(0))
+        let started = controller.activityId
+        #expect(started != nil && started != "old")
+        fake.set(started ?? "", .dismissed)
+
+        controller.startOrUpdate(attributes, state: state(1))
+        await controller.settled()
+
+        #expect(controller.activityId != nil && controller.activityId != started)
+        #expect(fake.updates.isEmpty)
+    }
+}

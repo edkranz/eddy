@@ -36,6 +36,19 @@ import UserNotifications
         #expect(session.activeCalls.last == ActiveCall(active: true, notifyOthers: false))
     }
 
+    /// Sound effects switch the shared session to `.ambient` between cues, so each new activation configures the
+    /// voice-prompt category again (and only then, not for every cue while it stays active).
+    @Test func everyActivationConfiguresTheVoicePromptCategoryAgain() {
+        let session = FakeAudioSession(), output = FakeSpeechOutput()
+        let speaker = GuidedCueSpeaker(session: session, output: output)
+        speaker.say("Go.")
+        speaker.say("10 seconds")
+        #expect(session.configureCalls == 1)
+        output.finishSpeaking()
+        speaker.say("Rest.")
+        #expect(session.configureCalls == 2)
+    }
+
     @Test func mutedSpeakerStaysSilentAndNeverTouchesTheSession() {
         let session = FakeAudioSession(), output = FakeSpeechOutput()
         let speaker = GuidedCueSpeaker(session: session, output: output)

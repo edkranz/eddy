@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftData
+import UIKit
 
 /// Forwards APIClient's "session expired" callback to the AuthManager created after it.
 @MainActor
@@ -29,9 +30,19 @@ final class AppModel {
     /// `.standard`, or a throwaway suite in UI-test runs.
     @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored private let presenter: any RestAlertPresenting
-    /// M8: grease-the-groove notification schedule and its notification-center delegate.
+    /// M8: grease-the-groove notification schedule (one of the coordinator's schedulers).
     @ObservationIgnored let gtg: GTGNotificationService
-    @ObservationIgnored var gtgDelegate: GTGNotificationDelegate?
+    /// Notifications: every scheduled notification, the one permission flow and the app's notification delegate.
+    @ObservationIgnored let notifications: NotificationCoordinator
+    let permissions: NotificationPermissionService
+    @ObservationIgnored var notificationDelegate: EddyNotificationDelegate?
+    /// The workout and GTG day Live Activities (notifications spec §8.1, §9.6).
+    @ObservationIgnored let workoutActivity = WorkoutActivityController()
+    @ObservationIgnored let gtgDayActivity = GTGDayActivityController()
+    /// Last time's sets per exercise for the Live Activity's "Last:" line (filled as the live workout loads them).
+    @ObservationIgnored var activityPrevious: [String: [SetSnapshot]] = [:]
+    /// Where a notification tap asked to go; `RootView` consumes it.
+    var pendingRoute: AppRoute?
 
     /// The in-progress workout, shown full screen while non-nil.
     var activeSession: WorkoutSession?
@@ -43,6 +54,10 @@ final class AppModel {
     nonisolated static let lastSyncedAtKey = "eddy.sync.lastSyncedAt"
 
     var context: ModelContext { container.mainContext }
+
+    /// The app's one model. Created at launch by `EddyApp` (also when iOS launches the app in the background for a
+    /// Live Activity button or a notification action), so the intents and the delegate can reach it.
+    static let shared = AppModel()
 
     /// `defaults`, `gtgCenter` and `syncAPI` are test seams; the app passes none of them.
     init(uiTesting: Bool = AppConfig.isUITesting, defaults injectedDefaults: UserDefaults? = nil,
@@ -64,7 +79,15 @@ final class AppModel {
         } catch {
             fatalError("Could not open the Eddy store: \(error)")
         }
-        gtg = GTGNotificationService(container: container, center: gtgCenter ?? SystemGTGNotificationCenter())
+        let center: any NotificationCenterClient = gtgCenter
+            ?? (uiTesting ? InMemoryNotificationCenterClient() : SystemNotificationCenterClient())
+        let gtg = GTGNotificationService(container: container, center: center, defaults: defaults)
+        let permissions = NotificationPermissionService(center: center, defaults: defaults, readsActivities: !uiTesting)
+        gtg.permissions = permissions
+        self.gtg = gtg
+        self.permissions = permissions
+        notifications = NotificationCoordinator(container: container, center: center, defaults: defaults, gtg: gtg,
+                                                permissions: permissions)
 
         let tokens: any TokenStore = uiTesting
             ? InMemoryTokenStore(AuthTokens(accessToken: "ui", refreshToken: "ui", expiresIn: 3600,
@@ -95,7 +118,8 @@ final class AppModel {
             : SkillProgressStore.live(api: client)
         if uiTesting { skillProgress.clear() }
 
-        let presenter: any RestAlertPresenting = uiTesting ? NoopRestAlertPresenter() : SystemRestAlertPresenter()
+        let systemPresenter = uiTesting ? nil : SystemRestAlertPresenter(center: center)
+        let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
         restTimer = RestTimerController(presenter: presenter, endAlert: uiTesting ? nil : SystemRestEndAlert())
 
@@ -127,8 +151,22 @@ final class AppModel {
         )
         // Observer queries must be registered at launch for HealthKit background delivery.
         Task { [weak self] in await self?.health.startBackgroundObservation() }
-        // M8: before launch finishes, so GTG actions tapped while the app was not running reach the delegate.
-        if !uiTesting { installGTGNotificationDelegate() }
+        // M8: before launch finishes, so actions tapped while the app was not running reach the delegate.
+        if !uiTesting { installNotificationDelegate() }
+        systemPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
+        restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
+        notifications.onRescheduled = { [weak self] in self?.refreshGTGDayActivity() }
+        if !uiTesting {
+            notifications.isAppActive = { UIApplication.shared.applicationState == .active }
+            // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
+            workoutActivity.reconcile(liveWorkoutId: activeSession?.workout.id.wireString)
+            gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: timeZone))
+        } else {
+            workoutActivity.isEnabled = { false }
+            gtgDayActivity.isEnabled = { false }
+        }
+        if let activeSession { resumeLiveWorkout(activeSession) }
     }
 
     // MARK: - Lifecycle
@@ -147,6 +185,8 @@ final class AppModel {
             lastSyncError = nil
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
+            // Notifications §8.4: a Claude plan for today or tomorrow that just arrived (silent in the foreground).
+            if !isUITesting { await notifications.detectPlanReady() }
             // The server recomputes recovery from what was just pushed.
             await trainingState.refresh()
         } catch {
@@ -203,6 +243,7 @@ final class AppModel {
         guard let session = activeSession else { return nil }
         restTimer.skip()
         let summary = try? session.finish()
+        finishWorkoutActivity(session, summary: summary)
         if summary != nil, let planId = session.workout.plannedWorkoutId {
             PlanStatusReconciler.markDone(planId: planId, in: context)
             try? context.save()
@@ -218,6 +259,7 @@ final class AppModel {
 
     func discardActiveWorkout() {
         restTimer.skip()
+        workoutActivity.endAll()
         let planId = activeSession?.workout.plannedWorkoutId
         try? activeSession?.discard()
         activeSession = nil
@@ -228,11 +270,15 @@ final class AppModel {
         }
     }
 
+    /// A live workout just started: the rest timer's name, the explanation screen if permission is undecided (spec
+    /// §5.3), the workout Live Activity, and hiding the GTG day activity.
     func prepareRestTimer() {
         restTimer.workoutName = activeSession?.workout.name ?? "Workout"
-        if let presenter = presenter as? SystemRestAlertPresenter {
-            Task { await presenter.requestNotificationPermission() }
-        }
+        guard let session = activeSession else { return }
+        attach(session)
+        SoundEffects.shared.preload()   // the first logged set gets its sound without a load
+        if !isUITesting { Task { await permissions.requestIfUndetermined(reason: .workout) } }
+        gtgDayActivity.endAll()
     }
 
     /// Today's equipment profile: the synced pick (`user_settings.today_profile`) when it is for today's local date
@@ -268,6 +314,9 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             _ = try? await syncEngine.sync()
         }
+        // No reschedule may add this account's notifications back between their removal and the wipe.
+        notifications.holdsReschedules = true
+        defer { notifications.holdsReschedules = false }
         await resetAccountState()
         try? LocalStore.wipeUserData(context)
         try? PhotoStore.shared.removeAll()
@@ -294,7 +343,10 @@ final class AppModel {
     private func resetAccountState() async {
         restTimer.skip()
         activeSession = nil
-        await gtg.removeAll()
+        workoutActivity.endAll()
+        gtgDayActivity.endAll()
+        activityPrevious = [:]
+        await notifications.removeAll()
         trainingState.clear()
         skillProgress.clear()
     }

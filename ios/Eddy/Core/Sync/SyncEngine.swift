@@ -14,6 +14,14 @@ struct SyncReport: Equatable, Sendable {
 @MainActor
 final class SyncEngine {
     nonisolated static let cursorKey = "eddy.sync.cursor"
+    /// The synced columns this build knows. Bump it whenever a build starts reading columns the server already
+    /// had: rows pulled by an older build lack them locally, and since `toRow` writes nil as null, the next local
+    /// edit would clear them on the server. A changed version re-pulls everything once (see `repullIfContractChanged`).
+    /// 2: notifications (user_settings.notifications, planned_workouts.start_time/remind_before_min,
+    /// gtg_programs.paused_until, gtg_sets.prompt_at).
+    /// 3: adaptive GTG schedules (gtg_programs.schedule_mode, min_spacing_min).
+    static let contractVersion = 3
+    nonisolated static let contractVersionKey = "eddy.sync.contractVersion"
     static let pushBatchSize = 500
 
     private let context: ModelContext
@@ -92,6 +100,7 @@ final class SyncEngine {
 
     private func run() async throws -> SyncReport {
         var report = SyncReport()
+        report.pulled += try await repullIfContractChanged()
         let outbox = try collectOutbox()
         let batches = stride(from: 0, to: outbox.count, by: Self.pushBatchSize).map {
             Array(outbox[$0..<min($0 + Self.pushBatchSize, outbox.count)])
@@ -114,6 +123,27 @@ final class SyncEngine {
         }
         report.cursor = cursor
         return report
+    }
+
+    /// After an upgrade that reads new columns: pulls every row again from cursor 0 before pushing anything, so rows
+    /// an older build pulled get the columns it dropped. `shouldApply` keeps local rows with newer unsynced edits.
+    /// The stored cursor only moves forward, and nothing is recorded until the re-pull completes (offline: next time).
+    /// A fresh store (cursor 0) pulls everything anyway and only records the version.
+    private func repullIfContractChanged() async throws -> Int {
+        guard defaults.integer(forKey: Self.contractVersionKey) != Self.contractVersion else { return 0 }
+        var pulled = 0
+        if cursor > 0 {
+            var from = 0
+            var more = true
+            while more {
+                let response = try await api.sync(SyncRequest(cursor: from, changes: []))
+                pulled += try applyPage(response)
+                from = response.cursor
+                more = response.hasMore
+            }
+        }
+        defaults.set(Self.contractVersion, forKey: Self.contractVersionKey)
+        return pulled
     }
 
     // MARK: - Push
@@ -150,6 +180,14 @@ final class SyncEngine {
             let unchanged = p.record.updatedAt == p.updatedAt
             if let rejection = rejections[key] {
                 guard unchanged else { continue }   // edited in flight: the new version is sent next time
+                if Self.dropsLocalCopy(table: p.change.table, reason: rejection.reason),
+                   (p.record as? GTGSet)?.promptAt != nil {
+                    // Notifications §9.3: another device already answered this GTG prompt. Its row arrives on the
+                    // next pull, so this copy goes instead of becoming a RejectedChange.
+                    context.delete(p.record)
+                    if let entry = earlier.removeValue(forKey: key) { context.delete(entry) }
+                    continue
+                }
                 p.record.needsSync = false
                 if let entry = earlier[key] {
                     entry.reason = rejection.reason
@@ -165,6 +203,12 @@ final class SyncEngine {
             }
         }
         try context.save()
+    }
+
+    /// A `duplicate:` rejection of a GTG set means the same prompt was answered elsewhere. Only a set that answers a
+    /// prompt (`prompt_at` set) can collide on the natural key, so any other set is kept as a RejectedChange instead.
+    static func dropsLocalCopy(table: String, reason: String) -> Bool {
+        table == GTGSet.tableName && reason.hasPrefix("duplicate:")
     }
 
     // MARK: - Pull

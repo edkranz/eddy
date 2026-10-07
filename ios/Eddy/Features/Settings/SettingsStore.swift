@@ -45,6 +45,17 @@ struct SettingsStore {
         }
     }
 
+    /// Notifications (spec §5.1): edits the synced prefs, keeping keys a newer build added. Touches the row only when
+    /// something changed; the caller then syncs and reschedules (`AppModel.notificationSettingsChanged`).
+    func setNotificationPrefs(_ edit: (inout NotificationPrefs) -> Void) throws {
+        let s = try settings()
+        let current = s.notificationPrefs
+        var prefs = current
+        edit(&prefs)
+        guard prefs != current else { return }
+        try update { $0.notifications = prefs.merged(into: $0.notifications) }
+    }
+
     // MARK: Plates and bands
 
     /// Replaces the plate inventory, dropping empty rows and sorting heaviest first.

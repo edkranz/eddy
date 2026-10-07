@@ -4,21 +4,32 @@ import UserNotifications
 
 extension AppModel {
     /// Must run during launch (AppModel is created as @State in EddyApp), so actions tapped while the app was not
-    /// running are delivered. The app's only notification-center delegate.
-    func installGTGNotificationDelegate() {
-        let delegate = GTGNotificationDelegate(container: container) { [weak self] in
-            await self?.syncAfterGTGLog()
-        }
-        gtgDelegate = delegate
+    /// running are delivered. The app's only notification-center delegate (notifications spec §10.2).
+    func installNotificationDelegate() {
+        let delegate = EddyNotificationDelegate(container: container, handlers: .init(
+            afterLog: { [weak self] in await self?.syncAfterGTGLog() },
+            // A Done or Other reps answer while Eddy is open: the same sound and haptic as the Today card.
+            loggedReps: { await Feedback.gtgLogged() },
+            snoozeGTG: { [weak self] programs, promptAt in await self?.gtg.snooze(programs, promptAt: promptAt) },
+            startPlan: { [weak self] ids, isVariant in await self?.startPlanFromReminder(ids, isVariantGroup: isVariant) },
+            skipPlans: { [weak self] ids in await self?.skipPlansFromReminder(ids) },
+            reminderSnoozeMinutes: { [weak self] in
+                await self?.notificationPrefs.reminderSnoozeMin ?? NotificationPrefs.defaults.reminderSnoozeMin
+            },
+            route: { [weak self] route in await self?.open(route) }))
+        notificationDelegate = delegate
         UNUserNotificationCenter.current().delegate = delegate
     }
 
     /// Spec §6: push the logged set now (the store already claimed this account's rows, so it syncs as this user).
+    /// Then today's progress in pending prompts and the GTG day activity follow.
     func syncAfterGTGLog() async {
         await refresh(afterLocalChange: true)
+        await notifications.rescheduleAll(reason: "gtg log")   // refreshes the GTG day activity too
     }
 
-    /// BGAppRefresh (shared with M6's Health import): import/sync, then top the 72h GTG schedule up.
+    /// BGAppRefresh (shared with M6's Health import): import/sync, then recompute every notification and look for
+    /// new plans (spec §7.3, §10.3).
     func handleAppRefresh() async {
         if health.hasRequestedAuthorization {
             await health.backgroundRefresh()   // imports, syncs and schedules the next refresh
@@ -26,12 +37,66 @@ extension AppModel {
             BackgroundRefresh.schedule()
             await refresh()
         }
-        await gtg.reschedule()
+        await notifications.rescheduleAll(reason: "background refresh")
     }
 
     /// True when a GTG program can prompt, so the app asks for background refresh even without Apple Health.
     var hasActiveGTGPrograms: Bool {
         ((try? context.fetchCount(FetchDescriptor<GTGProgram>(
             predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? 0) > 0
+    }
+
+    /// Spec §10.3: while workout reminders or plan-ready notes are on, background refresh keeps running even with no
+    /// plan on the device yet, so a plan Claude writes overnight is pulled, announced and reminded without the user
+    /// opening the app.
+    var watchesForPlans: Bool {
+        guard auth.userId != nil else { return false }
+        let prefs = notificationPrefs
+        return prefs.schedulesReminders || prefs.sendsPlanReady
+    }
+
+    /// GTG "+N" from the GTG day Live Activity's tick or the Today card: one set at the program's reps, no `prompt_at`
+    /// (spec §9.3: these are never deduplicated). The activity shows the new count at once, before the sync.
+    /// `playFeedback`: the Live Activity path plays the sound and haptic itself (only while the app is in front);
+    /// the Today card uses `.sensoryFeedback` and plays its own sound.
+    func logGTGSetNow(programId: UUID, playFeedback: Bool = false) async {
+        guard let program = try? GTGProgram.find(id: programId, in: context), program.deletedAt == nil else { return }
+        context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: program.repsPerSet,
+                              status: .done, at: .now))
+        try? context.save()
+        if playFeedback { Feedback.gtgLogged() }
+        // From Today (in front) the tick may also start the day's activity if it is not running yet.
+        refreshGTGDayActivity(canStart: Feedback.appIsActive)
+        await syncAfterGTGLog()
+    }
+
+    /// Pause until the next local midnight (GTG detail screen, spec §9.4); nil resumes.
+    func setGTGPause(_ program: GTGProgram, until: Date?) {
+        program.pausedUntil = until
+        program.touch()
+        try? context.save()
+        requestSync()
+        Task { await notifications.rescheduleAll(reason: "gtg pause") }
+    }
+
+    /// The next local midnight in the settings time zone.
+    func nextLocalMidnight(after now: Date = .now) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+    }
+
+    /// The GTG schedule's input as the notifications see it: a guided session playing counts like a workout, so the
+    /// countdowns show the prompt that will really fire.
+    func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
+        try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: gtg.guidedSessionStartedAt)
+    }
+
+    /// Updates (or, with `canStart` from the foreground, starts) the GTG day Live Activity.
+    func refreshGTGDayActivity(canStart: Bool = false) {
+        guard !isUITesting, auth.userId != nil, let input = gtgScheduleInput() else { return }
+        let allowed = input.prefs.showsGTGActivity && permissions.liveActivitiesEnabled && activeSession == nil
+            && NotificationDeviceSettings.deliversOnThisDevice(defaults)
+        gtgDayActivity.refresh(input: input, now: .now, canStart: canStart, allowed: allowed)
     }
 }

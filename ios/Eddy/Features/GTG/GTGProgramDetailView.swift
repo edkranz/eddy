@@ -28,13 +28,36 @@ struct GTGProgramDetailView: View {
             Section("Today") {
                 LabeledContent("Sets", value: "\(today.sets)")
                 LabeledContent("Reps", value: "\(today.reps)")
-                if program.active, let next = GTGStats.nextPrompt(for: [program.snapshot(exerciseName: name)], now: .now, timeZone: timeZone) {
+                if program.active,
+                   let next = model.gtgScheduleInput()?.nextPrompt(now: .now, programIds: [program.id]) {
                     LabeledContent("Next prompt", value: next.formatted(date: .omitted, time: .shortened))
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
+            if program.active {
+                Section {
+                    if let until = program.activePause() {
+                        LabeledContent("Paused until", value: until.formatted(date: .abbreviated, time: .shortened))
+                        Button("Resume") { model.setGTGPause(program, until: nil) }
+                            .accessibilityIdentifier("gtgResume")
+                    } else {
+                        Button("Pause until tomorrow") { model.setGTGPause(program, until: model.nextLocalMidnight()) }
+                            .accessibilityIdentifier("gtgPauseUntilTomorrow")
+                    }
+                } footer: {
+                    Text("A pause skips prompts on every device until it ends. Prompts also pause during a workout"
+                         + (model.notificationPrefs.gtgPauseBeforeSessions ? " and before planned sessions that train the same muscles." : "."))
+                }
+            }
             Section("Program") {
-                Text(GTGProgramSummary.detail(program.snapshot(exerciseName: name)))
+                let snapshot = program.snapshot(exerciseName: name)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(GTGProgramSummary.detail(snapshot))
+                    Text(GTGProgramSummary.mode(snapshot, setsPerDay: GTGProgramSummary.promptsPerDay(snapshot)))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("gtgScheduleMode")
+                }
                 Button("Edit") { editing = true }
             }
             Section("Max") {

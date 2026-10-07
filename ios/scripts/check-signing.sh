@@ -39,6 +39,8 @@ expect_key "app" "$app_ent" com.apple.developer.healthkit
 expect_key "app" "$app_ent" com.apple.developer.healthkit.background-delivery
 # Health Records (clinical data) is unused, and Personal Teams reject it.
 expect_no_key "app" "$app_ent" com.apple.developer.healthkit.access
+# Notifications §10.1: the rest-over alert can break through Focus.
+expect_key "app" "$app_ent" com.apple.developer.usernotifications.time-sensitive
 expect_key "widget" "$widget_ent" com.apple.security.application-groups
 
 echo "== free signing (EDDY_FREE_SIGNING = YES)"
@@ -52,8 +54,10 @@ conditions=$(setting Eddy SWIFT_ACTIVE_COMPILATION_CONDITIONS "${mode[@]}")
 [[ " $conditions " == *" DEBUG "* ]] || fail "free Debug build must keep DEBUG (got '$conditions')"
 [[ -n "$app_ent" && -f "$app_ent" ]] || fail "free app entitlements file missing ('$app_ent')"
 expect_key "app" "$app_ent" com.apple.developer.healthkit
+# Time Sensitive is left out until a Personal Team is confirmed to sign it; the app then falls back to .active.
 for key in com.apple.developer.applesignin com.apple.security.application-groups \
-  com.apple.developer.healthkit.access com.apple.developer.healthkit.background-delivery; do
+  com.apple.developer.healthkit.access com.apple.developer.healthkit.background-delivery \
+  com.apple.developer.usernotifications.time-sensitive; do
   expect_no_key "app" "$app_ent" "$key"
 done
 expect_no_key "widget" "$widget_ent" com.apple.security.application-groups

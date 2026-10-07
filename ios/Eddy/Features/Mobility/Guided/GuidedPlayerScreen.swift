@@ -22,6 +22,8 @@ struct GuidedPlayerScreen: View {
         .task {
             if model == nil { model = makeModel() }
         }
+        // Lock-screen cues ask for permission here, over the full-screen player (spec §5.3).
+        .notificationPrimer()
     }
 
     private func makeModel() -> GuidedPlayerModel {
@@ -32,7 +34,14 @@ struct GuidedPlayerScreen: View {
         let app = self.app
         let plannedWorkoutId = session.plannedWorkoutId
         return GuidedPlayerModel(
-            title: session.name, steps: steps, speaker: GuidedCueSpeaker(), background: GuidedBackgroundCues(),
+            title: session.name, steps: steps, speaker: GuidedCueSpeaker(),
+            background: GuidedBackgroundCues(center: SystemNotificationScheduling(
+                gate: {
+                    let prefs = app.notificationPrefs
+                    return .init(allowed: prefs.schedulesRestAlert && NotificationDeviceSettings.deliversOnThisDevice(app.defaults),
+                                 silent: prefs.restAlert == .silent)
+                },
+                askPermission: { Task { await app.permissions.requestIfUndetermined(reason: .workout) } })),
             recorder: recorder, voiceEnabled: voiceEnabled,
             onFinished: { workout in await app.guidedWorkoutFinished(workout) },
             onDiscarded: { app.guidedWorkoutDiscarded(plannedWorkoutId: plannedWorkoutId) })

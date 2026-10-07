@@ -4,6 +4,7 @@ import WidgetKit
 @main
 struct EddyWidgetsBundle: WidgetBundle {
     var body: some Widget {
-        RestTimerLiveActivity()
+        WorkoutLiveActivity()
+        GTGDayLiveActivity()
     }
 }

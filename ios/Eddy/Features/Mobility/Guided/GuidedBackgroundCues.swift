@@ -9,13 +9,37 @@ protocol NotificationScheduling: AnyObject {
     func removePending(ids: [String])
 }
 
+/// Production cues. Permission goes through the app's one permission flow, and the cues follow the rest-over
+/// setting (notifications spec §8.3): none when it is off or notifications are off, no sound when it is silent.
 @MainActor
 final class SystemNotificationScheduling: NotificationScheduling {
+    struct Gate: Sendable {
+        var allowed = true
+        var silent = false
+    }
+
+    private let gate: @MainActor () -> Gate
+    private let askPermission: @MainActor () -> Void
+
+    init(gate: @escaping @MainActor () -> Gate = { Gate() }, askPermission: @escaping @MainActor () -> Void = {}) {
+        self.gate = gate
+        self.askPermission = askPermission
+    }
+
     func requestAuthorization() {
-        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+        askPermission()
     }
 
     func add(_ request: UNNotificationRequest) {
+        let gate = gate()
+        guard gate.allowed else { return }
+        if gate.silent, let content = request.content.mutableCopy() as? UNMutableNotificationContent {
+            content.sound = nil
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: request.identifier, content: content, trigger: request.trigger),
+                withCompletionHandler: nil)
+            return
+        }
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
@@ -28,7 +52,7 @@ final class SystemNotificationScheduling: NotificationScheduling {
 /// On return the player cancels them and catches up by wall clock. No background-audio mode is needed.
 @MainActor
 final class GuidedBackgroundCues {
-    static let idPrefix = "eddy.guided."
+    static let idPrefix = NotificationIdentifiers.guidedPrefix
     static let maxPending = 20
 
     private let center: NotificationScheduling
@@ -53,7 +77,8 @@ final class GuidedBackgroundCues {
         }
     }
 
-    /// Lock-screen cues need notification permission; the live-workout rest timer may never have asked for it.
+    /// Lock-screen cues need notification permission; the live-workout rest timer may never have asked for it. Asks
+    /// through the explanation screen (`NotificationPermissionService`), never directly.
     func prepare() {
         guard !prepared else { return }
         prepared = true

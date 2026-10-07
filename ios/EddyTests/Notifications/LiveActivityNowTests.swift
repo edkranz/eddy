@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+@testable import Eddy
+
+/// "What to do now" and what the tick does, for each state of the workout and GTG Live Activities.
+@Suite struct LiveActivityNowTests {
+    func state(_ phase: WorkoutActivityAttributes.ContentState.Phase, nextSetId: String? = "set-3",
+               setLabel: String = "Set 3/4", restEndsAt: Date? = nil, restRemainingS: Int? = nil,
+               completed: Int = 6, startsExercise: Bool? = false) -> WorkoutActivityAttributes.ContentState {
+        WorkoutActivityAttributes.ContentState(
+            phase: phase, exerciseName: "Pull-up", setLabel: setLabel, target: "8 reps @ RIR 2", previous: "Last: BW × 8",
+            nextUp: "Next: Row · 60 kg × 8", nextSetId: nextSetId, restEndsAt: restEndsAt, restRemainingS: restRemainingS,
+            restTotalS: restEndsAt == nil && restRemainingS == nil ? nil : 120, completedSets: completed, totalSets: 12,
+            restAdjustS: 15, summary: phase == .finished ? "52 min · 12 sets" : nil, startsExercise: startsExercise)
+    }
+
+    @Test func aSetIsNextTheTickLogsItAndSkipIsSecondary() {
+        let now = WorkoutActivityNow.make(state(.ready), isStale: false)
+        #expect(now.kind == .set)
+        #expect(now.eyebrow == "SET 3/4")
+        #expect(now.title == "Pull-up")
+        #expect(now.detail == "8 reps @ RIR 2")
+        #expect(now.footnote == "Last: BW × 8")
+        #expect(now.compact == "3/4")
+        #expect(now.tick == .completeSet(setId: "set-3"))
+        #expect(now.tickLabel == "Done set")
+        #expect(now.secondary == [.skipSet(setId: "set-3")])
+    }
+
+    @Test func warmUpsAndNewExercisesSaySo() {
+        #expect(WorkoutActivityNow.make(state(.ready, setLabel: "Warm-up 1/2"), isStale: false).eyebrow == "WARM-UP 1/2")
+        #expect(WorkoutActivityNow.make(state(.ready, setLabel: "Warm-up 1/2"), isStale: false).compact == "W1/2")
+        #expect(WorkoutActivityNow.make(state(.ready, setLabel: "Set 1/3", startsExercise: true), isStale: false).eyebrow
+                == "NEXT EXERCISE · SET 1/3")
+        // The very first set of the workout is not "next exercise".
+        #expect(WorkoutActivityNow.make(state(.ready, setLabel: "Set 1/3", completed: 0, startsExercise: true), isStale: false)
+                    .eyebrow == "SET 1/3")
+        #expect(WorkoutActivityNow.compactLabel("Set 2/3 · Left") == "2/3 L")
+    }
+
+    @Test func restingTheTickEndsTheRestAndAddAndPauseAreSecondary() {
+        let end = t0.addingTimeInterval(90)
+        let now = WorkoutActivityNow.make(state(.resting, restEndsAt: end), isStale: false)
+        #expect(now.kind == .rest)
+        #expect(now.restEndsAt == end)
+        #expect(now.detail == "Next: Pull-up · Set 3/4 · 8 reps @ RIR 2")
+        #expect(now.tick == .endRest)
+        #expect(now.tickLabel == "End rest")
+        #expect(now.secondary == [.addRest(seconds: 15), .pauseRest])
+    }
+
+    @Test func pausedRestTheTickStillEndsItAndResumeIsSecondary() {
+        let now = WorkoutActivityNow.make(state(.restPaused, restRemainingS: 102), isStale: false)
+        #expect(now.kind == .restPaused)
+        #expect(now.restRemainingS == 102)
+        #expect(now.compact == "1:42")
+        #expect(now.tick == .endRest)
+        #expect(now.secondary == [.resumeRest])
+    }
+
+    /// The rest ran out while the app was asleep: the stale activity says Go, and the tick logs the next set.
+    @Test func restOverTheTickLogsTheNextSet() {
+        let now = WorkoutActivityNow.make(state(.resting, restEndsAt: t0), isStale: true)
+        #expect(now.kind == .go)
+        #expect(now.eyebrow == "GO · SET 3/4")
+        #expect(now.tick == .completeSet(setId: "set-3"))
+    }
+
+    @Test func everySetTickedHasNoTickAndFinishedShowsTheSummary() {
+        let allDone = WorkoutActivityNow.make(state(.ready, nextSetId: nil, setLabel: "All sets done"), isStale: false)
+        #expect(allDone.kind == .allDone)
+        #expect(allDone.tick == nil)
+        #expect(allDone.secondary.isEmpty)
+        let finished = WorkoutActivityNow.make(state(.finished), isStale: false)
+        #expect(finished.kind == .finished)
+        #expect(finished.title == "Workout done")
+        #expect(finished.detail == "52 min · 12 sets")
+        #expect(finished.tick == nil)
+    }
+
+    // MARK: GTG day
+
+    func program(_ id: String, sets: Int, reps: Int, target: Int?) -> GTGDayAttributes.Program {
+        GTGDayAttributes.Program(id: id, name: id == "a" ? "Pull-ups" : "Push-ups", repsPerSet: 5, setsToday: sets,
+                                 repsToday: reps, targetSets: target)
+    }
+
+    @Test func gtgRowsShowProgressAgainstTodaysPromptsAndATick() {
+        let next = t0.addingTimeInterval(1_500)
+        let state = GTGDayAttributes.ContentState(programs: [program("a", sets: 4, reps: 20, target: 9),
+                                                             program("b", sets: 1, reps: 1, target: nil)],
+                                                  nextPromptAt: next, heldUntil: nil, holdReason: nil, finishedSummary: nil)
+        let now = GTGDayActivityNow.make(state, isStale: false, now: t0)
+        #expect(now.rows.map(\.progress) == ["4/9 sets · 20 reps", "1 set · 1 rep"])
+        #expect(now.rows.map(\.tickLabel) == ["+5", "+5"])
+        #expect(now.status == .next(next))
+        #expect(now.countdownTo == next)
+        #expect(now.showsTicks)
+        // Past the prompt time (the activity went stale) it is due.
+        #expect(GTGDayActivityNow.make(state, isStale: true, now: t0).status == .due)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: next).status == .due)
+    }
+
+    @Test func gtgHeldAndFinishedStates() {
+        let until = t0.addingTimeInterval(3_600)
+        var state = GTGDayAttributes.ContentState(programs: [program("a", sets: 2, reps: 10, target: 9)],
+                                                  nextPromptAt: until.addingTimeInterval(600), heldUntil: until,
+                                                  holdReason: "Pull day at 17:30", finishedSummary: nil)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .held(until: until, reason: "Pull day at 17:30"))
+        // The hold ended (stale at its end): count down to the prompt after it.
+        #expect(GTGDayActivityNow.make(state, isStale: true, now: until).status == .next(until.addingTimeInterval(600)))
+        state.finishedSummary = "Today: 9 sets · 45 reps"
+        let finished = GTGDayActivityNow.make(state, isStale: false, now: t0)
+        #expect(finished.status == .finished("Today: 9 sets · 45 reps"))
+        #expect(!finished.showsTicks)
+    }
+}

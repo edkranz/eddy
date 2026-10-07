@@ -15,6 +15,14 @@ final class GTGProgram {
     var active: Bool
     var currentMax: Int?
     var maxTestedAt: Date?
+    /// Notifications §9.4: a manual pause ("Pause until tomorrow", or Claude's update_gtg_program). Prompts before it
+    /// are skipped; a past instant behaves like nil.
+    var pausedUntil: Date?
+    /// Notifications §9.8: `GTGScheduleMode` raw value ("rest" or "fit_window"). The default lets SwiftData add the
+    /// column to stores created before it existed.
+    var scheduleMode: String = "rest"
+    /// fit_window never spaces prompts closer than this many minutes (or the interval, if shorter).
+    var minSpacingMin: Int = 30
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -24,7 +32,9 @@ final class GTGProgram {
     init(id: UUID = UUIDv7.make(), exerciseId: String, repsPerSet: Int,
          windowStart: String = "09:00", windowEnd: String = "17:00", intervalMin: Int = 60,
          weekdays: [Int] = [1, 2, 3, 4, 5], active: Bool = true,
-         currentMax: Int? = nil, maxTestedAt: Date? = nil, now: Date = .now) {
+         currentMax: Int? = nil, maxTestedAt: Date? = nil,
+         scheduleMode: GTGScheduleMode = .rest, minSpacingMin: Int = GTGSchedule.defaultMinSpacingMin,
+         now: Date = .now) {
         self.id = id
         self.exerciseId = exerciseId
         self.repsPerSet = repsPerSet
@@ -35,12 +45,16 @@ final class GTGProgram {
         self.active = active
         self.currentMax = currentMax
         self.maxTestedAt = maxTestedAt
+        self.scheduleMode = scheduleMode.rawValue
+        self.minSpacingMin = minSpacingMin
         self.createdAt = now
         self.updatedAt = now
         self.deletedAt = nil
         self.serverSeq = 0
         self.needsSync = true
     }
+
+    var scheduleModeValue: GTGScheduleMode { GTGScheduleMode(rawValue: scheduleMode) ?? .rest }
 
     static func find(id: UUID, in context: ModelContext) throws -> GTGProgram? {
         var d = FetchDescriptor<GTGProgram>(predicate: #Predicate { $0.id == id })
@@ -64,6 +78,9 @@ extension GTGProgram: SyncRecord {
         row["active"] = .bool(active)
         row["current_max"] = .from(currentMax)
         row["max_tested_at"] = .from(maxTestedAt)
+        row["paused_until"] = .from(pausedUntil)
+        row["schedule_mode"] = .string(scheduleModeValue.rawValue)
+        row["min_spacing_min"] = .from(GTGSchedule.clampedMinSpacing(minSpacingMin))
         return row
     }
 
@@ -88,6 +105,10 @@ extension GTGProgram: SyncRecord {
         target.active = row.bool("active") ?? target.active
         target.currentMax = RowField.int(row, "current_max")
         target.maxTestedAt = row.date("max_tested_at")
+        target.pausedUntil = row.date("paused_until")
+        // Notifications §9.8: a row without these (an older server) keeps the local values.
+        target.scheduleMode = row.string("schedule_mode") ?? target.scheduleMode
+        target.minSpacingMin = RowField.int(row, "min_spacing_min") ?? target.minSpacingMin
         target.applySyncColumns(row)
     }
 

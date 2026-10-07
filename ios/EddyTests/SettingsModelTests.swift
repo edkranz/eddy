@@ -84,7 +84,7 @@ struct SettingsModelTests {
         let expected: Set<String> = ["id", "created_at", "updated_at", "deleted_at", "units", "timezone", "sex",
                                      "birth_year", "training_status", "preferred_training_time", "hr_rest", "hr_max",
                                      "protein_g_per_kg", "bar_kg", "plates", "bands", "default_rest_s", "preferences",
-                                     "dumbbell_increment_kg", "today_profile"]
+                                     "dumbbell_increment_kg", "today_profile", "notifications"]
         #expect(keys == expected)
     }
 

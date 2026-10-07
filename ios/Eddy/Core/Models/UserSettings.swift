@@ -27,6 +27,9 @@ final class UserSettings {
     var defaultRestS: Int
     /// JSON object bytes (goals, days per week, free text for Claude).
     var preferences: Data
+    /// `notifications` (notifications spec §5.1): raw JSON object bytes, or empty for null (every default applies).
+    /// Read and edited through `notificationPrefs` / `SettingsStore.setNotificationPrefs`, which keep unknown keys.
+    var notifications: Data = Data()
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -78,6 +81,8 @@ final class UserSettings {
     }
     var formatter: UnitFormatter { UnitFormatter(system: unitSystem) }
 
+    var notificationPrefs: NotificationPrefs { NotificationPrefs(json: notifications) }
+
     static func find(id: UUID, in context: ModelContext) throws -> UserSettings? {
         var d = FetchDescriptor<UserSettings>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1
@@ -122,6 +127,7 @@ extension UserSettings: SyncRecord {
         row["bands"] = (try? JSONValue.encode(bands)) ?? .array([])
         row["default_rest_s"] = .from(defaultRestS)
         row["preferences"] = (try? JSONDecoder().decode(JSONValue.self, from: preferences)) ?? .object([:])
+        row["notifications"] = notifications.isEmpty ? .null : ((try? JSONDecoder().decode(JSONValue.self, from: notifications)) ?? .null)
         return row
     }
 
@@ -159,6 +165,14 @@ extension UserSettings: SyncRecord {
         s.defaultRestS = row.int("default_rest_s") ?? 120
         let prefs = row.json("preferences", as: JSONValue.self) ?? .object([:])
         s.preferences = (try? JSONEncoder().encode(prefs)) ?? Data("{}".utf8)
+        // A JSON object (or one sent as a JSON string, like D1 TEXT); null clears it; a missing key leaves it alone.
+        if row["notifications"] != nil {
+            if let object = row.json("notifications", as: JSONValue.self)?.objectValue {
+                s.notifications = (try? JSONEncoder().encode(JSONValue.object(object))) ?? Data()
+            } else {
+                s.notifications = Data()
+            }
+        }
         s.applySyncColumns(row)
     }
 

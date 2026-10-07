@@ -1,0 +1,121 @@
+import SwiftData
+import SwiftUI
+import UIKit
+
+/// Keeps every notification and Live Activity in step with the data and the app lifecycle (notifications spec §7.3;
+/// formerly M8's GTGLifecycleModifier). Triggers: sign-in and launch, app activation, program changes (editor saves and
+/// rows pulled by sync, e.g. created by Claude over MCP), today's GTG sets, plans from today to +3 days, the settings
+/// row (notifications, time zone), system time-zone and significant time changes, and a workout starting or finishing
+/// (start: GTG suppressed until local midnight and the GTG day activity hidden; finish: restore).
+struct NotificationLifecycleModifier: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @Query(filter: #Predicate<GTGProgram> { $0.deletedAt == nil }) private var programs: [GTGProgram]
+    @Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.deletedAt == nil }) private var openWorkouts: [Workout]
+    @Query private var recentSets: [GTGSet]
+    @Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil }) private var plans: [PlannedWorkout]
+    @Query private var settings: [UserSettings]
+
+    init() {
+        let since = Date.now.addingTimeInterval(-36 * 3600)
+        _recentSets = Query(filter: #Predicate<GTGSet> { $0.at >= since })
+    }
+
+    /// Changes with anything a plan's reminder, plan-ready or GTG hold depends on.
+    private var planSignature: [String] {
+        let today = TodayPlanner.localDateString(.now, timeZone: app.timeZone)
+        // Reminders look 3 days ahead; GTG holds from yesterday to as far as the longest prompt horizon reaches.
+        let first = TodayPlanner.addDays(today, -1)
+        let holdDays = GTGHoldPlanner.Settings(horizonHours: NotificationPrefs.Range.horizonH.upperBound).lookaheadDays
+        let last = TodayPlanner.addDays(today, max(WorkoutReminderScheduler.lookaheadDays, holdDays))
+        return plans.filter { $0.date >= first && $0.date <= last }.map {
+            "\($0.id.wireString)|\($0.date)|\($0.status)|\($0.startTime ?? "-")|\($0.remindBeforeMin ?? -1)|\($0.updatedAt.timeIntervalSince1970)"
+        }
+    }
+
+    private var settingsSignature: [String] { Self.settingsSignature(settings) }
+
+    /// The time zone and the whole prefs object, keys sorted (so a re-encoded but equal object compares equal). Not
+    /// `Data.hashValue`: Foundation hashes only a `Data`'s length and first 80 bytes, and the prefs run to ~600.
+    static func settingsSignature(_ settings: [UserSettings]) -> [String] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return settings.map {
+            let canonical = (try? JSONDecoder().decode(JSONValue.self, from: $0.notifications)).flatMap { try? encoder.encode($0) }
+                ?? $0.notifications
+            return "\($0.timezone)|" + String(decoding: canonical, as: UTF8.self)
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: app.auth.userId) {
+                guard !app.isUITesting, app.auth.userId != nil else { return }
+                await app.permissions.refresh()
+                await app.notifications.rescheduleAll(reason: "sign-in", requestPermissionIfNeeded: true)
+                app.refreshGTGDayActivity(canStart: true)
+            }
+            .task {
+                guard !app.isUITesting else { return }
+                await app.permissions.observeLiveActivityEnablement()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard !app.isUITesting, phase == .active, app.auth.userId != nil else { return }
+                Task {
+                    await app.permissions.refresh()
+                    app.workoutActivity.reconcile(liveWorkoutId: app.activeSession?.workout.id.wireString)
+                    app.refreshWorkoutActivity()
+                    await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true)
+                    // Like the workout activity: adopt today's GTG activity again, end yesterday's.
+                    app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
+                    app.refreshGTGDayActivity(canStart: true)
+                }
+            }
+            .onChange(of: programs.map(\.scheduleSignature)) {
+                reschedule("programs")
+            }
+            // Any set logged, edited, deleted or pulled by sync moves the adaptive schedule (§9.8): reschedule the
+            // prompts, clear stale ones and refresh the GTG day activity.
+            .onChange(of: recentSets.map { "\($0.id.wireString)|\($0.deletedAt != nil)|\($0.at.timeIntervalSince1970)|\($0.status)" }) {
+                reschedule("gtg sets")
+            }
+            .onChange(of: planSignature) {
+                reschedule("plans")
+            }
+            .onChange(of: settingsSignature) {
+                reschedule("settings")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                reschedule("time zone")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                reschedule("time change")
+            }
+            .onChange(of: openWorkouts.map(\.id)) { oldIDs, newIDs in
+                // Finish → apply is_max_test sets to GTG programs (the user confirms the reps on Today or the
+                // GTG screen), then restore prompts; start → suppress them for the rest of the local day.
+                var maxChanged = false
+                for finished in Set(oldIDs).subtracting(newIDs) {
+                    if let updates = try? GTGMaxTests.applyWorkoutMaxTests(workoutId: finished, in: context),
+                       !updates.isEmpty {
+                        maxChanged = true
+                    }
+                }
+                guard !app.isUITesting else { return }
+                Task {
+                    await app.notifications.rescheduleAll(reason: "workout")
+                    if maxChanged { app.requestSync() }
+                    app.refreshGTGDayActivity(canStart: scenePhase == .active)
+                }
+            }
+    }
+
+    private func reschedule(_ reason: String) {
+        guard !app.isUITesting, app.auth.userId != nil else { return }
+        Task {
+            await app.notifications.rescheduleAll(reason: reason, requestPermissionIfNeeded: scenePhase == .active)
+            app.refreshGTGDayActivity()
+        }
+    }
+}

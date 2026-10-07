@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Free signing (EDDY_FREE_SIGNING = YES, Config/Base.xcconfig): only what a Personal Team profile can carry.
-     No Sign in with Apple, App Groups or HealthKit background delivery. Eddy/Eddy.entitlements is the full set. -->
+     No Sign in with Apple, App Groups, HealthKit background delivery or Time Sensitive notifications (not confirmed
+     for Personal Teams; without it the rest-over alert uses the .active level). Eddy/Eddy.entitlements is the full set. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.developer.healthkit</key>

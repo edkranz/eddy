@@ -74,3 +74,19 @@ export function wallTimeToEpoch(date: string, minutes: number, timeZone: string)
   const valid = [...candidates].filter((c) => c + tzOffsetMs(c, timeZone) === naive).sort((a, b) => a - b);
   return valid[0] ?? null;
 }
+
+/**
+ * Notifications §6.1: epoch ms of a planned session at local `hhmm` on `date`. A repeated wall time (fall-back) takes
+ * its first occurrence; a time inside a DST gap moves forward by the gap (02:30 on Sydney's or New York's
+ * spring-forward day is 03:30). The iOS `PlanTime.instant` follows the same rule (shared fixtures in tests).
+ */
+export function planStartEpoch(date: string, hhmm: string, timeZone: string): number {
+  const minutes = parseHhmm(hhmm);
+  if (minutes === null) throw new Error(`planStartEpoch: malformed ${hhmm}`);
+  const exact = wallTimeToEpoch(date, minutes, timeZone);
+  if (exact !== null) return exact;
+  // In a gap: read the wall time with the offset in force before the transition, which lands `gap` later.
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const naive = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60, 0);
+  return naive - tzOffsetMs(naive - DAY_MS, timeZone);
+}
