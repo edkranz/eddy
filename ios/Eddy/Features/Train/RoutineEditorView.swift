@@ -55,6 +55,8 @@ struct RoutineEditorView: View {
                 if let error { EddyListSection { EddyWarning(error, style: .caption) } }
             }
             .eddyForm()
+            // The set fields use the number pad, which has no return key: a scroll puts the keyboard away.
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

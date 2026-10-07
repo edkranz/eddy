@@ -76,7 +76,8 @@ struct LiveWorkoutView: View {
             }
             .eddyList()
             .environment(\.defaultMinListRowHeight, 0)
-            .scrollDismissesKeyboard(.interactively)
+            // The number pad has no return key: the first scroll puts it away.
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(session.workout.name)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
