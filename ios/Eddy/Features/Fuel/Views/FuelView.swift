@@ -30,7 +30,7 @@ struct FuelView: View {
     @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 24
 
     init() {
-        let since = Date.now.addingTimeInterval(-9 * 86_400)
+        let since = QueryWindow.since(daysBefore: 9)   // the same query on every redraw
         _logs = Query(filter: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= since },
                       sort: \FoodLog.at, order: .reverse)
     }

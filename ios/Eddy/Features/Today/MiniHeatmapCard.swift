@@ -58,7 +58,7 @@ struct TodaySummaryGrid: View {
     @Query private var workouts: [Workout]
 
     init() {
-        let since = Date.now.addingTimeInterval(-9 * 86_400)
+        let since = QueryWindow.since(daysBefore: 9)   // the same query on every Today redraw
         _logs = Query(filter: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= since })
         _workouts = Query(filter: #Predicate<Workout> { $0.endedAt != nil && $0.deletedAt == nil && $0.startedAt >= since })
     }

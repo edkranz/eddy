@@ -24,6 +24,18 @@ struct PerRenderWorkTests {
         #expect(plan.warningsDecodes == 3)
     }
 
+    /// A view's `@Query` window built in `init` is the same instant all day (it was `now - n`, new every second).
+    @Test func queryWindowsAreDayGranular() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
+        let morning = GTGTestSupport.utc("2026-10-06T21:00:00Z")   // 08:00 Sydney
+        let evening = GTGTestSupport.utc("2026-10-07T10:00:00Z")   // 21:00 Sydney
+        let a = QueryWindow.since(daysBefore: 9, now: morning, calendar: calendar)
+        #expect(a == QueryWindow.since(daysBefore: 9, now: evening, calendar: calendar))
+        #expect(a == GTGTestSupport.utc("2026-09-27T14:00:00Z"))      // 28 Sep 00:00 Sydney
+        #expect(evening.timeIntervalSince(QueryWindow.since(daysBefore: 2, now: evening, calendar: calendar)) >= 36 * 3600)
+    }
+
     /// The protein totals keep their day boundaries with one calendar per summary.
     @Test func proteinDaysFollowTheTimeZone() {
         let tz = TimeZone(identifier: "Australia/Sydney")!
