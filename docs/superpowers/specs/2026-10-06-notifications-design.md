@@ -223,11 +223,11 @@ This spec adds four things:
 | Rest over | Rest timer ends | iOS, time interval | `eddy.rest-timer` (unchanged) | `.timeSensitive` with the entitlement, otherwise `.active` | `live_workout.rest_alert` |
 | Live workout | Workout start to finish | ActivityKit, local updates | activity `WorkoutActivityAttributes` | n/a | `live_workout.live_activity` |
 | Guided cue | Step boundaries | iOS, time interval | `eddy.guided.N` (unchanged) | `.active` | `live_workout.rest_alert` is not `off` |
-| GTG prompt | Program schedule | iOS, calendar | `gtg.<epoch>` (unchanged) | `.active` | `gtg.enabled` |
+| GTG prompt | Program schedule | iOS, time interval (rebuilt on every reschedule; a calendar trigger would fire the second 02:30 of a fall-back night at the first) | `gtg.<epoch>` (unchanged) | `.active` | `gtg.enabled` |
 | GTG snooze | Snooze action | iOS, time interval | `gtgsnooze.<epoch>` | `.active` | `gtg.enabled` |
 | GTG retry | Bad "Other reps…" reply | iOS, after 1 s | `gtgretry.<uuid>` (unchanged) | `.active` | `gtg.enabled` |
 | GTG day | GTG window | ActivityKit | activity `GTGDayAttributes` | n/a | `gtg.live_activity` |
-| GTG held | A hold before a session starts | iOS, calendar | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
+| GTG held | A hold before a session starts | iOS, time interval | `gtghold.<plan id>` | `.passive` | `gtg.pause_before_sessions` and `gtg.notify_pauses` |
 | Workout reminder | `start_time − remind_before_min` (§6) | iOS, calendar | `plan.remind.<plan id>`, or `plan.remind.<date>.<variant_group>` for a group | `.active` | `workout_reminders.enabled` |
 | Plan ready | Sync pulls a new or changed Claude plan for today or tomorrow | iOS, immediate | `plan.ready.<plan id>` | `.passive` | `plan_ready.enabled` |
 

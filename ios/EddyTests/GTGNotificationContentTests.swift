@@ -36,14 +36,14 @@ import UserNotifications
         let fire = GTGTestSupport.utc("2030-10-05T23:00:00Z")
         let today = GTGDaySummary(date: "2030-10-06", sets: 4, reps: 20, skipped: 0)
         let request = try #require(GTGNotificationContent.request(
-            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], timeZone: tz,
+            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], now: fire,
             progress: [pull.id: today]))
         #expect(request.content.body == "Pull-ups × 5 · 4 sets (20 reps) today")
         #expect(request.content.categoryIdentifier == "GTG_PROMPT.r5")
         #expect(GTGNotificationContent.promptAt(from: request.content.userInfo) == fire)
         // No sets yet today: no count.
         let none = try #require(GTGNotificationContent.request(
-            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], timeZone: tz,
+            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], now: fire,
             progress: [pull.id: GTGDaySummary(date: "2030-10-06", sets: 0, reps: 0, skipped: 0)]))
         #expect(none.content.body == "Pull-ups × 5")
     }
@@ -65,7 +65,7 @@ import UserNotifications
         let fire = GTGTestSupport.utc("2030-10-05T23:00:00Z")
         let request = try #require(GTGNotificationContent.request(
             for: GTGPrompt(fireDate: fire, programIDs: [pull.id, push.id]),
-            programs: [pull.id: pull, push.id: push], timeZone: tz))
+            programs: [pull.id: pull, push.id: push], now: fire))
         #expect(request.identifier == "gtg.\(Int(fire.timeIntervalSince1970))")
         #expect(request.content.categoryIdentifier == "GTG_PROMPT.multi")
         #expect(request.content.threadIdentifier == "gtg")
@@ -78,21 +78,25 @@ import UserNotifications
 
     @Test func requestIsNilWhenNoProgramsResolve() {
         let prompt = GTGPrompt(fireDate: .now, programIDs: [UUID()])
-        #expect(GTGNotificationContent.request(for: prompt, programs: [:], timeZone: tz) == nil)
+        #expect(GTGNotificationContent.request(for: prompt, programs: [:], now: .now) == nil)
     }
 
+    /// Prompts fire by elapsed time: a calendar trigger for the second 02:30 of a fall-back night fired at the first.
     @Test(arguments: [
         "2030-10-05T16:00:00Z", // 03:00 AEDT right after spring-forward (Sun 6 Oct 2030)
         "2030-04-06T15:00:00Z", // first 02:00 on fall-back day (Sun 7 Apr 2030)
+        "2030-04-06T16:30:00Z", // the second 02:30 on fall-back day
         "2030-10-05T22:00:00Z", // 09:00 AEDT
     ])
-    func calendarTriggerFiresAtTheScheduledInstant(iso: String) throws {
+    func triggerFiresAtTheScheduledInstant(iso: String) throws {
         let fire = GTGTestSupport.utc(iso)
+        let now = fire.addingTimeInterval(-5400)
         let request = try #require(GTGNotificationContent.request(
-            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], timeZone: tz))
-        let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
+            for: GTGPrompt(fireDate: fire, programIDs: [pull.id]), programs: [pull.id: pull], now: now))
+        let trigger = try #require(request.trigger as? UNTimeIntervalNotificationTrigger)
         #expect(trigger.repeats == false)
-        #expect(trigger.nextTriggerDate() == fire)
+        #expect(trigger.timeInterval == 5400)
+        #expect(GTGNotificationContent.trigger(at: now, now: now).timeInterval == 1)
     }
 
     @Test func retryRequestKeepsProgramsAndUsesRetryPrefix() throws {

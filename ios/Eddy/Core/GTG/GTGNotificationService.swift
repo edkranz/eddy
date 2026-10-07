@@ -172,7 +172,7 @@ final class GTGNotificationService {
         for note in notes { await center.add(note) }
         for prompt in prompts {
             let sameDay = TodayPlanner.localDateString(prompt.fireDate, timeZone: input.timeZone) == today
-            if let request = GTGNotificationContent.request(for: prompt, programs: byID, timeZone: input.timeZone,
+            if let request = GTGNotificationContent.request(for: prompt, programs: byID, now: now,
                                                             progress: sameDay ? progress : [:]) {
                 await center.add(request)
             }

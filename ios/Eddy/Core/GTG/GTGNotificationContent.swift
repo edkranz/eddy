@@ -103,15 +103,21 @@ enum GTGNotificationContent {
 
     /// `progress`: today's totals per program, only passed for prompts on today's local date (§9.1: a prompt for a
     /// later day has no count). Shown for single-program prompts.
-    static func request(for prompt: GTGPrompt, programs: [UUID: GTGProgramSnapshot], timeZone: TimeZone,
+    static func request(for prompt: GTGPrompt, programs: [UUID: GTGProgramSnapshot], now: Date,
                         progress: [UUID: GTGDaySummary] = [:]) -> UNNotificationRequest? {
         let items = prompt.programIDs.compactMap { programs[$0] }.map {
             GTGPromptProgram(programId: $0.id, exerciseId: $0.exerciseId, exerciseName: $0.exerciseName, reps: $0.repsPerSet)
         }
         let line = items.count == 1 ? progress[items[0].programId].flatMap(Self.progress) : nil
         guard let content = content(for: items, progress: line, promptAt: prompt.fireDate) else { return nil }
-        let trigger = WorkoutReminderScheduler.calendarTrigger(at: prompt.fireDate, timeZone: timeZone)
-        return UNNotificationRequest(identifier: identifier(for: prompt.fireDate), content: content, trigger: trigger)
+        return UNNotificationRequest(identifier: identifier(for: prompt.fireDate), content: content,
+                                     trigger: trigger(at: prompt.fireDate, now: now))
+    }
+
+    /// Fires at `date` by elapsed time, not by wall clock: prompts are spaced in elapsed time, and a calendar trigger
+    /// for the second 02:30 of a fall-back night fires at the first. Every reschedule rebuilds it from `now`.
+    static func trigger(at date: Date, now: Date) -> UNTimeIntervalNotificationTrigger {
+        UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSince(now)), repeats: false)
     }
 
     /// Notifications §9.2: the same programs again at `fireDate`. Logs nothing by itself; answering it logs with
