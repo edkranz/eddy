@@ -104,12 +104,14 @@ struct ProgressPhotosView: View {
     }
 
     private func save(_ data: Data, pose: String, at: Date) {
-        do {
-            let uploader = self.uploader
-            try uploader.importPhoto(data, pose: pose, at: at, in: context)
-            Task { await upload() }
-        } catch {
-            errorMessage = "That photo couldn't be read."
+        let uploader = self.uploader
+        Task {
+            do {
+                try await uploader.importPhoto(data, pose: pose, at: at, in: context)
+                await upload()
+            } catch {
+                errorMessage = "That photo couldn't be read."
+            }
         }
     }
 

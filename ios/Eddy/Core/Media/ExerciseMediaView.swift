@@ -56,7 +56,8 @@ struct ExerciseMediaView: View {
         failed = false
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
-            gif = GIFDecoder.decode(data)
+            // Every frame decoded off the main actor.
+            gif = await Task.detached(priority: .userInitiated) { GIFDecoder.decode(data) }.value
             failed = gif == nil
         } catch {
             failed = true
