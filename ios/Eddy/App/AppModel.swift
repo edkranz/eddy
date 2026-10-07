@@ -92,7 +92,10 @@ final class AppModel {
         do {
             container = try EddySchema.makeContainer(inMemory: uiTesting, defaults: defaults)
         } catch {
-            fatalError("Could not open the Eddy store: \(error)")
+            // Even a fresh on-disk store failed (disk full, file protection): run on a store in memory rather than
+            // crash on every launch. Nothing is lost on disk; the next launch tries the real store again.
+            container = (try? EddySchema.makeContainer(inMemory: true, defaults: defaults))
+                ?? { fatalError("Could not open the Eddy store: \(error)") }()
         }
         let center: any NotificationCenterClient = gtgCenter
             ?? (uiTesting ? InMemoryNotificationCenterClient() : SystemNotificationCenterClient())
@@ -364,6 +367,7 @@ final class AppModel {
         HealthDefaults.forgetImportState(in: defaults)
         auth.signOut()
         reloadSettings()
+        invalidateGTGScheduleInput()
     }
 
     /// Makes the local store belong to `userId` (`LocalStore.claim`: wipes rows, cursor, Health anchors and photos
@@ -373,6 +377,7 @@ final class AppModel {
     func claimStore(for userId: UUID) async -> Bool {
         guard (try? LocalStore.claim(for: userId.wireString, defaults: defaults, context)) == true else { return false }
         reloadSettings()   // the wipe's batch delete names no rows in its save notification
+        invalidateGTGScheduleInput()   // nor would the GTG cache notice it: the previous account's programs would show
         await resetAccountState()
         return true
     }

@@ -36,6 +36,31 @@ struct EddySchemaTests {
         #expect(defaults.object(forKey: ReferenceLoader.versionKey) == nil)
     }
 
+    /// An unopenable store is moved aside, never deleted: rows not yet synced stay recoverable. Only the newest
+    /// recoveries are kept.
+    @Test func anUnreadableStoreIsMovedAsideNotDeleted() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "Eddy.store")
+        let original = Data("not a sqlite database".utf8)
+        try original.write(to: url)
+
+        _ = try EddySchema.makeContainer(url: url, defaults: makeDefaults())
+
+        let root = EddySchema.recoveredStoresDirectory(for: url)
+        let folders = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        #expect(folders.count == 1)
+        let kept = try Data(contentsOf: try #require(folders.first).appending(path: "Eddy.store"))
+        #expect(kept == original)
+
+        for day in 1...3 {
+            try original.write(to: url)
+            EddySchema.moveStoreFilesAside(at: url, now: Date(timeIntervalSince1970: Double(day) * 86_400))
+        }
+        let after = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        #expect(after.count == EddySchema.keepRecovered)
+    }
+
     @Test func openingHealthyStoreKeepsSyncCursor() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
