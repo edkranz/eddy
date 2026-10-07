@@ -28,8 +28,9 @@ ALTER TABLE planned_workouts ADD COLUMN activity_id TEXT;                       
 ALTER TABLE planned_workouts ADD COLUMN match_locked INTEGER NOT NULL DEFAULT 0; -- 1 = user unlinked or linked by hand; auto-match leaves it alone
 ```
 
-- `doc` stays a JSON column, and its shape depends on `kind`. Strength docs are unchanged (`TemplateDoc`).
+- `doc` stays a JSON column, and its shape depends on `kind`. Strength docs are unchanged (`TemplateDoc`). `RunDoc` and `RestDoc` are strict: a doc with any other key (such as a TemplateDoc's `blocks`) is neither.
 - **Old clients:** app builds before this change decode every plan's `doc` as a `TemplateDoc`, which needs at least one block, so a run or rest plan would fail to decode on them. The sync contract version therefore moves to **4**. Pulls for clients reporting a version below 4 leave out `run` and `rest` plans. Strength plans default to `kind = 'strength'` and behave exactly as before for every client.
+  - Such a client can still hold a stale strength copy of a plan that Claude later turned into a run or rest day. A push from a client below 4 that touches a stored `run` or `rest` plan is rejected: `invalid_doc` when it carries a doc that doesn't fit the stored kind, otherwise `invalid_kind` (status changes and deletes included).
 
 ### 3.2 Run doc (`RunDoc`, zod + Swift)
 
@@ -59,6 +60,7 @@ Valid only if it has at least one of `distance_km`, `duration_min` or `descripti
   - Creating one on a date with sessions fails with `409 rest_conflict`, which lists the other plans.
   - Creating a session on a rest date fails the same way.
   - Claude resolves it by updating or deleting one of them.
+  - **On sync** a pushed plan row is rejected with `rest_conflict` when it becomes live (new, restored from skipped, undeleted, or moved to another date or kind) on a date with another live plan and one of the two is a rest plan. Other rows of the same push count as they will be after it, so a push that deletes the rest day and restores the session is accepted. Edits to a plan that was already live on its date are always accepted, so the phone's offline changes are never stranded.
 - **Runs:**
   - may have `start_time` and `remind_before_min` like any plan;
   - may share a date with strength plans and other runs;
@@ -69,18 +71,21 @@ Valid only if it has at least one of `distance_km`, `duration_min` or `descripti
 
 ### 3.5 Run matching (server, during sync apply)
 
-When `activities` rows of type `run` are applied (pushed by the phone's Health import) and are not duplicates (§ existing duplicate detection):
-1. Find the user's planned runs on the activity's local date (settings time zone) where `status IN ('planned','started')`, `activity_id IS NULL` and `match_locked = 0`.
-2. Pick the one whose planned start (`planStartEpoch`; untimed plans count as noon local) is nearest the activity's `started_at`. A tie goes to the earlier-created plan.
-3. Set `activity_id` and `status = 'done'`, and bump `server_seq` so the phone pulls the change.
+When `activities` rows of type `run` are applied (pushed by the phone's Health import) and are not duplicates (§ existing duplicate detection), the user's run plans on each touched local date (settings time zone) are reconciled:
+1. **Candidates:** plans with `status IN ('planned','started','done')`, `activity_id IS NULL` and `match_locked = 0`, and the day's live, non-duplicate runs that no plan holds yet. `done` is included so a run the user marked done by hand still gets its Health run when it syncs later.
+2. **Window:** a timed plan can only take a run that starts within **±3 h** of its planned start (`planStartEpoch`). An untimed plan can take any run on its local date, and counts as noon local for ordering. A 07:00 shakeout therefore never completes an 18:00 "Intervals" plan.
+3. **Pairing:** build every eligible (plan, run) pair and sort by |planned start − `started_at`|. Ties go to the earlier-created plan, then the earlier run. Take pairs greedily, nearest first, skipping any plan or run already taken. The result doesn't depend on the order in which runs arrive.
+4. Set `activity_id` and `status = 'done'` (a `done` plan stays done), and bump `server_seq` so the phone pulls the change.
+
+Each write is guarded by the state that matching read. A match lands only on a live run plan still on that date, unlocked, with no activity and a matchable status. An unmatch lands only while the plan still holds the same activity and is unlocked. So a plan that the user skips, deletes, locks or links during matching is left alone.
 
 Edge cases:
-- **A matched activity is later deleted or marked a duplicate:** the plan returns to `planned` with `activity_id = NULL`, unless `match_locked`.
-- **User actions:**
-  - **"Unlink":** sets `activity_id = NULL`, `match_locked = 1`, `status = 'planned'`.
-  - **"Mark done" with no match:** `status = 'done'`, `match_locked = 1`.
-  - **"Link to…"**, picking a run from that day: sets `activity_id` and `match_locked = 1`.
-- **Order of arrival:** matching runs whichever arrives last, plan or activity. Creating or updating a planned run also tries to match it against existing runs on that date.
+- **A matched activity is later deleted or marked a duplicate:** the plan loses `activity_id` and a `done` plan returns to `planned`, unless `match_locked`. This includes a plan that the user marked done before the run attached: the server can't tell the two apart.
+- **User actions** (ordinary pushes of the plan row):
+  - **"Unlink"** and **"Mark not done":** set `activity_id = NULL`, `match_locked = 1`, `status = 'planned'`.
+  - **"Mark done" with no match:** sets `status = 'done'` and `match_locked = 0`, with `activity_id` still NULL. The plan stays eligible, so a Health run within the window that syncs later attaches to it, and the plan stays done.
+  - **"Link to…"**, picking a run from that day: sets `activity_id`, `status = 'done'` and `match_locked = 1`. The run can be in the same push as the plan row.
+- **Order of arrival:** matching runs whichever arrives last, plan or activity. Creating or updating a planned run re-matches its date and its old date. This includes a run whose kind Claude changes, so another plan can take a run it gave up.
 
 ## 4. Claude (MCP) and the coaching skill
 
@@ -92,7 +97,7 @@ Edge cases:
 - `409 rest_conflict` errors explain the fix.
 
 **Reads:**
-- **`get_planned_workouts`:** returns `kind`. For matched runs it adds `actual: { activity_id, distance_km, duration_min, pace_min_per_km, hr_avg }`, computed from the activity.
+- **`get_planned_workouts`:** returns `kind`. For matched runs it adds `actual: { activity_id, distance_km, duration_min, pace, pace_min_per_km, hr_avg }`, computed from the activity. `pace` is `"m:ss"` per km rounded to the second (the format of the plan's pace targets). `pace_min_per_km` gives the same pace in decimal minutes and is kept for older callers. The tool description states both units.
 - **`get_training_state`:** its `upcoming` lists runs and rest days by kind.
 
 **`SERVER_INSTRUCTIONS` and the morning-plan instructions:**
@@ -134,8 +139,9 @@ Edge cases:
 ## 6. Sync and contracts
 
 - The `planned_workouts` sync columns gain `kind`, `activity_id` and `match_locked`. iOS `PlannedWorkout` gets matching properties.
-- `kind`, `doc` and `match_locked` can be written by clients. `activity_id` can only be written by user actions (link/unlink), sent as a normal sync push and validated: the activity must exist, be the user's, be a run, and fall on the plan's date.
-- Sync contract version 4 (§3.1): pulls filter `run`/`rest` plans for clients reporting < 4.
+- `kind`, `doc` and `match_locked` can be written by clients. `activity_id` can only be written by user actions (link/unlink), sent as a normal sync push and validated: the activity must exist (stored, or an `activities` row in the same push), be the user's, be a run, and fall on the plan's date.
+- Rest exclusivity applies to pushes as described in §3.4 (`rest_conflict`).
+- Sync contract version 4 (§3.1): pulls filter `run`/`rest` plans for clients reporting < 4, and their pushes can't change stored run or rest plans.
 - `00-contracts.md` gains these columns and the RunDoc/RestDoc shapes. `NotificationPrefs` gains `gtg.pause_on_rest_days` (backend zod + iOS, unknown-key preserving).
 
 ## 7. Testing
@@ -148,13 +154,20 @@ Edge cases:
 - `run_leg_spacing` at 23 h vs 25 h, and with untimed plans.
 - Matching:
   - nearest start, ties, two runs on one day;
+  - the ±3 h window: a 07:00 shakeout and an 18:05 run against an 18:00 plan, in one push and in separate pushes in both orders;
+  - globally nearest pairing;
+  - a plan marked done (unlocked) takes a run that syncs later;
+  - guarded writes: a plan skipped, deleted, locked, moved or linked between read and write is left alone;
+  - a link to a run in the same push;
+  - re-matching the old date when a run plan moves or changes kind, and no cap on the number of dates;
   - activity first vs plan first;
   - duplicate activities ignored;
   - a deleted activity unmatches the plan;
   - `match_locked` respected;
   - link/unlink validation;
   - user scoping.
-- Old-client filtering by contract version.
+- Rest exclusivity on sync: restoring a skipped or deleted plan onto a rest date is rejected; edits to plans that were already live are accepted.
+- Old-client filtering by contract version, and pushes below contract 4 rejected for stored run and rest plans.
 - Migration on existing data: every row's `kind` is `strength`.
 
 **iOS:**
