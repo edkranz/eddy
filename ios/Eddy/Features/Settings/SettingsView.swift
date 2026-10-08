@@ -188,8 +188,7 @@ struct SettingsView: View {
         .eddyForm()
         .navigationTitle("Settings")
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
-                .eddyBarKeys()
+            EddyConfirmItem("Done") { dismiss() }
         }
         .task {
             // Once per Settings visit: the connection only changes from here (or on strava.com), so nothing polls.
@@ -499,21 +498,15 @@ struct EquipmentProfileEditor: View {
             .navigationTitle(profile == nil ? "New profile" : "Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }
-                    .eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let profile {
-                            try? store.updateProfile(profile, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
-                        } else if let p = try? store.addProfile(name: name, equipment: Array(equipment)) {
-                            try? store.updateProfile(p, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
-                        }
-                        dismiss()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    if let profile {
+                        try? store.updateProfile(profile, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
+                    } else if let p = try? store.addProfile(name: name, equipment: Array(equipment)) {
+                        try? store.updateProfile(p, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
                     }
-                        .eddyBarKey(.primary)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    dismiss()
                 }
-                .eddyBarKeys()
             }
         }
     }

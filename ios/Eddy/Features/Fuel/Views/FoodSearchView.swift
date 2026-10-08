@@ -56,7 +56,7 @@ struct FoodSearchView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDone).eddyBarKey() }.eddyBarKeys()
+                EddyCancelItem("Close", action: onDone)
                 ToolbarItem(placement: .primaryAction) {
                     Button { showingCustomEditor = true } label: { Label("New custom food", systemImage: "plus") }
                         .eddyBarKey()

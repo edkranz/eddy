@@ -99,7 +99,7 @@ struct ExercisePageSheet: View {
         NavigationStack {
             ExercisePageView(exerciseId: exerciseId)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }.eddyBarKeys()
+                    EddyConfirmItem("Done") { dismiss() }
                 }
         }
     }

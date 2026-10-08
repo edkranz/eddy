@@ -29,7 +29,7 @@ struct ScanFoodView: View {
                 .navigationTitle("Scan barcode")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Close", action: onDone).eddyBarKey() }.eddyBarKeys()
+                    EddyCancelItem("Close", action: onDone)
                 }
                 .sheet(item: $customPrefill) { prefill in
                     CustomFoodEditor(existing: nil, prefillBarcode: prefill.id) { draft in

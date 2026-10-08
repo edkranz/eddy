@@ -106,15 +106,11 @@ struct WarmupSheet: View {
             .navigationTitle("Warm-up sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        try? session.insertWarmups(warmups, into: wex)
-                        dismiss()
-                    }
-                    .disabled(warmups.isEmpty)
-                    .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem("Add", isEnabled: !warmups.isEmpty) {
+                    try? session.insertWarmups(warmups, into: wex)
+                    dismiss()
+                }
             }
         }
     }
@@ -194,7 +190,7 @@ struct SwapExerciseView: View {
             }
             .navigationTitle("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }
+            .toolbar { EddyCancelItem { dismiss() } }
             .task {
                 history = ExerciseFilter.historyCounts(in: context)
                 let service = SubstitutesService(api: app.isUITesting ? nil : app.api, context: context)
@@ -246,7 +242,7 @@ struct WorkoutSummaryView: View {
             .eddyList()
             .navigationTitle("Workout complete")
             .toolbar {
-                Button("Done", action: onDone).bold().accessibilityIdentifier("summaryDone")
+                EddyConfirmItem("Done", identifier: "summaryDone", action: onDone)
             }
         }
     }

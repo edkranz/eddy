@@ -96,28 +96,20 @@ struct AccessKeySignInSheet: View {
             .navigationTitle("Access key")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    if working {
-                        ProgressView()
-                    } else {
-                        Button("Sign in") {
-                            Task {
-                                working = true
-                                let ok = await app.auth.signInWithAccessKey(key)
-                                working = false
-                                if ok {
-                                    key = ""
-                                    dismiss()
-                                }
-                            }
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem("Sign in", identifier: "accessKeySubmit",
+                                isEnabled: !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                isWorking: working) {
+                    Task {
+                        working = true
+                        let ok = await app.auth.signInWithAccessKey(key)
+                        working = false
+                        if ok {
+                            key = ""
+                            dismiss()
                         }
-                            .eddyBarKey(.primary)
-                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("accessKeySubmit")
                     }
                 }
-                .eddyBarKeys()
             }
         }
     }

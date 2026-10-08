@@ -30,14 +30,11 @@ struct NewPhotoSheet: View {
             .navigationTitle("New photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        onSave(pose.rawValue, at)
-                        dismiss()
-                    }
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem {
+                    onSave(pose.rawValue, at)
+                    dismiss()
+                }
             }
             .task { preview = UIImage(data: data) }
         }

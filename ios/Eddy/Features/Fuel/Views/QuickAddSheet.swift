@@ -32,17 +32,12 @@ struct QuickAddSheet: View {
             .navigationTitle("Quick add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        guard let protein else { return }
-                        onAdd(protein, note)
-                        dismiss()
-                    }
-                    .disabled(protein == nil)
-                    .accessibilityIdentifier("quick-add-confirm")
-                    .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem("Add", identifier: "quick-add-confirm", isEnabled: protein != nil) {
+                    guard let protein else { return }
+                    onAdd(protein, note)
+                    dismiss()
+                }
             }
             .onAppear { focused = true }
         }

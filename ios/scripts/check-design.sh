@@ -84,6 +84,23 @@ report < <(awk -v styles="$styles" '
     prevFile = file; prevCode = code
   }' "$listing")
 
+# Sheet top bars (Core/Design/EddySheetToolbar.swift): Cancel and Save / Done go through EddyCancelItem and
+# EddyConfirmItem, so every sheet draws them as the same keys. LiveWorkoutView and RoutineEditorView still place their
+# own (same keys, by hand) until they move over.
+report < <(grep -E 'placement:[[:space:]]*\.(cancellationAction|confirmationAction)\b' "$listing" |
+  grep -vE '^[^:]*/(LiveWorkoutView|RoutineEditorView)\.swift:')
+# A bare Button in a toolbar draws as a glass pill: top-bar buttons are keys (`.eddyBarKey()`), on one line…
+report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]|ToolbarItem\(.*\{[[:space:]]*Button[[:space:](\{]' "$listing" |
+  grep -v 'eddyBarKey')
+# …or as the first line of a `.toolbar {` block.
+report < <(awk '
+  {
+    file = $0; sub(/:.*/, "", file)
+    code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
+    if (file == prevFile && prevCode ~ /\.toolbar[[:space:]]*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/ && code !~ /eddyBarKey/) print
+    prevFile = file; prevCode = code
+  }' "$listing")
+
 # Font.custom must scale with a text style (relativeTo:) or say that it doesn't (fixedSize:).
 report < <(grep -E '(Font)?\.custom\(' "$listing" | grep -vE 'relativeTo:|fixedSize:')
 

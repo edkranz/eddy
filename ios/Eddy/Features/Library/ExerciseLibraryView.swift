@@ -128,7 +128,7 @@ struct ExercisePickerView: View {
             }
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }
+            .toolbar { EddyCancelItem { dismiss() } }
         }
     }
 }

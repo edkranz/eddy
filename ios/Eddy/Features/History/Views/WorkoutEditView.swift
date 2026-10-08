@@ -58,8 +58,8 @@ struct WorkoutEditView: View {
             .navigationTitle("Edit workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.eddyBarKey(.primary) }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem { save() }
             }
             .task { load() }
         }

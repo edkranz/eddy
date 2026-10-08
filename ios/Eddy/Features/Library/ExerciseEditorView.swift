@@ -65,11 +65,8 @@ struct ExerciseEditorView: View {
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(draft.validationMessage != nil)
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: draft.validationMessage == nil) { save() }
             }
         }
     }
