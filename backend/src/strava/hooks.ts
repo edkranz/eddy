@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import type { AppEnv } from '../env';
+import type { AppEnv, Env } from '../env';
 import { MAX_PUSH, type Rejection, type SyncChange } from '../sync/protocol';
 import { gatewayConfig } from './gateway';
 import { enqueueFinishedWorkouts, processUploads } from './uploads';
@@ -20,7 +20,7 @@ export function pushedWorkoutIds(changes: readonly SyncChange[], rejected: reado
 }
 
 /**
- * After a sync push is applied: queues finished app workouts for Strava (in the request, a couple of D1 reads), then
+ * After a sync push is applied: queues finished workouts for Strava (in the request, a couple of D1 reads), then
  * sends them after the response. Never throws and never delays the sync beyond the enqueue; the cron retries.
  */
 export async function afterSyncPush(c: Context<AppEnv>, userId: string, changes: readonly SyncChange[], rejected: readonly Rejection[]): Promise<void> {
@@ -37,6 +37,26 @@ export async function afterSyncPush(c: Context<AppEnv>, userId: string, changes:
   }
   if (queued.length === 0 || split) return;
   runAfterResponse(c, () => processUploads(c.env, { userId, workoutIds: queued }));
+}
+
+/**
+ * After Claude logs a workout (MCP log_workout): queues it like a pushed app workout, and sends it after the response
+ * when `waitUntil` is there (the cron otherwise). Never throws: the tool's answer does not depend on Strava.
+ */
+export async function afterWorkoutLogged(
+  env: Env, userId: string, workoutId: string, waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<void> {
+  if (!gatewayConfig(env)) return;
+  let queued: string[];
+  try {
+    queued = await enqueueFinishedWorkouts(env.DB, userId, [workoutId]);
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'strava enqueue failed', user_id: userId, error: String(err) }));
+    return;
+  }
+  if (queued.length === 0 || !waitUntil) return;
+  waitUntil(processUploads(env, { userId, workoutIds: queued })
+    .catch((err: unknown) => console.error(JSON.stringify({ msg: 'strava background work failed', error: String(err) }))));
 }
 
 /** Runs `work` after the response when the request has an ExecutionContext (always in production). */

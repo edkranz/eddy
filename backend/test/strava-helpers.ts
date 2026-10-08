@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { buildApp } from '../src/app';
 import type { Env } from '../src/env';
 import { uuidv7 } from '../src/lib/ids';
+import { localToUtcIso } from '../src/lib/time';
 import { applyChanges } from '../src/sync/service';
 
 export const GATEWAY = 'https://gateway.test';
@@ -27,17 +28,30 @@ export interface Call {
 
 export interface FakeLink { athlete_id: number; name: string | null; scopes: string[]; connected_at: number }
 
+/** An activity on the fake Strava account. start_date is start_date_local read in the athlete's Strava time zone. */
+export interface FakeActivity {
+  id: number; name: string; sport_type: string; start_date: string; start_date_local: string; elapsed_time: number; manual: boolean;
+}
+
+type Answer = (call: Call) => Response | Promise<Response>;
+
 export class FakeServices {
   calls: Call[] = [];
   links = new Map<string, FakeLink>();
   /** One-off answers for POST /v1/token, consumed first in, first out. */
-  tokenOverrides: (() => Response)[] = [];
+  tokenOverrides: Answer[] = [];
   /** One-off answers for Strava's POST /activities. */
-  stravaOverrides: (() => Response)[] = [];
+  stravaOverrides: Answer[] = [];
+  /** One-off answers for Strava's GET /athlete/activities (the duplicate check). */
+  listOverrides: Answer[] = [];
   /** One-off answers for any other gateway route. */
-  gatewayOverrides: (() => Response)[] = [];
+  gatewayOverrides: Answer[] = [];
   nextActivityId = 9_000_000_001;
   tokenSerial = 0;
+  /** What the athlete has on Strava. */
+  activities: FakeActivity[] = [];
+  /** The athlete's time zone in their Strava profile: Strava reads start_date_local in it. */
+  athleteTimeZone = 'Australia/Sydney';
 
   install(): this {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => this.handle(new Request(input as RequestInfo, init)));
@@ -47,6 +61,31 @@ export class FakeServices {
   get gatewayCalls(): Call[] { return this.calls.filter((c) => c.host === 'gateway.test'); }
   get tokenCalls(): Call[] { return this.calls.filter((c) => c.host === 'gateway.test' && c.path === '/v1/token'); }
   get creates(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/activities'); }
+  get lookups(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path === '/api/v3/athlete/activities'); }
+  /** Calls that leave the Worker (gateway and Strava): each one is a subrequest. */
+  get external(): Call[] { return this.calls; }
+
+  /** Strava creates the next activity, but Eddy never sees the answer: a dropped connection, or a 5xx / an empty body. */
+  loseNextCreate(how: 'network' | 'timeout' | 502 | 'no_id'): void {
+    this.stravaOverrides.push((call) => {
+      this.record(call);
+      if (how === 'network') throw new TypeError('Network connection lost');
+      if (how === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError');
+      if (how === 'no_id') return new Response('', { status: 201 });
+      return Response.json({ message: 'Bad Gateway' }, { status: how });
+    });
+  }
+
+  private record(call: Call): FakeActivity {
+    const local = call.form!.get('start_date_local')!;
+    const activity: FakeActivity = {
+      id: this.nextActivityId++, name: call.form!.get('name')!, sport_type: call.form!.get('sport_type')!,
+      start_date: localToUtcIso(local.slice(0, 19), this.athleteTimeZone)!.replace('.000Z', 'Z'), start_date_local: local,
+      elapsed_time: Number(call.form!.get('elapsed_time')), manual: true,
+    };
+    this.activities.push(activity);
+    return activity;
+  }
 
   link(userId: string, p: Partial<FakeLink> = {}): FakeLink {
     const link: FakeLink = {
@@ -72,11 +111,11 @@ export class FakeServices {
     throw new Error(`unexpected fetch ${req.url}`);
   }
 
-  private gateway(call: Call): Response {
+  private gateway(call: Call): Response | Promise<Response> {
     if (call.auth !== `Bearer ${GATEWAY_KEY}`) return Response.json({ error: 'unauthorized' }, { status: 401 });
     if (call.path === '/v1/token') {
       const override = this.tokenOverrides.shift();
-      if (override) return override();
+      if (override) return override(call);
       const user = String(call.json?.client_user);
       const link = this.links.get(user);
       if (!link) return Response.json({ error: 'not_connected' }, { status: 404 });
@@ -91,7 +130,7 @@ export class FakeServices {
       });
     }
     const override = this.gatewayOverrides.shift();
-    if (override) return override();
+    if (override) return override(call);
     if (call.path === '/v1/connect-ticket' && call.method === 'POST') {
       return Response.json({ ticket: 'tkt', connect_url: `${GATEWAY}/connect?ticket=tkt&return=${encodeURIComponent(String(call.json?.return))}` });
     }
@@ -106,11 +145,22 @@ export class FakeServices {
     return Response.json({ error: 'not_found' }, { status: 404 });
   }
 
-  private strava(call: Call): Response {
+  private strava(call: Call): Response | Promise<Response> {
+    if (call.method === 'GET' && call.path === '/api/v3/athlete/activities') {
+      const override = this.listOverrides.shift();
+      if (override) return override(call);
+      const after = Number(call.query.get('after') ?? 0);
+      const before = Number(call.query.get('before') ?? Number.MAX_SAFE_INTEGER);
+      const perPage = Number(call.query.get('per_page') ?? 30);
+      return Response.json(this.activities
+        .filter((a) => Date.parse(a.start_date) / 1000 > after && Date.parse(a.start_date) / 1000 < before)
+        .slice(0, perPage));
+    }
     const override = this.stravaOverrides.shift();
-    if (override) return override();
+    if (override) return override(call);
     if (call.method === 'POST' && call.path === '/api/v3/activities') {
-      return Response.json({ id: this.nextActivityId++, name: call.form?.get('name') }, { status: 201 });
+      const a = this.record(call);
+      return Response.json({ id: a.id, name: a.name }, { status: 201 });
     }
     return Response.json({ message: 'not found' }, { status: 404 });
   }
@@ -190,6 +240,7 @@ export async function setAutoUpload(userId: string, on: boolean): Promise<void> 
 
 export interface UploadRow {
   status: string; strava_activity_id: string | null; attempts: number; next_attempt_at: number | null; last_error: string | null;
+  sent_at: number | null; dedupe_check: string | null; claim_id: string | null;
 }
 
 export function uploadRow(workoutId: string): Promise<UploadRow | null> {

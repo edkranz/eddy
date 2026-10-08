@@ -15,7 +15,10 @@ CREATE TABLE strava_connections (
 );
 
 -- One row per workout that was considered for Strava: the upload outbox and its outcome. workout_id is unique, so a
--- workout is sent at most once. A claim moves next_attempt_at forward (a lease), so two workers never send one row.
+-- workout is queued at most once. A claim moves next_attempt_at forward (a lease) and stamps claim_id; the write that
+-- precedes each create is conditional on claim_id, so a worker whose lease ran out never sends a row another took.
+-- Strava's createActivity has no idempotency key: sent_at marks a create whose outcome is unknown (network error,
+-- timeout, 5xx, or a worker cut off mid-send), and the next attempt first looks for the activity on Strava.
 CREATE TABLE strava_uploads (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
@@ -24,6 +27,9 @@ CREATE TABLE strava_uploads (
   strava_activity_id TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at INTEGER,                      -- epoch ms; set while pending
+  claim_id TEXT,                                -- the worker that holds the lease
+  sent_at INTEGER,                              -- epoch ms of a create that may have reached Strava; NULL once it is known not to have
+  dedupe_check TEXT,                            -- the duplicate check before a re-send: 'matched' | 'not_found' | 'no_read_scope' | 'unavailable'
   last_error TEXT,                              -- failure or skip reason (no tokens)
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

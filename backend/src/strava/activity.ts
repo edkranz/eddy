@@ -4,11 +4,13 @@ import { isStretchExercise } from '../engine/stretch';
 import type { CreateActivity } from './api';
 
 /**
- * How an Eddy workout becomes a Strava manual activity. Only workouts logged in the app go to Strava: Hevy imports and
- * Claude logs are not a session the user just did, and Apple Health imports live in `activities`, never in `workouts`
- * (they came from another app, which has likely sent them to Strava already).
+ * How an Eddy workout becomes a Strava manual activity. Workouts logged in the app and workouts the athlete told Claude
+ * about (MCP log_workout, source 'claude': the coach logs only sessions the athlete says they did) go to Strava, under
+ * the same rules (finished, ended after the Strava connect, so no backfill). Hevy imports are history from another app,
+ * and Apple Health imports live in `activities`, never in `workouts` (they came from another app, which has likely
+ * sent them to Strava already).
  */
-export const UPLOAD_SOURCE = 'app';
+export const UPLOAD_SOURCES: readonly string[] = ['app', 'claude'];
 const MAX_DESCRIPTION = 1800;
 const LB_PER_KG = 1 / 0.45359237;
 const PER_SIDE = new Set(['reps_per_side', 'hold_per_side']);
@@ -161,10 +163,12 @@ function headline(trackingType: string, sets: readonly SummarySet[]): { key: 'w'
 }
 
 /**
- * The activity for a workout, or null when it must not go to Strava: missing, deleted, unfinished, not logged in the
- * app, or without a single working set. The name is the workout's; the description lists exercises and sets.
+ * The activity for a workout, or null when it must not go to Strava: missing, deleted, unfinished, imported, or
+ * without a single working set. The name is the workout's; the description lists exercises and sets.
  */
-export async function buildWorkoutActivity(db: D1Database, userId: string, workoutId: string): Promise<CreateActivity | null> {
+export async function buildWorkoutActivity(
+  db: D1Database, userId: string, workoutId: string,
+): Promise<{ activity: CreateActivity; startedAtMs: number } | null> {
   const [w, ex, sets, settings] = await db.batch([
     db.prepare('SELECT id, name, started_at, ended_at, source, deleted_at FROM workouts WHERE id = ? AND user_id = ?').bind(workoutId, userId),
     db.prepare(`SELECT we.id AS wex_id, we.exercise_id, e.name, e.category, e.tracking_type
@@ -176,7 +180,7 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
     db.prepare('SELECT units, timezone FROM user_settings WHERE id = ? AND user_id = ?').bind(userId, userId),
   ]);
   const workout = (w!.results as WorkoutRow[])[0];
-  if (!workout || workout.deleted_at !== null || workout.ended_at === null || workout.source !== UPLOAD_SOURCE) return null;
+  if (!workout || workout.deleted_at !== null || workout.ended_at === null || !UPLOAD_SOURCES.includes(workout.source)) return null;
   const setsByWex = new Map<string, SummarySet[]>();
   for (const { workout_exercise_id, ...s } of sets!.results as SetRow[]) {
     setsByWex.set(workout_exercise_id, [...(setsByWex.get(workout_exercise_id) ?? []), s]);
@@ -200,7 +204,7 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
     description: describeWorkout(exercises, s?.units === 'imperial'),
     trainer: true,
   };
-  return activity;
+  return { activity, startedAtMs: Date.parse(workout.started_at) };
 }
 
 /** Flags exercises whose headline number (heaviest weight, most reps, longest hold) beats every earlier workout. */

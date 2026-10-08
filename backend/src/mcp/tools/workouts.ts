@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AddSetsInput, addSets, deleteSet, deleteWorkout, LogWorkoutInput, logWorkout, UpdateSetInput, updateSet, UpdateWorkoutInput, updateWorkout,
 } from '../../workouts/service';
+import { afterWorkoutLogged } from '../../strava/hooks';
 import type { ToolContext } from '../context';
 import { run } from '../result';
 
@@ -19,12 +20,18 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
       title: 'Log workout',
       description:
         'Records a finished training session with its exercises and sets; it appears in the app history and counts in recovery, volume and progression. ' +
+        'When the athlete has connected Strava in Eddy with automatic upload on, a session that ended after they connected is also posted to Strava. ' +
         'Pass started_at/ended_at (ISO-8601) when known; otherwise the session ends now (or at ended_at) and lasts 3 min per set (at least 10). ' +
         'Pass planned_workout_id when the session fulfils a plan: the plan is marked done and its name and equipment profile are the defaults. ' +
         `Returns the workout with workout_exercise_id and set ids for later edits.\n\n${SET_HELP}`,
       inputSchema: LogWorkoutInput,
     },
-    async (args) => run(() => logWorkout(ctx.db, ctx.userId, args, ctx.now())),
+    async (args) => run(async () => {
+      const logged = await logWorkout(ctx.db, ctx.userId, args, ctx.now());
+      // Strava: a session the athlete told Claude about goes up like one logged in the app (src/strava/hooks.ts).
+      await afterWorkoutLogged(ctx.env, ctx.userId, logged.workout.id, ctx.waitUntil);
+      return logged;
+    }),
   );
 
   server.registerTool(

@@ -7,7 +7,9 @@ export const MCP_ROUTE = '/mcp';
 
 /** Serves one MCP request for an authenticated user (stateless streamable HTTP; legacy 2025 clients supported). */
 export function serveMcp(request: Request, env: Env, ctx: ExecutionContext, props: EddyAuthProps): Promise<Response> {
-  const toolCtx: ToolContext = { env, db: env.DB, userId: props.userId, now: () => Date.now() };
+  const toolCtx: ToolContext = {
+    env, db: env.DB, userId: props.userId, now: () => Date.now(), waitUntil: (promise) => ctx.waitUntil(promise),
+  };
   return createMcpHandler(() => createEddyMcpServer(toolCtx), { route: MCP_ROUTE })(request, env, ctx);
 }
 

@@ -140,6 +140,25 @@ describe('Strava create activity', () => {
       .toBe('2026-10-07T10:15:05.000Z');
     expect(new Date(rateLimitRetryAt(new Headers({ 'X-RateLimit-Limit': '200,2000', 'X-RateLimit-Usage': '50,2000' }), at)).toISOString())
       .toBe('2026-10-08T00:00:05.000Z');
+    // The duplicate check is a read: its daily limit is in the X-ReadRateLimit headers.
+    expect(new Date(rateLimitRetryAt(new Headers({
+      'X-RateLimit-Limit': '600,6000', 'X-RateLimit-Usage': '20,300', 'X-ReadRateLimit-Limit': '300,3000', 'X-ReadRateLimit-Usage': '20,3000',
+    }), at)).toISOString()).toBe('2026-10-08T00:00:05.000Z');
+  });
+
+  it('flags the outcomes where Strava may have created the activity anyway', async () => {
+    const activity = { name: 'x', sport_type: 'WeightTraining', start_date_local: 'x', elapsed_time: 60, description: '', trainer: true };
+    const outcome = async (answer: () => Response) => {
+      vi.restoreAllMocks();
+      stubFetch(answer);
+      return (await createActivity('tok', activity).catch((e: unknown) => e)) as StravaHttpError;
+    };
+    expect((await outcome(() => { throw new TypeError('lost'); })).ambiguous).toBe(true);
+    expect((await outcome(() => new Response('{}', { status: 502 }))).ambiguous).toBe(true);
+    expect((await outcome(() => new Response('', { status: 201 }))).ambiguous).toBe(true);
+    expect((await outcome(() => new Response('{}', { status: 429 }))).ambiguous).toBe(false);
+    expect((await outcome(() => new Response('{}', { status: 400 }))).ambiguous).toBe(false);
+    expect((await outcome(() => new Response('{}', { status: 401 }))).ambiguous).toBe(false);
   });
 
   it('backs off exponentially up to 6 hours', () => {
@@ -177,5 +196,15 @@ describe('workout to Strava activity text', () => {
 
   it('sends the local wall-clock start', () => {
     expect(startDateLocal('2026-10-06T21:30:00.000Z', 'Australia/Sydney')).toBe('2026-10-07T08:30:00Z');
+  });
+
+  it('uses the offset in force at the start, across daylight-saving changes', () => {
+    // Sydney springs forward at 02:00 AEST on 2026-10-04 (16:00 UTC on the 3rd): 01:59 is followed by 03:00.
+    expect(startDateLocal('2026-10-03T15:59:00.000Z', 'Australia/Sydney')).toBe('2026-10-04T01:59:00Z');
+    expect(startDateLocal('2026-10-03T16:00:00.000Z', 'Australia/Sydney')).toBe('2026-10-04T03:00:00Z');
+    // …and falls back at 03:00 AEDT on 2026-04-05 (16:00 UTC on the 4th): 02:30 happens twice.
+    expect(startDateLocal('2026-04-04T15:30:00.000Z', 'Australia/Sydney')).toBe('2026-04-05T02:30:00Z');
+    expect(startDateLocal('2026-04-04T16:30:00.000Z', 'Australia/Sydney')).toBe('2026-04-05T02:30:00Z');
+    expect(startDateLocal('2026-03-08T10:30:00.000Z', 'America/New_York')).toBe('2026-03-08T06:30:00Z');
   });
 });
