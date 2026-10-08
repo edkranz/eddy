@@ -3,7 +3,8 @@ import Testing
 @testable import Eddy
 
 /// "Do all my sets and the GTG timer counts down 16 hours to tomorrow": every GTG surface counts down to today's
-/// prompts only and calls the day done once its target is in or its window is over (`GTGStats.today`).
+/// prompts only and calls the day done once its target is in or its window is over (`GTGStats.today`). "Done for today"
+/// at 3 of 5 sets: a day over short of its target is not called done, only out of prompts (`targetMet`).
 @Suite struct GTGTodayStatusTests {
     let tz = GTGTestSupport.sydney
     let id = UUID()
@@ -49,7 +50,7 @@ import Testing
     func theTargetReachedMidWindowEndsTheDay(_ mode: GTGScheduleMode) {
         // 9 of 9 sets by 10:20: no countdown, and nothing scheduled for the rest of today (rest used to go on to 16:20).
         let status = today([program(mode)], now: fridayTenThirty, sets: sets(9))
-        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: true))
         // The schedule itself: the next prompt that would be sent is tomorrow's first, never one later today.
         #expect(GTGStats.nextPrompt(for: [program(mode)], now: fridayTenThirty, timeZone: tz, sets: sets(9)) == saturdayNine)
         #expect(NotificationScheduler.prompts(for: [program(mode)], from: fridayTenThirty, timeZone: tz, sets: sets(9))
@@ -68,7 +69,8 @@ import Testing
 
     @Test func afterTheWindowNothingCountsDownToTomorrow() {
         let fiveThirty = GTGTestSupport.utc("2026-10-02T07:30:00Z")   // 17:30, 3 of 9 sets
-        #expect(today([program()], now: fiveThirty, sets: sets(3)) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        // Over, but short of the target: no prompt left, not "done".
+        #expect(today([program()], now: fiveThirty, sets: sets(3)) == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: false))
         // The bug: the 8-day lookup's answer was tomorrow's 09:00, 15 h 30 min away.
         #expect(GTGStats.nextPrompt(for: [program()], now: fiveThirty, timeZone: tz, sets: sets(3)) == saturdayNine)
     }
@@ -77,7 +79,7 @@ import Testing
         // Rest-based, a set at 16:30: the next would be 17:30, after the window. 1 of 9 sets, but no prompt is left.
         let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T06:30:00Z"))
         let status = today([program()], now: GTGTestSupport.utc("2026-10-02T06:31:00Z"), sets: [set])
-        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        #expect(status == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: false))
     }
 
     @Test func aDayTheProgramDoesNotRunHasNoCountdownAndIsNotDone() {
@@ -91,6 +93,10 @@ import Testing
         let other = program(id: UUID(), intervalMin: 120)   // 09:00, 11:00 … 17:00, nothing logged
         let status = today([program(), other], now: fridayTenThirty, sets: sets(9))
         #expect(status == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:00:00Z"), isDone: false))   // 11:00
+        // After both windows: the first met its target, the second did not, so the day is over but not done.
+        let evening = GTGTestSupport.utc("2026-10-02T07:30:00Z")
+        #expect(today([program(), other], now: evening, sets: sets(9)) == GTGTodayStatus(nextPrompt: nil, isDone: true,
+                                                                                        targetMet: false))
     }
 
     @Test func aHoldOrAWorkoutToTheEndOfTheDayIsNoCountdownButNotDone() {
@@ -124,7 +130,7 @@ import Testing
 
     @Test func theNextDayCountsDownAsUsual() {
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
-        #expect(input.today(now: fridayTenThirty) == GTGTodayStatus(nextPrompt: nil, isDone: true))
+        #expect(input.today(now: fridayTenThirty) == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: true))
         let saturdaySeven = GTGTestSupport.utc("2026-10-02T21:00:00Z")
         #expect(input.today(now: saturdaySeven) == GTGTodayStatus(nextPrompt: saturdayNine, isDone: false))
     }
@@ -136,26 +142,55 @@ import Testing
         let done = GTGTodayLookups.compute(input: input, now: fridayTenThirty, programIds: [id], perProgram: true)
         #expect(done.next == nil)
         #expect(done.done)
+        #expect(done.targetMet)
+        #expect(GTGTodayCard.dayOver(done: done.done, targetMet: done.targetMet) == "Done for today")
         #expect(done.nextByProgram[id] == nil)
         var undone = input
         undone.recentSets = Array(sets(9).dropLast())
         let back = GTGTodayLookups.compute(input: undone, now: fridayTenThirty, programIds: [id], perProgram: true)
         #expect(back.next == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
         #expect(!back.done)
+        #expect(GTGTodayCard.dayOver(done: back.done, targetMet: back.targetMet) == nil)
+    }
+
+    /// "Done for today" at 3/5 sets: once the window closes short of the target the header says so instead.
+    @MainActor @Test func theTodayCardSaysNoMorePromptsWhenTheWindowClosesShort() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
+        let fiveThirty = GTGTestSupport.utc("2026-10-02T07:30:00Z")
+        let closed = GTGTodayLookups.compute(input: input, now: fiveThirty, programIds: [id], perProgram: false)
+        #expect(closed.next == nil)
+        #expect(closed.done)
+        #expect(!closed.targetMet)
+        #expect(GTGTodayCard.dayOver(done: closed.done, targetMet: closed.targetMet) == "No more prompts today")
+        #expect(closed.targets[id] == 9)   // the row still reads "3/9 sets"
     }
 
     @MainActor @Test func theLiveActivityShowsTheFinishedDayNotTomorrowsCountdown() {
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(9))
         let state = GTGDayActivityController.state(input: input, now: fridayTenThirty)
         #expect(state.nextPromptAt == nil)
-        #expect(state.finishedSummary == "Today: 9 sets · 45 reps")
-        #expect(GTGDayActivityNow.make(state, isStale: false, now: fridayTenThirty).status == .finished("Today: 9 sets · 45 reps"))
+        #expect(state.finishedSummary == "Done for today · 9 sets · 45 reps")
+        #expect(state.targetMet == true)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: fridayTenThirty).status
+            == .finished("Done for today · 9 sets · 45 reps"))
 
         var undone = input
         undone.recentSets = Array(sets(9).dropLast())
         let back = GTGDayActivityController.state(input: undone, now: fridayTenThirty)
         #expect(back.finishedSummary == nil)
         #expect(back.nextPromptAt == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
+    }
+
+    /// The Live Activity's summary is as honest as the card's: out of prompts at 3 of 9 is not a tick.
+    @MainActor @Test func theLiveActivityDoesNotCallAShortDayDone() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
+        let state = GTGDayActivityController.state(input: input, now: GTGTestSupport.utc("2026-10-02T07:30:00Z"))
+        #expect(state.nextPromptAt == nil)
+        #expect(state.finishedSummary == "No more prompts today · 3 sets · 15 reps")
+        #expect(state.targetMet == false)
+        let now = GTGDayActivityNow.make(state, isStale: false)
+        #expect(now.status == .outOfPrompts("No more prompts today · 3 sets · 15 reps"))
+        #expect(!now.showsTicks)
     }
 
     @MainActor @Test func theLiveActivityFinishesMidWindowAndIsNotStartedOnADoneDay() async {
@@ -173,7 +208,7 @@ import Testing
         #expect(controller.activityId != nil)
         controller.refresh(input: done, now: fridayTenThirty, canStart: false, allowed: true)
         await controller.settled()
-        #expect(fake.updates.last?.state.finishedSummary == "Today: 9 sets · 45 reps")
+        #expect(fake.updates.last?.state.finishedSummary == "Done for today · 9 sets · 45 reps")
         #expect(fake.updates.last?.state.nextPromptAt == nil)
         #expect(fake.ended.isEmpty)   // it stays, finished, until the window closes
     }

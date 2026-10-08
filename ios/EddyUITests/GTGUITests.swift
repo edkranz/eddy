@@ -70,4 +70,18 @@ final class GTGUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
     }
+
+    /// "Done for today" at 3/5 sets: once the window closes short of the target the header says there are no more
+    /// prompts instead, and the row still shows the count.
+    func testTodayCardIsNotDoneWhenTheWindowClosesShort() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-demo-gtg-closed"]
+        app.launch()
+
+        let header = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.label, "No more prompts today")
+        // VoiceOver's reading of "3/5 sets": "3/5 sets · 12/20 reps today, 4 per set".
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '3/5 sets'")).firstMatch.exists)
+    }
 }

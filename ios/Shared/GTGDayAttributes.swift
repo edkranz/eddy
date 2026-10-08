@@ -26,7 +26,11 @@ struct GTGDayAttributes: ActivityAttributes {
         var heldUntil: Date?
         /// "Pull day at 17:30"
         var holdReason: String?
-        /// Set when the day's windows are over or today's GTG is done: "Today: 9 sets · 45 reps".
+        /// Set when the day's windows are over or today's GTG is done: "Done for today · 9 sets · 45 reps", or
+        /// "No more prompts today · 3 sets · 15 reps" short of the target.
         var finishedSummary: String?
+        /// With `finishedSummary`: every target is in. False when the prompts ran out first; nil in a state from before
+        /// this field (read as done).
+        var targetMet: Bool? = nil
     }
 }

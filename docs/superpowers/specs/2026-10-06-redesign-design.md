@@ -402,7 +402,7 @@ Top to bottom:
   aren't ticked. Unticked sets are discarded."); a workout with no sets asks too (`FinishCheck`).
 
 ### Body → Recovery (`Features/Body/Recovery/RecoveryView.swift`)
-- `display` "Recovery": the Body tab's large title names the chosen segment (Recovery, Measurements, Photos).
+- `display` "Body": the tab's name on every segment, as on Train (the chips name the segment).
 - Chips: Recovery, Measurements, Photos.
 - 4-up counts: Ready, Recovering, Fatigued (each with a ramp square) and As of.
 - The full body map and the legend strip.

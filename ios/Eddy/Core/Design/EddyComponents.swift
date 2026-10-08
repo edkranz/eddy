@@ -764,6 +764,10 @@ struct EddySummaryItem: Identifiable {
     /// The 8 pt ramp square (recovery values only).
     var square: Color?
     var identifier: String?
+    /// A filter tile's state (Body → Recovery's bands): inverse while on, like an active chip. Nil when not a toggle.
+    var isSelected: Bool?
+    /// The tile's tap: a filter toggle, or a link (a "›" after the key) when `isSelected` is nil.
+    var action: (() -> Void)?
     var id: String { key }
 }
 
@@ -791,25 +795,49 @@ struct EddySummaryGrid: View {
     }
 }
 
-/// One stat tile: a small card with the key over the value.
+/// One stat tile: a small card with the key over the value. With an action it is a button: a selected filter tile
+/// turns inverse (ink face, paper text, as an active chip).
 struct EddyTile: View {
     let item: EddySummaryItem
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(item.key).eddyText(.micro).foregroundStyle(.ink2).lineLimit(1).minimumScaleFactor(0.8)
+        if let action = item.action {
+            Button(action: action) { face }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(item.isSelected == true ? .isSelected : [])
+                .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
+        } else {
+            face.accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
+        }
+    }
+
+    private var face: some View {
+        let on = item.isSelected == true
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(item.key).eddyText(.micro).lineLimit(1).minimumScaleFactor(0.8)
+                if item.action != nil && item.isSelected == nil {
+                    Spacer(minLength: 0)
+                    Text("›").eddyText(.caption, weight: .bold).accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(on ? palette.inverseFg : palette.ink2)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let square = item.square { EddyRampSquare(color: square) }
                 Text(item.value).eddyText(.stat).lineLimit(1).minimumScaleFactor(0.6)
-                if let unit = item.unit { Text(unit).eddyText(.caption).foregroundStyle(.ink2).lineLimit(1) }
+                if let unit = item.unit {
+                    Text(unit).eddyText(.caption).foregroundStyle(on ? palette.inverseFg : palette.ink2).lineLimit(1)
+                }
             }
+            .foregroundStyle(on ? palette.inverseFg : palette.ink)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background { EddyCardSurface() }
+        .background { EddyCardSurface(fill: on ? palette.inverseBg : nil, edge: on ? palette.inverseBg : nil) }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
     }
 }
 

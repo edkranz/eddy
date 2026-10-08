@@ -54,6 +54,8 @@ struct GTGDayLiveActivity: Widget {
         switch status {
         case .held: "hand.raised"
         case .finished: "checkmark"
+        // Out of prompts short of the target: no tick.
+        case .outOfPrompts: "bell.slash"
         case .due: "bell"
         case .next, .none: "repeat"
         }
@@ -91,8 +93,8 @@ private struct GTGStatusLine: View {
             ActivityEyebrow("Prompt due")
         case .held(let until, let reason):
             ActivityEyebrow("Held until \(until.formatted(style))" + (reason.map { " · \($0)" } ?? ""))
-        case .finished(let summary):
-            Text(summary).font(.eddy(.body))
+        case .finished(let summary), .outOfPrompts(let summary):
+            Text(summary).font(.eddy(.body)).minimumScaleFactor(0.85)
         case .none:
             EmptyView()
         }
