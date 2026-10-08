@@ -12,6 +12,11 @@ struct MonthCalendarView: View {
     let calendar: Calendar
 
     @ScaledMetric(relativeTo: .callout) private var cellHeight: CGFloat = 40
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.displayScale) private var displayScale
+
+    /// The grid's rules: one device pixel, 1 pt under Increase Contrast (as `EddyRule`'s hairline).
+    private var hairline: CGFloat { palette.increasedContrast ? EddyStroke.contrastHairline : 1 / max(displayScale, 1) }
 
     var body: some View {
         let cells = MonthGrid.cells(for: month, calendar: calendar)
@@ -31,12 +36,13 @@ struct MonthCalendarView: View {
             }
             .buttonStyle(.borderless)
 
-            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-                GridRow {
-                    ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
-                        Text(symbol).font(.eddy(.caption)).foregroundStyle(.ink2).frame(maxWidth: .infinity)
-                    }
+            HStack(spacing: 0) {
+                ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol).font(.eddy(.caption)).foregroundStyle(.ink2).frame(maxWidth: .infinity)
                 }
+            }
+            // The days touch: the hairline grid behind them separates them.
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(0..<MonthGrid.rows, id: \.self) { row in
                     GridRow {
                         ForEach(0..<7, id: \.self) { column in
@@ -49,6 +55,10 @@ struct MonthCalendarView: View {
                     }
                     .frame(height: cellHeight)
                 }
+            }
+            .background {
+                MonthGridLines(weeks: MonthGrid.weeks(in: cells), pixel: 1 / max(displayScale, 1))
+                    .stroke(.hairline, lineWidth: hairline)
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("calendarGrid")
@@ -103,5 +113,38 @@ struct MonthCalendarView: View {
     private func shift(_ months: Int) {
         month = calendar.date(byAdding: .month, value: months, to: month) ?? month
         selectedDay = nil
+    }
+}
+
+/// The calendar's ledger grid: hairlines between the seven columns and between the month's weeks, none around the
+/// outside and none past the last week (the six-row grid keeps empty rows for a steady height). Lines sit on whole
+/// device pixels so a one-pixel rule stays crisp.
+struct MonthGridLines: Shape {
+    /// Rows that hold a day (`MonthGrid.weeks`).
+    var weeks: Int
+    /// One device pixel, in points.
+    var pixel: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        guard weeks > 0 else { return path }
+        let rowHeight = rect.height / CGFloat(MonthGrid.rows)
+        let bottom = rect.minY + rowHeight * CGFloat(weeks)
+        for column in 1..<7 {
+            let x = snap(rect.minX + rect.width * CGFloat(column) / 7)
+            path.move(to: CGPoint(x: x, y: rect.minY))
+            path.addLine(to: CGPoint(x: x, y: bottom))
+        }
+        for row in 1..<weeks {
+            let y = snap(rect.minY + rowHeight * CGFloat(row))
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            path.addLine(to: CGPoint(x: rect.maxX, y: y))
+        }
+        return path
+    }
+
+    /// The middle of the device pixel at `value`.
+    private func snap(_ value: CGFloat) -> CGFloat {
+        ((value / pixel).rounded(.down) + 0.5) * pixel
     }
 }

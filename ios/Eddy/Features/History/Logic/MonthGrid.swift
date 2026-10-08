@@ -20,6 +20,12 @@ enum MonthGrid {
         return cells
     }
 
+    /// How many of the grid's rows hold a day of the month (4…6): the calendar's grid lines stop under the last one.
+    static func weeks(in cells: [Date?]) -> Int {
+        guard let last = cells.lastIndex(where: { $0 != nil }) else { return 0 }
+        return last / 7 + 1
+    }
+
     static func weekdaySymbols(calendar: Calendar) -> [String] {
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let shift = calendar.firstWeekday - 1
