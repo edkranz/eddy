@@ -2,7 +2,7 @@ import Foundation
 
 /// Splits iOS's 64-pending-request cap across Eddy's categories (notifications spec §7.4). Pure.
 ///
-/// Priority: what is already pending outside this reschedule (rest over, guided cues, snoozes, retries) is counted
+/// Priority: what is already pending outside this reschedule (rest over, a hold's alerts, snoozes, retries) is counted
 /// first, then workout reminders, then GTG hold notes, and GTG prompts get the rest. The total stays at 60 or fewer.
 struct NotificationBudget: Equatable, Sendable {
     var reminders: Int

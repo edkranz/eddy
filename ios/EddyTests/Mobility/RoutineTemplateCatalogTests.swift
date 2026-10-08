@@ -3,11 +3,12 @@ import Testing
 @testable import Eddy
 
 @Suite struct RoutineTemplateCatalogTests {
-    @Test func bundledCatalogHasTheFiveGuidedTemplates() {
+    @Test func bundledCatalogHasTheFiveMobilityTemplates() {
         let templates = RoutineTemplateCatalog.loadBundled()
         #expect(templates.map(\.id) == [
             "morning-10-min-mobility", "hip-opener-10-min", "post-leg-day-cooldown", "hips-hamstrings-splits-prep", "shoulders-t-spine",
         ])
+        // Their (now ignored) `guided: true` still decodes.
         #expect(templates.allSatisfy { $0.doc.guided == true && !$0.doc.blocks.isEmpty })
         #expect(templates.first?.focusMuscles.contains("hamstrings") == true)
     }

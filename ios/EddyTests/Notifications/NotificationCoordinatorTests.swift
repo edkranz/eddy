@@ -61,7 +61,7 @@ import UserNotifications
                                   intervalMin: 15, weekdays: [1, 2, 3, 4, 5, 6, 7]))
         try context.save()
         center.pending = (0..<3).map {
-            UNNotificationRequest(identifier: "\(NotificationIdentifiers.guidedPrefix)\($0)", content: UNMutableNotificationContent(),
+            UNNotificationRequest(identifier: "\(NotificationIdentifiers.personalRecord)\($0)", content: UNMutableNotificationContent(),
                                   trigger: UNTimeIntervalNotificationTrigger(timeInterval: 600, repeats: false))
         }
     }

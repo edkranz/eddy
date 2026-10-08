@@ -15,6 +15,7 @@ struct RoutineDraft: Equatable {
     var name = ""
     var notes = ""
     var folderId: UUID?
+    /// Deprecated and ignored (the follow-along player is gone); kept so a routine's doc round-trips unchanged.
     var guided: Bool?
     var entries: [Entry] = []
 

@@ -171,10 +171,16 @@ final class ScreenshotTour: XCTestCase {
         tab("Train")   // a second tap pops to the Train root
         tab("Train")
         open(app.buttons["Mobility"].firstMatch)
+        // A bundled routine starts as a live workout; its holds use the hold timer.
         if open(app.buttons["Start"].firstMatch) {
-            Thread.sleep(forTimeInterval: 6)
-            snap("guided-player")
-            open(app.buttons["Close"].firstMatch)
+            snap("mobility-workout")
+            if open(app.buttons["hold-0-0"].firstMatch) {
+                Thread.sleep(forTimeInterval: 2)
+                snap("hold-timer")
+            }
+            open(app.buttons["workoutMenu"].firstMatch)
+            open(app.buttons["discardWorkout"].firstMatch)
+            open(app.buttons["confirmDiscard"].firstMatch)
         }
 
         tab("History")

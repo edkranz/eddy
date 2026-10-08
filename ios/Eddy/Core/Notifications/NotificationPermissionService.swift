@@ -105,8 +105,8 @@ final class NotificationPermissionService {
         return granted
     }
 
-    /// The four former call sites (workout start, guided cues, GTG reschedule, GTG editor) come through here. Shows the
-    /// explanation only while permission is undecided and "Not now" has not been tapped in the last 7 days.
+    /// The former call sites (workout start, GTG reschedule, GTG editor) come through here. Shows the explanation only
+    /// while permission is undecided and "Not now" has not been tapped in the last 7 days.
     func requestIfUndetermined(reason: NotificationPermissionReason) async {
         if snapshot.status == .notDetermined { await refresh() }
         guard snapshot.status == .notDetermined, pendingExplanation == nil else { return }

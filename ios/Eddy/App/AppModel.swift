@@ -383,6 +383,15 @@ final class AppModel {
         prepareRestTimer()
     }
 
+    /// A bundled routine (Train → Mobility, Today's mobility suggestion): a live workout from its doc. Refused while
+    /// another workout is in progress.
+    func startWorkout(template: TemplateDoc, name: String) throws {
+        guard activeSession == nil else { throw TodayActionError.workoutInProgress }
+        activeSession = try WorkoutSession.start(template: template, name: name, defaultRestS: defaultRestS,
+                                                 profileId: todaysProfileId(), in: context)
+        prepareRestTimer()
+    }
+
     /// Finishes the live workout and starts a sync. The live screen stays up to show the
     /// returned summary until `closeFinishedWorkout()`.
     func finishActiveWorkout() -> WorkoutSummary? {

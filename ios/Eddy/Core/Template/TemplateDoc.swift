@@ -3,6 +3,8 @@ import Foundation
 /// Swift mirror of the TemplateDoc zod schema (contracts §8). Stored in routines.doc and planned_workouts.doc.
 struct TemplateDoc: Codable, Equatable, Hashable, Sendable {
     var v: Int = 1
+    /// Deprecated and ignored: the follow-along player is gone, timed sets use the live workout's hold timer. Still
+    /// decoded and encoded so older docs round-trip unchanged.
     var guided: Bool?
     var blocks: [TemplateBlock]
 

@@ -104,23 +104,20 @@ extension AppModel {
         return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
     }
 
-    /// The GTG schedule's input as the notifications see it: a guided session playing counts like a workout, so the
-    /// countdowns show the prompt that will really fire. Loaded (8 fetches) once and reused by the Today card's redraws
-    /// and the GTG day activity until a save touches the rows it reads (`gtgInputEntities`), a guided session starts or
-    /// ends, the local day changes, or 10 minutes pass.
+    /// The GTG schedule's input as the notifications see it, so the countdowns show the prompt that will really fire.
+    /// Loaded (8 fetches) once and reused by the Today card's redraws and the GTG day activity until a save touches the
+    /// rows it reads (`gtgInputEntities`), the local day changes, or 10 minutes pass.
     func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
-        let guided = gtg.guidedSessionStartedAt
-        if let cache = gtgInputCache, cache.guidedSessionStartedAt == guided, abs(now.timeIntervalSince(cache.loadedAt)) < 600,
+        if let cache = gtgInputCache, abs(now.timeIntervalSince(cache.loadedAt)) < 600,
            TodayPlanner.localDateString(now, timeZone: cache.input.timeZone) == cache.day {
             return cache.input
         }
         gtgInputLoads += 1
-        guard let input = try? GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: guided) else {
+        guard let input = try? GTGScheduleInput.load(from: context, now: now) else {
             gtgInputCache = nil
             return nil
         }
-        gtgInputCache = GTGInputCache(input: input, guidedSessionStartedAt: guided, loadedAt: now,
-                                      day: TodayPlanner.localDateString(now, timeZone: input.timeZone))
+        gtgInputCache = GTGInputCache(input: input, loadedAt: now, day: TodayPlanner.localDateString(now, timeZone: input.timeZone))
         return input
     }
 
@@ -145,7 +142,6 @@ extension AppModel {
 /// A loaded `GTGScheduleInput` and what it was loaded for.
 struct GTGInputCache {
     let input: GTGScheduleInput
-    let guidedSessionStartedAt: Date?
     let loadedAt: Date
     let day: String
 }

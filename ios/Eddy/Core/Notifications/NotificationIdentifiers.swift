@@ -8,8 +8,6 @@ enum NotificationIdentifiers {
     static let restTimer = "eddy.rest-timer"
     /// A timed set's hold: "Switch sides" and "Hold done", `eddy.hold-timer.N`.
     static let holdTimer = "eddy.hold-timer."
-    /// Guided mobility step cues (M7): `eddy.guided.N`.
-    static let guidedPrefix = "eddy.guided."
     /// A PR set ticked from the lock screen: `eddy.pr.<set id>`. Unticking the set removes it.
     static let personalRecord = "eddy.pr."
 
@@ -42,7 +40,7 @@ enum NotificationIdentifiers {
     static let planReminderDayBeforeCategory = "PLAN_REMINDER.day_before"
 
     static let allPrefixes = [
-        restTimer, holdTimer, guidedPrefix, personalRecord, gtgPrompt, gtgRetry, gtgTest, gtgSnooze, gtgHold, planReminder, planReady, test,
+        restTimer, holdTimer, personalRecord, gtgPrompt, gtgRetry, gtgTest, gtgSnooze, gtgHold, planReminder, planReady, test,
     ]
 
     /// Any identifier Eddy schedules (sign-out removes all of them, pending and delivered).

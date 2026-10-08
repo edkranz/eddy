@@ -54,7 +54,7 @@ enum EddyTextStyle: CaseIterable, Sendable {
     case stat
     /// The GTG countdown (0:43:51).
     case countdown
-    /// The rest timer, guided player and Live Activity countdown (01:24).
+    /// The rest and hold timers and the Live Activity countdown (01:24).
     case timer
 
     var weight: EddyWeight {

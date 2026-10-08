@@ -38,7 +38,7 @@ struct NotificationPrimerView: View {
 
 /// Presents the explanation screen when the permission service asks for it, from the innermost screen that hosts
 /// it (spec §5.3). Every sheet or cover on which permission can be asked registers as a host: `presents: true` shows
-/// the explanation over itself (the tab view, the live workout, the guided player); `presents: false` holds it back
+/// the explanation over itself (the tab view, the live workout); `presents: false` holds it back
 /// while that screen is up (a sheet that asks and then closes, Health onboarding), and the host below shows it once
 /// the screen is gone. Only the top host presents, so the explanation never collides with another presentation.
 struct NotificationPrimerModifier: ViewModifier {

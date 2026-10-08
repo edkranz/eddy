@@ -20,8 +20,8 @@ import Testing
         #expect(NotificationBudget.allocate(pendingOutsideScheduler: 70) == NotificationBudget(reminders: 0, holdNotes: 0, gtgPrompts: 0))
     }
 
-    @Test func guidedCuesAndRestOverCountFirst() {
-        // Rest over (1) and 20 guided cues while a guided session plays.
+    @Test func liveWorkoutAlertsCountFirst() {
+        // Rest over (1), a hold's 2 and 18 PR notes from the lock screen.
         #expect(NotificationBudget.allocate(pendingOutsideScheduler: 21, wantedReminders: 0, wantedHoldNotes: 0).gtgPrompts == 39)
     }
 }

@@ -114,7 +114,7 @@ import Testing
     }
 
     @Test func everyPrefixIsCoveredBySignOut() {
-        for id in ["eddy.rest-timer", "eddy.guided.3", "gtg.1", "gtgretry.x", "gtgtest.x", "gtgsnooze.1", "gtghold.p",
+        for id in ["eddy.rest-timer", "eddy.hold-timer.1", "gtg.1", "gtgretry.x", "gtgtest.x", "gtgsnooze.1", "gtghold.p",
                    "plan.remind.p", "plan.remind.p.snooze", "plan.ready.p", "eddy.test.x"] {
             #expect(NotificationIdentifiers.isEddy(id), "\(id)")
         }

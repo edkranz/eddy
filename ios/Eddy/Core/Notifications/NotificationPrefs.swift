@@ -194,7 +194,7 @@ struct NotificationPrefs: Equatable, Sendable {
     var schedulesReminders: Bool { enabled && workoutReminders }
     /// "Plan ready" may be sent.
     var sendsPlanReady: Bool { enabled && planReady }
-    /// The rest-over alert (and guided cues) may be scheduled.
+    /// The rest-over alert (and a hold's alerts) may be scheduled.
     var schedulesRestAlert: Bool { enabled && restAlert != .off }
     /// A PR set from the lock screen may be announced with a notification (the in-app toast needs only
     /// `personalRecords`).

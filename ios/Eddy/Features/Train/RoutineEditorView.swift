@@ -47,13 +47,6 @@ struct RoutineEditorView: View {
                         ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
                     }
                 }
-                EddyListSection {
-                    Toggle("Guided follow-along", isOn: Binding(
-                        get: { draft.guided ?? false },
-                        set: { draft.guided = $0 ? true : nil }))
-                } footer: {
-                    Text("Plays timed and stretch items hands-free.")
-                }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
                 }

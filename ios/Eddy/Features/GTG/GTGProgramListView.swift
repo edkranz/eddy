@@ -25,7 +25,7 @@ struct GTGProgramListView: View {
         let exerciseNames = Exercise.names(for: programs.map(\.exerciseId), in: context)   // one fetch
         let names = Dictionary(programs.map { ($0.id, exerciseNames[$0.exerciseId] ?? $0.exerciseId) },
                                uniquingKeysWith: { first, _ in first })
-        // Honours pauses, holds before planned sessions and an open workout or guided session, like the schedule itself.
+        // Honours pauses, holds before planned sessions and an open workout, like the schedule itself.
         // Today's only: no header once today's GTG is done.
         let next = model.gtgScheduleInput()?.today(now: .now).nextPrompt
         List {

@@ -19,7 +19,7 @@ final class ListRowButtonsUITests: XCTestCase {
         app.buttons["fuel-quick-add"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["quick-add-protein"].waitForExistence(timeout: 5))
 
-        // Mobility: Add copies the routine without also starting the guided player over the tabs.
+        // Mobility: Add copies the routine without also starting it as a live workout over the tabs.
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["tab-train"].waitForExistence(timeout: 10))
@@ -30,6 +30,6 @@ final class ListRowButtonsUITests: XCTestCase {
         add.tap()
         let added = app.buttons.matching(NSPredicate(format: "label == %@", "In my routines")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["tab-train"].isHittable, "the guided player opened too")
+        XCTAssertTrue(app.buttons["tab-train"].isHittable, "the routine started too")
     }
 }
