@@ -26,6 +26,9 @@ export const TemplateDoc = z.object({
   // Deprecated and ignored by the app (the follow-along player is gone; timed sets use the live workout's hold timer).
   // Still accepted and stored so older docs stay valid.
   guided: z.boolean().optional(),
+  // The routine's (or plan's) default rest: items without their own rest_s use it, then the user's default_rest_s.
+  // Bounded like default_rest_s.
+  rest_s: z.number().int().min(0).max(900).optional(),
   blocks: z.array(TemplateBlock).min(1),
 });
 
