@@ -38,8 +38,8 @@ struct BodyView: View {
                 .scrollsToTopOnTabReselect()
             }
             .eddyScreen()
-            // Grey Ledger §9: the display title names the segment ("Recovery") above its chips.
-            .navigationTitle(segment.title)
+            // The tab's name, as on Train: it stays put while the chips switch the segment underneath.
+            .navigationTitle("Body")
         }
     }
 }

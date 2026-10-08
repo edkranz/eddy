@@ -38,7 +38,6 @@ struct MeasurementsView: View {
             }
         }
         .eddyList()
-        .navigationTitle(BodySegment.measurements.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Label("Add measurement", systemImage: "plus") }
