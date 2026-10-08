@@ -46,9 +46,10 @@ final class RestTimerController {
         self.clock = clock
     }
 
-    func start(seconds: Int, detail: String) {
+    /// `from`: when the rest began, if before now (it then ends that much sooner).
+    func start(seconds: Int, detail: String, from start: Date? = nil) {
         self.detail = detail
-        state.start(seconds: TimeInterval(seconds), now: clock())
+        state.start(seconds: TimeInterval(seconds), now: min(start ?? clock(), clock()))
         if let endsAt = state.endsAt {
             presenter.show(endsAt: endsAt, workoutName: workoutName, detail: detail)
         } else {
@@ -219,9 +220,14 @@ final class SystemRestAlertPresenter: RestAlertPresenting {
     }
 
     static func content(detail: String, config: RestAlertConfig) -> UNMutableNotificationContent {
+        content(title: "Rest over", body: detail.isEmpty ? "Time for your next set." : detail, config: config)
+    }
+
+    /// A live-workout alert (the rest over, a hold's switch or end) delivered per `config`.
+    static func content(title: String, body: String, config: RestAlertConfig) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
-        content.title = "Rest over"
-        content.body = detail.isEmpty ? "Time for your next set." : detail
+        content.title = title
+        content.body = body
         content.sound = config.silent ? nil : (config.eddySound ? EddySound.restDone.notificationSound : .default)
         content.threadIdentifier = "workout"
         content.interruptionLevel = config.timeSensitive ? .timeSensitive : .active

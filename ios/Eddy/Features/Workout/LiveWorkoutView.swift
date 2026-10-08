@@ -338,12 +338,18 @@ struct LiveWorkoutView: View {
             .listRowSeparator(.hidden)
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
+                let match = PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
-                           previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
+                           previous: match,
                            formatter: rows.formatter, bands: rows.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
+                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId,
+                           holdTimer: app.holdTimer,
+                           onStartHold: {
+                               UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                               app.startHold(set, of: wex, in: session, previous: match)
+                           }) {
                     // The set is logged: the keyboard goes, so the rest panel under it shows, and the next set scrolls
                     // into view.
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -355,6 +361,11 @@ struct LiveWorkoutView: View {
                     Button("Delete", role: .destructive) { try? session.removeSet(set) }.eddySwipeTint()
                 }
                 .id(set.id)   // the scroll target after a tick
+                // The running hold counts down under its set (and moves to the right side's row for the switch).
+                if app.holdTimer.state.currentSetId == set.id {
+                    HoldTimerPanel(timer: app.holdTimer, accent: wex.superset != nil)
+                        .listRowSeparator(.hidden)
+                }
             }
             Button { _ = try? session.addSet(to: wex) } label: {
                 Text("+ Add set")
@@ -533,6 +544,15 @@ struct RestTimerBar: View {
             let end = now.addingTimeInterval(remaining)
             range = now...max(now, end)
             fullRange = end.addingTimeInterval(-total)...max(now, end)
+        }
+
+        /// A running countdown to `end` over `total` seconds (a hold's side, the switch between sides).
+        init(end: Date, total: TimeInterval, now: Date) {
+            let remaining = max(0, end.timeIntervalSince(now))
+            self.total = max(total, remaining, 1)
+            paused = false
+            range = now...max(now, end)
+            fullRange = end.addingTimeInterval(-self.total)...max(now, end)
         }
 
         var remaining: TimeInterval { range.upperBound.timeIntervalSince(range.lowerBound) }

@@ -49,14 +49,16 @@ final class EddyNotificationDelegate: NSObject, @preconcurrency UNUserNotificati
     }
 
     static func foregroundOptions(identifier: String, category: String) -> UNNotificationPresentationOptions {
-        if identifier == NotificationIdentifiers.restTimer { return [] }
+        if identifier == NotificationIdentifiers.restTimer || identifier.hasPrefix(NotificationIdentifiers.holdTimer) { return [] }
         if identifier.hasPrefix(NotificationIdentifiers.test) { return [.banner, .list, .sound] }
         return NotificationIdentifiers.isGTGCategory(category) ? [.banner, .list, .sound] : []
     }
 
     /// Where a plain tap goes.
     static func route(identifier: String, category: String, programs: [GTGPromptProgram]?) -> AppRoute? {
-        if identifier == NotificationIdentifiers.restTimer { return .liveWorkout }
+        if identifier == NotificationIdentifiers.restTimer || identifier.hasPrefix(NotificationIdentifiers.holdTimer) {
+            return .liveWorkout
+        }
         if NotificationIdentifiers.isGTGCategory(category) {
             if let programs, programs.count == 1 { return .gtgProgram(programs[0].programId) }
             return .today

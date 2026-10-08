@@ -78,6 +78,59 @@ import Testing
         #expect(finished.tick == nil)
     }
 
+    // MARK: Holds
+
+    func holdState(_ phase: WorkoutActivityAttributes.ContentState.Phase, endsAt: Date?) -> WorkoutActivityAttributes.ContentState {
+        var s = state(phase, setLabel: "Set 1/2 · Left")
+        s.target = "Hold 30s"
+        s.holdSetId = "set-hold"
+        s.holdStartedAt = t0
+        s.holdEndsAt = endsAt
+        return s
+    }
+
+    @Test func holdingTheClockCountsTheHoldDownAndTheTickStopsIt() {
+        let end = t0.addingTimeInterval(30)
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: end), isStale: false)
+        #expect(now.kind == .hold)
+        #expect(now.eyebrow == "HOLD · SET 1/2 · LEFT")
+        #expect(now.title == "Pull-up")
+        #expect(now.detail == "Pull-up · Hold 30s")
+        #expect(now.holdEndsAt == end)
+        #expect(now.holdStartedAt == t0)
+        #expect(now.compact == "")
+        #expect(now.tick == .stopHold(setId: "set-hold"))
+        #expect(now.tickLabel == "Stop hold")
+        #expect(now.secondary.isEmpty)
+    }
+
+    @Test func aHoldWithoutATargetCountsUp() {
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: nil), isStale: false)
+        #expect(now.kind == .hold)
+        #expect(now.holdEndsAt == nil)
+        #expect(now.holdStartedAt == t0)
+    }
+
+    @Test func switchingSidesCountsDownToTheOtherSide() {
+        var s = holdState(.switchingSides, endsAt: t0.addingTimeInterval(35))
+        s.setLabel = "Set 1/2 · Right"
+        let now = WorkoutActivityNow.make(s, isStale: false)
+        #expect(now.kind == .switchSides)
+        #expect(now.eyebrow == "SWITCH SIDES")
+        #expect(now.detail == "Next: Pull-up · Set 1/2 · Right · Hold 30s")
+        #expect(now.holdEndsAt == t0.addingTimeInterval(35))
+        #expect(now.tick == .stopHold(setId: "set-hold"))
+    }
+
+    /// The hold ran out while the app was asleep: no countdown; the tick wakes the app, which logs it.
+    @Test func aHoldThatRanOutWhileTheAppSleptSaysSo() {
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: t0), isStale: true)
+        #expect(now.kind == .holdOver)
+        #expect(now.eyebrow == "TIME · SET 1/2 · LEFT")
+        #expect(now.holdEndsAt == nil)
+        #expect(now.tick == .stopHold(setId: "set-hold"))
+    }
+
     // MARK: GTG day
 
     func program(_ id: String, sets: Int, reps: Int, target: Int?) -> GTGDayAttributes.Program {

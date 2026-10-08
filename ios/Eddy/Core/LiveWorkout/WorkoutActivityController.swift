@@ -1,12 +1,13 @@
 import ActivityKit
 import Foundation
 
-/// Builds the workout Live Activity's content (notifications spec §8.1) from the live session, the skipped sets and
-/// the rest timer. Kept small: ActivityKit allows 4 KB, `WorkoutActivityStateTests` keeps it under 2 KB.
+/// Builds the workout Live Activity's content (notifications spec §8.1) from the live session, the skipped sets, the
+/// rest timer and a running hold. Kept small: ActivityKit allows 4 KB, `WorkoutActivityStateTests` keeps it under 2 KB.
 @MainActor
 enum WorkoutActivityState {
     /// `showRIR`: Settings → "Log effort (RIR)"; on, the target says "@ RIR 2" when the plan prescribes one.
-    static func make(session: WorkoutSession, timer: RestTimerState, now: Date, formatter: UnitFormatter,
+    static func make(session: WorkoutSession, timer: RestTimerState, hold: HoldTimerState = .idle, now: Date,
+                     formatter: UnitFormatter,
                      restAdjustS: Int, previous: [String: [SetSnapshot]] = [:],
                      showRIR: Bool = false) -> WorkoutActivityAttributes.ContentState {
         let exercises = session.exercises
@@ -41,6 +42,31 @@ enum WorkoutActivityState {
                     set)
         }
 
+        // A running hold shows its own set, in place of the cursor's (and of a rest, which waits for the hold).
+        if let holdSetId = hold.currentSetId, let phase = hold.phase,
+           let index = setsByExercise.firstIndex(where: { $0.contains { $0.id == holdSetId } }),
+           let info = describe(LiveWorkoutCursor.Position(exerciseIndex: index, setId: holdSetId)) {
+            state.exerciseName = info.name
+            state.setLabel = info.label
+            state.target = info.target
+            state.holdSetId = holdSetId.wireString
+            state.restEndsAt = nil
+            state.restRemainingS = nil
+            state.restTotalS = nil
+            switch phase {
+            case .holding(_, let startedAt, let endsAt):
+                state.phase = .holding
+                state.holdStartedAt = startedAt
+                state.holdEndsAt = endsAt
+            case .switching(_, let endsAt):
+                state.phase = .switchingSides
+                state.holdEndsAt = endsAt
+            }
+            if let following = LiveWorkoutCursor.following(cursorInput, skipped: skipped), let next = describe(following) {
+                state.nextUp = "Next: " + [next.name, next.target].compactMap { $0 }.joined(separator: " · ")
+            }
+            return state
+        }
         if let next = LiveWorkoutCursor.next(cursorInput, skipped: skipped), let info = describe(next) {
             state.exerciseName = info.name
             state.setLabel = info.label
@@ -288,8 +314,14 @@ final class WorkoutActivityController {
     }
 
     static func content(_ state: WorkoutActivityAttributes.ContentState) -> ActivityContent<WorkoutActivityAttributes.ContentState> {
-        // While resting the content goes stale when the rest ends, and the widget shows "Go".
-        ActivityContent(state: state, staleDate: state.phase == .resting ? state.restEndsAt : nil)
+        // While resting the content goes stale when the rest ends, and the widget shows "Go"; a hold's when its side or
+        // switch ends.
+        let staleDate: Date? = switch state.phase {
+        case .resting: state.restEndsAt
+        case .holding, .switchingSides: state.holdEndsAt
+        default: nil
+        }
+        return ActivityContent(state: state, staleDate: staleDate)
     }
 
     private nonisolated static func endLegacyRestActivities() async {

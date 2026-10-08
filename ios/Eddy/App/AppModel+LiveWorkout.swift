@@ -63,7 +63,8 @@ extension AppModel {
     /// The workout activity's state now (the rest timer, the cursor, last time's sets).
     func workoutActivityState(for session: WorkoutSession) -> WorkoutActivityAttributes.ContentState {
         workoutActivityBuilds += 1
-        return WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
+        return WorkoutActivityState.make(session: session, timer: restTimer.state, hold: holdTimer.state, now: .now,
+                                         formatter: formatter,
                                          restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
                                          showRIR: tracksRIR)
     }
@@ -88,13 +89,14 @@ extension AppModel {
     }
 
     /// After a set of `wex` is completed (in the app or from the lock screen): the rest timer, if the exercise rests,
-    /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert.
-    func startRest(after wex: WorkoutExercise, in session: WorkoutSession) {
+    /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert. `since`: when the set ended, if
+    /// earlier (a hold that ran out while the app was in the background); the rest counts from then.
+    func startRest(after wex: WorkoutExercise, in session: WorkoutSession, since: Date? = nil) {
         guard let rest = session.restSeconds(after: wex, defaultRestS: defaultRestS) else {
             refreshWorkoutActivity()
             return
         }
-        restTimer.start(seconds: rest, detail: nextSetDetail(in: session))
+        restTimer.start(seconds: rest, detail: nextSetDetail(in: session), from: since)
     }
 
     /// The rest-over body: the next set by the cursor, or "" (the alert then says "Time for your next set.").
@@ -201,6 +203,8 @@ extension AppModel: LiveWorkoutCommandHandling {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
             guard !set.isCompleted else { refreshWorkoutActivity(); return }
+            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold).
+            if holdTimer.state.currentSetId == id { holdTimer.stop(); return }
             let previous = activityPrevious[wex.exerciseId]
                 ?? ((try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id,
                                                        in: context)) ?? [])
@@ -238,12 +242,24 @@ extension AppModel: LiveWorkoutCommandHandling {
         await settleIntent()
     }
 
+    /// The lock screen's tick while holding. A hold that ran out while the app slept is caught up first; the stop then
+    /// only applies if the hold is still on that set.
+    func stopHold(workoutId: String, setId: String) async {
+        if await sessionForIntent(workoutId) != nil {
+            holdTimer.checkBoundary()
+            if holdTimer.state.currentSetId?.wireString == setId { holdTimer.stop() }
+            refreshWorkoutActivity()
+        }
+        await settleIntent()
+    }
+
     /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
     /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
     private func settleIntent() async {
         await achievements.settle()   // a PR set's notification
         await workoutActivity.flushNow()
         await restTimer.alertSettled()
+        await holdTimer.alertSettled()
     }
 
     func logGTGSet(programId: String) async {

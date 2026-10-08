@@ -1,0 +1,258 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Eddy
+
+private let left = UUID()
+private let right = UUID()
+
+struct HoldTimerStateTests {
+    @Test func aHoldCountsDownAndRecordsItsTargetAtZero() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], now: t0)
+        #expect(s.phase == .holding(HoldSegment(setId: left, side: nil, targetSeconds: 30), startedAt: t0, endsAt: t0.addingTimeInterval(30)))
+        #expect(s.advance(to: t0.addingTimeInterval(29)).isEmpty)
+        let events = s.advance(to: t0.addingTimeInterval(30.4))
+        #expect(events == [.recorded(setId: left, seconds: 30, atZero: true, at: t0.addingTimeInterval(30)),
+                           .finished(setId: left, at: t0.addingTimeInterval(30))])
+        #expect(s == .idle)
+    }
+
+    @Test func stoppingEarlyRecordsTheElapsedTime() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], now: t0)
+        let events = s.stop(now: t0.addingTimeInterval(21.6))
+        #expect(events == [.recorded(setId: left, seconds: 22, atZero: false, at: t0.addingTimeInterval(21.6)),
+                           .finished(setId: left, at: t0.addingTimeInterval(21.6))])
+        #expect(s == .idle)
+    }
+
+    @Test func withoutATargetItCountsUpUntilStop() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: nil)], now: t0)
+        #expect(s.advance(to: t0.addingTimeInterval(3_600)).isEmpty)
+        #expect(s.nextBoundary == nil)
+        #expect(s.stop(now: t0.addingTimeInterval(45)).first == .recorded(setId: left, seconds: 45, atZero: false,
+                                                                            at: t0.addingTimeInterval(45)))
+    }
+
+    @Test func aSingleSideHoldSwitchesSidesThenTimesTheOtherSide() {
+        var s = HoldTimerState.idle
+        let l = HoldSegment(setId: left, side: .left, targetSeconds: 30)
+        let r = HoldSegment(setId: right, side: .right, targetSeconds: 30)
+        s.start([l, r], now: t0)
+        #expect(s.nextBoundary == t0.addingTimeInterval(30))
+        // Left side over: recorded, then the switch countdown.
+        #expect(s.advance(to: t0.addingTimeInterval(30)) == [.recorded(setId: left, seconds: 30, atZero: true, at: t0.addingTimeInterval(30))])
+        let switchEnd = t0.addingTimeInterval(30 + HoldTimerState.switchSeconds)
+        #expect(s.phase == .switching(to: r, endsAt: switchEnd))
+        #expect(s.currentSetId == right)
+        // The right side starts by itself when the switch is over.
+        #expect(s.advance(to: switchEnd).isEmpty)
+        #expect(s.phase == .holding(r, startedAt: switchEnd, endsAt: switchEnd.addingTimeInterval(30)))
+        let events = s.advance(to: switchEnd.addingTimeInterval(30))
+        #expect(events == [.recorded(setId: right, seconds: 30, atZero: true, at: switchEnd.addingTimeInterval(30)),
+                           .finished(setId: right, at: switchEnd.addingTimeInterval(30))])
+    }
+
+    /// Back from the background long after: every boundary that passed is caught up in order, at its own time.
+    @Test func catchesUpEveryBoundaryAtOnce() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 20),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 20)], now: t0)
+        let events = s.advance(to: t0.addingTimeInterval(600))
+        let rightEnd = t0.addingTimeInterval(40 + HoldTimerState.switchSeconds)
+        #expect(events == [.recorded(setId: left, seconds: 20, atZero: true, at: t0.addingTimeInterval(20)),
+                           .recorded(setId: right, seconds: 20, atZero: true, at: rightEnd),
+                           .finished(setId: right, at: rightEnd)])
+        #expect(s == .idle)
+    }
+
+    @Test func startNowSkipsTheRestOfTheSwitch() {
+        var s = HoldTimerState.idle
+        let r = HoldSegment(setId: right, side: .right, targetSeconds: 30)
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30), r], now: t0)
+        _ = s.advance(to: t0.addingTimeInterval(31))
+        s.startNext(now: t0.addingTimeInterval(32))
+        #expect(s.phase == .holding(r, startedAt: t0.addingTimeInterval(32), endsAt: t0.addingTimeInterval(62)))
+    }
+
+    @Test func stoppingTheFirstSideEarlyStillTimesTheOtherSide() {
+        var s = HoldTimerState.idle
+        let r = HoldSegment(setId: right, side: .right, targetSeconds: 30)
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30), r], now: t0)
+        #expect(s.stop(now: t0.addingTimeInterval(12)) == [.recorded(setId: left, seconds: 12, atZero: false, at: t0.addingTimeInterval(12))])
+        #expect(s.phase == .switching(to: r, endsAt: t0.addingTimeInterval(12 + HoldTimerState.switchSeconds)))
+    }
+
+    @Test func cancelRecordsNothingAndOnlyFinishesWhenASideWasRecorded() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], now: t0)
+        #expect(s.cancel(now: t0.addingTimeInterval(5)).isEmpty)
+        #expect(s == .idle)
+
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 30)], now: t0)
+        _ = s.advance(to: t0.addingTimeInterval(30))
+        // The left side is logged: the normal rest follows it.
+        #expect(s.cancel(now: t0.addingTimeInterval(31)) == [.finished(setId: left, at: t0.addingTimeInterval(31))])
+        #expect(s == .idle)
+    }
+
+    /// The background alerts: the switch at the end of the first side, and the end of the last.
+    @Test func plannedAlertsFollowTheTimeline() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 40)], now: t0)
+        #expect(s.plannedAlerts == [HoldAlert(at: t0.addingTimeInterval(30), kind: .switchSides(.right)),
+                                    HoldAlert(at: t0.addingTimeInterval(30 + HoldTimerState.switchSeconds + 40), kind: .done)])
+        _ = s.advance(to: t0.addingTimeInterval(31))
+        #expect(s.plannedAlerts == [HoldAlert(at: t0.addingTimeInterval(30 + HoldTimerState.switchSeconds + 40), kind: .done)])
+
+        var up = HoldTimerState.idle
+        up.start([HoldSegment(setId: left, side: nil, targetSeconds: nil)], now: t0)
+        #expect(up.plannedAlerts.isEmpty)
+    }
+}
+
+/// Which sets a Start covers, and their targets (`HoldPlan`).
+@MainActor
+struct HoldPlanTests {
+    @Test func aTimedSetHoldsForItsTargetElseLastTimes() {
+        let set = WorkoutSet(workoutExerciseId: UUID(), sort: 0, holdS: 30)
+        #expect(HoldPlan.segments(for: set, in: [set], tracking: .hold, previous: nil)
+                == [HoldSegment(setId: set.id, side: nil, targetSeconds: 30)])
+        let empty = WorkoutSet(workoutExerciseId: UUID(), sort: 0)
+        #expect(HoldPlan.segments(for: empty, in: [empty], tracking: .hold, previous: SetSnapshot(holdS: 25)).first?.targetSeconds == 25)
+        #expect(HoldPlan.segments(for: empty, in: [empty], tracking: .hold, previous: nil).first?.targetSeconds == nil)
+        let timed = WorkoutSet(workoutExerciseId: UUID(), sort: 0, durationS: 60)
+        #expect(HoldPlan.segments(for: timed, in: [timed], tracking: .duration, previous: nil).first?.targetSeconds == 60)
+    }
+
+    @Test func onlyTimedTrackingGetsATimer() {
+        #expect(HoldPlan.isTimed(.hold) && HoldPlan.isTimed(.holdPerSide) && HoldPlan.isTimed(.duration))
+        #expect(!HoldPlan.isTimed(.weightReps) && !HoldPlan.isTimed(.distanceDuration) && !HoldPlan.isTimed(.repsPerSide))
+    }
+
+    @Test func aLeftSideSetTakesTheRightSideRowAfterIt() {
+        let wex = UUID()
+        let l1 = WorkoutSet(workoutExerciseId: wex, sort: 0, side: .left, holdS: 30)
+        let r1 = WorkoutSet(workoutExerciseId: wex, sort: 1, side: .right)
+        let l2 = WorkoutSet(workoutExerciseId: wex, sort: 2, side: .left, holdS: 30)
+        let sets = [l1, r1, l2]
+        #expect(HoldPlan.segments(for: l1, in: sets, tracking: .holdPerSide, previous: nil)
+                == [HoldSegment(setId: l1.id, side: .left, targetSeconds: 30),
+                    HoldSegment(setId: r1.id, side: .right, targetSeconds: 30)])
+        // Started on the right row: just that side (the next row is the next round's left).
+        #expect(HoldPlan.segments(for: r1, in: sets, tracking: .holdPerSide, previous: nil).map(\.setId) == [r1.id])
+        // The other side already logged: one side only.
+        r1.completedAt = t0
+        #expect(HoldPlan.segments(for: l1, in: sets, tracking: .holdPerSide, previous: nil).map(\.setId) == [l1.id])
+    }
+}
+
+/// What a hold does to the live workout (`AppModel+Hold`).
+@MainActor
+struct HoldRecordingTests {
+    func app() throws -> (AppModel, WorkoutSession) {
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: FakeGTGCenter())
+        app.context.insert(Exercise(id: "side-plank", name: "Side Plank", trackingType: .holdPerSide,
+                                    muscles: [.init(muscleId: "abs", role: .primary)]))
+        try app.context.save()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "side-plank", restS: 60, sets: [TemplateSet(holdS: 30), TemplateSet(holdS: 30)]),
+        ])])
+        try app.startPlannedWorkout(name: "Core", template: doc, plannedWorkoutId: UUID(), equipmentProfileId: nil)
+        return (app, try #require(app.activeSession))
+    }
+
+    @Test func startingAHoldEndsTheRunningRestAndCoversBothSides() throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.restTimer.start(seconds: 90, detail: "")
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        #expect(!app.restTimer.isActive)
+        #expect(app.holdTimer.state.segments.map(\.setId) == [sets[0].id, sets[1].id])
+        #expect(app.holdTimer.state.currentSetId == sets[0].id)
+        app.holdTimer.discard()
+    }
+
+    @Test func aRecordedSideFillsInItsSetAndTicksItThenTheRestFollows() throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.holdRecorded([.recorded(setId: sets[0].id, seconds: 22, atZero: false, at: .now)])
+        #expect(sets[0].holdS == 22)
+        #expect(sets[0].isCompleted)
+        #expect(!app.restTimer.isActive)   // no rest between the sides
+        app.holdRecorded([.recorded(setId: sets[1].id, seconds: 30, atZero: true, at: .now),
+                          .finished(setId: sets[1].id, at: .now)])
+        #expect(sets[1].holdS == 30)
+        #expect(app.restTimer.isActive)
+        // A hold that ended while the app was in the background: its rest counts from then.
+        app.restTimer.skip()
+        app.holdRecorded([.finished(setId: sets[1].id, at: .now.addingTimeInterval(-20))])
+        #expect(app.restTimer.state.remaining(at: .now) <= 40.5)
+        app.restTimer.skip()
+    }
+}
+
+@MainActor
+final class RecordingHoldPresenter: HoldAlertPresenting {
+    var shown: [[HoldAlert]] = []
+    var cancels = 0
+    func show(_ alerts: [HoldAlert], exerciseName: String) { shown.append(alerts) }
+    func cancel() { cancels += 1 }
+}
+
+@MainActor
+struct HoldTimerControllerTests {
+    @Test func schedulesTheBackgroundAlertsAndAlertsInAppAtZero() {
+        let presenter = RecordingHoldPresenter()
+        let alert = RecordingEndAlert()
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: presenter, endAlert: alert, clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], exerciseName: "Hollow hold")
+        #expect(presenter.shown == [[HoldAlert(at: t0.addingTimeInterval(30), kind: .done)]])
+        now = t0.addingTimeInterval(30.5)
+        timer.checkBoundary()
+        timer.checkBoundary()
+        #expect(alert.count == 1)
+        #expect(received.count == 2)
+        #expect(!timer.isActive)
+        #expect(presenter.cancels == 1)
+    }
+
+    @Test func aLateBoundaryRecordsWithoutTheInAppAlert() {
+        let alert = RecordingEndAlert()
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: RecordingHoldPresenter(), endAlert: alert, clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], exerciseName: "Plank")
+        now = t0.addingTimeInterval(300)   // back from the background: the notification played
+        timer.checkBoundary()
+        #expect(alert.count == 0)
+        #expect(received.first == .recorded(setId: left, seconds: 30, atZero: true, at: t0.addingTimeInterval(30)))
+    }
+
+    @Test func stopAndCancelRemoveThePendingAlert() {
+        let presenter = RecordingHoldPresenter()
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: presenter, clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], exerciseName: "Plank")
+        now = t0.addingTimeInterval(10)
+        timer.stop()
+        #expect(received.first == .recorded(setId: left, seconds: 10, atZero: false, at: now))
+        #expect(presenter.cancels == 1)
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], exerciseName: "Plank")
+        timer.cancel()
+        #expect(presenter.cancels == 2)
+        #expect(!timer.isActive)
+    }
+}

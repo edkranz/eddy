@@ -5,9 +5,9 @@ import WidgetKit
 
 /// Lock screen and Dynamic Island for the live workout (notifications spec §8.1): always the one thing to do now
 /// (`WorkoutActivityNow`: the next set and its target, the rest countdown, "Go" once the rest is over, all sets done,
-/// or the finished summary) and one big tick that does it: log the set as prescribed and start the rest, or end the
-/// rest. Secondary fine-line buttons: Skip set; +N s and Pause or Resume while resting. Buttons run
-/// `LiveActivityIntent`s in the app's process.
+/// a timed set's hold, or the finished summary) and one big tick that does it: log the set as prescribed and start the
+/// rest, end the rest, or stop the hold. Secondary fine-line buttons: Skip set; +N s and Pause or Resume while resting.
+/// Buttons run `LiveActivityIntent`s in the app's process.
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
@@ -54,7 +54,7 @@ struct WorkoutLiveActivity: Widget {
                 WorkoutCompactText(now: now, state: context.state).islandStyle()
             } minimal: {
                 Group {
-                    if now.kind == .rest {
+                    if now.kind == .rest || now.kind == .hold || now.kind == .switchSides {
                         WorkoutClock(now: now, state: context.state).font(.eddy(.caption)).frame(maxWidth: 36)
                     } else {
                         Image(systemName: WorkoutLiveActivity.symbol(now.kind))
@@ -71,18 +71,20 @@ struct WorkoutLiveActivity: Widget {
         case .rest: "timer"
         case .restPaused: "pause"
         case .go: "play"
+        case .hold, .holdOver: "stopwatch"
+        case .switchSides: "arrow.left.arrow.right"
         case .allDone, .finished: "checkmark"
         }
     }
 }
 
-/// The compact island's trailing text: the countdown while resting, else "3/4", "W1/2" or the paused time.
+/// The compact island's trailing text: the countdown while resting or holding, else "3/4", "W1/2" or the paused time.
 private struct WorkoutCompactText: View {
     let now: WorkoutActivityNow
     let state: WorkoutActivityAttributes.ContentState
 
     var body: some View {
-        if now.kind == .rest {
+        if now.kind == .rest || now.kind == .hold || now.kind == .switchSides {
             WorkoutClock(now: now, state: state).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
         } else if now.kind == .finished {
             Image(systemName: "checkmark")
@@ -92,7 +94,7 @@ private struct WorkoutCompactText: View {
     }
 }
 
-/// The rest countdown, the paused remaining time, or "11/18" sets.
+/// The rest or hold countdown (a hold without a target counts up), the paused remaining time, or "11/18" sets.
 private struct WorkoutClock: View {
     let now: WorkoutActivityNow
     let state: WorkoutActivityAttributes.ContentState
@@ -101,6 +103,11 @@ private struct WorkoutClock: View {
         if now.kind == .rest, let end = now.restEndsAt {
             let start = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
             Text(timerInterval: start...max(start, end), countsDown: true)
+        } else if now.kind == .hold || now.kind == .switchSides, let end = now.holdEndsAt {
+            let start = Date.now
+            Text(timerInterval: start...max(start, end), countsDown: true)
+        } else if now.kind == .hold, let started = now.holdStartedAt {
+            Text(timerInterval: started...Date.distantFuture, countsDown: false)
         } else if now.kind == .restPaused {
             Text(WorkoutActivityNow.clock(now.restRemainingS ?? 0))
         } else {
@@ -133,7 +140,7 @@ private struct WorkoutLockScreenView: View {
     var body: some View {
         let now = WorkoutActivityNow.make(state, isStale: isStale)
         let workoutId = attributes.workoutId
-        let resting = now.kind == .rest || now.kind == .restPaused
+        let resting = now.kind == .rest || now.kind == .restPaused || now.kind == .hold || now.kind == .switchSides
         VStack(alignment: .leading, spacing: 8) {
             // The workout line; while resting the timer, its bar and the rest buttons take the room.
             if !resting {
@@ -179,6 +186,8 @@ private struct WorkoutLockScreenView: View {
                 HStack(alignment: .center, spacing: 8) {
                     if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
                         RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
+                    } else if now.kind == .hold, let start = now.holdStartedAt, let end = now.holdEndsAt, end > start {
+                        RestProgressBar(range: start...end)
                     } else {
                         Spacer()
                     }
@@ -194,7 +203,8 @@ extension WorkoutLockScreen {
     static let timerSize: CGFloat = 34
 }
 
-/// The one big tick: `CompleteSetIntent` for the set the activity shows, or `SkipIntent` (no set) to end the rest.
+/// The one big tick: `CompleteSetIntent` for the set the activity shows, `SkipIntent` (no set) to end the rest, or
+/// `StopHoldIntent` to stop a hold.
 /// Finished shows the green checked box, which does nothing; with every set ticked there is none (finish in the app).
 private struct WorkoutTickButton: View {
     let now: WorkoutActivityNow
@@ -209,6 +219,10 @@ private struct WorkoutTickButton: View {
                 .accessibilityLabel(now.tickLabel)
         case .endRest?:
             Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { TickBlock(side: side) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(now.tickLabel)
+        case .stopHold(let setId)?:
+            Button(intent: StopHoldIntent(workoutId: workoutId, setId: setId)) { TickBlock(side: side) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(now.tickLabel)
         case nil:
