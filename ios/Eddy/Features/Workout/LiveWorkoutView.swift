@@ -732,8 +732,7 @@ struct ReorderExercisesView: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Reorder")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
-                    .eddyBarKeys()
+                EddyConfirmItem("Done") { dismiss() }
             }
         }
     }

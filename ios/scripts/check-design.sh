@@ -85,10 +85,8 @@ report < <(awk -v styles="$styles" '
   }' "$listing")
 
 # Sheet top bars (Core/Design/EddySheetToolbar.swift): Cancel and Save / Done go through EddyCancelItem and
-# EddyConfirmItem, so every sheet draws them as the same keys. LiveWorkoutView and RoutineEditorView still place their
-# own (same keys, by hand) until they move over.
-report < <(grep -E 'placement:[[:space:]]*\.(cancellationAction|confirmationAction)\b' "$listing" |
-  grep -vE '^[^:]*/(LiveWorkoutView|RoutineEditorView)\.swift:')
+# EddyConfirmItem, so every sheet draws them as the same keys.
+report < <(grep -E 'placement:[[:space:]]*\.(cancellationAction|confirmationAction)\b' "$listing")
 # A bare Button in a toolbar draws as a glass pill: top-bar buttons are keys (`.eddyBarKey()`), on one line…
 report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]|ToolbarItem\(.*\{[[:space:]]*Button[[:space:](\{]' "$listing" |
   grep -v 'eddyBarKey')

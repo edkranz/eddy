@@ -69,17 +69,15 @@ struct RoutineEditorView: View {
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("routineSave")
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(identifier: "routineSave",
+                                isEnabled: !draft.name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
                     draft.addExercise(exercise.id, tracking: exercise.tracking, restS: nil)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $supersetTarget) { target in
                 if let index = draft.entries.firstIndex(where: { $0.id == target.id }) {
