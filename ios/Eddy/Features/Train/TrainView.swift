@@ -97,9 +97,11 @@ struct TrainView: View {
             .settingsToolbar()
             .sheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
+                    .presentationBackground(.paper)
             }
             .sheet(isPresented: $addingGTG) {
                 NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
+                    .presentationBackground(.paper)
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
                    isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {

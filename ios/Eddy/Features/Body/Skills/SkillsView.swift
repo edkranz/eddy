@@ -60,7 +60,7 @@ struct SkillsView: View {
             }
             .eddyBarKeys()
         }
-        .sheet(isPresented: $showingAddGoal) { AddSkillGoalSheet() }
+        .sheet(isPresented: $showingAddGoal) { AddSkillGoalSheet().presentationBackground(.paper) }
         .task(id: goals.map(\.skillId)) { await refreshAll() }
         .refreshable { await refreshAll() }
     }

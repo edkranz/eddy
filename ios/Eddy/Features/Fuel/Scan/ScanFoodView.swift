@@ -36,6 +36,7 @@ struct ScanFoodView: View {
                         let food = try store.saveCustomFood(nil, draft: draft)
                         phase = .found(FoodItem(custom: food))
                     }
+                    .presentationBackground(.paper)
                 }
         }
     }

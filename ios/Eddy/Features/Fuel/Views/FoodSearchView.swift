@@ -67,6 +67,7 @@ struct FoodSearchView: View {
                     let food = try store.saveCustomFood(nil, draft: draft)
                     path.append(FoodItem(custom: food))
                 }
+                .presentationBackground(.paper)
             }
         }
     }

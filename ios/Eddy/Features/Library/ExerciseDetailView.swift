@@ -68,7 +68,9 @@ struct ExerciseDetailView: View {
                     .eddyBarKeys()
             }
         }
-        .sheet(isPresented: $editing) { ExerciseEditorView(exercise: exercise, initialName: "") { _ in } }
+        .sheet(isPresented: $editing) {
+            ExerciseEditorView(exercise: exercise, initialName: "") { _ in }.presentationBackground(.paper)
+        }
         .task(id: exercise.id) {
             progress = try? ExerciseProgressLoader.load(exerciseId: exercise.id, store: HistoryStore(context: context))
         }

@@ -63,6 +63,7 @@ struct ExerciseListContent: View {
         }
         .sheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }
+                .presentationBackground(.paper)
         }
     }
 

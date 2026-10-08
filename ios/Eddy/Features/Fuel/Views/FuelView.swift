@@ -113,7 +113,7 @@ struct FuelView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
             .settingsToolbar()
-            .sheet(item: $sheet) { sheetContent($0) }
+            .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
             .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
                                                           set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}
