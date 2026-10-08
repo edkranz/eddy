@@ -24,6 +24,11 @@ final class StravaSettingsUITests: XCTestCase {
         XCTAssertTrue(element.isHittable)
     }
 
+    private func waitForValue(_ element: XCUIElement, _ value: String, timeout: TimeInterval = 3) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
     private func snap(_ name: String) {
         let shot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
@@ -64,10 +69,11 @@ final class StravaSettingsUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1")   // on by default once connected
         snap("strava-settings-connected")
 
+        // The switch reads the synced preference back from the store, so its value can lag the tap by a moment.
         toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(waitForValue(toggle, "0"), "auto-upload should turn off, is \(String(describing: toggle.value))")
         toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(waitForValue(toggle, "1"), "auto-upload should turn back on, is \(String(describing: toggle.value))")
 
         disconnect.tap()
         let confirm = app.sheets.buttons["Disconnect"].firstMatch.exists
