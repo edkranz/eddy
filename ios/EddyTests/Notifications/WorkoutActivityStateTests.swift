@@ -54,6 +54,17 @@ import Testing
         #expect(WorkoutSession(workout: s.workout, context: s.context).skippedSetIds == [bench[1].id])
     }
 
+    /// Review: the "Rest over" alert scheduled ahead of a running hold named the held set itself (still unticked), not
+    /// the set after it.
+    @Test func setsAssumedDoneMoveTheCursorPastThem() throws {
+        let s = try session()
+        let bench = s.sets(for: s.exercises[0])
+        let state = WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: UnitFormatter(system: .metric),
+                                              restAdjustS: 15, assumingDone: [bench[0].id])
+        #expect(state.setLabel == "Set 1/2")
+        #expect(state.completedSets == 0)
+    }
+
     @Test func perSideSetsSayTheSide() throws {
         let s = try session()
         let split = s.sets(for: s.exercises[2])

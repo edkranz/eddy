@@ -9,12 +9,13 @@ enum WorkoutActivityState {
     static func make(session: WorkoutSession, timer: RestTimerState, hold: HoldTimerState = .idle, now: Date,
                      formatter: UnitFormatter,
                      restAdjustS: Int, previous: [String: [SetSnapshot]] = [:],
-                     showRIR: Bool = false) -> WorkoutActivityAttributes.ContentState {
+                     showRIR: Bool = false, assumingDone: Set<UUID> = []) -> WorkoutActivityAttributes.ContentState {
         let exercises = session.exercises
         let setsByExercise = exercises.map { session.sets(for: $0) }
         let cursorInput = zip(exercises, setsByExercise).map { wex, sets in
             CursorExercise(id: wex.id, superset: wex.superset,
-                           sets: sets.map { CursorSet(id: $0.id, completed: $0.isCompleted, side: $0.setSide) })
+                           sets: sets.map { CursorSet(id: $0.id, completed: $0.isCompleted || assumingDone.contains($0.id),
+                                                      side: $0.setSide) })
         }
         let skipped = session.skippedSetIds
         let all = setsByExercise.flatMap { $0 }

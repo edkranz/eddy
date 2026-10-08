@@ -102,10 +102,11 @@ extension AppModel {
     }
 
     /// The rest-over body: the next set by the cursor, or "" (the alert then says "Time for your next set.").
-    func nextSetDetail(in session: WorkoutSession) -> String {
+    /// `assumingDone`: sets the cursor passes as if ticked (a running hold's, whose rest is scheduled ahead).
+    func nextSetDetail(in session: WorkoutSession, assumingDone: Set<UUID> = []) -> String {
         let state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
                                               restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
-                                              showRIR: tracksRIR)
+                                              showRIR: tracksRIR, assumingDone: assumingDone)
         guard state.nextSetId != nil else { return "" }
         return "Next: " + [state.exerciseName, state.setLabel.lowercased(), state.target].compactMap { $0 }.joined(separator: " · ")
     }

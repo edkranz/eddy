@@ -28,7 +28,9 @@ extension AppModel {
     func syncHoldRestAlert() {
         guard !restTimer.isActive else { return }
         if let end = holdTimer.state.plannedRestEnd, let session = activeSession {
-            presenter.show(endsAt: end, workoutName: session.workout.name, detail: nextSetDetail(in: session))
+            let held = Set(holdTimer.state.segments.map(\.setId))
+            presenter.show(endsAt: end, workoutName: session.workout.name,
+                           detail: nextSetDetail(in: session, assumingDone: held))
         } else {
             presenter.cancel()
         }
@@ -42,6 +44,8 @@ extension AppModel {
             session.exercise(for: wex)?.name ?? wex.exerciseId
         }
         holdTimer.restore(name == nil ? nil : saved, exerciseName: name ?? "")
+        // No hold back (none saved, garbled, or its set gone): its ahead-scheduled "Rest over" goes too.
+        if !holdTimer.isActive { syncHoldRestAlert() }
     }
 
     /// A side held: its seconds go into the set (still editable) and the set is ticked. The hold over: the normal rest,
