@@ -97,9 +97,16 @@ struct FuelView: View {
                     }
                 }
 
-                EddyListSection("Last 7 days") {
+                EddyListSection {
                     ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
                                      targetG: summary.targetG)
+                } header: {
+                    // The target's value on the right of the title row, clear of the plot.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Last 7 days").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if let target = summary.targetG { ProteinTargetKey(targetG: target) }
+                    }
                 }
             }
             .eddyList()
