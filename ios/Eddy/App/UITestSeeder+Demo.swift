@@ -7,6 +7,9 @@ extension UITestSeeder {
     static let demoArgument = "-eddy-demo-data"
     /// With `-eddy-demo-data`: the GTG program's whole target for today is logged, so the Today card is done for the day.
     static let gtgDoneArgument = "-eddy-demo-gtg-done"
+    /// With `-eddy-demo-data`: the GTG program's window closed 10 minutes ago with 3 of its 5 sets in, so the Today
+    /// card has no more prompts but is not done.
+    static let gtgClosedArgument = "-eddy-demo-gtg-closed"
 
     @MainActor
     static func seedDemo(_ context: ModelContext, reference: ReferenceLoader, now: Date = .now) throws {
@@ -63,10 +66,21 @@ extension UITestSeeder {
         // Train → GTG: an active program with a few sets in the last hour and a half, and a paused one.
         let pullups = GTGProgram(exerciseId: "pullups", repsPerSet: 4, windowStart: "07:00", windowEnd: "21:00",
                                  intervalMin: 60, weekdays: Array(1...7), currentMax: 12, now: now - 7 * day)
+        let gtgClosed = ProcessInfo.processInfo.arguments.contains(gtgClosedArgument)
+        if gtgClosed {
+            // 4 hours (5 prompts) ending 10 minutes ago (shorter just after midnight: a window never crosses it).
+            let hhmm = { (date: Date) -> String in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                return String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+            }
+            pullups.windowStart = hhmm(max(now - 250 * 60, Calendar.current.startOfDay(for: now)))
+            pullups.windowEnd = hhmm(now - 10 * 60)
+        }
         context.insert(pullups)
         let gtgDone = ProcessInfo.processInfo.arguments.contains(gtgDoneArgument)
         let target = GTGStats.dailyTarget(pullups.snapshot(exerciseName: "Pullups"), now: now, timeZone: .current)
-        let minutesAgo: [Double] = gtgDone ? (1...max(1, target)).map { Double($0) } : [90, 60, 30]
+        let minutesAgo: [Double] = gtgDone ? (1...max(1, target)).map { Double($0) }
+            : gtgClosed ? [245, 185, 125] : [90, 60, 30]
         for minutes in minutesAgo {
             context.insert(GTGSet(programId: pullups.id, exerciseId: "pullups", reps: 4, status: .done,
                                   at: now - minutes * 60))
