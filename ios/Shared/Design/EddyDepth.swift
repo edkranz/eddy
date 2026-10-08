@@ -55,6 +55,8 @@ enum EddyDepthMetrics {
     static let floatingY: CGFloat = 8
     /// A key's border.
     static let keyBorder: CGFloat = 1.5
+    /// How much narrower a note under a card (`EddyNoteSurface`) is than the card, on each side.
+    static let noteInset: CGFloat = 6
 }
 
 /// How a key reacts to a press: the face drops onto its shadow (the shadow collapses). Under Reduce Motion nothing
@@ -136,6 +138,27 @@ struct EddyCardSurface: View {
                     .clipped()
             }
         }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A note tucked under a card (a List card group's footer, e.g. what "Pause until tomorrow" does): half a card's lift,
+/// so it reads as part of the card above but lower than it. The card fill at half strength on the paper (between the
+/// two in every theme), the card's edge on its sides and bottom, no print and no shadow; it is `noteInset` narrower
+/// than the card on each side and its top runs under the card's bottom, which overhangs it and casts its shadow on it.
+struct EddyNoteSurface: View {
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        let shape = EddyShape.cardPiece(.bottom)
+        ZStack {
+            shape.fill(palette.card.opacity(0.5))
+            // The outline stretched past the open top and clipped, so only the sides and bottom show.
+            Color.clear
+                .overlay { shape.strokeBorder(palette.cardEdge, lineWidth: 1).padding(.top, -2) }
+                .clipped()
+        }
+        .padding(.horizontal, EddyDepthMetrics.noteInset)
         .accessibilityHidden(true)
     }
 }
