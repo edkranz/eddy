@@ -79,6 +79,7 @@ struct FuelView: View {
                                 }
                                 .eddySwipeTint()
                                 Button { sheet = .edit(log) } label: { Label("Edit", systemImage: "pencil") }
+                                    .eddySwipeTint()
                             }
                     }
                 } header: {

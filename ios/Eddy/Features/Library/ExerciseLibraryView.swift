@@ -84,7 +84,7 @@ struct ExerciseListContent: View {
                     ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.title) { query.category = c } }
                 } label: { chip(query.category?.title ?? "Category", isSet: query.category != nil) }
                 if query != ExerciseQuery(text: query.text) {
-                    Button("Clear") { query = ExerciseQuery(text: query.text) }.font(.eddy(.body))
+                    Button("Clear") { query = ExerciseQuery(text: query.text) }.buttonStyle(EddyChipStyle())
                 }
             }
         }

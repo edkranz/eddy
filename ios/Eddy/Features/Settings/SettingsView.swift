@@ -441,7 +441,7 @@ struct EquipmentProfilesView: View {
                 }
             }
             if profiles.isEmpty {
-                Button("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() }
+                EddyButton("Add Gym, Home and Nothing", fullWidth: false) { try? store.addDefaultProfilesIfNone() }
                     .listRowBackground(Color.clear)
             }
         }
