@@ -221,6 +221,33 @@ final class ScreenshotTour: XCTestCase {
         }
     }
 
+    /// Cards and List card groups side by side: Today's cards, Settings, the GTG program list and History.
+    func testCardScreens() {
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
+        snap("cards-today")
+        app.swipeUp()
+        snap("cards-today-bottom")
+        app.swipeDown()
+        open(app.buttons["openSettings"].firstMatch)
+        snap("cards-settings")
+        app.swipeUp()
+        snap("cards-settings-bottom")
+        open(app.buttons["Done"].firstMatch)
+        tab("Train")
+        for _ in 0..<6 { app.swipeUp() }
+        snap("cards-train-bottom")
+        open(app.buttons["Mobility"].firstMatch)
+        for _ in 0..<8 { app.swipeUp() }
+        snap("cards-train-mobility-bottom")
+        open(app.buttons["GTG"].firstMatch)
+        snap("cards-gtg")
+        tab("History")
+        snap("cards-history")
+        app.swipeUp()
+        snap("cards-history-bottom")
+    }
+
     /// Today's GTG card once the day's target is in: "Done for today", no countdown to tomorrow.
     func testGTGDoneToday() {
         app.launchArguments.append("-eddy-demo-gtg-done")

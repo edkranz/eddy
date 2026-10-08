@@ -291,15 +291,18 @@ struct TimeZonePicker: View {
     var body: some View {
         let ids = TimeZone.knownTimeZoneIdentifiers.filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) }
         List {
-            ForEach(ids, id: \.self) { id in
-                Button {
-                    selection = id
-                    dismiss()
-                } label: {
-                    HStack { Text(id).foregroundStyle(.ink); Spacer(); if id == selection { Image(systemName: "checkmark") } }
+            if !ids.isEmpty {
+                EddyListSection {
+                    ForEach(ids, id: \.self) { id in
+                        Button {
+                            selection = id
+                            dismiss()
+                        } label: {
+                            HStack { Text(id).foregroundStyle(.ink); Spacer(); if id == selection { Image(systemName: "checkmark") } }
+                        }
+                    }
                 }
             }
-            .eddyRows()
         }
         .eddyList()
         .searchable(text: $search)
@@ -398,19 +401,22 @@ struct EquipmentProfilesView: View {
 
     var body: some View {
         List {
-            ForEach(profiles) { p in
-                Button {
-                    editing = p
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name).font(.eddy(.headline)).foregroundStyle(.ink)
-                        Text(EquipmentCatalog.describe(p.equipment)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
+            if !profiles.isEmpty {
+                EddyListSection {
+                    ForEach(profiles) { p in
+                        Button {
+                            editing = p
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).font(.eddy(.headline)).foregroundStyle(.ink)
+                                Text(EquipmentCatalog.describe(p.equipment)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
+                            }
+                            .padding(.vertical, EddyLayout.rowPad)
+                        }
                     }
-                    .padding(.vertical, EddyLayout.rowPad)
+                    .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
                 }
             }
-            .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
-            .eddyRows()
             if profiles.isEmpty {
                 Button("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() }
                     .listRowBackground(Color.clear)

@@ -42,6 +42,33 @@ final class TabBarUITests: XCTestCase {
         XCTAssertTrue(gtg.isSelected)
     }
 
+    /// Scrolled all the way down, a tab's last row ends above the tab bar: visible and tappable, not under the bar.
+    func testTrainScrollsItsLastRowAboveTheTabBar() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-train"].waitForExistence(timeout: 10))
+        app.buttons["tab-train"].tap()
+        // Mobility: a list longer than the screen, each template ending in its Start key.
+        let mobility = app.buttons["Mobility"].firstMatch
+        XCTAssertTrue(mobility.waitForExistence(timeout: 10))
+        mobility.tap()
+        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 10))
+        for _ in 0..<8 { app.swipeUp() }
+        Thread.sleep(forTimeInterval: 1)   // the scroll settles
+        // The last row on screen is the list's last template: its Start key and the whole row end above the bar.
+        let startKey = NSPredicate(format: "elementType == %lu AND label == 'Start'", XCUIElement.ElementType.button.rawValue)
+        let row = app.cells.containing(startKey).allElementsBoundByIndex
+            .last { $0.exists && !$0.frame.isEmpty }
+        guard let row else { return XCTFail("No template row on screen") }
+        let start = row.buttons["Start"].firstMatch
+        XCTAssertTrue(start.isHittable)
+        // The tab keys sit 2 pt under the bar's top edge.
+        let barTop = app.buttons["tab-train"].frame.minY - 2
+        XCTAssertLessThanOrEqual(start.frame.maxY, barTop, "The last row's key is under the tab bar")
+        XCTAssertLessThanOrEqual(row.frame.maxY, barTop + 0.5, "The last row is under the tab bar")
+    }
+
     func testReselectAtTheRootScrollsToTheTop() {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]

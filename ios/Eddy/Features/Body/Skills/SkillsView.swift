@@ -27,24 +27,27 @@ struct SkillsView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
-            ForEach(goals) { goal in
-                NavigationLink(value: SkillGoalRoute(goalId: goal.id, skillId: goal.skillId)) {
-                    SkillGoalRow(
-                        name: skills.first { $0.id == goal.skillId }?.name ?? goal.skillId,
-                        stepName: steps.first { $0.id == goal.currentStepId }?.name,
-                        // A cached response for an older step is never shown (a local advance changes the step).
-                        progress: app.skillProgress.cached(goal.skillId).flatMap { $0.currentStepId == goal.currentStepId ? $0 : nil }
-                    )
-                }
-                .accessibilityIdentifier("skill-goal-\(goal.skillId)")
-                .swipeActions {
-                    Button("Delete", role: .destructive) { delete(goal) }.eddySwipeTint()
-                }
-                .contextMenu {
-                    Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }.eddyMenuTint()
+            if !goals.isEmpty {
+                EddyListSection {
+                    ForEach(goals) { goal in
+                        NavigationLink(value: SkillGoalRoute(goalId: goal.id, skillId: goal.skillId)) {
+                            SkillGoalRow(
+                                name: skills.first { $0.id == goal.skillId }?.name ?? goal.skillId,
+                                stepName: steps.first { $0.id == goal.currentStepId }?.name,
+                                // A cached response for an older step is never shown (a local advance changes the step).
+                                progress: app.skillProgress.cached(goal.skillId).flatMap { $0.currentStepId == goal.currentStepId ? $0 : nil }
+                            )
+                        }
+                        .accessibilityIdentifier("skill-goal-\(goal.skillId)")
+                        .swipeActions {
+                            Button("Delete", role: .destructive) { delete(goal) }.eddySwipeTint()
+                        }
+                        .contextMenu {
+                            Button("Delete", systemImage: "trash", role: .destructive) { delete(goal) }.eddyMenuTint()
+                        }
+                    }
                 }
             }
-            .eddyRows()
         }
         .eddyList()
         .navigationDestination(for: SkillGoalRoute.self) { route in

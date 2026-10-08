@@ -674,11 +674,12 @@ struct ReorderExercisesView: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(session.exercises) { wex in
-                    Text(session.exercise(for: wex)?.name ?? wex.exerciseId).eddyText(.body)
+                EddyListSection {
+                    ForEach(session.exercises) { wex in
+                        Text(session.exercise(for: wex)?.name ?? wex.exerciseId).eddyText(.body)
+                    }
+                    .onMove { from, to in try? session.moveExercises(from: from, to: to) }
                 }
-                .onMove { from, to in try? session.moveExercises(from: from, to: to) }
-                .eddyRows()
             }
             .eddyList()
             .environment(\.editMode, .constant(.active))

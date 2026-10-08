@@ -4,16 +4,26 @@ import SwiftUI
 // lighter cards with a 1 pt edge, a 1 pt print edge and one soft shadow, and everything pressable is a "key" with a
 // hard offset print shadow. Shared with the widget extension, so only API both have.
 
-/// Corner radii: the ledger stays square-ish.
+/// Corner radii: pieces of card, cut almost square. Every card, card group and key takes its corners from here.
 enum EddyRadius {
-    /// Cards and tiles.
-    static let card: CGFloat = 4
-    /// Keys: buttons, chips, checkboxes.
-    static let key: CGFloat = 3
+    /// Cards, tiles and List card groups.
+    static let card: CGFloat = 2
+    /// Keys: buttons, chips, checkboxes, top-bar keys. As square as the card: the border and the hard offset shadow
+    /// make a key a key.
+    static let key: CGFloat = 2
     /// Status tags and the active tab.
-    static let tag: CGFloat = 2
-    /// The floating rest card.
-    static let floating: CGFloat = 6
+    static let tag: CGFloat = 1
+    /// The floating rest card and the PR toast.
+    static let floating: CGFloat = 3
+}
+
+/// Which part of a card a view draws: a whole card, or one piece of a card drawn across List rows (the top piece
+/// closes the top, middle pieces only have sides, the bottom piece closes the bottom and prints under it).
+enum EddyCardPosition: Sendable {
+    case single, top, middle, bottom
+
+    var closesTop: Bool { self == .single || self == .top }
+    var closesBottom: Bool { self == .single || self == .bottom }
 }
 
 /// The square-ish shapes, for views outside the design layer (the design check keeps radii in here).
@@ -21,6 +31,14 @@ enum EddyShape {
     static let card = RoundedRectangle(cornerRadius: EddyRadius.card, style: .continuous)
     static let key = RoundedRectangle(cornerRadius: EddyRadius.key, style: .continuous)
     static let tag = RoundedRectangle(cornerRadius: EddyRadius.tag, style: .continuous)
+
+    /// A card's outline, or a piece of it: rounded only at the ends the piece closes.
+    static func cardPiece(_ position: EddyCardPosition, radius: CGFloat = EddyRadius.card) -> UnevenRoundedRectangle {
+        let top = position.closesTop ? radius : 0
+        let bottom = position.closesBottom ? radius : 0
+        return UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom,
+                                      topTrailingRadius: top, style: .continuous)
+    }
 }
 
 /// Offsets and shadows. All static: no shadow animates, none is stacked on another.
@@ -62,7 +80,11 @@ enum EddyKeyPress {
 
 /// A card's sheet: `card` fill, a 1 pt `cardEdge`, the `cardPrint` edge 1 pt under it and, when raised, one soft drop
 /// shadow. Draw it as a background; the shadow is drawn once by the print shape, never by the content.
+///
+/// The one card surface: Today's cards and tiles draw it whole (`.single`); List card groups draw it in pieces, one
+/// per row (`EddyCardPiece`), so both have the same fill, edges, print, radius and shadow.
 struct EddyCardSurface: View {
+    var position: EddyCardPosition = .single
     var radius: CGFloat = EddyRadius.card
     var raised = true
     /// Floats over the page (the live workout's PR toast): the floating card's stronger shadow instead of the card's.
@@ -73,21 +95,80 @@ struct EddyCardSurface: View {
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = EddyShape.cardPiece(position, radius: radius)
         ZStack {
-            if floating {
+            if position == .single {
+                if floating {
+                    shape.fill(palette.cardPrint).offset(y: 1)
+                        .shadow(color: palette.floatingShadow, radius: EddyDepthMetrics.floatingRadius, x: 0,
+                                y: EddyDepthMetrics.floatingY)
+                } else if raised {
+                    shape.fill(palette.cardPrint).offset(y: 1)
+                        .shadow(color: palette.cardShadow, radius: EddyDepthMetrics.shadowRadius, x: 0,
+                                y: EddyDepthMetrics.shadowY)
+                } else {
+                    shape.fill(palette.cardPrint).offset(y: 1)
+                }
+            } else if position == .bottom {
+                // A piece is one row and can't cast the whole card's shadow: the bottom piece prints the edge and
+                // lays the shadow's visible part under the card, outside the row (nothing else draws there).
                 shape.fill(palette.cardPrint).offset(y: 1)
-                    .shadow(color: palette.floatingShadow, radius: EddyDepthMetrics.floatingRadius, x: 0,
-                            y: EddyDepthMetrics.floatingY)
-            } else if raised {
-                shape.fill(palette.cardPrint).offset(y: 1)
-                    .shadow(color: palette.cardShadow, radius: EddyDepthMetrics.shadowRadius, x: 0,
-                            y: EddyDepthMetrics.shadowY)
-            } else {
-                shape.fill(palette.cardPrint).offset(y: 1)
+                if raised {
+                    LinearGradient(colors: [palette.cardShadow, palette.cardShadow.opacity(0)], startPoint: .top,
+                                   endPoint: .bottom)
+                        .frame(height: EddyDepthMetrics.shadowRadius)
+                        .padding(.horizontal, radius)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .offset(y: EddyDepthMetrics.shadowRadius + 1)
+                }
             }
             shape.fill(fill ?? palette.card)
-            shape.strokeBorder(edge ?? palette.cardEdge, lineWidth: 1)
+            if position == .single {
+                shape.strokeBorder(edge ?? palette.cardEdge, lineWidth: 1)
+            } else {
+                // A full outline stretched past the open ends and clipped, so only the closed sides show.
+                Color.clear
+                    .overlay {
+                        shape.strokeBorder(edge ?? palette.cardEdge, lineWidth: 1)
+                            .padding(.top, position.closesTop ? 0 : -2)
+                            .padding(.bottom, position.closesBottom ? 0 : -2)
+                    }
+                    .clipped()
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A card drawn across List rows, one piece per row (List card groups, the live workout's exercise cards): the card
+/// surface's piece, with clear space above a top piece, an optional superset rule and an optional inset block. Rows
+/// sit in the list's card column (`eddyCardColumn`), so a piece fills its row.
+struct EddyCardPiece: View {
+    var position: EddyCardPosition
+    /// Clear space above the card (top and single pieces): the gap to the card before.
+    var gapAbove: CGFloat = 0
+    /// The superset's 3 pt ink rule down the leading edge.
+    var accent = false
+    /// Paints an inset block (the current set's inverse row).
+    var fill: Color?
+    /// Overrides the whole piece's `card` fill (the current skill step).
+    var face: Color?
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if position.closesTop && gapAbove > 0 { Color.clear.frame(height: gapAbove) }
+            ZStack {
+                EddyCardSurface(position: position, fill: face)
+                if let fill {
+                    EddyShape.key.fill(fill).padding(.horizontal, 4).padding(.vertical, 1)
+                }
+                if accent {
+                    palette.ink.frame(width: 3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .clipShape(EddyShape.cardPiece(position))
+                }
+            }
         }
         .accessibilityHidden(true)
     }
@@ -143,7 +224,7 @@ struct EddyBarSurface: View {
     }
 }
 
-/// The floating rest card's sheet: an inverse (ink) card with a 6 pt radius, a 2 pt print edge and a stronger shadow.
+/// The floating rest card's sheet: an inverse (ink) card with the floating radius, a 2 pt print edge and a stronger shadow.
 struct EddyFloatingSurface: View {
     @Environment(\.eddyPalette) private var palette
 

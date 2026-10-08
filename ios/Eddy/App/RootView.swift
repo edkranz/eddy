@@ -107,7 +107,7 @@ enum AppTab: String, Hashable, CaseIterable, Identifiable {
 
 /// The five tabs under Grey Ledger's flat bar (spec §7.9, decision 1a): a `TabView` keeps each tab's state, and only the
 /// selected tab is on screen (its `.task`s and `.onAppear`s run again when it comes back). The system tab bar is hidden
-/// and `EddyTabBar` sits in each tab's bottom safe area, under the minimised workout's resume bar. Tapping the selected
+/// and `EddyTabBar` sits under each tab's screens, below the minimised workout's resume bar. Tapping the selected
 /// tab again pops it to its root, or scrolls it to the top when it is already there (`EddyTabStack`).
 struct MainTabView: View {
     @Binding var selection: AppTab
@@ -119,22 +119,28 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $selection) {
             ForEach(AppTab.allCases) { tab in
-                content(tab)
-                    .environment(\.eddyTabReselect, reselects[tab, default: 0])
-                    .toolbar(.hidden, for: .tabBar)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        // The bars would ride up on the keyboard: hide them while one is shown.
-                        if !keyboardShown {
-                            VStack(spacing: 0) {
-                                if app.isWorkoutMinimised, let session = app.activeSession {
-                                    WorkoutResumeBar(name: session.workout.name, startedAt: session.workout.startedAt,
-                                                     rest: app.restTimer.state) { app.presentWorkout() }
-                                }
-                                EddyTabBar(selection: $selection) { reselects[$0, default: 0] += 1 }
+                // The bars sit under the tab's screens, not over them: a `safeAreaInset` outside the tab's
+                // NavigationStack didn't reach its Lists, so their last rows scrolled under the bar. Stacked, every
+                // screen (pushed ones too) ends at the bar's top edge.
+                VStack(spacing: 0) {
+                    content(tab)
+                        .environment(\.eddyTabReselect, reselects[tab, default: 0])
+                        .frame(maxHeight: .infinity)
+                    // The bars would ride up on the keyboard: hide them while one is shown (the screen takes the room).
+                    if !keyboardShown {
+                        VStack(spacing: 0) {
+                            if app.isWorkoutMinimised, let session = app.activeSession {
+                                WorkoutResumeBar(name: session.workout.name, startedAt: session.workout.startedAt,
+                                                 rest: app.restTimer.state) { app.presentWorkout() }
                             }
+                            EddyTabBar(selection: $selection) { reselects[$0, default: 0] += 1 }
                         }
+                        // Over the screen above, so the bar's shadow falls on it.
+                        .zIndex(1)
                     }
-                    .tag(tab)
+                }
+                .toolbar(.hidden, for: .tabBar)
+                .tag(tab)
             }
         }
         .eddyScreen()

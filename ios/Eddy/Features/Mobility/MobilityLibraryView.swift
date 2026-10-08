@@ -12,30 +12,33 @@ struct MobilityLibraryView: View {
     private let templates = RoutineTemplateCatalog.bundled
 
     var body: some View {
-        List(templates) { template in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(template.name).font(.eddy(.headline))
-                    Spacer(minLength: 8)
-                    if let m = minutes[template.id] {
-                        Text("\(m) min").font(.eddy(.caption)).foregroundStyle(.ink2)
+        List {
+            EddyListSection {
+                ForEach(templates) { template in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(template.name).font(.eddy(.headline))
+                            Spacer(minLength: 8)
+                            if let m = minutes[template.id] {
+                                Text("\(m) min").font(.eddy(.caption)).foregroundStyle(.ink2)
+                            }
+                        }
+                        // Two lines of the description; VoiceOver reads all of it.
+                        Text(template.description).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
+                            .accessibilityLabel(template.description)
+                        HStack(spacing: 6) {
+                            EddyButton("Start") {
+                                start(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
+                            }
+                            let isInstalled = installed.contains(template.id)
+                            EddyButton(isInstalled ? "Added" : "Add", kind: .secondary) { install(template) }
+                                .accessibilityLabel(isInstalled ? "In my routines" : "Add to my routines")
+                                .disabled(isInstalled)
+                        }
                     }
-                }
-                // Two lines of the description; VoiceOver reads all of it.
-                Text(template.description).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                    .accessibilityLabel(template.description)
-                HStack(spacing: 6) {
-                    EddyButton("Start") {
-                        start(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
-                    }
-                    let isInstalled = installed.contains(template.id)
-                    EddyButton(isInstalled ? "Added" : "Add", kind: .secondary) { install(template) }
-                        .accessibilityLabel(isInstalled ? "In my routines" : "Add to my routines")
-                        .disabled(isInstalled)
+                    .padding(.vertical, EddyLayout.rowPad)
                 }
             }
-            .padding(.vertical, EddyLayout.rowPad)
-            .eddyRows()
         }
         .eddyList()
         .navigationTitle("Train")
