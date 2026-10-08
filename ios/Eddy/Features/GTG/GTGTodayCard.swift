@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to today's next prompt (the
 /// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
-/// time the pending notification really uses; never one on a later day: "Done for today" once today's sets are in or
-/// the window is over, `GTGStats.today`), then a row
+/// time the pending notification really uses; never one on a later day: "Done for today" once today's sets are in,
+/// "No more prompts today" when the window is over short of them, `GTGStats.today`), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
@@ -81,7 +81,7 @@ struct GTGTodayCard: View {
                         }
                     }
                 }, trailing: {
-                    header(clock, from: minute.date, done: lookups.done)
+                    header(clock, from: minute.date, dayOver: Self.dayOver(done: lookups.done, targetMet: lookups.targetMet))
                 })
             }
         }
@@ -91,9 +91,9 @@ struct GTGTodayCard: View {
 
     /// "NEXT 29:04" in the card's label row: a system-driven timer text (no per-second redraw of the view), redrawn
     /// when its prompt passes so it moves on to the next one. VoiceOver reads the prompt's time as well. Only today's
-    /// prompts count down: once none is left today it reads "DONE FOR TODAY" when every program is done (`done`), and
+    /// prompts count down: once none is left today it reads `dayOver` ("DONE FOR TODAY", "NO MORE PROMPTS TODAY"), and
     /// nothing otherwise (a hold or a workout to the end of the day; the row says why).
-    private func header(_ clock: GTGPromptClock, from start: Date, done: Bool) -> some View {
+    private func header(_ clock: GTGPromptClock, from start: Date, dayOver: String?) -> some View {
         TimelineView(clock.schedule(from: start)) { context in
             let now = context.date
             let next = clock.prompt(at: now)
@@ -105,8 +105,8 @@ struct GTGTodayCard: View {
                     } else {
                         Text(GTGStats.countdown(to: next, now: now))
                     }
-                } else if done {
-                    Text("Done for today")
+                } else if let dayOver {
+                    Text(dayOver)
                 }
             }
             .eddyText(.label)
@@ -115,9 +115,16 @@ struct GTGTodayCard: View {
             .fixedSize()
             .accessibilityElement(children: .combine)
             .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
-                + GTGStats.countdown(to: $0, now: now) } ?? (done ? "Done for today" : "No more prompts today"))
+                + GTGStats.countdown(to: $0, now: now) } ?? dayOver ?? "No more prompts today")
             .accessibilityIdentifier("gtgTodayHeader")
         }
+    }
+
+    /// The header once today's prompts are over (`GTGTodayStatus`): "Done for today" only with every target in, else
+    /// "No more prompts today" (3/5 sets and the window closed); nil while the day is not over.
+    static func dayOver(done: Bool, targetMet: Bool) -> String? {
+        guard done else { return nil }
+        return targetMet ? "Done for today" : "No more prompts today"
     }
 
     /// "14:00", or "Tue 09:00" on another day.
@@ -290,6 +297,8 @@ enum GTGTodayLookups {
         var next: Date?
         /// Every program on the card is done for today (`GTGTodayStatus.isDone`).
         var done = false
+        /// Every program on the card has today's target in (`GTGTodayStatus.targetMet`).
+        var targetMet = false
         var nextByProgram: [UUID: Date] = [:]
         var targets: [UUID: Int] = [:]
         /// Today is a rest day and GTG pauses on rest days: no prompts, logging still works.
@@ -300,6 +309,7 @@ enum GTGTodayLookups {
         guard let input else { return Values() }
         let today = input.today(now: now, programIds: programIds)
         var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone,
+                            targetMet: today.targetMet,
                             restDay: input.pausesForRest(on: TodayPlanner.localDateString(now, timeZone: input.timeZone)))
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)

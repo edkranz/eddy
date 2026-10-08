@@ -123,7 +123,10 @@ struct GTGDayActivityNow: Equatable, Sendable {
         /// The next prompt time has passed and the app has not updated the activity since.
         case due
         case held(until: Date, reason: String?)
+        /// Every target in: "Done for today · 9 sets · 45 reps".
         case finished(String)
+        /// Over short of the target: "No more prompts today · 3 sets · 15 reps".
+        case outOfPrompts(String)
         case none
     }
 
@@ -143,7 +146,8 @@ struct GTGDayActivityNow: Equatable, Sendable {
             Row(id: program.id, name: program.name, progress: progress(program), tickLabel: "+\(program.repsPerSet)")
         }
         if let summary = state.finishedSummary {
-            return GTGDayActivityNow(rows: rows, status: .finished(summary), showsTicks: false)
+            return GTGDayActivityNow(rows: rows, status: state.targetMet == false ? .outOfPrompts(summary) : .finished(summary),
+                                     showsTicks: false)
         }
         let status: Status
         if let until = state.heldUntil, until > now {

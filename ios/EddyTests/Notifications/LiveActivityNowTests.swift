@@ -109,9 +109,17 @@ import Testing
         #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .held(until: until, reason: "Pull day at 17:30"))
         // The hold ended (stale at its end): count down to the prompt after it.
         #expect(GTGDayActivityNow.make(state, isStale: true, now: until).status == .next(until.addingTimeInterval(600)))
-        state.finishedSummary = "Today: 9 sets · 45 reps"
+        state.finish(targetMet: true)
         let finished = GTGDayActivityNow.make(state, isStale: false, now: t0)
-        #expect(finished.status == .finished("Today: 9 sets · 45 reps"))
+        #expect(finished.status == .finished("Done for today · 2 sets · 10 reps"))
         #expect(!finished.showsTicks)
+        // Out of prompts short of the target: no tick, and not "done".
+        state.finish(targetMet: false)
+        let short = GTGDayActivityNow.make(state, isStale: false, now: t0)
+        #expect(short.status == .outOfPrompts("No more prompts today · 2 sets · 10 reps"))
+        #expect(!short.showsTicks)
+        // A state from before `targetMet`: read as done, as it was.
+        state.targetMet = nil
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .finished("No more prompts today · 2 sets · 10 reps"))
     }
 }
