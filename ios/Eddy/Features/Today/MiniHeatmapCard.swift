@@ -44,17 +44,18 @@ struct MiniHeatmapCard: View {
     }
 }
 
-/// Today's summary grid (Grey Ledger §9): Ready and Lowest with their ramp squares, protein today and this week's
-/// workouts.
+/// Today's summary grid (Grey Ledger §9): Ready and Not ready with their ramp squares, protein today and this week's
+/// workouts. Ready and Not ready open Recovery showing just those muscles (`RecoveryView(bands:)`).
 struct TodaySummaryGrid: View {
     @Environment(AppModel.self) private var app
     @Environment(\.eddyPalette) private var palette
-    @Query(sort: \Muscle.id) private var muscles: [Muscle]
     @Query private var logs: [FoodLog]
     @Query private var settings: [UserSettings]
     @Query(BodyMeasurement.latestWeight)   // only `first` is read: one row, not every weigh-in
     private var weights: [BodyMeasurement]
     @Query private var workouts: [Workout]
+    /// The bands Recovery opens filtered to, from a tap on Ready or Not ready.
+    @State private var recoveryBands: Set<RecoveryBand>?
 
     init() {
         let since = QueryWindow.since(daysBefore: 9)   // the same query on every Today redraw
@@ -64,25 +65,29 @@ struct TodaySummaryGrid: View {
 
     var body: some View {
         EddySummaryGrid(items: items)
+            .navigationDestination(item: $recoveryBands) { bands in
+                RecoveryView(bands: bands).navigationTitle("Recovery")
+            }
     }
 
     private var items: [EddySummaryItem] {
         let states = app.trainingState.state?.muscles ?? []
-        let names = Dictionary(muscles.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         var items: [EddySummaryItem] = []
         if states.isEmpty {
             items.append(EddySummaryItem(key: "Ready", value: "–", identifier: "summaryReady"))
-            items.append(EddySummaryItem(key: "Lowest", value: "–", identifier: "summaryLowest"))
+            items.append(EddySummaryItem(key: "Not ready", value: "–", identifier: "summaryNotReady"))
         } else {
-            let ready = states.filter { $0.recoveryPct >= 90 }.count
+            let ready = RecoverySummary.filter(states, bands: [.ready]).count
             items.append(EddySummaryItem(key: "Ready", value: Self.ratio(ready, states.count),
-                                         square: palette.recoveryHigh, identifier: "summaryReady"))
-            if let lowest = states.min(by: { $0.recoveryPct < $1.recoveryPct || ($0.recoveryPct == $1.recoveryPct && $0.id < $1.id) }) {
-                items.append(EddySummaryItem(key: "Lowest",
-                                             value: "\(names[lowest.id] ?? lowest.id) \(Int(lowest.recoveryPct.rounded()))%",
-                                             square: palette.recoveryColor(for: lowest.recoveryPct),
-                                             identifier: "summaryLowest"))
-            }
+                                         square: palette.recoveryHigh, identifier: "summaryReady") {
+                recoveryBands = [.ready]
+            })
+            // Its square in the least recovered muscle's colour.
+            let lowest = states.map(\.recoveryPct).min() ?? 100
+            items.append(EddySummaryItem(key: "Not ready", value: Self.ratio(states.count - ready, states.count),
+                                         square: palette.recoveryColor(for: lowest), identifier: "summaryNotReady") {
+                recoveryBands = RecoveryBand.notReady
+            })
         }
         let timeZone = settings.first.flatMap { TimeZone(identifier: $0.timezone) } ?? app.timeZone
         let protein = ProteinMath.summary(

@@ -37,8 +37,14 @@ final class WorkoutSession {
     /// Notifications §8.1: sets skipped from the lock screen ("Skip"). The Live Activity's cursor passes over them.
     /// Kept in UserDefaults (`eddy.liveWorkout.skipped.<workoutId>`) so they survive the app being killed; never synced.
     private(set) var skippedSetIds: Set<UUID>
+    /// The workout's default rest (the routine's or plan's `rest_s`, or the workout's "Rest" menu): exercises without a
+    /// rest of their own use it, else Settings' default rest. Kept in UserDefaults (`eddy.liveWorkout.rest.<workoutId>`)
+    /// like the skipped sets; never synced.
+    private(set) var workoutRestS: Int?
     /// Called after every saved change, so the workout Live Activity follows the session.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
+    /// Called with the ids of sets removed (a set, or an exercise's), so a hold on them goes.
+    @ObservationIgnored var onSetsRemoved: (@MainActor (Set<UUID>) -> Void)?
     /// Called after a set is ticked or unticked and saved (live PR detection, `PRTracker`).
     @ObservationIgnored var onSetCompletionChanged: (@MainActor (WorkoutSet) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -53,9 +59,26 @@ final class WorkoutSession {
         self.saveDelay = saveDelay
         let stored = defaults.stringArray(forKey: Self.skippedKey(workout.id)) ?? []
         skippedSetIds = Set(stored.compactMap(UUID.init(uuidString:)))
+        workoutRestS = defaults.object(forKey: Self.restKey(workout.id)) as? Int
     }
 
     static func skippedKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.skipped.\(workoutId.wireString)" }
+    static func restKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.rest.\(workoutId.wireString)" }
+    static func holdKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.hold.\(workoutId.wireString)" }
+
+    /// A running hold, kept in UserDefaults like the skipped sets so a relaunch (or a cold launch for the lock
+    /// screen's Stop) takes it back; nil once it is over. Never synced.
+    var savedHold: HoldTimerState? {
+        defaults.data(forKey: Self.holdKey(workout.id)).flatMap { try? JSONDecoder().decode(HoldTimerState.self, from: $0) }
+    }
+
+    func saveHold(_ hold: HoldTimerState?) {
+        if let hold, hold.isActive, let data = try? JSONEncoder().encode(hold) {
+            defaults.set(data, forKey: Self.holdKey(workout.id))
+        } else {
+            defaults.removeObject(forKey: Self.holdKey(workout.id))
+        }
+    }
 
     /// "Skip" on the Live Activity: the cursor moves past the set; the set itself stays (and is dropped at finish if
     /// still unticked).
@@ -69,6 +92,19 @@ final class WorkoutSession {
 
     private func forgetSkipped() {
         defaults.removeObject(forKey: Self.skippedKey(workout.id))
+        defaults.removeObject(forKey: Self.restKey(workout.id))
+        defaults.removeObject(forKey: Self.holdKey(workout.id))
+    }
+
+    /// The workout's "Rest" menu: the default rest of every exercise without a rest of its own (nil: Settings').
+    func setWorkoutRest(_ seconds: Int?) throws {
+        workoutRestS = seconds
+        if let seconds {
+            defaults.set(seconds, forKey: Self.restKey(workout.id))
+        } else {
+            defaults.removeObject(forKey: Self.restKey(workout.id))
+        }
+        try commit()
     }
 
     // MARK: - Start / resume
@@ -83,7 +119,8 @@ final class WorkoutSession {
     }
 
     /// Materialises a routine's TemplateDoc into workout exercises and sets.
-    /// Per-side exercises get a left and a right row for each template set.
+    /// Per-side exercises get a left and a right row for each template set. `defaultRestS` is Settings' default rest:
+    /// rest resolves at each set (`restSeconds(after:defaultRestS:)`), so it is not copied into the exercises.
     static func start(routine: Routine, defaultRestS: Int, profileId: UUID? = nil, in context: ModelContext,
                       clock: @escaping () -> Date = { .now }) throws -> WorkoutSession {
         try start(template: routine.doc, name: routine.name, routineId: routine.id, defaultRestS: defaultRestS,
@@ -97,9 +134,10 @@ final class WorkoutSession {
         let session = try startEmpty(name: name, profileId: profileId, in: context, clock: clock)
         session.workout.routineId = routineId
         session.workout.plannedWorkoutId = plannedWorkoutId
+        if let rest = template.restS { try session.setWorkoutRest(rest) }
         for item in template.allItems {
             let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
-            let wex = try session.insertExercise(item.exerciseId, restS: item.restS ?? defaultRestS,
+            let wex = try session.insertExercise(item.exerciseId, restS: item.restS,
                                                  superset: item.superset, notes: item.notes)
             var sort = 0
             for t in item.sets {
@@ -170,8 +208,9 @@ final class WorkoutSession {
 
     // MARK: - Exercises
 
+    /// `restS` nil: the exercise follows the workout's default rest.
     @discardableResult
-    func addExercise(_ exerciseId: String, restS: Int) throws -> WorkoutExercise {
+    func addExercise(_ exerciseId: String, restS: Int? = nil) throws -> WorkoutExercise {
         let wex = try insertExercise(exerciseId, restS: restS, superset: nil, notes: nil)
         let tracking = exercise(for: wex)?.tracking ?? .weightReps
         for (i, side) in Self.sides(for: tracking).enumerated() {
@@ -182,12 +221,14 @@ final class WorkoutSession {
     }
 
     func removeExercise(_ wex: WorkoutExercise) throws {
+        let removed = Set(sets(for: wex).map(\.id))
         for s in sets(for: wex) { context.delete(s) }
         context.delete(wex)
         try context.save()
         invalidate()
         try renumberExercises()
         try commit()
+        onSetsRemoved?(removed)
     }
 
     /// Moves exercises like `List.onMove`.
@@ -249,8 +290,8 @@ final class WorkoutSession {
         try commit()
     }
 
-    /// Rest seconds for this exercise (local only; 0 = no timer).
-    func setRest(_ seconds: Int, for wex: WorkoutExercise) throws {
+    /// Rest seconds for this exercise (local only; 0 = no timer, nil = the workout's default).
+    func setRest(_ seconds: Int?, for wex: WorkoutExercise) throws {
         wex.restS = seconds
         try commit()
     }
@@ -272,8 +313,10 @@ final class WorkoutSession {
     }
 
     func removeSet(_ set: WorkoutSet) throws {
+        let id = set.id
         context.delete(set)
         try commit()
+        onSetsRemoved?([id])
     }
 
     /// Applies an edit to a set and saves.
@@ -364,8 +407,13 @@ final class WorkoutSession {
             let members = exercises.filter { $0.superset == label }
             if let last = members.last, last.id != wex.id { return nil }
         }
-        let rest = wex.restS ?? defaultRestS
+        let rest = self.rest(for: wex, defaultRestS: defaultRestS)
         return rest > 0 ? rest : nil
+    }
+
+    /// The exercise's rest, superset or not: its own, else the workout's default, else Settings' (`defaultRestS`).
+    func rest(for wex: WorkoutExercise, defaultRestS: Int) -> Int {
+        RestDefaults.resolve(item: wex.restS, routine: workoutRestS, settings: defaultRestS)
     }
 
     // MARK: - Finish / discard

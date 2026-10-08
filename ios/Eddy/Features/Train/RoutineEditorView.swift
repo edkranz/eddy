@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Create or edit a routine: exercises, sets (type, rep range, load, RIR target), rest, supersets.
+/// Create or edit a routine: exercises, sets (type, rep range, load, RIR target), the default rest and each exercise's
+/// own, supersets.
 struct RoutineEditorView: View {
     let routine: Routine?
     @Environment(AppModel.self) private var app
@@ -46,13 +47,12 @@ struct RoutineEditorView: View {
                         Text("None").tag(UUID?.none)
                         ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
                     }
-                }
-                EddyListSection {
-                    Toggle("Guided follow-along", isOn: Binding(
-                        get: { draft.guided ?? false },
-                        set: { draft.guided = $0 ? true : nil }))
-                } footer: {
-                    Text("Plays timed and stretch items hands-free.")
+                    // Exercises without a rest of their own use it; nil follows Settings' default rest.
+                    Picker("Default rest", selection: $draft.restS) {
+                        Text("Settings (\(RestDefaults.label(app.defaultRestS)))").tag(Int?.none)
+                        ForEach(restChoices, id: \.self) { Text(RestDefaults.label($0)).tag(Int?.some($0)) }
+                    }
+                    .accessibilityIdentifier("routineDefaultRest")
                 }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
@@ -69,17 +69,15 @@ struct RoutineEditorView: View {
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier("routineSave")
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(identifier: "routineSave",
+                                isEnabled: !draft.name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
-                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.defaultRestS)
+                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: nil)
                 }
+                .presentationBackground(.paper)
             }
             .sheet(item: $supersetTarget) { target in
                 if let index = draft.entries.firstIndex(where: { $0.id == target.id }) {
@@ -118,6 +116,9 @@ struct RoutineEditorView: View {
                     if label != nil {
                         Button("Remove from superset") { draft.removeFromSuperset(index) }
                     }
+                    if entry.item.restS != nil {
+                        Button("Use default rest", systemImage: "timer") { draft.entries[index].item.restS = nil }
+                    }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
                     Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.eddyMenuTint()
@@ -135,11 +136,14 @@ struct RoutineEditorView: View {
             }
             Group {
                 Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.eddy(.body))
-                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.defaultRestS },
-                                       set: { draft.entries[index].item.restS = $0 }),
+                // Without a rest of its own the exercise shows the default it follows; a step gives it its own.
+                let ownRest = draft.entries[index].item.restS
+                let rest = RestDefaults.resolve(item: ownRest, routine: draft.restS, settings: app.defaultRestS)
+                Stepper(value: Binding(get: { rest }, set: { draft.entries[index].item.restS = $0 }),
                         in: 0...600, step: 15) {
-                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.defaultRestS)))")
+                    Text("Rest \(RestDefaults.label(rest))" + (ownRest == nil ? " · default" : ""))
                 }
+                .accessibilityIdentifier("routineRest-\(index)")
                 TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
                                                  set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
             }
@@ -148,6 +152,12 @@ struct RoutineEditorView: View {
             if let label, !continuesSuperset { SupersetLabel(label: label) }
         }
         .listSectionSpacing(label == nil ? .default : .compact)
+    }
+
+    /// The default rest's choices, with a value set elsewhere (by Claude) kept selectable.
+    private var restChoices: [Int] {
+        guard let restS = draft.restS, !RestDefaults.choices.contains(restS) else { return RestDefaults.choices }
+        return (RestDefaults.choices + [restS]).sorted()
     }
 
     private func save() {

@@ -11,6 +11,8 @@ protocol LiveWorkoutCommandHandling: AnyObject {
     func skip(workoutId: String, setId: String?) async
     func adjustRest(workoutId: String, seconds: Int) async
     func toggleRestPause(workoutId: String) async
+    /// Stops the hold if it is still on `setId` in the phase tapped (`switching`), logging the time so far.
+    func stopHold(workoutId: String, setId: String, switching: Bool) async
     func logGTGSet(programId: String) async
 }
 
@@ -110,6 +112,33 @@ struct ToggleRestPauseIntent: LiveActivityIntent {
 
     @MainActor private static func run(workoutId: String) async {
         await LiveWorkoutCommandRouter.handler?.toggleRestPause(workoutId: workoutId)
+    }
+}
+
+struct StopHoldIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Stop hold"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Workout") var workoutId: String
+    @Parameter(title: "Set") var setId: String
+    /// Tapped while switching sides (the activity may be behind: the other side may have started since).
+    @Parameter(title: "Switching", default: false) var switching: Bool
+
+    init() {}
+
+    init(workoutId: String, setId: String, switching: Bool) {
+        self.workoutId = workoutId
+        self.setId = setId
+        self.switching = switching
+    }
+
+    func perform() async throws -> some IntentResult {
+        await Self.run(workoutId: workoutId, setId: setId, switching: switching)
+        return .result()
+    }
+
+    @MainActor private static func run(workoutId: String, setId: String, switching: Bool) async {
+        await LiveWorkoutCommandRouter.handler?.stopHold(workoutId: workoutId, setId: setId, switching: switching)
     }
 }
 

@@ -97,6 +97,11 @@ struct LiveWorkoutView: View {
                     guard let scroll else { return }
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(scroll.target, anchor: .center) }
                 }
+                // A hold starting, or switching to the other side's row: its set and the panel under it come into view.
+                .onChange(of: app.holdTimer.state.currentSetId) { _, id in
+                    guard let id else { return }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.3)) }
+                }
             }
             .eddyList()
             // PR toasts, under the top bar (on the list, so the bar's buttons stay free).
@@ -159,7 +164,7 @@ struct LiveWorkoutView: View {
             }
             .sheet(isPresented: $addingExercise) {
                 ExercisePickerView { e in
-                    _ = try? session.addExercise(e.id, restS: app.defaultRestS)
+                    _ = try? session.addExercise(e.id)
                 }
                 .presentationBackground(.paper)
             }
@@ -245,6 +250,7 @@ struct LiveWorkoutView: View {
             if session.exercises.count > 1 {
                 Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
             }
+            restMenu
             Divider()
             Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
                 .eddyMenuTint()
@@ -258,6 +264,25 @@ struct LiveWorkoutView: View {
         }
         .accessibilityLabel("Workout options")
         .accessibilityIdentifier("workoutMenu")
+    }
+
+    /// "Rest · 2:00": the workout's default rest, for every exercise without a rest of its own (an exercise's ···
+    /// sets its own). Starts as the routine's default, else Settings'.
+    private var restMenu: some View {
+        let current = session.workoutRestS ?? app.defaultRestS
+        return Menu("Rest · \(RestDefaults.label(current))", systemImage: "timer") {
+            Picker("Rest for every exercise", selection: Binding(get: { current },
+                                                                 set: { try? session.setWorkoutRest($0) })) {
+                ForEach(Self.restChoices(including: current), id: \.self) { Text(RestDefaults.label($0)).tag($0) }
+            }
+        }
+        .accessibilityIdentifier("workoutRest")
+    }
+
+    /// The rest menus' choices, with `current` kept selectable when it is not one of them.
+    static func restChoices(including current: Int?) -> [Int] {
+        guard let current, !RestDefaults.choices.contains(current) else { return RestDefaults.choices }
+        return (RestDefaults.choices + [current]).sorted()
     }
 
     /// Every set ticked: finishes at once. Otherwise asks first (`FinishCheck`).
@@ -338,12 +363,18 @@ struct LiveWorkoutView: View {
             .listRowSeparator(.hidden)
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
+                let match = PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex)
                 SetRowView(set: set, label: Self.label(for: set, in: sets), tracking: tracking,
-                           previous: PreviousPerformance.match(previous: prev, type: set.setType, index: typeIndex),
+                           previous: match,
                            formatter: rows.formatter, bands: rows.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId) {
+                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId,
+                           holdTimer: app.holdTimer,
+                           onStartHold: {
+                               UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                               app.startHold(set, of: wex, in: session, previous: match)
+                           }) {
                     // The set is logged: the keyboard goes, so the rest panel under it shows, and the next set scrolls
                     // into view.
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -355,6 +386,11 @@ struct LiveWorkoutView: View {
                     Button("Delete", role: .destructive) { try? session.removeSet(set) }.eddySwipeTint()
                 }
                 .id(set.id)   // the scroll target after a tick
+                // The running hold counts down under its set (and moves to the right side's row for the switch).
+                if app.holdTimer.state.currentSetId == set.id {
+                    HoldTimerPanel(timer: app.holdTimer, accent: wex.superset != nil)
+                        .listRowSeparator(.hidden)
+                }
             }
             Button { _ = try? session.addSet(to: wex) } label: {
                 Text("+ Add set")
@@ -391,9 +427,11 @@ struct LiveWorkoutView: View {
                 }
                 Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
             }
-            Menu("Rest timer") {
-                ForEach([0, 30, 60, 90, 120, 150, 180, 240, 300], id: \.self) { s in
-                    Button(s == 0 ? "Off" : UnitFormatter.duration(Double(s))) { try? session.setRest(s, for: wex) }
+            // The exercise's own rest, or the workout's default ("Rest" in the workout's ···).
+            Menu("Rest timer · \(RestDefaults.label(session.rest(for: wex, defaultRestS: app.defaultRestS)))") {
+                Picker("Rest timer", selection: Binding(get: { wex.restS }, set: { try? session.setRest($0, for: wex) })) {
+                    Text("Workout default (\(RestDefaults.label(session.workoutRestS ?? app.defaultRestS)))").tag(Int?.none)
+                    ForEach(Self.restChoices(including: wex.restS), id: \.self) { Text(RestDefaults.label($0)).tag(Int?.some($0)) }
                 }
             }
             if session.exercises.count > 1 {
@@ -533,6 +571,15 @@ struct RestTimerBar: View {
             let end = now.addingTimeInterval(remaining)
             range = now...max(now, end)
             fullRange = end.addingTimeInterval(-total)...max(now, end)
+        }
+
+        /// A running countdown to `end` over `total` seconds (a hold's side, the switch between sides).
+        init(end: Date, total: TimeInterval, now: Date) {
+            let remaining = max(0, end.timeIntervalSince(now))
+            self.total = max(total, remaining, 1)
+            paused = false
+            range = now...max(now, end)
+            fullRange = end.addingTimeInterval(-self.total)...max(now, end)
         }
 
         var remaining: TimeInterval { range.upperBound.timeIntervalSince(range.lowerBound) }
@@ -685,8 +732,7 @@ struct ReorderExercisesView: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Reorder")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
-                    .eddyBarKeys()
+                EddyConfirmItem("Done") { dismiss() }
             }
         }
     }

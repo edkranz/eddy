@@ -3,7 +3,7 @@
  * Eddy workouts change:
  *
  * 1. Eddy sessions win. An activity of type `other` (strength-like: iOS already skips HealthKit strength types, and
- *    unknown types read as `other`) is hidden when it overlaps a logged Eddy workout (app session, guided mobility
+ *    unknown types read as `other`) is hidden when it overlaps a logged Eddy workout (app session, an older guided
  *    session or Hevy import; not the open live workout) by at least 50% of the shorter of the two durations.
  *    `duplicate_of` = that workout's id.
  * 2. Same session from two Health sources. Two shown activities are duplicates when they have the same type family,

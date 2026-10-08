@@ -15,6 +15,43 @@ struct RecoverySummaryTests {
         let names = ["quads": "Quads", "chest": "Chest"]
         #expect(RecoverySummary.mostFatigued([m("chest", 80), m("quads", 50), m("lats", 95)], names: names) == ["Quads", "Chest"])
     }
+    /// The bands use the app's one ready line (90%, as the headline and the table's tick) and the 70% fatigued line.
+    @Test func bandsFollowTheReadyLine() {
+        #expect(RecoveryBand(pct: 100) == .ready)
+        #expect(RecoveryBand(pct: 90) == .ready)
+        #expect(RecoveryBand(pct: 89.9) == .recovering)
+        #expect(RecoveryBand(pct: 70) == .recovering)
+        #expect(RecoveryBand(pct: 69.9) == .fatigued)
+        #expect(RecoveryColor.label(for: 89) == "Recovering")
+        #expect(RecoveryBand.notReady == [.recovering, .fatigued])
+    }
+
+    @Test func filterKeepsTheChosenBandsInOrder() {
+        let all = [m("quads", 50), m("lats", 80), m("abs", 90), m("chest", 95)]
+        #expect(RecoverySummary.filter(all, bands: []).map(\.id) == ["quads", "lats", "abs", "chest"])
+        #expect(RecoverySummary.filter(all, bands: [.ready]).map(\.id) == ["abs", "chest"])
+        #expect(RecoverySummary.filter(all, bands: RecoveryBand.notReady).map(\.id) == ["quads", "lats"])
+        #expect(RecoverySummary.filter(all, bands: [.fatigued]).map(\.id) == ["quads"])
+    }
+
+    /// Body → Recovery's tiles: a tap shows only that band, a second tap shows every muscle again.
+    @Test func tappingABandShowsOnlyItAndTappingAgainClears() {
+        #expect(RecoverySummary.toggle([], .ready) == [.ready])
+        #expect(RecoverySummary.toggle([.ready], .ready) == [])
+        #expect(RecoverySummary.toggle([.ready], .fatigued) == [.fatigued])
+        // Opened from Today's "Not ready": a band's tap narrows it to that band.
+        #expect(RecoverySummary.toggle(RecoveryBand.notReady, .fatigued) == [.fatigued])
+    }
+
+    @Test func filteredListTitles() {
+        #expect(RecoverySummary.listTitle([]) == "Muscles")
+        #expect(RecoverySummary.listTitle([.ready]) == "Ready muscles")
+        #expect(RecoverySummary.listTitle([.fatigued]) == "Fatigued muscles")
+        #expect(RecoverySummary.listTitle(RecoveryBand.notReady) == "Not ready muscles")
+        #expect(RecoverySummary.emptyText([.recovering]) == "No recovering muscles.")
+        #expect(RecoverySummary.emptyText(RecoveryBand.notReady) == "Every muscle is ready.")
+    }
+
     @Test func weeklyAndReady() {
         #expect(RecoverySummary.weeklyText(m("triceps", 90, weekly: 1.5)) == "1.5 of 10–20 hard sets")
         #expect(RecoverySummary.readyText(nil, timeZone: sydney) == "Ready now")

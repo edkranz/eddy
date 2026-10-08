@@ -10,6 +10,8 @@ enum SetTable {
     /// The BW / + / − menu before an added or assisted load.
     static let loadMenu: CGFloat = 22
     static let rir: CGFloat = 30
+    /// The hold timer's start/stop key on a timed set.
+    static let timer: CGFloat = 36
     static let done: CGFloat = 44
     static let spacing: CGFloat = 6
 
@@ -36,6 +38,9 @@ struct SetTableHeader: View {
         if !typeSize.isAccessibilitySize { header }
     }
 
+    /// Timed sets carry the hold timer's key before Done.
+    private var showsTimer: Bool { HoldPlan.isTimed(tracking) }
+
     private var header: some View {
         HStack(spacing: SetTable.spacing) {
             Text("Set").frame(width: SetTable.set, alignment: .leading)
@@ -45,6 +50,7 @@ struct SetTableHeader: View {
                 Text(title).frame(width: SetTable.field)
             }
             if showRIR { Text("RIR").frame(width: SetTable.rir) }
+            if showsTimer { Text("Time").frame(width: SetTable.timer) }
             Text("Done").frame(width: SetTable.done)
         }
         .eddyText(.micro)
@@ -74,6 +80,9 @@ struct SetRowView: View {
     var showRIR = false
     /// The next set to do: the whole row is inverse (Grey Ledger §7.8).
     var isCurrent = false
+    /// Timed sets: the live workout's hold timer (its key starts or stops this set's hold).
+    var holdTimer: HoldTimerController?
+    var onStartHold: (() -> Void)?
     let onCompleted: () -> Void
     @Environment(\.eddyPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -98,6 +107,7 @@ struct SetRowView: View {
                     HStack(spacing: SetTable.spacing) {
                         typeMenu
                         previousText
+                        holdKey
                         doneButton
                     }
                     HStack(spacing: SetTable.spacing) {
@@ -111,6 +121,7 @@ struct SetRowView: View {
                     previousText
                     inputs
                     if showRIR { rirMenu }
+                    holdKey
                     doneButton
                 }
             }
@@ -285,10 +296,48 @@ struct SetRowView: View {
         return isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2
     }
 
+    /// This set's hold runs (or the hold is switching to it).
+    private var isHolding: Bool { holdTimer?.state.currentSetId == set.id }
+
+    /// Timed sets: ▶ starts the hold (`HoldTimerPanel` counts it down under the row), ■ stops it. Another set's
+    /// running hold leaves the key off; a ticked set has none.
+    @ViewBuilder
+    private var holdKey: some View {
+        if let holdTimer, HoldPlan.isTimed(tracking) {
+            Group {
+                if set.isCompleted && !isHolding {
+                    Color.clear
+                } else {
+                    // Switching sides to this set: ▶ starts it now.
+                    let switching = if case .switching = holdTimer.state.phase { isHolding } else { false }
+                    Button {
+                        if switching { holdTimer.startNext() } else if isHolding { holdTimer.stop() } else { onStartHold?() }
+                    } label: {
+                        Image(systemName: isHolding && !switching ? "stop.fill" : "play.fill")
+                            .font(.eddy(.caption))
+                            .frame(width: SetTable.timer, height: EddyLayout.minTap)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
+                    .disabled(!isHolding && holdTimer.isActive)
+                    .opacity(!isHolding && holdTimer.isActive ? 0.3 : 1)
+                    .accessibilityLabel(switching ? "Start the other side" : isHolding ? "Stop hold" : "Start hold")
+                    .accessibilityIdentifier("hold-\(idSuffix)")
+                }
+            }
+            .frame(width: SetTable.timer)
+        }
+    }
+
     /// The green checkbox (Grey Ledger §7.3): ticking logs the set with the sound and haptic; unticking is silent.
+    /// While the set's hold runs, the tick stops it (the hold logs the time so far and starts the rest); while the
+    /// hold switches sides to it, the tick is the set's own.
     private var doneButton: some View {
         EddyCheckbox(isOn: set.isCompleted, onInverse: isCurrent, label: "Set \(label)") {
-            if set.isCompleted {
+            if let holdTimer, holdTimer.setTicked(set.id) {
+                // The hold stopped and logged the time so far (switching sides to this set, the hold just went).
+            } else if set.isCompleted {
                 try? session.uncomplete(set)
             } else {
                 try? session.complete(set, fallback: previous)

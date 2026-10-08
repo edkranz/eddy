@@ -9,17 +9,29 @@ struct MuscleSelection: Identifiable, Equatable {
 /// Body → Recovery (spec §10, Grey Ledger §9): the counts as three tiles, the front and back map in the theme's
 /// recovery ramp on a card with its legend strip, and the recovery table card sorted from least recovered. Tap a
 /// muscle for details (the map's accessibility hint says how; a stale warning shows only when the data is old).
+/// The tiles filter: a tap shows only that band (the map colours and outlines just its muscles, the table lists
+/// them), a second tap shows every muscle again. Today's Ready and Not ready tiles open it filtered.
 struct RecoveryView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.eddyPalette) private var palette
     @Query(sort: \Muscle.id) private var muscles: [Muscle]
     @State private var selection: MuscleSelection?
+    /// The bands shown; empty shows every muscle.
+    @State private var bands: Set<RecoveryBand>
+
+    init(bands: Set<RecoveryBand> = []) {
+        _bands = State(initialValue: bands)
+    }
 
     var body: some View {
         let store = app.trainingState
         let states = store.musclesById
         let names = Dictionary(muscles.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let sorted = sortedStates(states)
+        let shown = RecoverySummary.filter(sorted, bands: bands)
+        // With a filter the map colours only the shown muscles (the rest go `muted`) and outlines them.
+        let recovery = bands.isEmpty ? store.recoveryById
+            : store.recoveryById.filter { id, _ in shown.contains { $0.id == id } }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 EddySummaryGrid(items: counts(sorted), columns: 3)
@@ -27,8 +39,9 @@ struct RecoveryView: View {
                     .padding(.bottom, EddyLayout.cardGap)
 
                 EddySection {
-                    DefaultBodyMap(muscles: muscles.map(MuscleMapping.init), recovery: store.recoveryById,
-                                   selected: selection?.ids ?? [], options: BodyMapOptions()) { ids in
+                    DefaultBodyMap(muscles: muscles.map(MuscleMapping.init), recovery: recovery,
+                                   selected: selection?.ids ?? (bands.isEmpty ? [] : shown.map(\.id)),
+                                   options: BodyMapOptions()) { ids in
                         selection = MuscleSelection(ids: ids)
                     }
                     .frame(maxWidth: .infinity)
@@ -42,9 +55,16 @@ struct RecoveryView: View {
                     }
                 }
 
-                EddySection("Muscles") {
+                EddySection(RecoverySummary.listTitle(bands), content: {
                     VStack(spacing: 0) {
-                        ForEach(Array(sorted.enumerated()), id: \.element.id) { index, s in
+                        if shown.isEmpty && !sorted.isEmpty {
+                            Text(RecoverySummary.emptyText(bands))
+                                .eddyText(.body)
+                                .foregroundStyle(.ink2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, EddyLayout.rowPad)
+                        }
+                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, s in
                             if index > 0 { EddyRule(.dotted) }
                             Button { selection = MuscleSelection(ids: [s.id]) } label: {
                                 RecoveryTableRow(name: names[s.id] ?? s.id, state: s)
@@ -52,7 +72,16 @@ struct RecoveryView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                }
+                }, trailing: {
+                    if !bands.isEmpty {
+                        Button("Show all") { bands = [] }
+                            .eddyText(.label)
+                            .foregroundStyle(.ink)
+                            .underline()
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("recoveryShowAll")
+                    }
+                })
             }
             .padding(.bottom, 24)
         }
@@ -68,17 +97,16 @@ struct RecoveryView: View {
         }
     }
 
-    /// Ready, Recovering and Fatigued with the ramp's stops (spec §3: high, mid, low).
+    /// Ready, Recovering and Fatigued with the ramp's stops (spec §3: high, mid, low), each a filter toggle.
     private func counts(_ states: [TrainingState.MuscleState]) -> [EddySummaryItem] {
-        let ready = states.filter { $0.recoveryPct >= 90 }.count
-        let recovering = states.filter { $0.recoveryPct >= 70 && $0.recoveryPct < 90 }.count
-        let fatigued = states.filter { $0.recoveryPct < 70 }.count
-        return [
-            EddySummaryItem(key: "Ready", value: "\(ready)", square: palette.recoveryHigh, identifier: "countReady"),
-            EddySummaryItem(key: "Recovering", value: "\(recovering)", square: palette.recoveryMid,
-                            identifier: "countRecovering"),
-            EddySummaryItem(key: "Fatigued", value: "\(fatigued)", square: palette.recoveryLow, identifier: "countFatigued"),
-        ]
+        let squares: [RecoveryBand: Color] = [.ready: palette.recoveryHigh, .recovering: palette.recoveryMid,
+                                              .fatigued: palette.recoveryLow]
+        return RecoveryBand.allCases.map { band in
+            EddySummaryItem(key: band.title, value: "\(RecoverySummary.filter(states, bands: [band]).count)",
+                            square: squares[band], identifier: "count\(band.title)", isSelected: bands.contains(band)) {
+                withAnimation(.easeOut(duration: 0.15)) { bands = RecoverySummary.toggle(bands, band) }
+            }
+        }
     }
 
     /// The ramp itself as a strip of 20 cells (every 5%) with its three bands named underneath.

@@ -1,16 +1,64 @@
 import Foundation
 
+/// Recovery's three bands (spec §3, the ramp's high, mid and low stops): Ready from the engine's ready line (90%, the
+/// recovery table's tick), Recovering from 70%, Fatigued below.
+enum RecoveryBand: String, CaseIterable, Sendable {
+    case ready, recovering, fatigued
+
+    static let readyPct = 90.0
+    static let recoveringPct = 70.0
+    /// Today's "Not ready": everything under the ready line.
+    static let notReady: Set<RecoveryBand> = [.recovering, .fatigued]
+
+    init(pct: Double) {
+        self = pct >= Self.readyPct ? .ready : pct >= Self.recoveringPct ? .recovering : .fatigued
+    }
+
+    var title: String {
+        switch self {
+        case .ready: "Ready"
+        case .recovering: "Recovering"
+        case .fatigued: "Fatigued"
+        }
+    }
+}
+
 enum RecoverySummary {
     /// "14 of 22 ready" (ready = ≥ 90%), or "No recovery data yet".
     static func headline(_ muscles: [TrainingState.MuscleState]) -> String {
         guard !muscles.isEmpty else { return "No recovery data yet" }
-        let ready = muscles.filter { $0.recoveryPct >= 90 }.count
+        let ready = filter(muscles, bands: [.ready]).count
         return "\(ready) of \(muscles.count) ready"
+    }
+
+    /// The muscles in `bands`, in their order; every muscle when `bands` is empty (no filter).
+    static func filter(_ muscles: [TrainingState.MuscleState], bands: Set<RecoveryBand>) -> [TrainingState.MuscleState] {
+        bands.isEmpty ? muscles : muscles.filter { bands.contains(RecoveryBand(pct: $0.recoveryPct)) }
+    }
+
+    /// A tap on a band's tile: only that band, or no filter when it was the only one shown.
+    static func toggle(_ bands: Set<RecoveryBand>, _ band: RecoveryBand) -> Set<RecoveryBand> {
+        bands == [band] ? [] : [band]
+    }
+
+    /// The recovery table's title: "Muscles", "Ready muscles", "Not ready muscles" (Today's not-ready tile).
+    static func listTitle(_ bands: Set<RecoveryBand>) -> String {
+        switch bands {
+        case []: "Muscles"
+        case RecoveryBand.notReady: "Not ready muscles"
+        default: RecoveryBand.allCases.filter(bands.contains).map(\.title).joined(separator: " and ") + " muscles"
+        }
+    }
+
+    /// The table when no muscle is in `bands`: "No fatigued muscles.", "Every muscle is ready.".
+    static func emptyText(_ bands: Set<RecoveryBand>) -> String {
+        if bands == RecoveryBand.notReady { return "Every muscle is ready." }
+        return "No " + listTitle(bands).lowercased() + "."
     }
 
     /// Up to `limit` muscle names below 90%, least recovered first.
     static func mostFatigued(_ muscles: [TrainingState.MuscleState], names: [String: String], limit: Int = 3) -> [String] {
-        muscles.filter { $0.recoveryPct < 90 }
+        filter(muscles, bands: RecoveryBand.notReady)
             .sorted { $0.recoveryPct < $1.recoveryPct || ($0.recoveryPct == $1.recoveryPct && $0.id < $1.id) }
             .prefix(limit)
             .map { names[$0.id] ?? $0.id }

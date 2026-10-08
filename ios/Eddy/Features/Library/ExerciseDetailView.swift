@@ -68,7 +68,9 @@ struct ExerciseDetailView: View {
                     .eddyBarKeys()
             }
         }
-        .sheet(isPresented: $editing) { ExerciseEditorView(exercise: exercise, initialName: "") { _ in } }
+        .sheet(isPresented: $editing) {
+            ExerciseEditorView(exercise: exercise, initialName: "") { _ in }.presentationBackground(.paper)
+        }
         .task(id: exercise.id) {
             progress = try? ExerciseProgressLoader.load(exerciseId: exercise.id, store: HistoryStore(context: context))
         }
@@ -99,7 +101,7 @@ struct ExercisePageSheet: View {
         NavigationStack {
             ExercisePageView(exerciseId: exerciseId)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }.eddyBarKeys()
+                    EddyConfirmItem("Done") { dismiss() }
                 }
         }
     }

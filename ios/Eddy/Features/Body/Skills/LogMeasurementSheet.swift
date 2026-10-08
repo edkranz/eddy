@@ -61,11 +61,8 @@ struct LogMeasurementSheet: View {
             .eddyForm()
             .navigationTitle("Log measurement")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(parsedValue == nil || selected == nil)
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: parsedValue != nil && selected != nil) { save() }
             }
             .onAppear {
                 if metric.isEmpty { metric = currentStep?.criterion?.metric ?? options.first?.metric ?? "" }

@@ -54,6 +54,17 @@ import Testing
         #expect(WorkoutSession(workout: s.workout, context: s.context).skippedSetIds == [bench[1].id])
     }
 
+    /// Review: the "Rest over" alert scheduled ahead of a running hold named the held set itself (still unticked), not
+    /// the set after it.
+    @Test func setsAssumedDoneMoveTheCursorPastThem() throws {
+        let s = try session()
+        let bench = s.sets(for: s.exercises[0])
+        let state = WorkoutActivityState.make(session: s, timer: .idle, now: t0, formatter: UnitFormatter(system: .metric),
+                                              restAdjustS: 15, assumingDone: [bench[0].id])
+        #expect(state.setLabel == "Set 1/2")
+        #expect(state.completedSets == 0)
+    }
+
     @Test func perSideSetsSayTheSide() throws {
         let s = try session()
         let split = s.sets(for: s.exercises[2])
@@ -138,4 +149,41 @@ import Testing
         #expect(size < 2048, "content state is \(size) bytes")
         #expect(state.previous == nil || state.previous!.hasPrefix("Last: "))
     }
+
+    @Test func aRunningHoldShowsItsSetAndItsCountdown() throws {
+        let s = try session()
+        let row = s.sets(for: s.exercises[1])[0]
+        var hold = HoldTimerState.idle
+        hold.start([HoldSegment(setId: row.id, side: nil, targetSeconds: 30)], now: t0)
+        var rest = RestTimerState.idle
+        rest.start(seconds: 90, now: t0)
+        let state = WorkoutActivityState.make(session: s, timer: rest, hold: hold, now: t0.addingTimeInterval(5),
+                                              formatter: UnitFormatter(system: .metric), restAdjustS: 15)
+        #expect(state.phase == .holding)
+        #expect(state.exerciseName == "Barbell Row")
+        #expect(state.setLabel == "Set 1/1")
+        #expect(state.holdSetId == row.id.wireString)
+        #expect(state.holdStartedAt == t0)
+        #expect(state.holdEndsAt == t0.addingTimeInterval(30))
+        #expect(state.restEndsAt == nil)
+    }
+
+    @Test func switchingSidesNamesTheOtherSide() throws {
+        let s = try session()
+        let split = s.sets(for: s.exercises[2])
+        var hold = HoldTimerState.idle
+        hold.start([HoldSegment(setId: split[0].id, side: .left, targetSeconds: 30),
+                    HoldSegment(setId: split[1].id, side: .right, targetSeconds: 30)], now: t0)
+        _ = hold.advance(to: t0.addingTimeInterval(30))
+        let state = WorkoutActivityState.make(session: s, timer: .idle, hold: hold, now: t0.addingTimeInterval(31),
+                                              formatter: UnitFormatter(system: .metric), restAdjustS: 15)
+        #expect(state.phase == .switchingSides)
+        #expect(state.setLabel == "Set 1/1 · Right")
+        #expect(state.holdSetId == split[1].id.wireString)
+        #expect(state.holdEndsAt == t0.addingTimeInterval(30 + HoldTimerState.switchSeconds))
+        #expect(state.holdNextEndsAt == t0.addingTimeInterval(60 + HoldTimerState.switchSeconds))
+        // Stale only once the right side is over (the widget counts it down itself).
+        #expect(WorkoutActivityController.content(state).staleDate == state.holdNextEndsAt)
+    }
+
 }

@@ -54,7 +54,7 @@ final class SoundEffects {
     /// True from a play until the session is released.
     private(set) var holdsSession = false
     private var releaseTask: Task<Void, Never>?
-    /// Releases the shared session if no one else switched it to another category (the guided player's voice cues).
+    /// Releases the shared session if no one else switched it to another category.
     private let releaseSession: @MainActor () -> Void
     /// Sessions released (tests).
     private(set) var releases = 0
@@ -110,9 +110,9 @@ final class SoundEffects {
         releaseSession()
     }
 
-    /// Deactivates the shared session only while it is still the sounds' `.ambient` one: a guided routine's voice cues
-    /// switch it to `.playback` and manage it themselves (`GuidedCueSpeaker`). `.ambient` never interrupted other
-    /// apps' audio, so there is no one to notify.
+    /// Deactivates the shared session only while it is still the sounds' `.ambient` one: a feature that switches it to
+    /// another category manages it itself. `.ambient` never interrupted other apps' audio, so there is no one to
+    /// notify.
     static func releaseAmbientSession() {
         let session = AVAudioSession.sharedInstance()
         guard session.category == .ambient else { return }
@@ -132,9 +132,8 @@ final class SoundEffects {
         return player
     }
 
-    /// Set before each play, not once: another feature (the guided player's voice cues) may have switched the shared
-    /// session to `.playback` with ducking, and playing under that would duck the user's music until something
-    /// deactivates the session. `AVAudioPlayer.play()` activates the session itself.
+    /// Set before each play, not once: another feature may have switched the shared session to `.playback` with
+    /// ducking, and playing under that would duck the user's music until something deactivates the session. `AVAudioPlayer.play()` activates the session itself.
     private func useAmbientSession() {
         let session = AVAudioSession.sharedInstance()
         guard session.category != .ambient else { return }

@@ -129,7 +129,7 @@ export function describeWorkout(exercises: readonly SummaryExercise[], imperial:
   return lines.length > 0 ? `${lines.join('\n')}\n\n${footer}` : footer;
 }
 
-/** Strava's sport type: "Workout" for an all-stretch/mobility session (guided mobility), else "WeightTraining". */
+/** Strava's sport type: "Workout" for an all-stretch/mobility session (a mobility routine), else "WeightTraining". */
 export function sportType(exercises: readonly SummaryExercise[]): string {
   const worked = exercises.filter((e) => workingSets(e.sets).length > 0);
   return worked.length > 0 && worked.every((e) => isStretchExercise(e)) ? 'Workout' : 'WeightTraining';

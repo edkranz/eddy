@@ -41,11 +41,8 @@ struct AddMeasurementSheet: View {
             .navigationTitle("Add measurement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(MeasureUnits.parse(text) == nil)
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: MeasureUnits.parse(text) != nil) { save() }
             }
         }
     }

@@ -93,14 +93,15 @@ struct TrainView: View {
                     }
                     .eddyBarKeys()
                 }
-                ToolbarItem(placement: .topBarTrailing) { SettingsToolbarButton() }
-                    .eddyBarKeys()
             }
+            .settingsToolbar()
             .sheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
+                    .presentationBackground(.paper)
             }
             .sheet(isPresented: $addingGTG) {
                 NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
+                    .presentationBackground(.paper)
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
                    isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {
@@ -187,28 +188,15 @@ struct RoutineDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
     @State private var editing = false
-    @State private var guidedSession: GuidedSession?
-    @State private var guidedError: String?
 
     var body: some View {
         let routine = try? Routine.find(id: routineId, in: context)
-        let lookup = GuidedExerciseLookup(context: context)
         List {
             if let routine {
                 EddyListSection {
-                    // M7: a guided routine starts in the follow-along player; any routine with a timed item can be
-                    // followed along (only its timed parts play).
                     VStack(alignment: .leading, spacing: 6) {
-                        if GuidedEntryPolicy.startsGuided(routine.doc, lookup: lookup.info(for:)) {
-                            EddyButton("Start guided") { startGuided(routine) }
-                            EddyButton("Log manually", kind: .secondary) { app.startWorkout(routine: routine) }
-                        } else {
-                            EddyButton("Start routine") { app.startWorkout(routine: routine) }
-                                .accessibilityIdentifier("startRoutine")
-                            if GuidedEntryPolicy.showsFollowAlong(routine.doc, lookup: lookup.info(for:)) {
-                                EddyButton("Follow along", kind: .secondary) { startGuided(routine) }
-                            }
-                        }
+                        EddyButton("Start routine") { app.startWorkout(routine: routine) }
+                            .accessibilityIdentifier("startRoutine")
                         if let notes = routine.notes { Text(notes).eddyText(.body).foregroundStyle(.ink2) }
                     }
                     .padding(.vertical, 6)
@@ -233,13 +221,6 @@ struct RoutineDetailView: View {
                 .eddyBarKeys()
         }
         .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }
-        .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
-        .guidedStartAlert($guidedError)
-    }
-
-    private func startGuided(_ routine: Routine) {
-        let session = GuidedSession(name: routine.name, doc: routine.doc, routineId: routine.id, plannedWorkoutId: nil)
-        do { guidedSession = try app.beginGuided(session) } catch { guidedError = error.localizedDescription }
     }
 
     /// "3 × 8–12 @2 · rest 2:00" ("@2" only when effort is logged)

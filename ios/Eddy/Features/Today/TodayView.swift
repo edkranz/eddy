@@ -12,7 +12,6 @@ struct TodayView: View {
     @Query(filter: #Predicate<Workout> { $0.deletedAt == nil && $0.plannedWorkoutId != nil }) private var linkedWorkouts: [Workout]
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
-    @State private var guidedSession: GuidedSession?
     @State private var timeTarget: PlannedWorkout?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
@@ -27,7 +26,7 @@ struct TodayView: View {
         !GTGStats.dueToday(gtgPrograms.map { $0.snapshot(exerciseName: $0.exerciseId) }, now: .now, timeZone: app.timeZone).isEmpty
     }
 
-    /// M7: suggest a bundled guided routine when a flexibility-goal muscle is under 10 stretch minutes this week.
+    /// M7: suggest a bundled mobility routine when a flexibility-goal muscle is under 10 stretch minutes this week.
     private var mobilitySuggestion: MobilitySuggestion? {
         guard mobilityDismissedOn != today else { return nil }
         var minutes: [String: Double] = [:]
@@ -173,7 +172,6 @@ struct TodayView: View {
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
-            .fullScreenCover(item: $guidedSession) { GuidedPlayerScreen(session: $0) }
             .sheet(item: $timeTarget) { plan in
                 PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
                     .presentationBackground(.paper)
@@ -195,7 +193,8 @@ struct TodayView: View {
                     .foregroundStyle(.ink2)
                 Spacer()
                 SettingsToolbarButton()
-                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                    // Flush right, where the other tabs' top bars put it (`settingsToolbar`).
+                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap, alignment: .trailing)
                     .contentShape(Rectangle())
             }
             Text("Today")
@@ -217,20 +216,15 @@ struct TodayView: View {
         .contentShape(Rectangle())
     }
 
-    /// M7: a plan whose doc is `guided: true` (and has timed items) opens the follow-along player; others start live.
     private func start(_ plan: PlannedWorkout) throws {
-        if plan.statusValue == .planned, let doc = plan.templateDoc,
-           GuidedEntryPolicy.startsGuided(doc, lookup: GuidedExerciseLookup(context: context).info(for:)) {
-            guidedSession = try app.beginGuided(GuidedSession(name: plan.name, doc: doc, routineId: nil, plannedWorkoutId: plan.id))
-            return
-        }
         try actions.start(plan)
     }
 
+    /// The suggested routine starts as a live workout (its holds use the hold timer).
     private func startSuggested(_ suggestion: MobilitySuggestion) {
         guard let template = RoutineTemplateCatalog.bundled.first(where: { $0.id == suggestion.templateId }) else { return }
         do {
-            guidedSession = try app.beginGuided(GuidedSession(name: template.name, doc: template.doc, routineId: nil, plannedWorkoutId: nil))
+            try app.startWorkout(template: template.doc, name: template.name)
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -87,15 +87,11 @@ struct SupersetPickerSheet: View {
             .navigationTitle("Superset")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        onDone(selected)
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("supersetDone")
-                    .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem("Done", identifier: "supersetDone") {
+                    onDone(selected)
+                    dismiss()
+                }
             }
         }
         .presentationDetents([.medium, .large])

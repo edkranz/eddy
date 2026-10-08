@@ -94,7 +94,7 @@ final class FakeGTGCenter: NotificationCenterClient {
         sydneySettings(context)
         try context.save()
         let center = FakeGTGCenter()
-        center.pending = [request("eddy.rest-timer")] + (0..<9).map { request("eddy.guided.\($0)") } + [request("gtg.1")]
+        center.pending = [request("eddy.rest-timer")] + (0..<2).map { request("eddy.hold-timer.\($0)") } + (0..<7).map { request("eddy.pr.\($0)") } + [request("gtg.1")]
         let service = GTGNotificationService(container: context.container, center: center)
 
         await service.reschedule(now: GTGTestSupport.utc("2026-10-01T19:00:00Z"))
@@ -103,7 +103,7 @@ final class FakeGTGCenter: NotificationCenterClient {
         #expect(!center.gtgIDs.contains("gtg.1"))
         #expect(center.pending.count <= NotificationScheduler.maxPendingTotal)
         #expect(center.pending.contains { $0.identifier == "eddy.rest-timer" })
-        #expect(center.pending.filter { $0.identifier.hasPrefix("eddy.guided.") }.count == 9)
+        #expect(center.pending.filter { $0.identifier.hasPrefix("eddy.hold-timer.") }.count == 2)
     }
 
     @Test func nothingIsScheduledWithoutPermission() async throws {
@@ -116,49 +116,14 @@ final class FakeGTGCenter: NotificationCenterClient {
         #expect(center.gtgIDs.isEmpty)
     }
 
-    @Test func aGuidedSessionSuppressesTheRestOfTheDayLikeAWorkout() async throws {
-        let context = try GTGTestSupport.container().mainContext
-        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
-                                  weekdays: [1, 2, 3, 4, 5, 6, 7]))
-        sydneySettings(context)
-        try context.save()
-        let center = FakeGTGCenter()
-        let service = GTGNotificationService(container: context.container, center: center)
-        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // Fri 10:30 local
-        service.guidedSessionStartedAt = now
-        await service.reschedule(now: now)
-        let fireDates = center.pending.map(\.identifier).filter { $0.hasPrefix("gtg.") }
-            .compactMap { Double($0.dropFirst(4)) }.map { Date(timeIntervalSince1970: $0) }
-        // Fri 11:00–17:00 are gone; the next prompt is Sat 09:00 AEST. Sat 9 + Sun 9 + Mon 09–11 AEDT 3.
-        #expect(fireDates.min() == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
-        #expect(center.gtgIDs.count == 21)
-        service.guidedSessionStartedAt = nil
-        await service.reschedule(now: now)
-        #expect(center.gtgIDs.contains(GTGNotificationContent.identifier(for: GTGTestSupport.utc("2026-10-02T01:00:00Z"))))
-    }
-
-    /// Finding: the countdowns (Today card, GTG screens, Live Activity) ignored a guided session that had logged
-    /// nothing yet (its workout row starts with the first hold), so they showed a prompt that would not fire.
-    @Test func theNextPromptFollowsAGuidedSessionToo() throws {
-        let context = try GTGTestSupport.container().mainContext
-        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
-                                  weekdays: [1, 2, 3, 4, 5, 6, 7]))
-        sydneySettings(context)
-        try context.save()
-        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // Fri 10:30 local
-        #expect(try GTGScheduleInput.load(from: context, now: now).nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
-        let guided = try GTGScheduleInput.load(from: context, now: now, guidedSessionStartedAt: now)
-        #expect(guided.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))   // Sat 09:00, as scheduled
-    }
-
     @Test func removeAllClearsPendingAndDeliveredGTGOnly() async throws {
         let context = try GTGTestSupport.container().mainContext
         let center = FakeGTGCenter()
         center.pending = [request("gtg.1"), request("gtgretry.x"), request("eddy.rest-timer")]
-        center.delivered = ["gtg.0", "gtgretry.y", "eddy.guided.0"]
+        center.delivered = ["gtg.0", "gtgretry.y", "eddy.hold-timer.0"]
         await GTGNotificationService(container: context.container, center: center).removeAll()
         #expect(center.pending.map(\.identifier) == ["eddy.rest-timer"])
-        #expect(center.delivered == ["eddy.guided.0"])
+        #expect(center.delivered == ["eddy.hold-timer.0"])
     }
 
     @Test func registerCategoryKeepsOtherCategories() async throws {

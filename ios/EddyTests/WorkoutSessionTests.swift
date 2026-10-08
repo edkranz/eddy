@@ -55,7 +55,8 @@ struct WorkoutSessionTests {
         #expect(exercises.map(\.exerciseId) == ["bench", "split-squat"])
         #expect(exercises[0].superset == "A")
         #expect(exercises[0].restS == 90)
-        #expect(exercises[1].restS == 120)
+        #expect(exercises[1].restS == nil)   // no rest of its own: the workout's default applies
+        #expect(session.restSeconds(after: exercises[1], defaultRestS: 120) == 120)
         #expect(exercises[0].notes == "pause")
         let bench = session.sets(for: exercises[0])
         #expect(bench.map(\.setType) == [.warmup, .normal])
@@ -109,6 +110,38 @@ struct WorkoutSessionTests {
         #expect(set.reps == 6)
         try session.uncomplete(set)
         #expect(!set.isCompleted)
+    }
+
+    /// Rest: the item's own, else the routine's default (`rest_s` on the doc), else Settings. The workout's "Rest"
+    /// changes the default for every exercise without a rest of its own, and survives a relaunch.
+    @Test func restResolvesItemThenRoutineDefaultThenSettings() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(restS: 45, blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", restS: 150, sets: [TemplateSet(repsMin: 5)]),
+            TemplateItem(exerciseId: "pullups", sets: [TemplateSet(repsMin: 5)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Pull", defaultRestS: 120, in: context, clock: clock)
+        let (bench, pullups) = (session.exercises[0], session.exercises[1])
+        #expect(session.workoutRestS == 45)
+        #expect(session.restSeconds(after: bench, defaultRestS: 120) == 150)
+        #expect(session.restSeconds(after: pullups, defaultRestS: 120) == 45)
+
+        try session.setWorkoutRest(60)
+        #expect(session.restSeconds(after: pullups, defaultRestS: 120) == 60)
+        #expect(session.restSeconds(after: bench, defaultRestS: 120) == 150)   // its own rest stays
+        #expect(WorkoutSession(workout: session.workout, context: context).workoutRestS == 60)
+
+        try session.setRest(nil, for: bench)   // the exercise's menu: "Workout default"
+        #expect(session.restSeconds(after: bench, defaultRestS: 120) == 60)
+        try session.setWorkoutRest(0)          // Off for the whole workout
+        #expect(session.restSeconds(after: bench, defaultRestS: 120) == nil)
+
+        let plain = try WorkoutSession.start(template: TemplateDoc(blocks: doc.blocks), name: "Pull", defaultRestS: 120,
+                                             in: context, clock: clock)
+        #expect(plain.workoutRestS == nil)
+        #expect(plain.restSeconds(after: plain.exercises[1], defaultRestS: 120) == 120)
+        try session.discard()
+        #expect(WorkoutSession(workout: session.workout, context: context).workoutRestS == nil)   // forgotten
     }
 
     @Test func removeReorderSwapAndSuperset() throws {

@@ -88,7 +88,7 @@ struct LiveActivityLayoutTests {
                                          repsToday: 20, targetSets: 9)
             },
             nextPromptAt: Date.now.addingTimeInterval(2_700), heldUntil: nil, holdReason: nil,
-            finishedSummary: finished ? "Today: 9 sets · 45 reps" : nil)
+            finishedSummary: finished ? "No more prompts today · 4 sets · 20 reps" : nil)
         return GTGDayActivityNow.make(state, isStale: false)
     }
 

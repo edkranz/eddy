@@ -89,14 +89,8 @@ struct GTGProgramEditorView: View {
         // Save asks for permission and closes this screen: the explanation waits until it is gone.
         .notificationPrimer(presents: false)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: save).disabled(draft.validationMessage != nil)
-                    .eddyBarKey(.primary)
-            }.eddyBarKeys()
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
-                    .eddyBarKey()
-            }.eddyBarKeys()
+            EddyCancelItem { dismiss() }
+            EddyConfirmItem(isEnabled: draft.validationMessage == nil, action: save)
         }
     }
 

@@ -19,6 +19,48 @@ final class BodyMapUITests: XCTestCase {
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 
+    /// The Ready, Recovering and Fatigued tiles filter the map and the table: a tap selects one, a second clears it.
+    func testRecoveryBandTilesToggleTheFilter() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-body"].waitForExistence(timeout: 10))
+        app.buttons["tab-body"].tap()
+        let fatigued = app.buttons["countFatigued"]
+        XCTAssertTrue(fatigued.waitForExistence(timeout: 5))
+        XCTAssertFalse(fatigued.isSelected)
+        XCTAssertFalse(app.buttons["recoveryShowAll"].exists)
+
+        fatigued.tap()
+        XCTAssertTrue(fatigued.isSelected)
+        XCTAssertTrue(app.buttons["recoveryShowAll"].waitForExistence(timeout: 3))
+        app.buttons["countReady"].tap()
+        XCTAssertTrue(app.buttons["countReady"].isSelected)
+        XCTAssertFalse(fatigued.isSelected)
+        app.buttons["countReady"].tap()
+        XCTAssertFalse(app.buttons["countReady"].isSelected)
+        XCTAssertFalse(app.buttons["recoveryShowAll"].exists)
+    }
+
+    /// Today's Ready and Not ready tiles open Recovery filtered to those muscles.
+    func testTodayReadinessTilesOpenTheFilteredList() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        let notReady = app.buttons["summaryNotReady"]
+        XCTAssertTrue(notReady.waitForExistence(timeout: 10))
+        notReady.tap()
+        XCTAssertTrue(app.buttons["countRecovering"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["countRecovering"].isSelected)
+        XCTAssertTrue(app.buttons["countFatigued"].isSelected)
+        XCTAssertFalse(app.buttons["countReady"].isSelected)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["summaryReady"].waitForExistence(timeout: 5))
+        app.buttons["summaryReady"].tap()
+        XCTAssertTrue(app.buttons["countReady"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["countReady"].isSelected)
+    }
+
     func testPinchPanAndResetStayInsideTheMap() {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]

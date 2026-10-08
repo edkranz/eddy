@@ -38,24 +38,23 @@ final class GTGDayActivityController {
 
     static func state(input: GTGScheduleInput, now: Date) -> GTGDayAttributes.ContentState {
         let holds = input.holds(now: now)
-        // Today's programs first (the ones the Today card shows), so the 3 slots go to programs that prompt today.
-        let due = Set(GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone).map(\.id))
-        let ordered = input.programs.filter { due.contains($0.id) } + input.programs.filter { !due.contains($0.id) }
-        let programs = ordered.prefix(maxPrograms).map { program in
+        // The programs the Today card shows: one that does not run today, or is paused for the rest of it, has no counter.
+        let duePrograms = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)
+        let due = Set(duePrograms.map(\.id))
+        let programs = duePrograms.prefix(maxPrograms).map { program in
             let today = GTGStats.today(input.recentSets, programId: program.id, now: now, timeZone: input.timeZone)
             let target = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             return GTGDayAttributes.Program(id: program.id.wireString, name: program.exerciseName, repsPerSet: program.repsPerSet,
                                             setsToday: today.sets, repsToday: today.reps,
                                             targetSets: target > 0 ? target : nil)
         }
-        // The programs the Today card shows: one paused for the rest of the day neither counts down nor holds the day open.
         let today = input.today(now: now, programIds: due)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: input.timeZone)
         var state = GTGDayAttributes.ContentState(
             programs: Array(programs), nextPromptAt: today.nextPrompt, heldUntil: current?.interval.end,
             holdReason: current.map { "\($0.planName) at \($0.startsAt.formatted(style))" }, finishedSummary: nil)
-        if today.isDone { state.finish() }
+        if today.isDone { state.finish(targetMet: today.targetMet) }
         return state
     }
 
@@ -64,15 +63,18 @@ final class GTGDayActivityController {
     func refresh(input: GTGScheduleInput, now: Date, canStart: Bool, allowed: Bool) {
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
         // A rest day with `pause_on_rest_days` on has no GTG day activity (rest-and-run spec §5).
-        guard allowed, !input.programs.isEmpty, !input.pausesForRest(on: today),
-              let window = Self.window(programs: input.programs, now: now, timeZone: input.timeZone)
+        // Only today's programs (`GTGStats.dueToday`) open the day: none due, no activity.
+        let due = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)
+        guard allowed, !due.isEmpty, !input.pausesForRest(on: today),
+              let window = Self.window(programs: due, now: now, timeZone: input.timeZone)
         else { endAll(); return }
         forgetIfNotLive()
         if activityId != nil, date != today { endAll() }
         var state = Self.state(input: input, now: now)
         if now >= window.end {
             guard let id = activityId else { return }
-            state.finish()
+            // Normally finished already (no prompt left): only a day with no program due today gets here unfinished.
+            if state.finishedSummary == nil { state.finish(targetMet: false) }
             activityId = nil
             date = nil
             lastSent = nil
@@ -145,11 +147,14 @@ final class GTGDayActivityController {
 }
 
 extension GTGDayAttributes.ContentState {
-    /// The day is over (its windows closed) or today's GTG is done: "Today: 9 sets · 45 reps", no countdown or hold.
-    mutating func finish() {
+    /// The day is over (its windows closed) or today's GTG is done, no countdown or hold: "Done for today · 9 sets ·
+    /// 45 reps" with every target in (`targetMet`), else "No more prompts today · 3 sets · 15 reps" (as the Today card).
+    mutating func finish(targetMet: Bool) {
         let sets = programs.reduce(0) { $0 + $1.setsToday }
         let reps = programs.reduce(0) { $0 + $1.repsToday }
-        finishedSummary = "Today: \(sets) \(sets == 1 ? "set" : "sets") · \(reps) reps"
+        let lead = targetMet ? "Done for today" : "No more prompts today"
+        finishedSummary = "\(lead) · \(sets) \(sets == 1 ? "set" : "sets") · \(reps) reps"
+        self.targetMet = targetMet
         nextPromptAt = nil
         heldUntil = nil
         holdReason = nil

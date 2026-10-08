@@ -102,9 +102,5 @@ struct AppSettingsSnapshotTests {
         try app.context.save()
         #expect(app.gtgScheduleInput()?.recentSets.count == 1)
         #expect(app.gtgInputLoads - start == 2)
-
-        app.gtg.guidedSessionStartedAt = .now
-        #expect(app.gtgScheduleInput()?.activeWorkoutStartedAt != nil)
-        #expect(app.gtgInputLoads - start == 3)
     }
 }

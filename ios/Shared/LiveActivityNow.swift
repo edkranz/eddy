@@ -9,11 +9,14 @@ import Foundation
 /// | Resting | REST · countdown · Next: Pull-up · Set 3/4 · … | end the rest now (`SkipIntent`, no set) | +N s · Pause |
 /// | Rest paused | REST PAUSED · remaining · Next: … | end the rest now | Resume |
 /// | Rest over (stale) | GO · SET 3/4 · Pull-up · … | log the set as prescribed | Skip set |
+/// | Holding | HOLD · SET 1/2 · LEFT · countdown (or count-up) · Plank | stop the hold, logging the time so far | none |
+/// | Switching sides | SWITCH SIDES · SET 1/2 · RIGHT · the right side's countdown (still until the switch ends) | end the hold (the other side is dropped) | none |
+/// | Hold over (stale) | TIME · SET 1/2 · LEFT · Plank | wake the app, which logs it | none |
 /// | Every set ticked | ALL SETS DONE · Finish in Eddy | none | none |
 /// | Finished | DONE · Workout done · 52 min · 18 sets | none (a static check) | none |
 struct WorkoutActivityNow: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
-        case set, rest, restPaused, go, allDone, finished
+        case set, rest, restPaused, go, allDone, finished, hold, switchSides, holdOver
     }
 
     enum Tick: Equatable, Sendable {
@@ -21,6 +24,9 @@ struct WorkoutActivityNow: Equatable, Sendable {
         case completeSet(setId: String)
         /// The rest is over early: go to the next set (`SkipIntent` without a set).
         case endRest
+        /// Stop the hold on this set (`StopHoldIntent`): the time so far is logged. `switching`: tapped while switching
+        /// sides, so it never stops the side that may have started since.
+        case stopHold(setId: String, switching: Bool)
     }
 
     enum Secondary: Equatable, Sendable {
@@ -43,6 +49,10 @@ struct WorkoutActivityNow: Equatable, Sendable {
     var restEndsAt: Date?
     /// The frozen remaining time (`.restPaused`).
     var restRemainingS: Int?
+    /// `.hold`: the side's start and end (nil: counting up). `.switchSides`: the next side's start (the switch's end)
+    /// and end, so the clock stands at its full time until the switch ends and then counts down by itself.
+    var holdStartedAt: Date? = nil
+    var holdEndsAt: Date? = nil
     /// Dynamic Island compact text: "3/4", "W1/2", "3/4 L".
     var compact: String
     var tick: Tick?
@@ -53,6 +63,7 @@ struct WorkoutActivityNow: Equatable, Sendable {
         switch tick {
         case .completeSet?: "Done set"
         case .endRest?: "End rest"
+        case .stopHold?: "Stop hold"
         case nil: ""
         }
     }
@@ -62,6 +73,26 @@ struct WorkoutActivityNow: Equatable, Sendable {
             ? nil
             : "Next: " + [state.exerciseName, state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
         switch state.phase {
+        case .holding, .switchingSides:
+            let switching = state.phase == .switchingSides
+            let tick = Tick.stopHold(setId: state.holdSetId ?? "", switching: switching)
+            let label = state.setLabel.uppercased()
+            if isStale {
+                return WorkoutActivityNow(kind: .holdOver, eyebrow: "TIME · " + label, title: state.exerciseName,
+                                          detail: state.target, footnote: nil, restEndsAt: nil, restRemainingS: nil,
+                                          compact: compactLabel(state.setLabel), tick: tick, secondary: [])
+            }
+            // The lock screen shows the clock in place of the title: the detail names the exercise.
+            let detail = [state.exerciseName, state.target].compactMap { $0 }.joined(separator: " · ")
+            if switching {
+                return WorkoutActivityNow(kind: .switchSides, eyebrow: "SWITCH SIDES · " + label, title: state.exerciseName,
+                                          detail: detail, footnote: nil, restEndsAt: nil, restRemainingS: nil,
+                                          holdStartedAt: state.holdEndsAt, holdEndsAt: state.holdNextEndsAt, compact: "",
+                                          tick: tick, secondary: [])
+            }
+            return WorkoutActivityNow(kind: .hold, eyebrow: "HOLD · " + label, title: state.exerciseName, detail: detail,
+                                      footnote: nil, restEndsAt: nil, restRemainingS: nil, holdStartedAt: state.holdStartedAt,
+                                      holdEndsAt: state.holdEndsAt, compact: "", tick: tick, secondary: [])
         case .finished:
             return WorkoutActivityNow(kind: .finished, eyebrow: "DONE", title: "Workout done", detail: state.summary,
                                       footnote: nil, restEndsAt: nil, restRemainingS: nil, compact: "Done", tick: nil,
@@ -123,7 +154,10 @@ struct GTGDayActivityNow: Equatable, Sendable {
         /// The next prompt time has passed and the app has not updated the activity since.
         case due
         case held(until: Date, reason: String?)
+        /// Every target in: "Done for today · 9 sets · 45 reps".
         case finished(String)
+        /// Over short of the target: "No more prompts today · 3 sets · 15 reps".
+        case outOfPrompts(String)
         case none
     }
 
@@ -143,7 +177,8 @@ struct GTGDayActivityNow: Equatable, Sendable {
             Row(id: program.id, name: program.name, progress: progress(program), tickLabel: "+\(program.repsPerSet)")
         }
         if let summary = state.finishedSummary {
-            return GTGDayActivityNow(rows: rows, status: .finished(summary), showsTicks: false)
+            return GTGDayActivityNow(rows: rows, status: state.targetMet == false ? .outOfPrompts(summary) : .finished(summary),
+                                     showsTicks: false)
         }
         let status: Status
         if let until = state.heldUntil, until > now {

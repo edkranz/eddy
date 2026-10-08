@@ -1,6 +1,6 @@
 import Foundation
 
-/// A built-in guided routine bundled in reference.json (`routine_templates`, M7). Never stored in D1.
+/// A built-in mobility routine bundled in reference.json (`routine_templates`, M7). Never stored in D1.
 struct RoutineTemplate: Decodable, Identifiable, Hashable, Sendable {
     let id: String
     let name: String

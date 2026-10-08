@@ -31,6 +31,8 @@ final class AppModel {
     let auth: AuthManager
     let api: APIClient
     let restTimer: RestTimerController
+    /// A timed set's hold in the live workout (`AppModel+Hold`).
+    let holdTimer: HoldTimerController
     /// Server-computed recovery state (M3), cached on disk for offline "as of" display.
     let trainingState: TrainingStateStore
     /// Server-computed skill progress (M5), one cached response per skill.
@@ -42,7 +44,8 @@ final class AppModel {
     @ObservationIgnored private(set) var health: HealthSyncCoordinator!
     /// `.standard`, or a throwaway suite in UI-test runs.
     @ObservationIgnored let defaults: UserDefaults
-    @ObservationIgnored private let presenter: any RestAlertPresenting
+    /// The rest-over alert; a hold schedules the rest that follows it here too (`AppModel+Hold`).
+    @ObservationIgnored let presenter: any RestAlertPresenting
     /// M8: grease-the-groove notification schedule (one of the coordinator's schedulers).
     @ObservationIgnored let gtg: GTGNotificationService
     /// Notifications: every scheduled notification, the one permission flow and the app's notification delegate.
@@ -166,6 +169,9 @@ final class AppModel {
         let presenter: any RestAlertPresenting = systemPresenter ?? NoopRestAlertPresenter()
         self.presenter = presenter
         restTimer = RestTimerController(presenter: presenter, endAlert: uiTesting ? nil : SystemRestEndAlert())
+        let holdPresenter = uiTesting ? nil : SystemHoldAlertPresenter(center: center)
+        holdTimer = HoldTimerController(presenter: holdPresenter ?? NoopHoldAlertPresenter(),
+                                        endAlert: uiTesting ? nil : SystemRestEndAlert())
 
         let context = container.mainContext
         if let syncAPI {
@@ -201,7 +207,11 @@ final class AppModel {
         // M8: before launch finishes, so actions tapped while the app was not running reach the delegate.
         if !uiTesting { installNotificationDelegate() }
         systemPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
+        holdPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        holdTimer.onChange = { [weak self] in self?.holdChanged() }
+        holdTimer.onEvents = { [weak self] in self?.holdRecorded($0) }
+        holdTimer.setExists = { [weak self] id in self?.activeSession.flatMap { Self.locate(id, in: $0) } != nil }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
         notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
         configureAchievements()
@@ -375,11 +385,21 @@ final class AppModel {
         prepareRestTimer()
     }
 
+    /// A bundled routine (Train → Mobility, Today's mobility suggestion): a live workout from its doc. Refused while
+    /// another workout is in progress.
+    func startWorkout(template: TemplateDoc, name: String) throws {
+        guard activeSession == nil else { throw TodayActionError.workoutInProgress }
+        activeSession = try WorkoutSession.start(template: template, name: name, defaultRestS: defaultRestS,
+                                                 profileId: todaysProfileId(), in: context)
+        prepareRestTimer()
+    }
+
     /// Finishes the live workout and starts a sync. The live screen stays up to show the
     /// returned summary until `closeFinishedWorkout()`.
     func finishActiveWorkout() -> WorkoutSummary? {
         guard let session = activeSession else { return nil }
         restTimer.skip()
+        holdTimer.discard()
         achievements.end()
         let summary = try? session.finish()
         finishWorkoutActivity(session, summary: summary)
@@ -399,6 +419,7 @@ final class AppModel {
 
     func discardActiveWorkout() {
         restTimer.skip()
+        holdTimer.discard()
         achievements.end()
         workoutActivity.endAll()
         let planId = activeSession?.workout.plannedWorkoutId
@@ -487,6 +508,7 @@ final class AppModel {
     /// Shared by sign-out and account switch so the two can never drift apart.
     private func resetAccountState() async {
         restTimer.skip()
+        holdTimer.discard()
         activeSession = nil
         achievements.end()
         workoutActivity.endAll()

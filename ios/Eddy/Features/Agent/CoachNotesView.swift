@@ -284,17 +284,8 @@ struct CoachNotesEditor: View {
             .navigationTitle("Edit coach notes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.eddyBarKey().accessibilityIdentifier("cancelCoachNotes")
-                }
-                .eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { trySave() }
-                        .eddyBarKey(.primary)
-                        .disabled(isOver)
-                        .accessibilityIdentifier("saveCoachNotes")
-                }
-                .eddyBarKeys()
+                EddyCancelItem(identifier: "cancelCoachNotes") { dismiss() }
+                EddyConfirmItem(identifier: "saveCoachNotes", isEnabled: !isOver) { trySave() }
             }
             .interactiveDismissDisabled(draft != (original ?? ""))
             .onAppear { isFocused = true }   // the cursor starts after the last line

@@ -629,13 +629,15 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
             }
             .listSectionSeparator(.hidden)
         } else {
+            // Not the List's own footer: a plain List drew it on an opaque system (white) background over the card's
+            // bottom. The closing row carries it instead, as a note tucked under the card (`EddyNoteSurface`).
             Section {
-                EddyCardBottomRow()
-            } footer: {
-                footer
-                    .font(.eddy(.caption))
-                    .foregroundStyle(.ink2)
-                    .textCase(nil)
+                EddyCardBottomRow {
+                    footer
+                        .font(.eddy(.caption))
+                        .foregroundStyle(.ink2)
+                        .textCase(nil)
+                }
             }
             .listSectionSeparator(.hidden)
         }
@@ -672,15 +674,43 @@ struct EddyCardTopRow<Title: View>: View {
     }
 }
 
-/// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`).
-struct EddyCardBottomRow: View {
+/// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`), and the
+/// section's footer, if any, as a note under the card (`EddyNoteSurface`) with its text in line with the card's.
+struct EddyCardBottomRow<Note: View>: View {
+    @ViewBuilder var note: Note
+
     var body: some View {
-        Color.clear
-            .frame(height: EddyRadius.card)
+        if Note.self == EmptyView.self {
+            Color.clear
+                .frame(height: EddyRadius.card)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(EddyCardPiece(position: .bottom))
+                .listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: EddyRadius.card).accessibilityHidden(true)
+                note
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, EddyLayout.cardPad)
+                    .padding(.vertical, 8)
+            }
             .listRowInsets(EdgeInsets())
-            .listRowBackground(EddyCardPiece(position: .bottom))
+            .listRowBackground(
+                // The note first, so the card's bottom piece (and its shadow) lies over its top.
+                ZStack(alignment: .top) {
+                    EddyNoteSurface()
+                    EddyCardPiece(position: .bottom).frame(height: EddyRadius.card)
+                }
+            )
             .listRowSeparator(.hidden)
-            .accessibilityHidden(true)
+        }
+    }
+}
+
+extension EddyCardBottomRow where Note == EmptyView {
+    init() {
+        self.init { EmptyView() }
     }
 }
 
@@ -764,6 +794,10 @@ struct EddySummaryItem: Identifiable {
     /// The 8 pt ramp square (recovery values only).
     var square: Color?
     var identifier: String?
+    /// A filter tile's state (Body → Recovery's bands): inverse while on, like an active chip. Nil when not a toggle.
+    var isSelected: Bool?
+    /// The tile's tap: a filter toggle, or a link (a "›" after the key) when `isSelected` is nil.
+    var action: (() -> Void)?
     var id: String { key }
 }
 
@@ -791,25 +825,49 @@ struct EddySummaryGrid: View {
     }
 }
 
-/// One stat tile: a small card with the key over the value.
+/// One stat tile: a small card with the key over the value. With an action it is a button: a selected filter tile
+/// turns inverse (ink face, paper text, as an active chip).
 struct EddyTile: View {
     let item: EddySummaryItem
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(item.key).eddyText(.micro).foregroundStyle(.ink2).lineLimit(1).minimumScaleFactor(0.8)
+        if let action = item.action {
+            Button(action: action) { face }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(item.isSelected == true ? .isSelected : [])
+                .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
+        } else {
+            face.accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
+        }
+    }
+
+    private var face: some View {
+        let on = item.isSelected == true
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 4) {
+                Text(item.key).eddyText(.micro).lineLimit(1).minimumScaleFactor(0.8)
+                if item.action != nil && item.isSelected == nil {
+                    Spacer(minLength: 0)
+                    Text("›").eddyText(.caption, weight: .bold).accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(on ? palette.inverseFg : palette.ink2)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let square = item.square { EddyRampSquare(color: square) }
                 Text(item.value).eddyText(.stat).lineLimit(1).minimumScaleFactor(0.6)
-                if let unit = item.unit { Text(unit).eddyText(.caption).foregroundStyle(.ink2).lineLimit(1) }
+                if let unit = item.unit {
+                    Text(unit).eddyText(.caption).foregroundStyle(on ? palette.inverseFg : palette.ink2).lineLimit(1)
+                }
             }
+            .foregroundStyle(on ? palette.inverseFg : palette.ink)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background { EddyCardSurface() }
+        .background { EddyCardSurface(fill: on ? palette.inverseBg : nil, edge: on ? palette.inverseBg : nil) }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(item.identifier ?? "summary-\(item.key)")
     }
 }
 

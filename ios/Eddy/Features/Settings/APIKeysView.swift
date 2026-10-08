@@ -150,8 +150,7 @@ private struct NewAPIKeySheet: View {
             .eddyList()
             .navigationTitle(key.name)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone).eddyBarKey(.primary) }
-                    .eddyBarKeys()
+                EddyConfirmItem("Done", action: onDone)
             }
         }
         .interactiveDismissDisabled()

@@ -34,6 +34,19 @@ describe('MCP mobility support', () => {
     await client.close();
   });
 
+  it('create_routine and create_planned_workout keep a routine-level default rest', async () => {
+    const { userId, client } = await setup();
+    const { guided: _guided, ...rest } = GUIDED_DOC;
+    const doc = { ...rest, rest_s: 20 };
+    await callJson(client, 'create_routine', { name: 'Hips', doc });
+    const routine = await env.DB.prepare('SELECT doc FROM routines WHERE user_id = ?1 AND name = ?2').bind(userId, 'Hips').first<{ doc: string }>();
+    expect(JSON.parse(routine!.doc)).toEqual(doc);
+    await callJson(client, 'create_planned_workout', { date: isoDate(1), name: 'Hips', rationale: 'Hip stretch dose is low.', doc });
+    const plan = await env.DB.prepare('SELECT doc FROM planned_workouts WHERE user_id = ?1 AND name = ?2').bind(userId, 'Hips').first<{ doc: string }>();
+    expect(JSON.parse(plan!.doc).rest_s).toBe(20);
+    await client.close();
+  });
+
   it('create_planned_workout accepts a guided doc and stores it', async () => {
     const { userId, client } = await setup();
     await callJson(client, 'create_planned_workout', {
@@ -79,11 +92,13 @@ describe('MCP mobility support', () => {
     await client.close();
   });
 
-  it('server instructions explain the stretch dose and guided docs', async () => {
+  it('server instructions explain the stretch dose and timed mobility sets, and retire guided', async () => {
     const { client } = await setup();
     const instructions = client.getInstructions() ?? '';
     expect(instructions).toContain('stretch_min_7d');
-    expect(instructions).toContain('guided: true');
+    expect(instructions).toContain('hold timer');
+    expect(instructions).not.toContain('guided: true');
+    expect(instructions).toContain('guided: it is deprecated and ignored');
     await client.close();
   });
 });

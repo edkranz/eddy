@@ -78,6 +78,63 @@ import Testing
         #expect(finished.tick == nil)
     }
 
+    // MARK: Holds
+
+    func holdState(_ phase: WorkoutActivityAttributes.ContentState.Phase, endsAt: Date?) -> WorkoutActivityAttributes.ContentState {
+        var s = state(phase, setLabel: "Set 1/2 · Left")
+        s.target = "Hold 30s"
+        s.holdSetId = "set-hold"
+        s.holdStartedAt = t0
+        s.holdEndsAt = endsAt
+        return s
+    }
+
+    @Test func holdingTheClockCountsTheHoldDownAndTheTickStopsIt() {
+        let end = t0.addingTimeInterval(30)
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: end), isStale: false)
+        #expect(now.kind == .hold)
+        #expect(now.eyebrow == "HOLD · SET 1/2 · LEFT")
+        #expect(now.title == "Pull-up")
+        #expect(now.detail == "Pull-up · Hold 30s")
+        #expect(now.holdEndsAt == end)
+        #expect(now.holdStartedAt == t0)
+        #expect(now.compact == "")
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: false))
+        #expect(now.tickLabel == "Stop hold")
+        #expect(now.secondary.isEmpty)
+    }
+
+    @Test func aHoldWithoutATargetCountsUp() {
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: nil), isStale: false)
+        #expect(now.kind == .hold)
+        #expect(now.holdEndsAt == nil)
+        #expect(now.holdStartedAt == t0)
+    }
+
+    /// Switching, the clock is the right side's: it stands at its full time until the switch ends, then counts down,
+    /// with no update from the app (which may be asleep). The tick says it was tapped while switching.
+    @Test func switchingSidesShowsTheOtherSidesCountdown() {
+        var s = holdState(.switchingSides, endsAt: t0.addingTimeInterval(35))
+        s.setLabel = "Set 1/2 · Right"
+        s.holdNextEndsAt = t0.addingTimeInterval(65)
+        let now = WorkoutActivityNow.make(s, isStale: false)
+        #expect(now.kind == .switchSides)
+        #expect(now.eyebrow == "SWITCH SIDES · SET 1/2 · RIGHT")
+        #expect(now.detail == "Pull-up · Hold 30s")
+        #expect(now.holdStartedAt == t0.addingTimeInterval(35))
+        #expect(now.holdEndsAt == t0.addingTimeInterval(65))
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: true))
+    }
+
+    /// The hold ran out while the app was asleep: no countdown; the tick wakes the app, which logs it.
+    @Test func aHoldThatRanOutWhileTheAppSleptSaysSo() {
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: t0), isStale: true)
+        #expect(now.kind == .holdOver)
+        #expect(now.eyebrow == "TIME · SET 1/2 · LEFT")
+        #expect(now.holdEndsAt == nil)
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: false))
+    }
+
     // MARK: GTG day
 
     func program(_ id: String, sets: Int, reps: Int, target: Int?) -> GTGDayAttributes.Program {
@@ -109,9 +166,17 @@ import Testing
         #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .held(until: until, reason: "Pull day at 17:30"))
         // The hold ended (stale at its end): count down to the prompt after it.
         #expect(GTGDayActivityNow.make(state, isStale: true, now: until).status == .next(until.addingTimeInterval(600)))
-        state.finishedSummary = "Today: 9 sets · 45 reps"
+        state.finish(targetMet: true)
         let finished = GTGDayActivityNow.make(state, isStale: false, now: t0)
-        #expect(finished.status == .finished("Today: 9 sets · 45 reps"))
+        #expect(finished.status == .finished("Done for today · 2 sets · 10 reps"))
         #expect(!finished.showsTicks)
+        // Out of prompts short of the target: no tick, and not "done".
+        state.finish(targetMet: false)
+        let short = GTGDayActivityNow.make(state, isStale: false, now: t0)
+        #expect(short.status == .outOfPrompts("No more prompts today · 2 sets · 10 reps"))
+        #expect(!short.showsTicks)
+        // A state from before `targetMet`: read as done, as it was.
+        state.targetMet = nil
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .finished("No more prompts today · 2 sets · 10 reps"))
     }
 }

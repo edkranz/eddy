@@ -26,6 +26,9 @@ struct GTGTodayStatus: Equatable, Sendable {
     /// Every program that runs today is done for the day: its target reached or no prompt left today. False when none
     /// of them runs today.
     var isDone = false
+    /// Every program that runs today has today's target in. Only then is the day "Done for today": a day over short of
+    /// its target (the window closed, or the last set came too late for another) has no more prompts, and that is all.
+    var targetMet = false
 }
 
 enum GTGStats {
@@ -85,7 +88,8 @@ enum GTGStats {
                                                  limit: 1, suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
         let running = programs.map { daySchedule($0, sets: sets, now: now, timeZone: timeZone) }.filter { $0.target > 0 }
         let done = !running.isEmpty && running.allSatisfy { isDone($0, now: now) }
-        return GTGTodayStatus(nextPrompt: next, isDone: done)
+        let met = !running.isEmpty && running.allSatisfy { $0.done >= $0.target }
+        return GTGTodayStatus(nextPrompt: next, isDone: done, targetMet: met)
     }
 
     /// One program's day (`daySchedule`) is done at `now`: its target reached, or no prompt of its schedule left (the
@@ -139,8 +143,8 @@ enum GTGStats {
 
 extension GTGScheduleInput {
     /// The next prompt for `programIds` (all programs when nil) from the adaptive schedule (§9.8: today's logged sets),
-    /// honouring pauses, holds and an open workout or guided session (`activeWorkoutStartedAt`), so the Today card, the
-    /// GTG Live Activity and the GTG screens show the time the pending notifications really use.
+    /// honouring pauses, holds and an open workout (`activeWorkoutStartedAt`), so the Today card, the GTG Live Activity
+    /// and the GTG screens show the time the pending notifications really use.
     func nextPrompt(now: Date, programIds: Set<UUID>? = nil) -> Date? {
         let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,

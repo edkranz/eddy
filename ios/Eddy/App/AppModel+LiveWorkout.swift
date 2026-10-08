@@ -19,6 +19,7 @@ extension AppModel {
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
     func attach(_ session: WorkoutSession) {
         session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        session.onSetsRemoved = { [weak self] in self?.holdTimer.discard(ifCovers: $0) }
         attachAchievements(session)
         refreshWorkoutActivity()
     }
@@ -42,6 +43,7 @@ extension AppModel {
             restTimer.restore(restored, detail: nextSetDetail(in: session))
         }
         attach(session)
+        restoreHold(in: session)
     }
 
     /// Starts or updates the workout Live Activity from the live session and the rest timer. Cheap to call often: the
@@ -63,7 +65,8 @@ extension AppModel {
     /// The workout activity's state now (the rest timer, the cursor, last time's sets).
     func workoutActivityState(for session: WorkoutSession) -> WorkoutActivityAttributes.ContentState {
         workoutActivityBuilds += 1
-        return WorkoutActivityState.make(session: session, timer: restTimer.state, now: .now, formatter: formatter,
+        return WorkoutActivityState.make(session: session, timer: restTimer.state, hold: holdTimer.state, now: .now,
+                                         formatter: formatter,
                                          restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
                                          showRIR: tracksRIR)
     }
@@ -88,20 +91,22 @@ extension AppModel {
     }
 
     /// After a set of `wex` is completed (in the app or from the lock screen): the rest timer, if the exercise rests,
-    /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert.
-    func startRest(after wex: WorkoutExercise, in session: WorkoutSession) {
+    /// with "Next: Bench Press · set 3 of 4 · 80 kg × 6–8" for the rest-over alert. `since`: when the set ended, if
+    /// earlier (a hold that ran out while the app was in the background); the rest counts from then.
+    func startRest(after wex: WorkoutExercise, in session: WorkoutSession, since: Date? = nil) {
         guard let rest = session.restSeconds(after: wex, defaultRestS: defaultRestS) else {
             refreshWorkoutActivity()
             return
         }
-        restTimer.start(seconds: rest, detail: nextSetDetail(in: session))
+        restTimer.start(seconds: rest, detail: nextSetDetail(in: session), from: since)
     }
 
     /// The rest-over body: the next set by the cursor, or "" (the alert then says "Time for your next set.").
-    func nextSetDetail(in session: WorkoutSession) -> String {
+    /// `assumingDone`: sets the cursor passes as if ticked (a running hold's, whose rest is scheduled ahead).
+    func nextSetDetail(in session: WorkoutSession, assumingDone: Set<UUID> = []) -> String {
         let state = WorkoutActivityState.make(session: session, timer: .idle, now: .now, formatter: formatter,
                                               restAdjustS: notificationPrefs.restAdjustS, previous: activityPrevious,
-                                              showRIR: tracksRIR)
+                                              showRIR: tracksRIR, assumingDone: assumingDone)
         guard state.nextSetId != nil else { return "" }
         return "Next: " + [state.exerciseName, state.setLabel.lowercased(), state.target].compactMap { $0 }.joined(separator: " · ")
     }
@@ -155,6 +160,8 @@ extension AppModel {
     /// Settings → Sounds changed: pending notifications take Eddy's sounds or the system sound (spec §8.3, §9.1).
     func feedbackSettingsChanged() {
         restTimer.refreshAlert()
+        holdTimer.refreshAlerts()
+        syncHoldRestAlert()
         guard !isUITesting, auth.userId != nil else { return }
         Task { await notifications.rescheduleAll(reason: "sounds") }
     }
@@ -164,6 +171,8 @@ extension AppModel {
         requestSync()
         refreshWorkoutActivity()
         restTimer.refreshAlert()   // spec §12: switching notifications off mid-workout removes the pending rest-over
+        holdTimer.refreshAlerts()
+        syncHoldRestAlert()
         guard !isUITesting else { return }
         Task { await notifications.rescheduleAll(reason: "settings") }
     }
@@ -201,6 +210,9 @@ extension AppModel: LiveWorkoutCommandHandling {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
             guard !set.isCompleted else { refreshWorkoutActivity(); return }
+            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold). Switching
+            // sides to it, the hold goes and the set is ticked as usual.
+            if holdTimer.setTicked(id) { return }
             let previous = activityPrevious[wex.exerciseId]
                 ?? ((try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id,
                                                        in: context)) ?? [])
@@ -238,12 +250,28 @@ extension AppModel: LiveWorkoutCommandHandling {
         await settleIntent()
     }
 
+    /// The lock screen's tick while holding or switching sides. A hold that ran out while the app slept is caught up
+    /// first; the stop then only applies if the hold is still on that set in the phase it was tapped in, so a tap
+    /// made while switching never stops the side that has since started.
+    func stopHold(workoutId: String, setId: String, switching: Bool) async {
+        if await sessionForIntent(workoutId) != nil {
+            holdTimer.checkBoundary()
+            if holdTimer.state.currentSetId?.wireString == setId, let phase = holdTimer.state.phase {
+                let isSwitching = if case .switching = phase { true } else { false }
+                if isSwitching == switching { holdTimer.stop() }
+            }
+            refreshWorkoutActivity()
+        }
+        await settleIntent()
+    }
+
     /// Before a button's intent returns (iOS may suspend the app it launched for the tap right after): the Live
     /// Activity has the change, past the 0.5 s update throttle, and the rest-over notification is scheduled.
     private func settleIntent() async {
         await achievements.settle()   // a PR set's notification
         await workoutActivity.flushNow()
         await restTimer.alertSettled()
+        await holdTimer.alertSettled()
     }
 
     func logGTGSet(programId: String) async {

@@ -21,7 +21,16 @@ export const TemplateItem = z.object({
   sets: z.array(TemplateSet).min(1),
 });
 export const TemplateBlock = z.object({ kind: z.enum(['warmup', 'main', 'cooldown']), items: z.array(TemplateItem) });
-export const TemplateDoc = z.object({ v: z.literal(1), guided: z.boolean().optional(), blocks: z.array(TemplateBlock).min(1) });
+export const TemplateDoc = z.object({
+  v: z.literal(1),
+  // Deprecated and ignored by the app (the follow-along player is gone; timed sets use the live workout's hold timer).
+  // Still accepted and stored so older docs stay valid.
+  guided: z.boolean().optional(),
+  // The routine's (or plan's) default rest: items without their own rest_s use it, then the user's default_rest_s.
+  // Bounded like default_rest_s.
+  rest_s: z.number().int().min(0).max(900).optional(),
+  blocks: z.array(TemplateBlock).min(1),
+});
 
 export type TemplateSet = z.infer<typeof TemplateSet>;
 export type TemplateItem = z.infer<typeof TemplateItem>;

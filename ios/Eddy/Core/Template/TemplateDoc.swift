@@ -3,14 +3,27 @@ import Foundation
 /// Swift mirror of the TemplateDoc zod schema (contracts §8). Stored in routines.doc and planned_workouts.doc.
 struct TemplateDoc: Codable, Equatable, Hashable, Sendable {
     var v: Int = 1
+    /// Deprecated and ignored: the follow-along player is gone, timed sets use the live workout's hold timer. Still
+    /// decoded and encoded so older docs round-trip unchanged.
     var guided: Bool?
+    /// The routine's (or plan's) default rest: items without their own `rest_s` use it, then Settings' default rest
+    /// (`RestDefaults.resolve`).
+    var restS: Int?
     var blocks: [TemplateBlock]
 
-    init(guided: Bool? = nil, blocks: [TemplateBlock]) {
+    init(guided: Bool? = nil, restS: Int? = nil, blocks: [TemplateBlock]) {
         self.v = 1
         self.guided = guided
+        self.restS = restS
         self.blocks = blocks
     }
+
+    enum CodingKeys: String, CodingKey {
+        case v, guided, restS = "rest_s", blocks
+    }
+
+    /// The doc's `rest_s` bounds (the server's, like `default_rest_s`).
+    static let restRange = 0...900
 
     /// A doc with a single empty main block. Not valid for the server until an item is added.
     static var empty: TemplateDoc { TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [])]) }
@@ -23,18 +36,35 @@ struct TemplateDoc: Codable, Equatable, Hashable, Sendable {
         case noBlocks
         case itemWithoutSets(exerciseId: String)
         case rirOutOfRange(Int)
+        case restOutOfRange(Int)
     }
 
     /// Mirrors the zod constraints so the app never writes a doc the server would reject.
     func validate() throws {
         guard v == 1 else { throw ValidationError.unsupportedVersion(v) }
         guard !blocks.isEmpty else { throw ValidationError.noBlocks }
+        if let restS, !Self.restRange.contains(restS) { throw ValidationError.restOutOfRange(restS) }
         for item in allItems {
             guard !item.sets.isEmpty else { throw ValidationError.itemWithoutSets(exerciseId: item.exerciseId) }
             for s in item.sets {
                 if let r = s.rirTarget, !(0...5).contains(r) { throw ValidationError.rirOutOfRange(r) }
             }
         }
+    }
+}
+
+/// Which rest a set gets: the item's own, else the routine's (or plan's) default, else Settings' default rest.
+enum RestDefaults {
+    static func resolve(item: Int?, routine: Int?, settings: Int) -> Int {
+        item ?? routine ?? settings
+    }
+
+    /// The rest menus' choices, in seconds (0 = off).
+    static let choices = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300]
+
+    /// "Off", "45 s", "2:00".
+    static func label(_ seconds: Int) -> String {
+        seconds == 0 ? "Off" : UnitFormatter.duration(Double(seconds))
     }
 }
 

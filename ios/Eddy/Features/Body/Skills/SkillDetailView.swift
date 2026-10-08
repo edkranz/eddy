@@ -64,6 +64,7 @@ struct SkillDetailView: View {
         .sheet(isPresented: $showingLog) {
             if let skill {
                 LogMeasurementSheet(skill: skill, steps: steps, currentStep: currentStep)
+                    .presentationBackground(.paper)
             }
         }
         .confirmationDialog(

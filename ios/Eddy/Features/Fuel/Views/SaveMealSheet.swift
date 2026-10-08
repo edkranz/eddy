@@ -38,20 +38,17 @@ struct SaveMealSheet: View {
             .navigationTitle("Save as meal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            try onSave(name, logs.filter { selected.contains($0.id) })
-                            dismiss()
-                        } catch let error as FuelError {
-                            errorText = error.message
-                        } catch {
-                            errorText = error.localizedDescription
-                        }
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem {
+                    do {
+                        try onSave(name, logs.filter { selected.contains($0.id) })
+                        dismiss()
+                    } catch let error as FuelError {
+                        errorText = error.message
+                    } catch {
+                        errorText = error.localizedDescription
                     }
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                }
             }
         }
     }
