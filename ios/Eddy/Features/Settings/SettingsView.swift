@@ -158,6 +158,10 @@ struct SettingsView: View {
                     Label("API keys", systemImage: "key")
                 }
                 .accessibilityIdentifier("apiKeys")
+                NavigationLink { CoachNotesView(store: store, settings: s) } label: {
+                    Label("Coach notes", systemImage: "note.text")
+                }
+                .accessibilityIdentifier("coachNotes")
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
             EddyListSection("About") {

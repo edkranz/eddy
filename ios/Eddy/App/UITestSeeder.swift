@@ -6,6 +6,27 @@ enum UITestSeeder {
     static let userId = UUID(uuidString: "0192a000-0000-7000-8000-000000000001")!
     static let benchId = "ui-bench-press"
     static let routineName = "Push Day"
+    /// Settings › Agent › Coach notes (`preferences.coach_notes`), as the agent writes them.
+    static let coachNotes = """
+        Intermediate lifter, 4 days a week. Trains **mornings before work**; sessions cap at *60 minutes*.
+
+        ## Athlete profile
+        - Bench 1RM ~95 kg (tested Sep 2026)
+        - Goal: **front lever** by March
+          - Tuck → advanced tuck first
+          - Hold 3 × 10 s before progressing
+        - Prefers barbell compounds over machines
+
+        ## Standing decisions
+        1. Deload every 5th week, or when the engine flags it
+        2. Keep pressing volume at **12–16** hard sets a week
+        3. No overhead pressing while the left shoulder is sore
+
+        > Left shoulder twinged on 2026-09-28. Check in before any overhead work.
+
+        ### Next review
+        Re-test bench after the deload. Swap `incline DB` for dips if the shoulder stays quiet.
+        """
 
     @MainActor
     static func seed(_ context: ModelContext) throws {
@@ -18,7 +39,11 @@ enum UITestSeeder {
         context.insert(Exercise(id: "ui-push-up", name: "Push-up (UI Test)", source: "curated",
                                 trackingType: .bodyweightReps, bwFactor: 0.64,
                                 muscles: [ExerciseMuscle(muscleId: "chest", role: .primary)]))
-        context.insert(UserSettings(id: userId, defaultRestS: 90))
+        let settings = UserSettings(id: userId, defaultRestS: 90, updatedAt: .now.addingTimeInterval(-2 * 86_400))
+        settings.preferences = (try? JSONEncoder().encode(JSONValue.object([
+            CoachNotes.preferenceKey: .string(coachNotes), "days_per_week": .number(4),
+        ]))) ?? settings.preferences
+        context.insert(settings)
 
         let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
             TemplateItem(exerciseId: benchId, restS: 60, sets: [
