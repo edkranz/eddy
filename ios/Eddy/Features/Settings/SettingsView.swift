@@ -153,6 +153,12 @@ struct SettingsView: View {
             }
             EddyListSection("Agent") {
                 NavigationLink {
+                    AgentSetupView(model: .live(app: app))
+                } label: {
+                    Label("Connect an agent", systemImage: "link")
+                }
+                .accessibilityIdentifier("connectAgent")
+                NavigationLink {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 } label: {
                     Label("API keys", systemImage: "key")

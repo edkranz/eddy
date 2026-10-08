@@ -401,6 +401,46 @@ final class ScreenshotTour: XCTestCase {
                    withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
+    /// Settings › Agent › Connect an agent, fed the GET /v1/agent-setup fixture: the top, Claude Code's steps and a
+    /// key made in place.
+    func testAgentSetup() throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "agent-setup", withExtension: "json"))
+        app.launchEnvironment["EDDY_UI_AGENT_SETUP"] = try String(contentsOf: fixture, encoding: .utf8)
+        app.launch()
+        open(app.buttons["openSettings"].firstMatch)
+        let connect = app.buttons["connectAgent"].firstMatch
+        for _ in 0..<6 where !(connect.exists && connect.isHittable) { app.swipeUp() }
+        open(connect)
+        XCTAssertTrue(app.descendants(matching: .any)["agentMethod.oauth"].waitForExistence(timeout: 5))
+        snap("agent-setup")
+
+        let claudeCode = app.buttons["agentClient.claude-code"]
+        scroll(claudeCode, toY: 0.22)
+        claudeCode.tap()
+        scroll(claudeCode, toY: 0.22)
+        snap("agent-setup-client")
+
+        let create = app.buttons["agentSetupCreateKey"]
+        scroll(create, toY: 0.3)
+        create.tap()
+        XCTAssertTrue(app.staticTexts["snippet.apiKey"].waitForExistence(timeout: 5))
+        scroll(app.staticTexts["snippet.apiKey"], toY: 0.35)
+        snap("agent-setup-key")
+    }
+
+    /// Drags the list until `element` sits at about `toY` of the screen height (scrolling down while it isn't there).
+    private func scroll(_ element: XCUIElement, toY target: CGFloat) {
+        let height = app.windows.firstMatch.frame.height
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        for _ in 0..<20 {
+            let offset = element.exists ? element.frame.minY - height * target : 300
+            guard abs(offset) > 40 else { return }
+            let dy = max(-300, min(300, -offset))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: dy)),
+                         withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+    }
+
     func testHealthOnboarding() {
         app.launchArguments.append("-eddy-ui-health")
         app.launch()

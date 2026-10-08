@@ -2,7 +2,7 @@
 
 Eddy runs a remote MCP server at **`https://api.eddy.au/mcp`**. Through it, Claude reads your training state, history and preferences, and writes planned workouts. The plans appear on the app's **Today** tab.
 
-This is the owner's doc: deploy-side setup, scheduled routines and troubleshooting. For copy-paste setup of any MCP client (claude.ai, Claude Code, ChatGPT, Cursor, VS Code, Codex, Gemini CLI and others), see the public page **https://api.eddy.au/docs/mcp** (served by `backend/src/web/mcp-docs.ts`). The app's empty Today row ("No plan yet. Ask your agent") and **Settings → Agent → API keys** open it.
+This is the owner's doc: deploy-side setup, scheduled routines and troubleshooting. For copy-paste setup of any MCP client (claude.ai, Claude Code, ChatGPT, Cursor, VS Code, Codex, Gemini CLI and others), see the public page **https://api.eddy.au/docs/mcp** (rendered by `backend/src/web/mcp-docs.ts`). Its content lives in `backend/src/agent-setup/content.ts`, which also feeds `GET /v1/agent-setup` and the app's native "Connect an agent" screen (the empty Today row "No plan yet. Ask your agent", and **Settings → Agent → Connect an agent**). Edit the content there, then run `pnpm -C backend agent-setup:export` to refresh the iOS fixture.
 
 There are two ways to sign in:
 

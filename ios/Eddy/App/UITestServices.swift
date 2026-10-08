@@ -38,3 +38,20 @@ struct UITestAPIKeysService: APIKeysService {
 
     func revoke(id: String) async throws {}
 }
+
+/// The "Connect an agent" content for UI-test runs (no network): the JSON a test passes in the launch environment
+/// (EddyTests/Fixtures/agent-setup.json), or offline when there is none. Cached per launch, so one run's content
+/// never shows in the next.
+enum UITestAgentSetup {
+    static let environmentKey = "EDDY_UI_AGENT_SETUP"
+
+    static let cacheURL = URL.temporaryDirectory
+        .appending(path: "agent-setup-uitest-\(ProcessInfo.processInfo.processIdentifier).json")
+
+    @Sendable static func fetch() async throws -> Data {
+        guard let json = ProcessInfo.processInfo.environment[environmentKey] else {
+            throw APIError.transport("The Internet connection appears to be offline.")
+        }
+        return Data(json.utf8)
+    }
+}

@@ -1,0 +1,333 @@
+{
+  "v": 1,
+  "mcp_url": "https://api.eddy.au/mcp",
+  "guide_url": "https://api.eddy.au/docs/mcp",
+  "api_key_example": "eddy_…",
+  "recommended_label": "★ Recommended",
+  "tagline": "Connect an AI agent so it can read your training and write plans to **Today**.",
+  "intro": "Eddy has an MCP server. Any AI agent that speaks MCP (Claude, ChatGPT, Cursor, Copilot, Codex, Gemini and others) can use it to read your training state, history and preferences, and to write planned workouts. Plans appear on the Eddy app's **Today** tab.",
+  "methods": [
+    {
+      "id": "oauth",
+      "title": "Sign in",
+      "recommended": true,
+      "summary": "Adding Eddy is simple: paste the server URL into your agent's connector or MCP settings, then sign in with Apple, with the Apple ID you use in the Eddy app.",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Works in claude.ai, ChatGPT and most desktop clients. Add only the URL and leave any OAuth client ID and secret empty: Eddy supports dynamic client registration and client ID metadata documents."
+        }
+      ]
+    },
+    {
+      "id": "api_key",
+      "title": "Or use an API key",
+      "recommended": false,
+      "summary": "For agents that can't sign in: anything that lets you set HTTP headers. Send the key exactly like this:",
+      "blocks": [
+        {
+          "type": "snippet",
+          "id": "header",
+          "template": "Authorization: Bearer {{API_KEY}}"
+        }
+      ]
+    }
+  ],
+  "get_key": [
+    "In the Eddy app: **Settings › Agent › API keys**, then **+**.",
+    "On the web: [Eddy API keys](/). Sign in with Apple and click **Create key**."
+  ],
+  "get_key_note": "Eddy shows a new key only once. Revoke a key in either place; anything that uses it stops working immediately. Some snippets read the key from an `EDDY_API_KEY` environment variable where the client allows it.",
+  "clients": [
+    {
+      "id": "claude-ai",
+      "name": "claude.ai and Claude Desktop",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "steps",
+              "items": [
+                "Open **Customize › Connectors**, click **+**, then **Add custom connector**. On Team and Enterprise plans an owner adds it under **Organization settings › Connectors**.",
+                "Name it `Eddy`, paste the server URL and keep the default OAuth settings.",
+                "Click **Connect** and sign in with Apple."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "snippet",
+              "id": "claude-code-oauth",
+              "template": "claude mcp add --transport http eddy {{MCP_URL}}"
+            },
+            {
+              "type": "text",
+              "text": "Then run `/mcp` in Claude Code and pick **eddy** to sign in. Add `--scope user` to use Eddy in every project."
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "snippet",
+              "id": "claude-code",
+              "template": "claude mcp add --transport http eddy {{MCP_URL}} --header \"Authorization: Bearer {{API_KEY}}\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "steps",
+              "items": [
+                "Open **chatgpt.com/plugins**, click **+**, then **Add custom MCP server**.",
+                "Name it `Eddy`, paste the server URL and choose **OAuth**.",
+                "Create it and sign in with Apple."
+              ]
+            },
+            {
+              "type": "note",
+              "text": "ChatGPT does not take API keys for custom servers; use OAuth."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):"
+            },
+            {
+              "type": "snippet",
+              "id": "cursor-oauth",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"url\": \"{{MCP_URL}}\"\n    }\n  }\n}"
+            },
+            {
+              "type": "text",
+              "text": "Cursor asks you to sign in."
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project):"
+            },
+            {
+              "type": "snippet",
+              "id": "cursor",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"url\": \"{{MCP_URL}}\",\n      \"headers\": {\n        \"Authorization\": \"Bearer ${env:EDDY_API_KEY}\"\n      }\n    }\n  }\n}"
+            },
+            {
+              "type": "note",
+              "text": "Cursor reads the key from the `EDDY_API_KEY` environment variable."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vscode",
+      "name": "VS Code (GitHub Copilot)",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `.vscode/mcp.json`, or the file that **MCP: Open User Configuration** opens:"
+            },
+            {
+              "type": "snippet",
+              "id": "vscode-oauth",
+              "template": "{\n  \"servers\": {\n    \"eddy\": {\n      \"type\": \"http\",\n      \"url\": \"{{MCP_URL}}\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In the same file. VS Code asks for the key once and stores it securely:"
+            },
+            {
+              "type": "snippet",
+              "id": "vscode",
+              "template": "{\n  \"inputs\": [\n    {\n      \"type\": \"promptString\",\n      \"id\": \"eddy-key\",\n      \"description\": \"Eddy API key\",\n      \"password\": true\n    }\n  ],\n  \"servers\": {\n    \"eddy\": {\n      \"type\": \"http\",\n      \"url\": \"{{MCP_URL}}\",\n      \"headers\": {\n        \"Authorization\": \"Bearer ${input:eddy-key}\"\n      }\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "snippet",
+              "id": "codex-oauth",
+              "template": "codex mcp add eddy --url {{MCP_URL}}\ncodex mcp login eddy"
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `~/.codex/config.toml` (it sends `Authorization: Bearer $EDDY_API_KEY`):"
+            },
+            {
+              "type": "snippet",
+              "id": "codex",
+              "template": "[mcp_servers.eddy]\nurl = \"{{MCP_URL}}\"\nbearer_token_env_var = \"EDDY_API_KEY\""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini CLI",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `~/.gemini/settings.json`. Use `httpUrl`, not `url` (which means SSE):"
+            },
+            {
+              "type": "snippet",
+              "id": "gemini-oauth",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"httpUrl\": \"{{MCP_URL}}\"\n    }\n  }\n}"
+            },
+            {
+              "type": "text",
+              "text": "Then run `/mcp auth eddy` in Gemini CLI."
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "In `~/.gemini/settings.json`. Use `httpUrl`, not `url` (which means SSE):"
+            },
+            {
+              "type": "snippet",
+              "id": "gemini",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"httpUrl\": \"{{MCP_URL}}\",\n      \"headers\": {\n        \"Authorization\": \"Bearer $EDDY_API_KEY\"\n      }\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "generic",
+      "name": "Other clients",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "Paste the server URL into the client's connector or MCP settings and sign in with Apple. In a config file, most clients accept this shape. Some call the URL key `serverUrl` or the top-level key `servers`:"
+            },
+            {
+              "type": "snippet",
+              "id": "generic-oauth",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"type\": \"http\",\n      \"url\": \"{{MCP_URL}}\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "snippet",
+              "id": "generic",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"type\": \"http\",\n      \"url\": \"{{MCP_URL}}\",\n      \"headers\": {\n        \"Authorization\": \"Bearer {{API_KEY}}\"\n      }\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mcp-remote",
+      "name": "Clients without HTTP support",
+      "setup": [
+        {
+          "method": "oauth",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "For a client that runs only local (stdio) servers, bridge with [mcp-remote](https://github.com/geelen/mcp-remote). It opens a browser to sign in:"
+            },
+            {
+              "type": "snippet",
+              "id": "mcp-remote-oauth",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"mcp-remote\",\n        \"{{MCP_URL}}\"\n      ]\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "method": "api_key",
+          "blocks": [
+            {
+              "type": "text",
+              "text": "Keep no space after `Authorization:`; some clients split arguments at spaces."
+            },
+            {
+              "type": "snippet",
+              "id": "mcp-remote",
+              "template": "{\n  \"mcpServers\": {\n    \"eddy\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"mcp-remote\",\n        \"{{MCP_URL}}\",\n        \"--header\",\n        \"Authorization:${AUTH_HEADER}\"\n      ],\n      \"env\": {\n        \"AUTH_HEADER\": \"Bearer {{API_KEY}}\"\n      }\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "first_prompts": [
+    "Use Eddy to plan today's workout.",
+    "How recovered am I, and which muscles are behind on weekly sets?"
+  ],
+  "prompt_tip": "For the full planning run, use the **morning_plan** prompt (optionally with a date). In Claude Code it is `/mcp__eddy__morning_plan`; in other apps, pick it from Eddy's prompt list. It reads your training state, planned week, equipment and recent history, then writes a planned workout with a short rationale, and fixes any recovery or volume warnings Eddy returns. Agents that can't use prompts (and scheduled jobs) can call the `get_planning_instructions` tool and follow its steps.",
+  "after_plan": "The plan appears on Today. Pull down to refresh if it isn't there yet.",
+  "troubleshooting": [
+    "**401 Unauthorized:** the key was revoked or mistyped (it must start with `eddy_`), or the OAuth sign-in expired. Create a new key or reconnect.",
+    "**No Eddy account for this Apple ID:** sign in on the iPhone first, then connect."
+  ]
+}
