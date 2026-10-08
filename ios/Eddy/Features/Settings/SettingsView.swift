@@ -188,8 +188,7 @@ struct SettingsView: View {
         .eddyForm()
         .navigationTitle("Settings")
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.eddyBarKey(.primary) }
-                .eddyBarKeys()
+            EddyConfirmItem("Done") { dismiss() }
         }
         .task {
             // Once per Settings visit: the connection only changes from here (or on strava.com), so nothing polls.
@@ -442,7 +441,7 @@ struct EquipmentProfilesView: View {
                 }
             }
             if profiles.isEmpty {
-                Button("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() }
+                EddyButton("Add Gym, Home and Nothing", fullWidth: false) { try? store.addDefaultProfilesIfNone() }
                     .listRowBackground(Color.clear)
             }
         }
@@ -499,27 +498,22 @@ struct EquipmentProfileEditor: View {
             .navigationTitle(profile == nil ? "New profile" : "Edit profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }
-                    .eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let profile {
-                            try? store.updateProfile(profile, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
-                        } else if let p = try? store.addProfile(name: name, equipment: Array(equipment)) {
-                            try? store.updateProfile(p, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
-                        }
-                        dismiss()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
+                    if let profile {
+                        try? store.updateProfile(profile, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
+                    } else if let p = try? store.addProfile(name: name, equipment: Array(equipment)) {
+                        try? store.updateProfile(p, name: name, equipment: Array(equipment), weekdays: Array(weekdays))
                     }
-                        .eddyBarKey(.primary)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    dismiss()
                 }
-                .eddyBarKeys()
             }
         }
     }
 }
 
-/// A top-bar key that opens Settings; shown on Today (in its header, with a 44 pt hit area) and Train.
+/// A top-bar key that opens Settings, on every tab's root: Today draws it in its header (with a 44 pt hit area, its
+/// navigation bar is hidden), the other tabs through `settingsToolbar()`.
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
@@ -530,5 +524,17 @@ struct SettingsToolbarButton: View {
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("openSettings")
         .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
+    }
+}
+
+extension View {
+    /// A tab root's Settings key: the last key on the right of the top bar, the same on every tab. `.primaryAction`
+    /// puts it after every `.topBarTrailing` key, the screen's own and its segments' (a separate `.topBarTrailing`
+    /// toolbar would sit left of the keys of views nested inside it).
+    func settingsToolbar() -> some View {
+        toolbar {
+            ToolbarItem(placement: .primaryAction) { SettingsToolbarButton() }
+                .eddyBarKeys()
+        }
     }
 }

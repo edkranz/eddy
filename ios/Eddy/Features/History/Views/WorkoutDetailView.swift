@@ -62,7 +62,7 @@ struct WorkoutDetailView: View {
             }
         }
         .sheet(isPresented: $editing, onDismiss: reload) {
-            WorkoutEditView(workoutId: workoutId) { app.requestSync() }
+            WorkoutEditView(workoutId: workoutId) { app.requestSync() }.presentationBackground(.paper)
         }
         .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete workout", role: .destructive) { deleteWorkout() }

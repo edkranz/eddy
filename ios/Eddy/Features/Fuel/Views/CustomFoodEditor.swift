@@ -49,21 +49,18 @@ struct CustomFoodEditor: View {
             .navigationTitle(existing == nil ? "New food" : "Edit food")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        do {
-                            _ = try draft.validate()
-                            try onSave(draft)
-                            dismiss()
-                        } catch let error as FuelError {
-                            errorText = error.message
-                        } catch {
-                            errorText = error.localizedDescription
-                        }
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem {
+                    do {
+                        _ = try draft.validate()
+                        try onSave(draft)
+                        dismiss()
+                    } catch let error as FuelError {
+                        errorText = error.message
+                    } catch {
+                        errorText = error.localizedDescription
                     }
-                        .eddyBarKey(.primary)
-                }.eddyBarKeys()
+                }
             }
         }
     }

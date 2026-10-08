@@ -30,7 +30,7 @@ struct SignInView: View {
                 }
                 .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
                 .frame(height: 50)
-                Button("Sign in with access key") { enteringKey = true }
+                EddyButton("Sign in with access key", kind: .secondary) { enteringKey = true }
                     .accessibilityIdentifier("accessKeySignIn")
             } else {
                 // Free-signing builds (FREE_SIGNING) have no Sign in with Apple entitlement.
@@ -39,7 +39,7 @@ struct SignInView: View {
             }
             #if DEBUG
             if AppConfig.showsDevSignIn {
-                Button("Dev sign-in") {
+                EddyButton("Dev sign-in", kind: .secondary) {
                     Task {
                         working = true
                         await app.auth.devSignIn()
@@ -96,28 +96,20 @@ struct AccessKeySignInSheet: View {
             .navigationTitle("Access key")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    if working {
-                        ProgressView()
-                    } else {
-                        Button("Sign in") {
-                            Task {
-                                working = true
-                                let ok = await app.auth.signInWithAccessKey(key)
-                                working = false
-                                if ok {
-                                    key = ""
-                                    dismiss()
-                                }
-                            }
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem("Sign in", identifier: "accessKeySubmit",
+                                isEnabled: !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                isWorking: working) {
+                    Task {
+                        working = true
+                        let ok = await app.auth.signInWithAccessKey(key)
+                        working = false
+                        if ok {
+                            key = ""
+                            dismiss()
                         }
-                            .eddyBarKey(.primary)
-                        .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("accessKeySubmit")
                     }
                 }
-                .eddyBarKeys()
             }
         }
     }

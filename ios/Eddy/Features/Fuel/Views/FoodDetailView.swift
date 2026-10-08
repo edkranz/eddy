@@ -55,21 +55,16 @@ struct FoodDetailView: View {
         .navigationTitle("Log food")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Log") {
-                    guard let grams = portion.grams(for: item) else { return }
-                    do {
-                        try onLog(grams)
-                    } catch let error as FuelError {
-                        errorText = error.message
-                    } catch {
-                        errorText = "Couldn’t save: \(error.localizedDescription)"
-                    }
+            EddyConfirmItem("Log", identifier: "food-log-confirm", isEnabled: portion.grams(for: item) != nil) {
+                guard let grams = portion.grams(for: item) else { return }
+                do {
+                    try onLog(grams)
+                } catch let error as FuelError {
+                    errorText = error.message
+                } catch {
+                    errorText = "Couldn’t save: \(error.localizedDescription)"
                 }
-                .disabled(portion.grams(for: item) == nil)
-                .accessibilityIdentifier("food-log-confirm")
-                .eddyBarKey(.primary)
-            }.eddyBarKeys()
+            }
         }
     }
 }

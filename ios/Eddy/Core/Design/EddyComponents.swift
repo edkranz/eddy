@@ -629,13 +629,15 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
             }
             .listSectionSeparator(.hidden)
         } else {
+            // Not the List's own footer: a plain List drew it on an opaque system (white) background over the card's
+            // bottom. The closing row carries it instead, as a note tucked under the card (`EddyNoteSurface`).
             Section {
-                EddyCardBottomRow()
-            } footer: {
-                footer
-                    .font(.eddy(.caption))
-                    .foregroundStyle(.ink2)
-                    .textCase(nil)
+                EddyCardBottomRow {
+                    footer
+                        .font(.eddy(.caption))
+                        .foregroundStyle(.ink2)
+                        .textCase(nil)
+                }
             }
             .listSectionSeparator(.hidden)
         }
@@ -672,15 +674,43 @@ struct EddyCardTopRow<Title: View>: View {
     }
 }
 
-/// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`).
-struct EddyCardBottomRow: View {
+/// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`), and the
+/// section's footer, if any, as a note under the card (`EddyNoteSurface`) with its text in line with the card's.
+struct EddyCardBottomRow<Note: View>: View {
+    @ViewBuilder var note: Note
+
     var body: some View {
-        Color.clear
-            .frame(height: EddyRadius.card)
+        if Note.self == EmptyView.self {
+            Color.clear
+                .frame(height: EddyRadius.card)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(EddyCardPiece(position: .bottom))
+                .listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: EddyRadius.card).accessibilityHidden(true)
+                note
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, EddyLayout.cardPad)
+                    .padding(.vertical, 8)
+            }
             .listRowInsets(EdgeInsets())
-            .listRowBackground(EddyCardPiece(position: .bottom))
+            .listRowBackground(
+                // The note first, so the card's bottom piece (and its shadow) lies over its top.
+                ZStack(alignment: .top) {
+                    EddyNoteSurface()
+                    EddyCardPiece(position: .bottom).frame(height: EddyRadius.card)
+                }
+            )
             .listRowSeparator(.hidden)
-            .accessibilityHidden(true)
+        }
+    }
+}
+
+extension EddyCardBottomRow where Note == EmptyView {
+    init() {
+        self.init { EmptyView() }
     }
 }
 

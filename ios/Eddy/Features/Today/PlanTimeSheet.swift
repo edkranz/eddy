@@ -83,8 +83,8 @@ struct PlanTimeSheet: View {
             .navigationTitle("Time and reminder")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).accessibilityIdentifier("savePlanTime").eddyBarKey(.primary) }.eddyBarKeys()
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(identifier: "savePlanTime", action: save)
             }
             .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

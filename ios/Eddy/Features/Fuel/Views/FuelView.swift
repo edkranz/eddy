@@ -79,6 +79,7 @@ struct FuelView: View {
                                 }
                                 .eddySwipeTint()
                                 Button { sheet = .edit(log) } label: { Label("Edit", systemImage: "pencil") }
+                                    .eddySwipeTint()
                             }
                     }
                 } header: {
@@ -97,15 +98,23 @@ struct FuelView: View {
                     }
                 }
 
-                EddyListSection("Last 7 days") {
+                EddyListSection {
                     ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
                                      targetG: summary.targetG)
+                } header: {
+                    // The target's value on the right of the title row, clear of the plot.
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Last 7 days").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if let target = summary.targetG { ProteinTargetKey(targetG: target) }
+                    }
                 }
             }
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
-            .sheet(item: $sheet) { sheetContent($0) }
+            .settingsToolbar()
+            .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
             .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
                                                           set: { if !$0 { errorMessage = nil } })) {
                 Button("OK", role: .cancel) {}

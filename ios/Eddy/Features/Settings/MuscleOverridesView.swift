@@ -71,10 +71,7 @@ struct MuscleOverrideEditor: View {
         .eddyForm()
         .navigationTitle(muscle.name)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { save() }.disabled(!errors.isEmpty)
-                    .eddyBarKey(.primary)
-            }.eddyBarKeys()
+            EddyConfirmItem(isEnabled: errors.isEmpty) { save() }
         }
         .onAppear {
             guard !loaded else { return }

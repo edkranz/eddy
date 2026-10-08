@@ -48,14 +48,11 @@ struct EditLogSheet: View {
             .navigationTitle("Edit entry")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys()
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let value else { return }
-                        if editsGrams { onSaveGrams(value) } else { onSaveProtein(value) }
-                        dismiss()
-                    }
-                    .disabled(value == nil)
+                EddyCancelItem { dismiss() }
+                EddyConfirmItem(isEnabled: value != nil) {
+                    guard let value else { return }
+                    if editsGrams { onSaveGrams(value) } else { onSaveProtein(value) }
+                    dismiss()
                 }
             }
         }

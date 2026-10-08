@@ -63,6 +63,7 @@ struct ExerciseListContent: View {
         }
         .sheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }
+                .presentationBackground(.paper)
         }
     }
 
@@ -83,7 +84,7 @@ struct ExerciseListContent: View {
                     ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.title) { query.category = c } }
                 } label: { chip(query.category?.title ?? "Category", isSet: query.category != nil) }
                 if query != ExerciseQuery(text: query.text) {
-                    Button("Clear") { query = ExerciseQuery(text: query.text) }.font(.eddy(.body))
+                    Button("Clear") { query = ExerciseQuery(text: query.text) }.buttonStyle(EddyChipStyle())
                 }
             }
         }
@@ -128,7 +129,7 @@ struct ExercisePickerView: View {
             }
             .navigationTitle("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.eddyBarKey() }.eddyBarKeys() }
+            .toolbar { EddyCancelItem { dismiss() } }
         }
     }
 }

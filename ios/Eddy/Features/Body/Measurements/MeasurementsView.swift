@@ -46,7 +46,7 @@ struct MeasurementsView: View {
             .eddyBarKeys()
         }
         .sheet(isPresented: $adding) {
-            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }
+            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }.presentationBackground(.paper)
         }
     }
 }

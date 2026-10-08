@@ -67,7 +67,7 @@ struct ProgressPhotosView: View {
             Task { await loadPicked(item) }
         }
         .sheet(item: $pending) { item in
-            NewPhotoSheet(data: item.data) { pose, at in save(item.data, pose: pose, at: at) }
+            NewPhotoSheet(data: item.data) { pose, at in save(item.data, pose: pose, at: at) }.presentationBackground(.paper)
         }
         .navigationDestination(isPresented: $comparing) {
             let chosen = photos.filter { selection.contains($0.id) }

@@ -41,7 +41,7 @@ struct GTGMaxTestSheet: View {
         .eddyForm()
         .navigationTitle("Max test")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.eddyBarKey() }.eddyBarKeys()
+            EddyCancelItem("Close") { dismiss() }
         }
     }
 }

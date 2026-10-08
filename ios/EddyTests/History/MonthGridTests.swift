@@ -38,6 +38,14 @@ struct MonthGridTests {
         #expect(cells.compactMap { $0 }.count == 28)
     }
 
+    /// The calendar's grid lines stop under the month's last week: 4 to 6 of the six rows.
+    @Test func weeksCountsTheRowsThatHoldADay() {
+        #expect(MonthGrid.weeks(in: MonthGrid.cells(for: date(2021, 2, 10), calendar: calendar)) == 4)
+        #expect(MonthGrid.weeks(in: MonthGrid.cells(for: date(2026, 10, 8), calendar: calendar)) == 5)
+        #expect(MonthGrid.weeks(in: MonthGrid.cells(for: date(2026, 8, 8), calendar: calendar)) == 6)
+        #expect(MonthGrid.weeks(in: Array(repeating: nil, count: MonthGrid.cellCount)) == 0)
+    }
+
     @Test func weekdayHeadersStartOnMonday() {
         #expect(MonthGrid.weekdaySymbols(calendar: calendar) == ["M", "T", "W", "T", "F", "S", "S"])
     }

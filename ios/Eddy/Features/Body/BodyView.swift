@@ -40,6 +40,7 @@ struct BodyView: View {
             .eddyScreen()
             // The tab's name, as on Train: it stays put while the chips switch the segment underneath.
             .navigationTitle("Body")
+            .settingsToolbar()
         }
     }
 }
