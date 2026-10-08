@@ -80,8 +80,7 @@ extension View {
         modifier(EddyRowsModifier())
     }
 
-    /// Narrows a List to the card column (`cardMargin` from the screen edges), paper either side. The List itself is
-    /// narrowed, not just its content, so its rows and their separators span exactly the column.
+    /// Narrows a List's rows to the card column (`cardMargin` from the screen edges), paper either side.
     func eddyCardColumn() -> some View {
         modifier(EddyCardColumnModifier())
     }
@@ -98,14 +97,15 @@ struct EddyScreenModifier: ViewModifier {
 }
 
 struct EddyCardColumnModifier: ViewModifier {
-    // Content margins would only inset the rows' backgrounds: the system separators are laid out across the List's
-    // full width, from the rows' text insets, so the cards' top and bottom edges started at the screen edge and
-    // stopped short of the card's trailing edge.
+    // Content margins, not padding: a padded List no longer spans the screen, so the navigation bar stops following
+    // it and its large title scrolled away instead of collapsing into the bar. The cards' edges are the rows' own
+    // backgrounds (`EddyCardPiece`) and the hairlines between rows follow the row content (`eddyRows`), so both stay
+    // within the column.
     @Environment(\.eddyPalette) private var palette
 
     func body(content: Content) -> some View {
         content
-            .padding(.horizontal, EddyLayout.cardMargin)
+            .contentMargins(.horizontal, EddyLayout.cardMargin, for: .scrollContent)
             .background(palette.paper)
     }
 }
@@ -124,6 +124,10 @@ struct EddyRowsModifier: ViewModifier {
             // the last (the card's own edges close it).
             .listRowSeparatorTint(palette.hairline)
             .listSectionSeparator(.hidden)
+            // The guides read the row's width, not its content's: a row narrower than the card (a short caption, a
+            // label that hugs its text) drew a hairline only as long as its text. A List places a row's content at
+            // its leading edge, so the frame moves nothing.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
     }
@@ -184,6 +188,8 @@ enum EddyUIKitAppearance {
         static let button: CGFloat = 22
         /// Segmented control labels.
         static let segment: CGFloat = 17
+        /// The navigation subtitle (Today's date), a `label`.
+        static let subtitle: CGFloat = 15
     }
 
     private(set) static var current: Key?
@@ -245,6 +251,15 @@ enum EddyUIKitAppearance {
             .font: font(.display, cap: Cap.largeTitle, typeSize),
             .kern: EddyTextStyle.display.tracking,
         ]
+        // Today's date under its title, in `label` as the section headers are (the string is uppercased by the caller:
+        // a bar has no `textCase`).
+        let subtitle: [NSAttributedString.Key: Any] = [
+            .foregroundColor: palette.resolved(.ink2).uiColor,
+            .font: font(.label, cap: Cap.subtitle, typeSize),
+            .kern: EddyTextStyle.label.tracking,
+        ]
+        appearance.subtitleTextAttributes = subtitle
+        appearance.largeSubtitleTextAttributes = subtitle
         let body = font(.body, cap: Cap.button, typeSize)
         let bold = font(.body, weight: .bold, cap: Cap.button, typeSize)
         let button = UIBarButtonItemAppearance(style: .plain)

@@ -46,7 +46,21 @@ struct TrainView: View {
 
     var body: some View {
         EddyTabStack {
-            VStack(spacing: 0) {
+            Group {
+                switch segment {
+                case .routines: routinesList
+                case .skills: SkillsView()
+                case .mobility: MobilityLibraryView()
+                case .gtg: GTGProgramListView()
+                case .library: ExerciseListContent(onSelect: nil)
+                }
+            }
+            // Segment content sits close under the picker, the same on every segment.
+            .contentMargins(.top, 8, for: .scrollContent)
+            .scrollsToTopOnTabReselect()
+            // The chips ride under the bar, not above the list in a stack, so the large title collapses into the bar
+            // as the segment scrolls (see `BodyView`).
+            .safeAreaBar(edge: .top, spacing: 0) {
                 // Grey Ledger §7.9: the segments as chips, scrolling sideways when they don't fit.
                 ScrollView(.horizontal, showsIndicators: false) {
                     EddyChips(options: TrainSegment.allCases, selection: $segment) { $0.title }
@@ -55,19 +69,10 @@ struct TrainView: View {
                 .padding(.bottom, 4)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("trainSegment")
-                Group {
-                    switch segment {
-                    case .routines: routinesList
-                    case .skills: SkillsView()
-                    case .mobility: MobilityLibraryView()
-                    case .gtg: GTGProgramListView()
-                    case .library: ExerciseListContent(onSelect: nil)
-                    }
-                }
-                // Segment content sits close under the picker, the same on every segment.
-                .contentMargins(.top, 8, for: .scrollContent)
-                .scrollsToTopOnTabReselect()
+                // Paper under the chips and no scroll edge effect: either, reaching up into the bar, hid the large title.
+                .background(.paper, ignoresSafeAreaEdges: [])
             }
+            .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
             .navigationTitle("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }

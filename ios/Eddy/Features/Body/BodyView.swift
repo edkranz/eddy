@@ -18,7 +18,19 @@ struct BodyView: View {
 
     var body: some View {
         EddyTabStack {
-            VStack(spacing: 0) {
+            Group {
+                switch segment {
+                case .recovery: RecoveryView()
+                case .measurements: MeasurementsView()
+                case .photos: ProgressPhotosView()
+                }
+            }
+            // Segment content sits close under the chips, the same on every segment.
+            .contentMargins(.top, 8, for: .scrollContent)
+            .scrollsToTopOnTabReselect()
+            // The chips ride under the bar as the segment's own bar, not above it in a stack: the navigation bar only
+            // follows a scroll view at the root of the screen, and collapses the large title into itself as it scrolls.
+            .safeAreaBar(edge: .top, spacing: 0) {
                 // Grey Ledger §7.9: the segments as chips (inactive hairline-bordered, active inverse).
                 EddyChips(options: BodySegment.allCases, selection: $segment) { $0.title }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -26,17 +38,10 @@ struct BodyView: View {
                     .padding(.bottom, 4)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bodySegment")
-                Group {
-                    switch segment {
-                    case .recovery: RecoveryView()
-                    case .measurements: MeasurementsView()
-                    case .photos: ProgressPhotosView()
-                    }
-                }
-                // Segment content sits close under the chips, the same on every segment.
-                .contentMargins(.top, 8, for: .scrollContent)
-                .scrollsToTopOnTabReselect()
+                // Paper under the chips and no scroll edge effect: either, reaching up into the bar, hid the large title.
+                .background(.paper, ignoresSafeAreaEdges: [])
             }
+            .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
             // The tab's name, as on Train: it stays put while the chips switch the segment underneath.
             .navigationTitle("Body")

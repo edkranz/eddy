@@ -55,7 +55,6 @@ struct TodayView: View {
             let restDay = TodayPlanner.hasLiveRestDay(on: today, in: plans)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
                     // A grease-the-groove day: the countdown and the tick come first (notifications spec §9.7).
                     if showsGTG {
                         GTGTodayCard()
@@ -167,8 +166,11 @@ struct TodayView: View {
             }
             .scrollsToTopOnTabReselect()
             .eddyScreen()
+            // The system title, as on the other tabs: it collapses into the bar as Today scrolls. The date sits under it.
             .navigationTitle("Today")
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationSubtitle(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide))
+                .uppercased())
+            .settingsToolbar()
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
@@ -182,27 +184,6 @@ struct TodayView: View {
                 Text(errorMessage ?? "")
             }
         }
-    }
-
-    /// The date and Settings in `label` above the `display` title (Grey Ledger §9).
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .center) {
-                Text(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide)))
-                    .eddyText(.label)
-                    .foregroundStyle(.ink2)
-                Spacer()
-                SettingsToolbarButton()
-                    // Flush right, where the other tabs' top bars put it (`settingsToolbar`).
-                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap, alignment: .trailing)
-                    .contentShape(Rectangle())
-            }
-            Text("Today")
-                .eddyText(.display)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .padding(.horizontal, EddyLayout.gutter)
-        .padding(.bottom, 8)
     }
 
     /// A link row: `body` text and a trailing glyph, 44 pt tall.
