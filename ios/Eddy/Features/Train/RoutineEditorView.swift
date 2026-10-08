@@ -1,7 +1,8 @@
 import SwiftData
 import SwiftUI
 
-/// Create or edit a routine: exercises, sets (type, rep range, load, RIR target), rest, supersets.
+/// Create or edit a routine: exercises, sets (type, rep range, load, RIR target), the default rest and each exercise's
+/// own, supersets.
 struct RoutineEditorView: View {
     let routine: Routine?
     @Environment(AppModel.self) private var app
@@ -46,6 +47,12 @@ struct RoutineEditorView: View {
                         Text("None").tag(UUID?.none)
                         ForEach(folders) { f in Text(f.name).tag(Optional(f.id)) }
                     }
+                    // Exercises without a rest of their own use it; nil follows Settings' default rest.
+                    Picker("Default rest", selection: $draft.restS) {
+                        Text("Settings (\(RestDefaults.label(app.defaultRestS)))").tag(Int?.none)
+                        ForEach(restChoices, id: \.self) { Text(RestDefaults.label($0)).tag(Int?.some($0)) }
+                    }
+                    .accessibilityIdentifier("routineDefaultRest")
                 }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
                     entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
@@ -71,7 +78,7 @@ struct RoutineEditorView: View {
             }
             .sheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
-                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: app.defaultRestS)
+                    draft.addExercise(exercise.id, tracking: exercise.tracking, restS: nil)
                 }
             }
             .sheet(item: $supersetTarget) { target in
@@ -111,6 +118,9 @@ struct RoutineEditorView: View {
                     if label != nil {
                         Button("Remove from superset") { draft.removeFromSuperset(index) }
                     }
+                    if entry.item.restS != nil {
+                        Button("Use default rest", systemImage: "timer") { draft.entries[index].item.restS = nil }
+                    }
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
                     Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.eddyMenuTint()
@@ -128,11 +138,14 @@ struct RoutineEditorView: View {
             }
             Group {
                 Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.eddy(.body))
-                Stepper(value: Binding(get: { draft.entries[index].item.restS ?? app.defaultRestS },
-                                       set: { draft.entries[index].item.restS = $0 }),
+                // Without a rest of its own the exercise shows the default it follows; a step gives it its own.
+                let ownRest = draft.entries[index].item.restS
+                let rest = RestDefaults.resolve(item: ownRest, routine: draft.restS, settings: app.defaultRestS)
+                Stepper(value: Binding(get: { rest }, set: { draft.entries[index].item.restS = $0 }),
                         in: 0...600, step: 15) {
-                    Text("Rest \(UnitFormatter.duration(Double(draft.entries[index].item.restS ?? app.defaultRestS)))")
+                    Text("Rest \(RestDefaults.label(rest))" + (ownRest == nil ? " · default" : ""))
                 }
+                .accessibilityIdentifier("routineRest-\(index)")
                 TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
                                                  set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
             }
@@ -141,6 +154,12 @@ struct RoutineEditorView: View {
             if let label, !continuesSuperset { SupersetLabel(label: label) }
         }
         .listSectionSpacing(label == nil ? .default : .compact)
+    }
+
+    /// The default rest's choices, with a value set elsewhere (by Claude) kept selectable.
+    private var restChoices: [Int] {
+        guard let restS = draft.restS, !RestDefaults.choices.contains(restS) else { return RestDefaults.choices }
+        return (RestDefaults.choices + [restS]).sorted()
     }
 
     private func save() {

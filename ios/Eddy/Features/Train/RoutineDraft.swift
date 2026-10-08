@@ -17,6 +17,8 @@ struct RoutineDraft: Equatable {
     var folderId: UUID?
     /// Deprecated and ignored (the follow-along player is gone); kept so a routine's doc round-trips unchanged.
     var guided: Bool?
+    /// "Default rest": the routine's own default for items without a rest of their own; nil uses Settings'.
+    var restS: Int?
     var entries: [Entry] = []
 
     init() {}
@@ -27,6 +29,7 @@ struct RoutineDraft: Equatable {
         folderId = routine.folderId
         let doc = routine.doc
         guided = doc.guided
+        restS = doc.restS
         entries = doc.blocks.flatMap { b in b.items.map { Entry(block: b.kind, item: $0) } }
     }
 
@@ -106,7 +109,7 @@ struct RoutineDraft: Equatable {
             if !items.isEmpty { blocks.append(TemplateBlock(kind: kind, items: items)) }
         }
         if blocks.isEmpty { blocks = [TemplateBlock(kind: .main, items: [])] }
-        let doc = TemplateDoc(guided: guided, blocks: blocks)
+        let doc = TemplateDoc(guided: guided, restS: restS, blocks: blocks)
         try doc.validate()
         return doc
     }

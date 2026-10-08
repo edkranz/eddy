@@ -35,6 +35,18 @@ struct TemplateDocTests {
         #expect(!text.contains(#""id""#))            // SwiftUI identity is local only
     }
 
+    /// The routine's default rest (`rest_s` on the doc) and the deprecated `guided` flag both round-trip.
+    @Test func keepsTheDocLevelRestAndTheGuidedFlag() throws {
+        let wire = #"{"v":1,"guided":true,"rest_s":45,"blocks":[{"kind":"main","items":[{"exercise_id":"plank","sets":[{"type":"normal","hold_s":30}]}]}]}"#
+        let doc = try JSONDecoder().decode(TemplateDoc.self, from: Data(wire.utf8))
+        #expect(doc.restS == 45)
+        #expect(doc.guided == true)
+        let text = String(data: try JSONEncoder().encode(doc), encoding: .utf8)!
+        #expect(text.contains(#""rest_s":45"#))
+        #expect(text.contains(#""guided":true"#))
+        #expect(try JSONDecoder().decode(TemplateDoc.self, from: Data(text.utf8)) == doc)
+    }
+
     @Test func roundTrips() throws {
         let doc = try JSONDecoder().decode(TemplateDoc.self, from: Data(Self.wire.utf8))
         let again = try JSONDecoder().decode(TemplateDoc.self, from: JSONEncoder().encode(doc))
@@ -43,6 +55,9 @@ struct TemplateDocTests {
 
     @Test func validationMirrorsZod() {
         #expect(throws: TemplateDoc.ValidationError.noBlocks) { try TemplateDoc(blocks: []).validate() }
+        let plank = [TemplateBlock(kind: .main, items: [TemplateItem(exerciseId: "x", sets: [TemplateSet(holdS: 30)])])]
+        #expect(throws: TemplateDoc.ValidationError.restOutOfRange(901)) { try TemplateDoc(restS: 901, blocks: plank).validate() }
+        #expect(throws: Never.self) { try TemplateDoc(restS: 900, blocks: plank).validate() }
         let noSets = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [TemplateItem(exerciseId: "x", sets: [])])])
         #expect(throws: TemplateDoc.ValidationError.itemWithoutSets(exerciseId: "x")) { try noSets.validate() }
         let badRir = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [

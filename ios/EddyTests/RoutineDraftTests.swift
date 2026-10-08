@@ -65,6 +65,32 @@ struct RoutineDraftTests {
         #expect(try d.buildDoc() == TemplateDoc.empty)
     }
 
+    /// "Default rest": the routine's own default, kept on the doc; its items keep no rest of their own unless set.
+    @Test func theRoutineDefaultRestIsKeptOnTheDoc() throws {
+        let context = try makeContext()
+        var d = RoutineDraft()
+        d.name = "Mobility"
+        d.restS = 20
+        d.addExercise("plank", tracking: .hold, restS: nil)
+        let doc = try d.buildDoc()
+        #expect(doc.restS == 20)
+        #expect(doc.blocks[0].items[0].restS == nil)
+        let reloaded = RoutineDraft(routine: try RoutineStore(context: context).save(d, into: nil))
+        #expect(reloaded.restS == 20)
+        // A guided flag from an older doc survives an edit untouched.
+        var old = reloaded
+        old.guided = true
+        #expect(try old.buildDoc().guided == true)
+    }
+
+    /// The rest an item uses: its own, else the routine's default, else the Settings default.
+    @Test func restResolvesItemThenRoutineThenSettings() {
+        #expect(RestDefaults.resolve(item: 90, routine: 30, settings: 120) == 90)
+        #expect(RestDefaults.resolve(item: nil, routine: 30, settings: 120) == 30)
+        #expect(RestDefaults.resolve(item: nil, routine: nil, settings: 120) == 120)
+        #expect(RestDefaults.resolve(item: 0, routine: 30, settings: 120) == 0)   // "Off" is a rest of its own
+    }
+
     @Test func savesThroughStoreAndReloads() throws {
         let context = try makeContext()
         var d = RoutineDraft()
