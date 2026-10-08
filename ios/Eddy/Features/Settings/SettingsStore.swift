@@ -26,10 +26,23 @@ struct SettingsStore {
 
     /// "Log effort (RIR)": merged into the synced preferences so Claude sees it too.
     func setTracksRIR(_ on: Bool) throws {
+        try updatePreferences { $0["track_rir"] = .bool(on) }
+    }
+
+    /// Settings › Agent › Coach notes: replaces `preferences.coach_notes` (blank removes it), keeping every other key.
+    /// Throws `CoachNotesError.tooLong` past the server's 20,000 characters. The caller then syncs.
+    func setCoachNotes(_ notes: String) throws {
+        guard CoachNotes.fits(notes) else { throw CoachNotesError.tooLong(length: CoachNotes.length(notes)) }
+        let blank = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        try updatePreferences { $0[CoachNotes.preferenceKey] = blank ? nil : .string(notes) }
+    }
+
+    /// Edits the synced preferences object, keeping keys this build doesn't know.
+    private func updatePreferences(_ edit: (inout [String: JSONValue]) -> Void) throws {
         try update { s in
             var prefs: [String: JSONValue] = [:]
             if case .object(let current)? = try? JSONDecoder().decode(JSONValue.self, from: s.preferences) { prefs = current }
-            prefs["track_rir"] = .bool(on)
+            edit(&prefs)
             s.preferences = (try? JSONEncoder().encode(JSONValue.object(prefs))) ?? s.preferences
         }
     }
