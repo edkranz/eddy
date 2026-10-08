@@ -2,7 +2,8 @@ import Charts
 import SwiftUI
 
 // Grey Ledger components (spec §7) with the Ledger depth pass (§14): sections are cards on a deeper paper, pressable
-// things are keys with a hard offset print shadow. Corners stay square-ish (≤ 4 pt); every shadow is static.
+// things are keys with a hard offset print shadow. Corners are pieces of card (`EddyRadius`, ≤ 3 pt); every shadow is
+// static.
 
 extension EnvironmentValues {
     /// True inside an inverse block (the live workout's current set): inputs and glyphs draw in `inverseFg`.
@@ -596,8 +597,10 @@ extension EddySection where Trailing == EmptyView {
     }
 }
 
-/// A List or Form section in Grey Ledger: a `label` header, the rows as one card group (`eddyRows`: card fill, edges,
-/// rules between rows, the print edge under the last row) and a `caption` footer in `ink2`.
+/// A List section in Grey Ledger: the same card as `EddyCard`, drawn across the List's rows so the List keeps its
+/// swipe actions, reordering, editing and lazy rows. The `label` title sits inside the card's top like a card's title
+/// row, the rows are the card's middle (hairline rules between them) and a thin closing row ends it with the print edge
+/// and shadow; a `caption` footer in `ink2` follows under the card.
 struct EddyListSection<Content: View, Header: View, Footer: View>: View {
     let content: Content
     let header: Header
@@ -610,32 +613,74 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
     }
 
     var body: some View {
+        Section {
+            EddyCardTopRow(titled: Header.self != EmptyView.self) { header }
+            // The List's minimum row height is 0 for the closing rows; content rows keep the system's.
+            Group { content }
+                .frame(minHeight: EddyListMetrics.rowContentMinHeight)
+        }
+        .eddyRows()
+        // The closing row is a section of its own: the system draws a row's bottom separator unless that row hides
+        // it, and only the section knows its last row. A section's last row has no separator (`eddyRows`).
         // A styled EmptyView is no longer an EmptyView: SwiftUI would reserve footer space under every section.
         if Footer.self == EmptyView.self {
             Section {
-                content
-            } header: {
-                if Header.self == EmptyView.self {
-                    // No title: a gap, so this card doesn't touch the one above.
-                    EddyListGap()
-                } else {
-                    header.eddyHeaderBackground()
-                }
+                EddyCardBottomRow()
             }
-            .eddyRows()
+            .listSectionSeparator(.hidden)
         } else {
             Section {
-                content
-            } header: {
-                header.eddyHeaderBackground()
+                EddyCardBottomRow()
             } footer: {
                 footer
                     .font(.eddy(.caption))
                     .foregroundStyle(.ink2)
                     .textCase(nil)
             }
-            .eddyRows()
+            .listSectionSeparator(.hidden)
         }
+    }
+}
+
+extension EnvironmentValues {
+    /// True in a card group's title row: a header drawn there needs no paper behind it (`eddyHeaderBackground`).
+    @Entry var eddyInCardTitle: Bool = false
+}
+
+/// A card group's first row: the gap to the card above, then the card's top (`EddyCardPiece.top`) with the title
+/// `cardPad` inside it, like `EddyCard`'s title row. Untitled, just the closed top edge.
+struct EddyCardTopRow<Title: View>: View {
+    var titled: Bool
+    @ViewBuilder var title: Title
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if titled {
+                // On the title, so an optional title that is absent (`if let …`) leaves no space.
+                title
+                    .padding(.top, EddyLayout.cardPad - EddyRadius.card)
+                    .environment(\.eddyInCardTitle, true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, EddyLayout.cardGap + EddyRadius.card)
+        .listRowInsets(EdgeInsets(top: 0, leading: EddyLayout.cardPad, bottom: 0, trailing: EddyLayout.cardPad))
+        .listRowBackground(EddyCardPiece(position: .top, gapAbove: EddyLayout.cardGap))
+        .listRowSeparator(.hidden)
+        .accessibilityElement(children: .contain)
+        .accessibilityHidden(!titled)
+    }
+}
+
+/// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`).
+struct EddyCardBottomRow: View {
+    var body: some View {
+        Color.clear
+            .frame(height: EddyRadius.card)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(EddyCardPiece(position: .bottom))
+            .listRowSeparator(.hidden)
+            .accessibilityHidden(true)
     }
 }
 
@@ -669,7 +714,7 @@ extension EddyListSection where Footer == EmptyView {
     }
 }
 
-/// A section header: the `label` in `ink2` above its card group.
+/// A card group's title: the `label` in `ink2` inside the card's top, as on `EddyCard`.
 struct EddyListHeader: View {
     let title: String
 
@@ -678,37 +723,27 @@ struct EddyListHeader: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .eddyText(.label)
-                .foregroundStyle(.ink2)
-        }
-        .padding(.top, 10)
-        .padding(.bottom, 2)
-        // Full width, so a pinned header's paper covers the rows scrolling under it.
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .eddyHeaderBackground()
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text(title)
+            .eddyText(.label)
+            .foregroundStyle(.ink2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The space above an untitled card group.
-struct EddyListGap: View {
-    var body: some View {
-        Color.clear.frame(height: EddyLayout.cardGap).accessibilityHidden(true)
-    }
-}
-
-/// Paper behind a List section header. `.eddyList()` lists are plain, so their headers pin to the top while rows
-/// scroll under them; without a fill the rows would show through. The fill runs past the header's insets to the
-/// List's edges (the card column; `eddyCardColumn` puts paper either side).
+/// Paper behind a pinned List section header (the live workout's superset labels). `.eddyList()` lists are plain, so
+/// their section headers pin to the top while rows scroll under them; without a fill the rows would show through. The
+/// fill runs past the header's insets to the List's edges (the card column; `eddyCardColumn` puts paper either side).
+/// Nothing inside a card's title row (`EddyListSection`), which is a row and doesn't pin.
 struct EddyHeaderBackground: ViewModifier {
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.eddyInCardTitle) private var inCardTitle
 
     func body(content: Content) -> some View {
         content.background {
-            Rectangle().fill(palette.paper).padding(.horizontal, -EddyLayout.gutter * 2)
+            if !inCardTitle {
+                Rectangle().fill(palette.paper).padding(.horizontal, -EddyLayout.gutter * 2)
+            }
         }
     }
 }
@@ -717,73 +752,6 @@ extension View {
     /// Paper behind a section header that may pin over scrolling rows.
     func eddyHeaderBackground() -> some View {
         modifier(EddyHeaderBackground())
-    }
-}
-
-// MARK: - Cards drawn as List rows
-
-/// A card drawn across List rows (the live workout: one card per exercise). Each row draws its piece: the top piece
-/// has the rounded top and the edge above, the bottom piece the rounded bottom, the print edge and a short soft shadow
-/// under it; middle pieces only the side edges. Rows sit in the list's card column (`eddyCardColumn`), so a piece
-/// fills its row. `accent` draws the superset's 3 pt ink rule down the leading edge; `fill` paints an inset block
-/// (the current set's inverse row).
-struct EddyCardPiece: View {
-    enum Position: Sendable {
-        case top, middle, bottom, single
-    }
-
-    var position: Position
-    /// Clear space above the card (top and single pieces): the gap to the card before.
-    var gapAbove: CGFloat = 0
-    var accent = false
-    var fill: Color?
-    @Environment(\.eddyPalette) private var palette
-
-    private var roundsTop: Bool { position == .top || position == .single }
-    private var roundsBottom: Bool { position == .bottom || position == .single }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if roundsTop && gapAbove > 0 { Color.clear.frame(height: gapAbove) }
-            piece
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var piece: some View {
-        let r = EddyRadius.card
-        let shape = UnevenRoundedRectangle(topLeadingRadius: roundsTop ? r : 0, bottomLeadingRadius: roundsBottom ? r : 0,
-                                           bottomTrailingRadius: roundsBottom ? r : 0, topTrailingRadius: roundsTop ? r : 0,
-                                           style: .continuous)
-        return ZStack {
-            if roundsBottom {
-                // The print edge and a soft shadow under the card, outside the row (nothing else draws there).
-                shape.fill(palette.cardPrint).offset(y: 1)
-                LinearGradient(colors: [palette.cardShadow, palette.cardShadow.opacity(0)], startPoint: .top,
-                               endPoint: .bottom)
-                    .frame(height: EddyDepthMetrics.shadowRadius)
-                    .padding(.horizontal, 2)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .offset(y: EddyDepthMetrics.shadowRadius + 1)
-            }
-            shape.fill(palette.card)
-            if let fill {
-                EddyShape.key.fill(fill).padding(.horizontal, 4).padding(.vertical, 1)
-            }
-            // The edge: a full outline stretched past the open ends and clipped, so only the closed sides show.
-            Color.clear
-                .overlay {
-                    shape.strokeBorder(palette.cardEdge, lineWidth: 1)
-                        .padding(.top, roundsTop ? 0 : -2)
-                        .padding(.bottom, roundsBottom ? 0 : -2)
-                }
-                .clipped()
-            if accent {
-                palette.ink.frame(width: 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipShape(shape)
-            }
-        }
     }
 }
 

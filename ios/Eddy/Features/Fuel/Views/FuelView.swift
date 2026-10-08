@@ -82,20 +82,19 @@ struct FuelView: View {
                             }
                     }
                 } header: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Today").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            if !todayLogs.isEmpty {
-                                Button("Save as meal") { sheet = .saveMeal }
-                                    .eddyText(.label)
-                                    .foregroundStyle(.ink)
-                                    .underline()
-                            }
+                    // The card's title row, with its action on the right (as on Today's cards).
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Today").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if !todayLogs.isEmpty {
+                            Button("Save as meal") { sheet = .saveMeal }
+                                .eddyText(.label)
+                                .foregroundStyle(.ink)
+                                .underline()
+                                // Plain: the title row is a List row, and only the words should take the tap.
+                                .buttonStyle(.plain)
                         }
                     }
-                    .padding(.top, 6)
-                    .eddyHeaderBackground()
                 }
 
                 EddyListSection("Last 7 days") {

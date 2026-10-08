@@ -38,3 +38,47 @@ struct UITestAPIKeysService: APIKeysService {
 
     func revoke(id: String) async throws {}
 }
+
+/// The "Connect an agent" content for UI-test runs (no network): the JSON a test passes in the launch environment
+/// (EddyTests/Fixtures/agent-setup.json), or offline when there is none. Cached per launch, so one run's content
+/// never shows in the next.
+enum UITestAgentSetup {
+    static let environmentKey = "EDDY_UI_AGENT_SETUP"
+
+    static let cacheURL = URL.temporaryDirectory
+        .appending(path: "agent-setup-uitest-\(ProcessInfo.processInfo.processIdentifier).json")
+
+    @Sendable static func fetch() async throws -> Data {
+        guard let json = ProcessInfo.processInfo.environment[environmentKey] else {
+            throw APIError.transport("The Internet connection appears to be offline.")
+        }
+        return Data(json.utf8)
+    }
+}
+
+/// Strava for UI-test runs (no network): disconnected, unless launched with `-eddy-ui-strava-connected`. Connecting
+/// succeeds at once as "Eddie" (the Settings section skips the browser in UI tests).
+actor UITestStravaService: StravaAPI {
+    static let connectedArgument = "-eddy-ui-strava-connected"
+    static let connectedCallback = URL(string: "eddy://strava/connected?status=connected&athlete=1&name=Eddie")!
+
+    private var connected: Bool
+
+    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        connected = arguments.contains(Self.connectedArgument)
+    }
+
+    func stravaStatus(refresh: Bool) async throws -> StravaStatus {
+        StravaStatus(available: true, connected: connected, athleteName: connected ? "Eddie" : nil,
+                     connectedAt: connected ? "2026-10-01T09:00:00.000Z" : nil, needsReconnect: false)
+    }
+
+    func stravaConnectURL() async throws -> URL {
+        connected = true   // as if the athlete agreed on Strava
+        return URL(string: "https://strava.eddy.au/connect?ticket=ui-test")!
+    }
+
+    func stravaDisconnect() async throws {
+        connected = false
+    }
+}

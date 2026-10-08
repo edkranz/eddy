@@ -59,18 +59,23 @@ extension View {
     /// A plain List in Grey Ledger: each section a card group inset from the screen edges (Ledger depth).
     func eddyList() -> some View {
         listStyle(.plain).eddyScreen().eddyCardColumn()
+            // Card groups close with thin rows (`EddyListSection`); their content rows keep the system's height
+            // (`EddyListMetrics.rowMinHeight`).
+            .environment(\.defaultMinListRowHeight, 0)
+            // Room under the last card for its print and shadow, as between cards.
+            .safeAreaPadding(.bottom, EddyLayout.cardGap)
     }
 
     /// A settings-style List (what was a Form): each section a card group inset from the screen edges. Drawn plain:
     /// iOS 26 rounds grouped sections (and every Form) with a large radius the ledger doesn't use, so screens use a
     /// List rather than a Form.
     func eddyForm() -> some View {
-        listStyle(.plain).eddyScreen().eddyCardColumn()
+        eddyList()
     }
 
-    /// List rows as a card group: card fill with side edges, the card edge above each row (the top of the card, then
-    /// the rules between rows) and the print edge under the last. Apply to a `Section` or `ForEach` inside a List or
-    /// Form styled with `eddyList` or `eddyForm`.
+    /// List rows as the middle of a card group: the card fill between its side edges, `cardPad` insets and row
+    /// hairlines between rows. `EddyListSection` applies it and closes the card above the first row and under the
+    /// last; use that for a whole card.
     func eddyRows() -> some View {
         modifier(EddyRowsModifier())
     }
@@ -106,39 +111,42 @@ struct EddyCardColumnModifier: ViewModifier {
 }
 
 struct EddyRowsModifier: ViewModifier {
-    /// Far past any row: the system stops the separator at the row's ends (and the List clips it to the column).
-    nonisolated private static let reach: CGFloat = 10_000
     @Environment(\.eddyPalette) private var palette
 
     func body(content: Content) -> some View {
         content
-            // The rows draw the card's top edge and the rules between rows (`EddyCardRowFill`): the system's top
-            // separator ignores the trailing guide, and a row takes one separator tint for its top and bottom.
+            // Each row is a middle piece of the card; `EddyListSection`'s first and last rows close it.
             .listRowBackground(EddyCardRowFill())
-            .listRowSeparator(.hidden)
-            .listSectionSeparator(.hidden, edges: .top)
-            // The print edge under the last row is the section's bottom separator: only the system knows which row
-            // is last. Its guides run far past the row, so it reaches both ends of the row, which is the card column.
-            .listSectionSeparator(.visible, edges: .bottom)
-            .listSectionSeparatorTint(palette.cardPrint, edges: .bottom)
-            .alignmentGuide(.listRowSeparatorLeading) { _ in -Self.reach }
-            .alignmentGuide(.listRowSeparatorTrailing) { $0.width + Self.reach }
+            // Content `cardPad` inside the card's edges, as on `EddyCard`; the system's vertical insets.
+            .listRowInsets(EdgeInsets(top: EddyListMetrics.rowInset, leading: EddyLayout.cardPad,
+                                      bottom: EddyListMetrics.rowInset, trailing: EddyLayout.cardPad))
+            // Row hairlines between rows, inside the card's padding on both sides; none above the first row or under
+            // the last (the card's own edges close it).
+            .listRowSeparatorTint(palette.hairline)
+            .listSectionSeparator(.hidden)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
     }
 }
 
-/// A card group row's background: the card fill (or `fill`) between 1 pt side edges, with the 1 pt card edge along
-/// its top: the card's top edge above the first row, the rule between rows below it. The system draws the print edge
-/// under the last row (the section's bottom separator).
+/// List row sizes in card groups. The List's own minimum row height is 0 (`eddyList`) so the card's closing rows can be
+/// thin; content rows get iOS 26's row height and insets back explicitly.
+enum EddyListMetrics {
+    /// iOS 26's minimum List row height.
+    static let rowMinHeight: CGFloat = 52
+    /// iOS 26's vertical List row inset.
+    static let rowInset: CGFloat = 15
+    /// The least a content row's own content is, inside its insets.
+    static let rowContentMinHeight = rowMinHeight - 2 * rowInset
+}
+
+/// A card group row's background: a middle piece of the card (`EddyCardPiece`: the card fill, or `fill`, between the
+/// card's 1 pt side edges).
 struct EddyCardRowFill: View {
     var fill: Color?
-    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        (fill ?? palette.card)
-            .overlay(alignment: .leading) { palette.cardEdge.frame(width: 1) }
-            .overlay(alignment: .trailing) { palette.cardEdge.frame(width: 1) }
-            .overlay(alignment: .top) { palette.cardEdge.frame(height: 1) }
-            .accessibilityHidden(true)
+        EddyCardPiece(position: .middle, face: fill)
     }
 }
 

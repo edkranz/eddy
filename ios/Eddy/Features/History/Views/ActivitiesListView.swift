@@ -18,14 +18,17 @@ struct ActivitiesListView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
-            ForEach(listed) { activity in
-                NavigationLink {
-                    ActivityDetailView(activity: activity)
-                } label: {
-                    ActivityRow(activity: activity, imperial: imperial, timeZone: app.timeZone)
+            if !listed.isEmpty {
+                EddyListSection {
+                    ForEach(listed) { activity in
+                        NavigationLink {
+                            ActivityDetailView(activity: activity)
+                        } label: {
+                            ActivityRow(activity: activity, imperial: imperial, timeZone: app.timeZone)
+                        }
+                    }
                 }
             }
-            .eddyRows()
             // v1.1 §2: the server hides the same session recorded by two sources (or an Eddy workout's Health copy).
             if activities.contains(where: \.isDuplicate) {
                 EddyListSection {

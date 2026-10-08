@@ -500,14 +500,17 @@ Dark). Inputs get a `field` face. Increase Contrast draws `cardEdge` and `cardPr
 | keyShadow / keyEdge | `#8F806D` / ink | `#7C8083` / ink | `#6B7074` / `#9DA2A5` |
 | field / inverseRaised | `#EFE6D4` / `#3A2F25` | `#ECEDEE` / `#2A2C2E` | `#202225` / `#C9CCCD` |
 
-**Shapes.** Cards and tiles 4 pt corners, keys 3 pt, tags 2 pt, the floating rest card 6 pt (`EddyRadius`); radii and
-shadows stay in `Core/Design` and `Shared/Design` (the design check still bans them elsewhere).
+**Shapes.** Pieces of card (2026-10-08): cards, tiles, List card groups and keys 2 pt corners, tags 1 pt, the floating
+rest card and PR toast 3 pt (`EddyRadius`); radii and shadows stay in `Core/Design` and `Shared/Design` (the design
+check still bans them elsewhere).
 
-**Components.** `EddySection` is a card (`EddyCard`); `EddySummaryGrid` draws stat tiles; List and Form sections are
-square card groups (`eddyRows`: card fill and side edges per row and a `cardEdge` rule along each row's top, which
-closes the card above the first row; the section's bottom separator closes it in `cardPrint`; the List itself is
-narrowed to the card column, so every edge spans exactly the card; Forms are plain Lists because iOS 26 rounds every
-Form section). Buttons, chips, the checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`,
+**Components.** `EddySection` is a card (`EddyCard`); `EddySummaryGrid` draws stat tiles; List and Form sections
+(`EddyListSection`) are the same card drawn across the List's rows (2026-10-08), so Lists keep swipe actions,
+reordering and lazy rows: one card surface (`EddyCardSurface`) drawn whole or in pieces (`EddyCardPiece`: top, middle,
+bottom). The section's title sits inside the card's top row like `EddyCard`'s title row, rows are middle pieces with
+`cardPad` insets and row hairlines between them, and a thin closing row (its own section, so the last row draws no
+separator) closes the card with the print edge and shadow. The List itself is narrowed to the card column, so every
+edge spans exactly the card; Forms are plain Lists because iOS 26 rounds every Form section. Buttons, chips, the checkbox (26 pt; GTG 44 pt with its reps inside), top-bar items (`EddyBarKeyStyle`,
 no glass) and `[+ ADD SET]` (dashed) are keys; pressed, the face drops onto its shadow, or darkens under Reduce Motion.
 `EddyStatusTag` gains a green DONE tone. The live workout draws one card per exercise across its rows (`EddyCardPiece`;
 supersets carry a 3 pt ink rule) and the rest timer is a floating inverse card with a thin progress bar (no ruler). Live

@@ -67,23 +67,24 @@ struct AcknowledgementsView: View {
 
     var body: some View {
         List {
-            ForEach(Self.entries) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).font(.eddy(.headline))
-                    Text(entry.detail).font(.eddy(.body)).foregroundStyle(.ink2)
-                    if let url = URL(string: entry.url) {
-                        Link(entry.url, destination: url).font(.eddy(.caption)).underline()
-                    }
-                    if let license = entry.license {
-                        DisclosureGroup("License") {
-                            Text(license).font(.eddy(.caption)).foregroundStyle(.ink2).textSelection(.enabled)
+            EddyListSection {
+                ForEach(Self.entries) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.name).font(.eddy(.headline))
+                        Text(entry.detail).font(.eddy(.body)).foregroundStyle(.ink2)
+                        if let url = URL(string: entry.url) {
+                            Link(entry.url, destination: url).font(.eddy(.caption)).underline()
                         }
-                        .font(.eddy(.caption))
+                        if let license = entry.license {
+                            DisclosureGroup("License") {
+                                Text(license).font(.eddy(.caption)).foregroundStyle(.ink2).textSelection(.enabled)
+                            }
+                            .font(.eddy(.caption))
+                        }
                     }
+                    .padding(.vertical, EddyLayout.rowPad)
                 }
-                .padding(.vertical, EddyLayout.rowPad)
             }
-            .eddyRows()
         }
         .eddyList()
         .navigationTitle("Acknowledgements")

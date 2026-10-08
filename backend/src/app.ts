@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { agentSetupRoutes } from './agent-setup/routes';
 import { apiKeyRoutes } from './apikeys/routes';
 import { authRoutes, meRoutes } from './auth/routes';
 import type { AppEnv } from './env';
@@ -11,6 +12,7 @@ import { photoRoutes } from './photos/routes';
 import { planRoutes } from './plans/routes';
 import { referenceRoutes } from './reference/routes';
 import { skillRoutes } from './skills/routes';
+import { stravaRoutes } from './strava/routes';
 import { syncRoutes } from './sync/routes';
 import { trainingStateRoutes } from './training-state/routes';
 import { foodsRoutes } from './foods/routes';
@@ -31,9 +33,11 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/export', exportRoutes);
   app.route('/v1/training-state', trainingStateRoutes);
   app.route('/v1/api-keys', apiKeyRoutes);
+  app.route('/v1/agent-setup', agentSetupRoutes);
   app.route('/v1/plans', planRoutes);
   app.route('/v1/skills', skillRoutes);
   app.route('/v1/foods', foodsRoutes);
+  app.route('/v1/strava', stravaRoutes);
   app.route('/oauth', oauthRoutes);
   app.route('/', webRoutes);
   return app;

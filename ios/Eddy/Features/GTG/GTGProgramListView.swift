@@ -29,28 +29,30 @@ struct GTGProgramListView: View {
         // Today's only: no header once today's GTG is done.
         let next = model.gtgScheduleInput()?.today(now: .now).nextPrompt
         List {
-            EddyListSection {
-                ForEach(programs, id: \.id) { program in
-                    row(program, name: names[program.id] ?? program.exerciseId, sets: snapshots)
-                        .swipeActions(edge: .trailing) {
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
-                                .eddySwipeTint()
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button("Max test", systemImage: "trophy") { testingMax = program }
-                                .eddySwipeTint()
-                        }
-                        .contextMenu {
-                            Button("Max test", systemImage: "trophy") { testingMax = program }
-                            Button("Edit", systemImage: "pencil") { editing = program }
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
-                                .eddyMenuTint()
-                        }
-                }
-            } header: {
-                if let next {
-                    EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
-                        .accessibilityIdentifier("gtgNextPrompt")
+            if !programs.isEmpty {
+                EddyListSection {
+                    ForEach(programs, id: \.id) { program in
+                        row(program, name: names[program.id] ?? program.exerciseId, sets: snapshots)
+                            .swipeActions(edge: .trailing) {
+                                Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                    .eddySwipeTint()
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("Max test", systemImage: "trophy") { testingMax = program }
+                                    .eddySwipeTint()
+                            }
+                            .contextMenu {
+                                Button("Max test", systemImage: "trophy") { testingMax = program }
+                                Button("Edit", systemImage: "pencil") { editing = program }
+                                Button("Delete", systemImage: "trash", role: .destructive) { delete(program) }
+                                    .eddyMenuTint()
+                            }
+                    }
+                } header: {
+                    if let next {
+                        EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
+                            .accessibilityIdentifier("gtgNextPrompt")
+                    }
                 }
             }
         }

@@ -75,6 +75,16 @@ final class UserSettings {
         return on
     }
 
+    /// Settings › Strava "Upload workouts automatically": `preferences.strava_auto_upload`, on unless set to false.
+    /// The server reads the same key before it uploads a finished workout.
+    var stravaAutoUpload: Bool {
+        guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: preferences),
+              case .bool(let on)? = prefs[Self.stravaAutoUploadKey] else { return true }
+        return on
+    }
+
+    static let stravaAutoUploadKey = "strava_auto_upload"
+
     /// The profile picked for `localDate` (YYYY-MM-DD), if the pick is for that date.
     func pickedProfileId(on localDate: String) -> UUID? {
         guard todayProfileDate == localDate else { return nil }

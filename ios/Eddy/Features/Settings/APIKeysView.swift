@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct APIKeysView: View {
+    @Environment(AppModel.self) private var app
     @State private var model: APIKeysViewModel
     @State private var isNaming = false
     @State private var newName = "My agent"
@@ -34,8 +35,12 @@ struct APIKeysView: View {
                 }
             }
             EddyListSection("Connect an agent") {
-                AgentSetupLink { Label("Setup guide", systemImage: "safari") }
-                    .accessibilityIdentifier("agentSetupGuide")
+                NavigationLink {
+                    AgentSetupView(model: .live(app: app))
+                } label: {
+                    Label("Setup guide", systemImage: "link")
+                }
+                .accessibilityIdentifier("agentSetupGuide")
             }
         }
         .eddyList()
@@ -106,6 +111,7 @@ private struct APIKeyRow: View {
 }
 
 private struct NewAPIKeySheet: View {
+    @Environment(AppModel.self) private var app
     let key: CreatedAPIKey
     let onDone: () -> Void
 
@@ -129,8 +135,12 @@ private struct NewAPIKeySheet: View {
                         .font(.eddy(.caption))
                         .textSelection(.enabled)
                     Button("Copy command", systemImage: "terminal") { UIPasteboard.general.string = command }
-                    AgentSetupLink { Label("Other agents", systemImage: "safari") }
-                        .accessibilityIdentifier("agentSetup")
+                    NavigationLink {
+                        AgentSetupView(model: .live(app: app, initialKey: key))
+                    } label: {
+                        Label("Other agents", systemImage: "link")
+                    }
+                    .accessibilityIdentifier("agentSetup")
                 } header: {
                     EddyListHeader("Connect an agent")
                 } footer: {

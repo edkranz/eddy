@@ -66,6 +66,11 @@ enum Endpoints {
         Endpoint(method: .post, path: "/v1/api-keys", body: json(["name": name]), contentType: "application/json")
     }
 
+    /// GET /v1/agent-setup: how to connect an agent (public, the same content as the `/docs/mcp` page).
+    static func agentSetup() -> Endpoint {
+        Endpoint(method: .get, path: "/v1/agent-setup", requiresAuth: false)
+    }
+
     /// DELETE /v1/api-keys/:id (M4).
     static func revokeAPIKey(id: String) -> Endpoint {
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
@@ -88,6 +93,21 @@ enum Endpoints {
         var q: [URLQueryItem] = []
         if let profileId { q.append(URLQueryItem(name: "profile", value: profileId.wireString)) }
         return Endpoint(method: .get, path: "/v1/exercises/\(encoded)/substitutes", query: q)
+    }
+
+    /// GET /v1/strava: the Strava connection. `refresh` skips the server's short cache (after the connect callback).
+    static func stravaStatus(refresh: Bool) -> Endpoint {
+        Endpoint(method: .get, path: "/v1/strava", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
+    }
+
+    /// POST /v1/strava/connect: a one-time Strava consent URL from the gateway.
+    static func stravaConnect() -> Endpoint {
+        Endpoint(method: .post, path: "/v1/strava/connect")
+    }
+
+    /// DELETE /v1/strava/link: disconnects Strava.
+    static func stravaDisconnect() -> Endpoint {
+        Endpoint(method: .delete, path: "/v1/strava/link")
     }
 
     static func hevyPreview(csv: Data) -> Endpoint {
