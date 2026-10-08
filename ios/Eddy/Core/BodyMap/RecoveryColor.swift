@@ -38,7 +38,7 @@ enum RecoveryColor {
     }
 
     static func label(for pct: Double) -> String {
-        pct >= 90 ? "Ready" : pct >= 70 ? "Recovering" : "Fatigued"
+        RecoveryBand(pct: pct).title
     }
 
     /// Björn Ottosson's OKLab, from and to gamma-encoded sRGB.
