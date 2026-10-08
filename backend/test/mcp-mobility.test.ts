@@ -79,11 +79,13 @@ describe('MCP mobility support', () => {
     await client.close();
   });
 
-  it('server instructions explain the stretch dose and guided docs', async () => {
+  it('server instructions explain the stretch dose and timed mobility sets, and retire guided', async () => {
     const { client } = await setup();
     const instructions = client.getInstructions() ?? '';
     expect(instructions).toContain('stretch_min_7d');
-    expect(instructions).toContain('guided: true');
+    expect(instructions).toContain('hold timer');
+    expect(instructions).not.toContain('guided: true');
+    expect(instructions).toContain('guided: it is deprecated and ignored');
     await client.close();
   });
 });
