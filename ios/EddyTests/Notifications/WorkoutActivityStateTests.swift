@@ -170,6 +170,9 @@ import Testing
         #expect(state.setLabel == "Set 1/1 · Right")
         #expect(state.holdSetId == split[1].id.wireString)
         #expect(state.holdEndsAt == t0.addingTimeInterval(30 + HoldTimerState.switchSeconds))
+        #expect(state.holdNextEndsAt == t0.addingTimeInterval(60 + HoldTimerState.switchSeconds))
+        // Stale only once the right side is over (the widget counts it down itself).
+        #expect(WorkoutActivityController.content(state).staleDate == state.holdNextEndsAt)
     }
 
 }

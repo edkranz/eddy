@@ -30,8 +30,10 @@ final class HoldTimerController {
     @ObservationIgnored private var boundaryTask: Task<Void, Never>?
     /// Called with what each change recorded (sides held, the hold finished).
     @ObservationIgnored var onEvents: (@MainActor ([HoldTimerState.Event]) -> Void)?
-    /// Called after every change, so the workout Live Activity follows.
+    /// Called after every change, so the workout Live Activity follows and the hold is saved with the workout.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
+    /// Whether a set is still in the workout: a hold whose set is gone is dropped at its next boundary.
+    @ObservationIgnored var setExists: (@MainActor (UUID) -> Bool)?
 
     init(presenter: any HoldAlertPresenting, endAlert: (any RestEndAlerting)? = nil, clock: @escaping () -> Date = { .now }) {
         self.presenter = presenter
@@ -39,10 +41,21 @@ final class HoldTimerController {
         self.clock = clock
     }
 
-    func start(_ segments: [HoldSegment], exerciseName: String) {
+    /// `restAfter`: the rest that follows the hold, for the background "Rest over" alert (`AppModel+Hold`).
+    func start(_ segments: [HoldSegment], restAfter: Int? = nil, exerciseName: String) {
         self.exerciseName = exerciseName
-        state.start(segments, now: clock())
+        state.start(segments, restAfter: restAfter.map(TimeInterval.init), now: clock())
         changed([])
+    }
+
+    /// After a relaunch: takes back the hold saved with the workout (the timer itself lives in memory) and catches it
+    /// up, logging what ran out meanwhile. With nothing to take back, the hold notifications still pending go.
+    func restore(_ saved: HoldTimerState?, exerciseName: String) {
+        guard !state.isActive else { return }
+        guard let saved, saved.isActive else { presenter.cancel(); return }
+        self.exerciseName = exerciseName
+        state = saved
+        if let boundary = state.nextBoundary, boundary <= clock() { checkBoundary() } else { changed([]) }
     }
 
     /// Stop: records the side so far (then the other side, if any, comes after the switch).
@@ -68,11 +81,36 @@ final class HoldTimerController {
         changed([])
     }
 
+    /// Sets were removed from the workout: a hold on any of them goes.
+    func discard(ifCovers removed: Set<UUID>) {
+        if state.segments.contains(where: { removed.contains($0.setId) }) { discard() }
+    }
+
+    /// A set's Done (in the app or on the lock screen). On the side being held it stops the hold, which logs the time
+    /// so far: returns true, the tick is consumed. On the side the hold is switching to, the hold goes and the tick is
+    /// the set's own: false, as without a hold.
+    func setTicked(_ setId: UUID) -> Bool {
+        guard state.currentSetId == setId, let phase = state.phase else { return false }
+        if case .switching = phase {
+            discard()
+            return false
+        }
+        stop()
+        return true
+    }
+
+    /// The notification settings changed: the pending hold alerts follow them.
+    func refreshAlerts() {
+        let alerts = state.plannedAlerts
+        if alerts.isEmpty { presenter.cancel() } else { presenter.show(alerts, exerciseName: exerciseName) }
+    }
+
     /// Called when a side or a switch should be over: records what passed, with the rest-over sound and haptic for a
     /// side that just reached zero (one noticed later played its notification instead).
     func checkBoundary() {
         let now = clock()
         guard let boundary = state.nextBoundary, boundary <= now else { return }
+        if let id = state.currentSetId, setExists?(id) == false { discard(); return }
         let events = state.advance(to: now)
         let fresh = events.contains {
             if case .recorded(_, _, true, let at) = $0 { return now.timeIntervalSince(at) <= RestTimerController.alertGrace }
@@ -90,8 +128,7 @@ final class HoldTimerController {
     var isActive: Bool { state.isActive }
 
     private func changed(_ events: [HoldTimerState.Event]) {
-        let alerts = state.plannedAlerts
-        if alerts.isEmpty { presenter.cancel() } else { presenter.show(alerts, exerciseName: exerciseName) }
+        refreshAlerts()
         scheduleBoundaryCheck()
         if !events.isEmpty { onEvents?(events) }
         onChange?()

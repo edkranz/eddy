@@ -331,11 +331,12 @@ struct SetRowView: View {
     }
 
     /// The green checkbox (Grey Ledger §7.3): ticking logs the set with the sound and haptic; unticking is silent.
-    /// While the set's hold runs, the tick stops it (the hold logs the time so far and starts the rest).
+    /// While the set's hold runs, the tick stops it (the hold logs the time so far and starts the rest); while the
+    /// hold switches sides to it, the tick is the set's own.
     private var doneButton: some View {
         EddyCheckbox(isOn: set.isCompleted, onInverse: isCurrent, label: "Set \(label)") {
-            if isHolding {
-                holdTimer?.stop()
+            if let holdTimer, holdTimer.setTicked(set.id) {
+                // The hold stopped and logged the time so far (switching sides to this set, the hold just went).
             } else if set.isCompleted {
                 try? session.uncomplete(set)
             } else {

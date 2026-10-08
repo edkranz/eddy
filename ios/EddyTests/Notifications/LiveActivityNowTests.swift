@@ -99,7 +99,7 @@ import Testing
         #expect(now.holdEndsAt == end)
         #expect(now.holdStartedAt == t0)
         #expect(now.compact == "")
-        #expect(now.tick == .stopHold(setId: "set-hold"))
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: false))
         #expect(now.tickLabel == "Stop hold")
         #expect(now.secondary.isEmpty)
     }
@@ -111,15 +111,19 @@ import Testing
         #expect(now.holdStartedAt == t0)
     }
 
-    @Test func switchingSidesCountsDownToTheOtherSide() {
+    /// Switching, the clock is the right side's: it stands at its full time until the switch ends, then counts down,
+    /// with no update from the app (which may be asleep). The tick says it was tapped while switching.
+    @Test func switchingSidesShowsTheOtherSidesCountdown() {
         var s = holdState(.switchingSides, endsAt: t0.addingTimeInterval(35))
         s.setLabel = "Set 1/2 · Right"
+        s.holdNextEndsAt = t0.addingTimeInterval(65)
         let now = WorkoutActivityNow.make(s, isStale: false)
         #expect(now.kind == .switchSides)
-        #expect(now.eyebrow == "SWITCH SIDES")
-        #expect(now.detail == "Next: Pull-up · Set 1/2 · Right · Hold 30s")
-        #expect(now.holdEndsAt == t0.addingTimeInterval(35))
-        #expect(now.tick == .stopHold(setId: "set-hold"))
+        #expect(now.eyebrow == "SWITCH SIDES · SET 1/2 · RIGHT")
+        #expect(now.detail == "Pull-up · Hold 30s")
+        #expect(now.holdStartedAt == t0.addingTimeInterval(35))
+        #expect(now.holdEndsAt == t0.addingTimeInterval(65))
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: true))
     }
 
     /// The hold ran out while the app was asleep: no countdown; the tick wakes the app, which logs it.
@@ -128,7 +132,7 @@ import Testing
         #expect(now.kind == .holdOver)
         #expect(now.eyebrow == "TIME · SET 1/2 · LEFT")
         #expect(now.holdEndsAt == nil)
-        #expect(now.tick == .stopHold(setId: "set-hold"))
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: false))
     }
 
     // MARK: GTG day

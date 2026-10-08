@@ -103,10 +103,13 @@ private struct WorkoutClock: View {
         if now.kind == .rest, let end = now.restEndsAt {
             let start = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
             Text(timerInterval: start...max(start, end), countsDown: true)
-        } else if now.kind == .hold || now.kind == .switchSides, let end = now.holdEndsAt {
+        } else if now.kind == .hold, let end = now.holdEndsAt {
             let start = Date.now
             Text(timerInterval: start...max(start, end), countsDown: true)
-        } else if now.kind == .hold, let started = now.holdStartedAt {
+        } else if now.kind == .switchSides, let next = now.holdStartedAt, let end = now.holdEndsAt {
+            // The next side's: its full time until the switch ends, then counting down.
+            Text(timerInterval: next...max(next, end), countsDown: true)
+        } else if now.kind == .hold || now.kind == .switchSides, let started = now.holdStartedAt {
             Text(timerInterval: started...Date.distantFuture, countsDown: false)
         } else if now.kind == .restPaused {
             Text(WorkoutActivityNow.clock(now.restRemainingS ?? 0))
@@ -186,7 +189,8 @@ private struct WorkoutLockScreenView: View {
                 HStack(alignment: .center, spacing: 8) {
                     if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
                         RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
-                    } else if now.kind == .hold, let start = now.holdStartedAt, let end = now.holdEndsAt, end > start {
+                    } else if now.kind == .hold || now.kind == .switchSides, let start = now.holdStartedAt,
+                              let end = now.holdEndsAt, end > start {
                         RestProgressBar(range: start...end)
                     } else {
                         Spacer()
@@ -221,8 +225,8 @@ private struct WorkoutTickButton: View {
             Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { TickBlock(side: side) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(now.tickLabel)
-        case .stopHold(let setId)?:
-            Button(intent: StopHoldIntent(workoutId: workoutId, setId: setId)) { TickBlock(side: side) }
+        case .stopHold(let setId, let switching)?:
+            Button(intent: StopHoldIntent(workoutId: workoutId, setId: setId, switching: switching)) { TickBlock(side: side) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(now.tickLabel)
         case nil:

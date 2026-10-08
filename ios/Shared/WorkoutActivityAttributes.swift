@@ -41,6 +41,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var holdSetId: String? = nil
         var holdStartedAt: Date? = nil
         var holdEndsAt: Date? = nil
+        /// .switchingSides: when the next side ends (nil: it counts up), so the widget counts it down unaided.
+        var holdNextEndsAt: Date? = nil
     }
 }
 

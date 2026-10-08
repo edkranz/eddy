@@ -44,7 +44,8 @@ final class AppModel {
     @ObservationIgnored private(set) var health: HealthSyncCoordinator!
     /// `.standard`, or a throwaway suite in UI-test runs.
     @ObservationIgnored let defaults: UserDefaults
-    @ObservationIgnored private let presenter: any RestAlertPresenting
+    /// The rest-over alert; a hold schedules the rest that follows it here too (`AppModel+Hold`).
+    @ObservationIgnored let presenter: any RestAlertPresenting
     /// M8: grease-the-groove notification schedule (one of the coordinator's schedulers).
     @ObservationIgnored let gtg: GTGNotificationService
     /// Notifications: every scheduled notification, the one permission flow and the app's notification delegate.
@@ -208,8 +209,9 @@ final class AppModel {
         systemPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
         holdPresenter?.config = { [weak self] in self?.restAlertConfig() ?? RestAlertConfig() }
         restTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
-        holdTimer.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        holdTimer.onChange = { [weak self] in self?.holdChanged() }
         holdTimer.onEvents = { [weak self] in self?.holdRecorded($0) }
+        holdTimer.setExists = { [weak self] id in self?.activeSession.flatMap { Self.locate(id, in: $0) } != nil }
         permissions.onChange = { [weak self] in self?.notificationPermissionChanged() }
         notifications.onRescheduled = { [weak self] starts in self?.refreshGTGDayActivity(canStart: starts) }
         configureAchievements()

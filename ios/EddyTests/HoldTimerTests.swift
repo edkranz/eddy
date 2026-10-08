@@ -99,6 +99,38 @@ struct HoldTimerStateTests {
         #expect(s == .idle)
     }
 
+    /// Review: a 0 s target (a set's or last time's) ended the hold at once and logged 0 s. It counts up instead.
+    @Test func aZeroTargetCountsUp() {
+        #expect(HoldSegment(setId: left, side: nil, targetSeconds: 0).targetSeconds == nil)
+        #expect(HoldSegment(setId: left, side: nil, targetSeconds: -5).targetSeconds == nil)
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 0)], now: t0)
+        #expect(s.advance(to: t0.addingTimeInterval(60)).isEmpty)
+        #expect(s.isActive)
+    }
+
+    /// The rest that follows the hold, for the background "Rest over" alert: after the last side, if it ran untouched.
+    @Test func thePlannedRestFollowsTheLastSide() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 40)], restAfter: 60, now: t0)
+        #expect(s.plannedRestEnd == t0.addingTimeInterval(30 + HoldTimerState.switchSeconds + 40 + 60))
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], restAfter: nil, now: t0)
+        #expect(s.plannedRestEnd == nil)
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: nil)], restAfter: 60, now: t0)
+        #expect(s.plannedRestEnd == nil)   // counting up: no end to plan from
+    }
+
+    /// Saved with the workout so a relaunch takes the hold back.
+    @Test func survivesEncoding() throws {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 30)], restAfter: 45, now: t0)
+        _ = s.advance(to: t0.addingTimeInterval(31))
+        let again = try JSONDecoder().decode(HoldTimerState.self, from: JSONEncoder().encode(s))
+        #expect(again == s)
+    }
+
     /// The background alerts: the switch at the end of the first side, and the end of the last.
     @Test func plannedAlertsFollowTheTimeline() {
         var s = HoldTimerState.idle
@@ -127,6 +159,12 @@ struct HoldPlanTests {
         #expect(HoldPlan.segments(for: empty, in: [empty], tracking: .hold, previous: nil).first?.targetSeconds == nil)
         let timed = WorkoutSet(workoutExerciseId: UUID(), sort: 0, durationS: 60)
         #expect(HoldPlan.segments(for: timed, in: [timed], tracking: .duration, previous: nil).first?.targetSeconds == 60)
+    }
+
+    @Test func aZeroSecondsTargetFallsBackToLastTimeElseCountsUp() {
+        let zero = WorkoutSet(workoutExerciseId: UUID(), sort: 0, holdS: 0)
+        #expect(HoldPlan.segments(for: zero, in: [zero], tracking: .hold, previous: SetSnapshot(holdS: 25)).first?.targetSeconds == 25)
+        #expect(HoldPlan.segments(for: zero, in: [zero], tracking: .hold, previous: SetSnapshot(holdS: 0)).first?.targetSeconds == nil)
     }
 
     @Test func onlyTimedTrackingGetsATimer() {
@@ -176,6 +214,63 @@ struct HoldRecordingTests {
         #expect(app.holdTimer.state.segments.map(\.setId) == [sets[0].id, sets[1].id])
         #expect(app.holdTimer.state.currentSetId == sets[0].id)
         app.holdTimer.discard()
+    }
+
+    @Test func aRelaunchTakesTheSavedHoldBack() throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        #expect(session.savedHold == app.holdTimer.state)   // saved with the workout
+
+        // A hold that ran out while the app was gone: logged on resume, and its rest follows from its end.
+        var saved = HoldTimerState.idle
+        saved.start([HoldSegment(setId: sets[1].id, side: .right, targetSeconds: 30)], now: .now.addingTimeInterval(-40))
+        app.holdTimer.discard()
+        session.saveHold(saved)
+        app.resumeLiveWorkout(session)
+        #expect(sets[1].holdS == 30)
+        #expect(sets[1].isCompleted)
+        #expect(app.restTimer.isActive)
+        #expect(session.savedHold == nil)
+        app.restTimer.skip()
+
+        // One still running comes back running.
+        saved.start([HoldSegment(setId: sets[0].id, side: .left, targetSeconds: 30)], now: .now)
+        session.saveHold(saved)
+        app.resumeLiveWorkout(session)
+        #expect(app.holdTimer.state.currentSetId == sets[0].id)
+        app.holdTimer.discard()
+    }
+
+    @Test func removingTheHeldSetOrExerciseDiscardsTheHold() throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        try session.removeSet(sets[1])   // the right side it would time next
+        #expect(!app.holdTimer.isActive)
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        try session.removeExercise(wex)
+        #expect(!app.holdTimer.isActive)
+    }
+
+    /// Review: a lock-screen tap made while switching sides arrived after the right side had started and stopped it at
+    /// ~0 s. The intent names the phase it was tapped in.
+    @Test func aStopTappedWhileSwitchingNeverStopsTheNextSide() async throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        app.holdTimer.stop()        // left logged: switching to the right
+        app.holdTimer.startNext()   // the right side runs
+        let workoutId = session.workout.id.wireString
+        await app.stopHold(workoutId: workoutId, setId: sets[1].id.wireString, switching: true)
+        #expect(app.holdTimer.state.currentSetId == sets[1].id)
+        await app.stopHold(workoutId: workoutId, setId: sets[1].id.wireString, switching: false)
+        #expect(!app.holdTimer.isActive)
+        #expect(sets[1].isCompleted)
+        app.restTimer.skip()
     }
 
     @Test func aRecordedSideFillsInItsSetAndTicksItThenTheRestFollows() throws {
@@ -237,6 +332,64 @@ struct HoldTimerControllerTests {
         timer.checkBoundary()
         #expect(alert.count == 0)
         #expect(received.first == .recorded(setId: left, seconds: 30, atZero: true, at: t0.addingTimeInterval(30)))
+    }
+
+    /// Review: after a relaunch the hold was gone. `restore` takes back the saved one and catches it up; with nothing
+    /// to restore the pending hold notifications go.
+    @Test func restoreCatchesUpOrClearsThePendingAlerts() {
+        let presenter = RecordingHoldPresenter()
+        let alert = RecordingEndAlert()
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: presenter, endAlert: alert, clock: { t0.addingTimeInterval(100) })
+        timer.onEvents = { received += $0 }
+        timer.restore(nil, exerciseName: "")
+        #expect(presenter.cancels == 1)
+        var saved = HoldTimerState.idle
+        saved.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], now: t0)
+        timer.restore(saved, exerciseName: "Plank")
+        #expect(received == [.recorded(setId: left, seconds: 30, atZero: true, at: t0.addingTimeInterval(30)),
+                             .finished(setId: left, at: t0.addingTimeInterval(30))])
+        #expect(alert.count == 0)   // long over: its notification played
+        #expect(!timer.isActive)
+    }
+
+    /// Review: a hold whose set was deleted ran on unseen (and still said "Hold done").
+    @Test func aHoldWhoseSetIsGoneIsDiscarded() {
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: RecordingHoldPresenter(), clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                     HoldSegment(setId: right, side: .right, targetSeconds: 30)], exerciseName: "Side plank")
+        timer.discard(ifCovers: [UUID()])
+        #expect(timer.isActive)
+        timer.discard(ifCovers: [right])
+        #expect(!timer.isActive)
+
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], exerciseName: "Plank")
+        timer.setExists = { _ in false }
+        now = t0.addingTimeInterval(30)
+        timer.checkBoundary()
+        #expect(!timer.isActive)
+        #expect(received.isEmpty)
+    }
+
+    /// Review: Done on the right row while switching sides cancelled the hold and left the set unticked. Now the row's
+    /// tick is its own (the hold just goes); on the side being held it stops the hold.
+    @Test func aTickWhileSwitchingIsTheSetsOwn() {
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: RecordingHoldPresenter(), clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                     HoldSegment(setId: right, side: .right, targetSeconds: 30)], exerciseName: "Side plank")
+        now = t0.addingTimeInterval(10)
+        #expect(timer.setTicked(left))   // consumed: the hold stops and logs 10 s
+        #expect(received == [.recorded(setId: left, seconds: 10, atZero: false, at: now)])
+        #expect(!timer.setTicked(right))  // switching to it: not consumed, the hold goes quietly
+        #expect(!timer.isActive)
+        #expect(received.count == 1)
+        #expect(!timer.setTicked(left))   // no hold: an ordinary tick
     }
 
     @Test func stopAndCancelRemoveThePendingAlert() {

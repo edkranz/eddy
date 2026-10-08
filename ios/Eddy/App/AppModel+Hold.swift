@@ -10,7 +10,38 @@ extension AppModel {
         guard HoldPlan.isTimed(tracking), !set.isCompleted else { return }
         let segments = HoldPlan.segments(for: set, in: session.sets(for: wex), tracking: tracking, previous: previous)
         restTimer.skip()
-        holdTimer.start(segments, exerciseName: exercise?.name ?? wex.exerciseId)
+        holdTimer.start(segments, restAfter: session.restSeconds(after: wex, defaultRestS: defaultRestS),
+                        exerciseName: exercise?.name ?? wex.exerciseId)
+    }
+
+    /// After every change of the hold: it is saved with the workout (a relaunch takes it back), the "Rest over" alert
+    /// for the rest after it is scheduled ahead, and the Live Activity follows.
+    func holdChanged() {
+        if let session = activeSession, session.workout.endedAt == nil { session.saveHold(holdTimer.state) }
+        syncHoldRestAlert()
+        refreshWorkoutActivity()
+    }
+
+    /// A hold ending while the app is asleep starts its rest only when the app next runs, so the rest's alert is
+    /// scheduled ahead, as the rest-over notification itself: the real rest's replaces it. With no hold (or one that
+    /// counts up) and no rest running, none is pending.
+    func syncHoldRestAlert() {
+        guard !restTimer.isActive else { return }
+        if let end = holdTimer.state.plannedRestEnd, let session = activeSession {
+            presenter.show(endsAt: end, workoutName: session.workout.name, detail: nextSetDetail(in: session))
+        } else {
+            presenter.cancel()
+        }
+    }
+
+    /// A relaunch (or a cold launch for a lock-screen button): the hold saved with the workout comes back and is
+    /// caught up; without one, hold notifications left pending go.
+    func restoreHold(in session: WorkoutSession) {
+        let saved = session.savedHold
+        let name = saved?.currentSetId.flatMap { Self.locate($0, in: session) }.map { wex, _ in
+            session.exercise(for: wex)?.name ?? wex.exerciseId
+        }
+        holdTimer.restore(name == nil ? nil : saved, exerciseName: name ?? "")
     }
 
     /// A side held: its seconds go into the set (still editable) and the set is ticked. The hold over: the normal rest,
@@ -36,7 +67,7 @@ extension AppModel {
         }
     }
 
-    private static func locate(_ setId: UUID, in session: WorkoutSession) -> (WorkoutExercise, WorkoutSet)? {
+    static func locate(_ setId: UUID, in session: WorkoutSession) -> (WorkoutExercise, WorkoutSet)? {
         for wex in session.exercises {
             if let set = session.sets(for: wex).first(where: { $0.id == setId }) { return (wex, set) }
         }

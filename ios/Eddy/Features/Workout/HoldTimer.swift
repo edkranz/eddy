@@ -1,10 +1,17 @@
 import Foundation
 
 /// One timed side of a hold: the set it fills in and how long to hold (nil counts up until Stop).
-struct HoldSegment: Equatable, Sendable {
+struct HoldSegment: Equatable, Codable, Sendable {
     let setId: UUID
     let side: SetSide?
     let targetSeconds: TimeInterval?
+
+    /// A target of 0 s or less counts up: it would end the hold at once and log nothing.
+    init(setId: UUID, side: SetSide?, targetSeconds: TimeInterval?) {
+        self.setId = setId
+        self.side = side
+        self.targetSeconds = targetSeconds.flatMap { $0 > 0 ? $0 : nil }
+    }
 }
 
 /// A notification the hold schedules for while the app is in the background: the end of a side ("Switch sides") or
@@ -22,7 +29,7 @@ struct HoldAlert: Equatable, Sendable {
 /// Pure hold-timer state for timed sets (holds and durations). Time is passed in so tests are deterministic; like the
 /// rest timer everything is kept as dates, so a hold that ran on while the app was in the background is caught up in
 /// one `advance`. A single-side set holds its side, switches sides for `switchSeconds`, then holds the other side.
-struct HoldTimerState: Equatable, Sendable {
+struct HoldTimerState: Equatable, Codable, Sendable {
     enum Phase: Equatable, Sendable {
         /// `endsAt` is nil when the hold has no target and counts up.
         case holding(HoldSegment, startedAt: Date, endsAt: Date?)
@@ -48,11 +55,14 @@ struct HoldTimerState: Equatable, Sendable {
     private(set) var switchEndsAt: Date?
     /// The last set this hold logged (`.finished` names it).
     private(set) var lastRecorded: UUID?
+    /// The rest that follows the hold (seconds; nil: none), for the background "Rest over" alert.
+    private(set) var restAfter: TimeInterval?
 
-    mutating func start(_ segments: [HoldSegment], now: Date) {
+    mutating func start(_ segments: [HoldSegment], restAfter: TimeInterval? = nil, now: Date) {
         self = .idle
         guard !segments.isEmpty else { return }
         self.segments = segments
+        self.restAfter = restAfter
         startedAt = now
     }
 
@@ -147,6 +157,13 @@ struct HoldTimerState: Equatable, Sendable {
         return alerts
     }
 
+    /// When the rest after the hold ends, if the hold runs on untouched to its last side's end: the app may be asleep
+    /// then, so the "Rest over" alert is scheduled ahead. Nil without a rest or while a side counts up.
+    var plannedRestEnd: Date? {
+        guard let restAfter, restAfter > 0, let last = plannedAlerts.last, last.kind == .done else { return nil }
+        return last.at.addingTimeInterval(restAfter)
+    }
+
     private mutating func record(_ segment: HoldSegment, seconds: TimeInterval, atZero: Bool, at: Date) -> [Event] {
         var events: [Event] = [.recorded(setId: segment.setId, seconds: Int(seconds.rounded()), atZero: atZero, at: at)]
         lastRecorded = segment.setId
@@ -179,13 +196,16 @@ enum HoldPlan {
     /// own seconds, else last time's; the right side's falls back to the left side's.
     static func segments(for set: WorkoutSet, in sets: [WorkoutSet], tracking: TrackingType,
                          previous: SetSnapshot?) -> [HoldSegment] {
-        let previousSeconds = tracking == .duration ? previous?.durationS : previous?.holdS
-        let target = seconds(of: set, tracking: tracking) ?? previousSeconds
+        // 0 s is no target: fall back to last time's, else count up.
+        let positive: (Double?) -> Double? = { $0.flatMap { $0 > 0 ? $0 : nil } }
+        let target = positive(seconds(of: set, tracking: tracking))
+            ?? positive(tracking == .duration ? previous?.durationS : previous?.holdS)
         var segments = [HoldSegment(setId: set.id, side: set.setSide, targetSeconds: target)]
         if set.setSide == .left, let i = sets.firstIndex(where: { $0.id == set.id }), i + 1 < sets.count {
             let next = sets[i + 1]
             if next.setSide == .right, !next.isCompleted {
-                segments.append(HoldSegment(setId: next.id, side: .right, targetSeconds: seconds(of: next, tracking: tracking) ?? target))
+                segments.append(HoldSegment(setId: next.id, side: .right,
+                                            targetSeconds: positive(seconds(of: next, tracking: tracking)) ?? target))
             }
         }
         return segments
