@@ -248,6 +248,58 @@ final class ScreenshotTour: XCTestCase {
         snap("cards-history-bottom")
     }
 
+    /// The consistency pass: every tab's top bar (Settings on each), the GTG pause note, Fuel's edit sheet and week
+    /// chart, the History calendar and a few editor sheets' Cancel / Save keys.
+    func testConsistencyScreens() {
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
+        snap("bar-today")
+
+        tab("Train")
+        snap("bar-train")
+        open(app.buttons["GTG"].firstMatch)
+        snap("bar-train-gtg")
+        if open(app.buttons["gtg-program-Pullups"].firstMatch) {
+            snap("gtg-detail")
+            back()
+        }
+        if open(app.buttons["gtgAdd"].firstMatch) {
+            snap("sheet-gtg-new")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+
+        tab("Body")
+        snap("bar-body")
+        open(app.buttons["Measurements"].firstMatch)
+        snap("bar-body-measurements")
+        if open(app.buttons["Add measurement"].firstMatch) {
+            snap("sheet-add-measurement")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+        open(app.buttons["Recovery"].firstMatch)
+
+        tab("History")
+        snap("bar-history")
+
+        tab("Fuel")
+        snap("bar-fuel")
+        if open(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protein shake'")).firstMatch) {
+            snap("sheet-fuel-edit-entry")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+        if open(app.buttons["fuel-quick-add"].firstMatch) {
+            snap("sheet-fuel-quick-add")
+            open(app.buttons["Cancel"].firstMatch)
+        }
+        for _ in 0..<3 { app.swipeUp() }
+        snap("fuel-week-chart")
+        // The same Settings from every tab's key.
+        if open(app.buttons["openSettings"].firstMatch) {
+            snap("sheet-settings")
+            open(app.buttons["Done"].firstMatch)
+        }
+    }
+
     /// Today's GTG card once the day's target is in: "Done for today", no countdown to tomorrow.
     func testGTGDoneToday() {
         app.launchArguments.append("-eddy-demo-gtg-done")
