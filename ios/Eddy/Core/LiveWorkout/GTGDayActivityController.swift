@@ -38,17 +38,16 @@ final class GTGDayActivityController {
 
     static func state(input: GTGScheduleInput, now: Date) -> GTGDayAttributes.ContentState {
         let holds = input.holds(now: now)
-        // Today's programs first (the ones the Today card shows), so the 3 slots go to programs that prompt today.
-        let due = Set(GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone).map(\.id))
-        let ordered = input.programs.filter { due.contains($0.id) } + input.programs.filter { !due.contains($0.id) }
-        let programs = ordered.prefix(maxPrograms).map { program in
+        // The programs the Today card shows: one that does not run today, or is paused for the rest of it, has no counter.
+        let duePrograms = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)
+        let due = Set(duePrograms.map(\.id))
+        let programs = duePrograms.prefix(maxPrograms).map { program in
             let today = GTGStats.today(input.recentSets, programId: program.id, now: now, timeZone: input.timeZone)
             let target = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             return GTGDayAttributes.Program(id: program.id.wireString, name: program.exerciseName, repsPerSet: program.repsPerSet,
                                             setsToday: today.sets, repsToday: today.reps,
                                             targetSets: target > 0 ? target : nil)
         }
-        // The programs the Today card shows: one paused for the rest of the day neither counts down nor holds the day open.
         let today = input.today(now: now, programIds: due)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
         let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: input.timeZone)
@@ -64,8 +63,10 @@ final class GTGDayActivityController {
     func refresh(input: GTGScheduleInput, now: Date, canStart: Bool, allowed: Bool) {
         let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
         // A rest day with `pause_on_rest_days` on has no GTG day activity (rest-and-run spec §5).
-        guard allowed, !input.programs.isEmpty, !input.pausesForRest(on: today),
-              let window = Self.window(programs: input.programs, now: now, timeZone: input.timeZone)
+        // Only today's programs (`GTGStats.dueToday`) open the day: none due, no activity.
+        let due = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)
+        guard allowed, !due.isEmpty, !input.pausesForRest(on: today),
+              let window = Self.window(programs: due, now: now, timeZone: input.timeZone)
         else { endAll(); return }
         forgetIfNotLive()
         if activityId != nil, date != today { endAll() }
