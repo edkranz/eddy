@@ -58,9 +58,10 @@ enum WorkoutActivityState {
                 state.phase = .holding
                 state.holdStartedAt = startedAt
                 state.holdEndsAt = endsAt
-            case .switching(_, let endsAt):
+            case .switching(let next, let endsAt):
                 state.phase = .switchingSides
                 state.holdEndsAt = endsAt
+                state.holdNextEndsAt = next.targetSeconds.map { endsAt.addingTimeInterval($0) }
             }
             if let following = LiveWorkoutCursor.following(cursorInput, skipped: skipped), let next = describe(following) {
                 state.nextUp = "Next: " + [next.name, next.target].compactMap { $0 }.joined(separator: " · ")
@@ -314,11 +315,12 @@ final class WorkoutActivityController {
     }
 
     static func content(_ state: WorkoutActivityAttributes.ContentState) -> ActivityContent<WorkoutActivityAttributes.ContentState> {
-        // While resting the content goes stale when the rest ends, and the widget shows "Go"; a hold's when its side or
-        // switch ends.
+        // While resting the content goes stale when the rest ends, and the widget shows "Go"; a hold's when its side
+        // ends. Switching, the widget counts the next side down itself: stale only once that side is over.
         let staleDate: Date? = switch state.phase {
         case .resting: state.restEndsAt
-        case .holding, .switchingSides: state.holdEndsAt
+        case .holding: state.holdEndsAt
+        case .switchingSides: state.holdNextEndsAt
         default: nil
         }
         return ActivityContent(state: state, staleDate: staleDate)

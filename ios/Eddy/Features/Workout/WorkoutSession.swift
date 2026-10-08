@@ -43,6 +43,8 @@ final class WorkoutSession {
     private(set) var workoutRestS: Int?
     /// Called after every saved change, so the workout Live Activity follows the session.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
+    /// Called with the ids of sets removed (a set, or an exercise's), so a hold on them goes.
+    @ObservationIgnored var onSetsRemoved: (@MainActor (Set<UUID>) -> Void)?
     /// Called after a set is ticked or unticked and saved (live PR detection, `PRTracker`).
     @ObservationIgnored var onSetCompletionChanged: (@MainActor (WorkoutSet) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -62,6 +64,21 @@ final class WorkoutSession {
 
     static func skippedKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.skipped.\(workoutId.wireString)" }
     static func restKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.rest.\(workoutId.wireString)" }
+    static func holdKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.hold.\(workoutId.wireString)" }
+
+    /// A running hold, kept in UserDefaults like the skipped sets so a relaunch (or a cold launch for the lock
+    /// screen's Stop) takes it back; nil once it is over. Never synced.
+    var savedHold: HoldTimerState? {
+        defaults.data(forKey: Self.holdKey(workout.id)).flatMap { try? JSONDecoder().decode(HoldTimerState.self, from: $0) }
+    }
+
+    func saveHold(_ hold: HoldTimerState?) {
+        if let hold, hold.isActive, let data = try? JSONEncoder().encode(hold) {
+            defaults.set(data, forKey: Self.holdKey(workout.id))
+        } else {
+            defaults.removeObject(forKey: Self.holdKey(workout.id))
+        }
+    }
 
     /// "Skip" on the Live Activity: the cursor moves past the set; the set itself stays (and is dropped at finish if
     /// still unticked).
@@ -76,6 +93,7 @@ final class WorkoutSession {
     private func forgetSkipped() {
         defaults.removeObject(forKey: Self.skippedKey(workout.id))
         defaults.removeObject(forKey: Self.restKey(workout.id))
+        defaults.removeObject(forKey: Self.holdKey(workout.id))
     }
 
     /// The workout's "Rest" menu: the default rest of every exercise without a rest of its own (nil: Settings').
@@ -203,12 +221,14 @@ final class WorkoutSession {
     }
 
     func removeExercise(_ wex: WorkoutExercise) throws {
+        let removed = Set(sets(for: wex).map(\.id))
         for s in sets(for: wex) { context.delete(s) }
         context.delete(wex)
         try context.save()
         invalidate()
         try renumberExercises()
         try commit()
+        onSetsRemoved?(removed)
     }
 
     /// Moves exercises like `List.onMove`.
@@ -293,8 +313,10 @@ final class WorkoutSession {
     }
 
     func removeSet(_ set: WorkoutSet) throws {
+        let id = set.id
         context.delete(set)
         try commit()
+        onSetsRemoved?([id])
     }
 
     /// Applies an edit to a set and saves.

@@ -19,6 +19,7 @@ extension AppModel {
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
     func attach(_ session: WorkoutSession) {
         session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
+        session.onSetsRemoved = { [weak self] in self?.holdTimer.discard(ifCovers: $0) }
         attachAchievements(session)
         refreshWorkoutActivity()
     }
@@ -42,6 +43,7 @@ extension AppModel {
             restTimer.restore(restored, detail: nextSetDetail(in: session))
         }
         attach(session)
+        restoreHold(in: session)
     }
 
     /// Starts or updates the workout Live Activity from the live session and the rest timer. Cheap to call often: the
@@ -157,6 +159,8 @@ extension AppModel {
     /// Settings → Sounds changed: pending notifications take Eddy's sounds or the system sound (spec §8.3, §9.1).
     func feedbackSettingsChanged() {
         restTimer.refreshAlert()
+        holdTimer.refreshAlerts()
+        syncHoldRestAlert()
         guard !isUITesting, auth.userId != nil else { return }
         Task { await notifications.rescheduleAll(reason: "sounds") }
     }
@@ -166,6 +170,8 @@ extension AppModel {
         requestSync()
         refreshWorkoutActivity()
         restTimer.refreshAlert()   // spec §12: switching notifications off mid-workout removes the pending rest-over
+        holdTimer.refreshAlerts()
+        syncHoldRestAlert()
         guard !isUITesting else { return }
         Task { await notifications.rescheduleAll(reason: "settings") }
     }
@@ -203,8 +209,9 @@ extension AppModel: LiveWorkoutCommandHandling {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
             guard !set.isCompleted else { refreshWorkoutActivity(); return }
-            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold).
-            if holdTimer.state.currentSetId == id { holdTimer.stop(); return }
+            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold). Switching
+            // sides to it, the hold goes and the set is ticked as usual.
+            if holdTimer.setTicked(id) { return }
             let previous = activityPrevious[wex.exerciseId]
                 ?? ((try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id,
                                                        in: context)) ?? [])
@@ -242,12 +249,16 @@ extension AppModel: LiveWorkoutCommandHandling {
         await settleIntent()
     }
 
-    /// The lock screen's tick while holding. A hold that ran out while the app slept is caught up first; the stop then
-    /// only applies if the hold is still on that set.
-    func stopHold(workoutId: String, setId: String) async {
+    /// The lock screen's tick while holding or switching sides. A hold that ran out while the app slept is caught up
+    /// first; the stop then only applies if the hold is still on that set in the phase it was tapped in, so a tap
+    /// made while switching never stops the side that has since started.
+    func stopHold(workoutId: String, setId: String, switching: Bool) async {
         if await sessionForIntent(workoutId) != nil {
             holdTimer.checkBoundary()
-            if holdTimer.state.currentSetId?.wireString == setId { holdTimer.stop() }
+            if holdTimer.state.currentSetId?.wireString == setId, let phase = holdTimer.state.phase {
+                let isSwitching = if case .switching = phase { true } else { false }
+                if isSwitching == switching { holdTimer.stop() }
+            }
             refreshWorkoutActivity()
         }
         await settleIntent()
