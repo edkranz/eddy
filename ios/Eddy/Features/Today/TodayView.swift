@@ -195,7 +195,8 @@ struct TodayView: View {
                     .foregroundStyle(.ink2)
                 Spacer()
                 SettingsToolbarButton()
-                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
+                    // Flush right, where the other tabs' top bars put it (`settingsToolbar`).
+                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap, alignment: .trailing)
                     .contentShape(Rectangle())
             }
             Text("Today")

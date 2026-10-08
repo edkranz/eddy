@@ -93,9 +93,8 @@ struct TrainView: View {
                     }
                     .eddyBarKeys()
                 }
-                ToolbarItem(placement: .topBarTrailing) { SettingsToolbarButton() }
-                    .eddyBarKeys()
             }
+            .settingsToolbar()
             .sheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
             }

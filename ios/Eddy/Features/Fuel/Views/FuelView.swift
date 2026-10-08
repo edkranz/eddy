@@ -112,6 +112,7 @@ struct FuelView: View {
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
+            .settingsToolbar()
             .sheet(item: $sheet) { sheetContent($0) }
             .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
                                                           set: { if !$0 { errorMessage = nil } })) {

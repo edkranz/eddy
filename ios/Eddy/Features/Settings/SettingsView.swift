@@ -519,7 +519,8 @@ struct EquipmentProfileEditor: View {
     }
 }
 
-/// A top-bar key that opens Settings; shown on Today (in its header, with a 44 pt hit area) and Train.
+/// A top-bar key that opens Settings, on every tab's root: Today draws it in its header (with a 44 pt hit area, its
+/// navigation bar is hidden), the other tabs through `settingsToolbar()`.
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
@@ -530,5 +531,17 @@ struct SettingsToolbarButton: View {
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("openSettings")
         .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
+    }
+}
+
+extension View {
+    /// A tab root's Settings key: the last key on the right of the top bar, the same on every tab. `.primaryAction`
+    /// puts it after every `.topBarTrailing` key, the screen's own and its segments' (a separate `.topBarTrailing`
+    /// toolbar would sit left of the keys of views nested inside it).
+    func settingsToolbar() -> some View {
+        toolbar {
+            ToolbarItem(placement: .primaryAction) { SettingsToolbarButton() }
+                .eddyBarKeys()
+        }
     }
 }

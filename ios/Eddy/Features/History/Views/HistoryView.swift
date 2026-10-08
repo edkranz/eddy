@@ -75,6 +75,7 @@ struct HistoryView: View {
                 }
                 .eddyBarKeys()
             }
+            .settingsToolbar()
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }
         }
     }

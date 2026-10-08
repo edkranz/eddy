@@ -40,6 +40,7 @@ struct BodyView: View {
             .eddyScreen()
             // Grey Ledger §9: the display title names the segment ("Recovery") above its chips.
             .navigationTitle(segment.title)
+            .settingsToolbar()
         }
     }
 }
