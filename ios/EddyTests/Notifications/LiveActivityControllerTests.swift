@@ -126,6 +126,32 @@ final class FakeLiveActivities<Attributes: ActivityAttributes> where Attributes.
         await controller.settled()
         #expect(fake.updates.map(\.state.programs.first?.setsToday) == [1])
     }
+
+    /// Bug (8 Oct): pull-ups Mon/Wed/Fri and push-ups Tue/Thu showed both counters on a Thursday. The activity shows
+    /// what the Today card shows (`GTGStats.dueToday`), never a program that does not run today.
+    @Test func showsOnlyTheProgramsThatRunToday() {
+        let pullups = GTGProgramSnapshot(id: UUID(), exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 4,
+                                         windowStart: "09:00", windowEnd: "17:00", intervalMin: 60, weekdays: [1, 3, 5])
+        let pushups = GTGProgramSnapshot(id: UUID(), exerciseId: "pushups", exerciseName: "Push-ups", repsPerSet: 5,
+                                         windowStart: "09:00", windowEnd: "17:00", intervalMin: 120, weekdays: [2, 4])
+        let thursdayTen = GTGTestSupport.utc("2026-10-07T23:00:00Z")   // Thu 8 Oct, 10:00 AEDT
+        let input = GTGScheduleInput(programs: [pullups, pushups], timeZone: tz, activeWorkoutStartedAt: nil)
+        let state = GTGDayActivityController.state(input: input, now: thursdayTen)
+        #expect(state.programs.map(\.name) == ["Push-ups"])
+    }
+
+    /// The only program due today is paused until tomorrow: the Today card hides it, so there is no activity either.
+    @Test func noActivityWhenEveryProgramIsPausedForTheRestOfTheDay() async {
+        let fake = FakeLiveActivities<GTGDayAttributes>()
+        let controller = controller(fake)
+        var paused = program
+        paused.pausedUntil = GTGTestSupport.utc("2026-10-06T21:00:00Z")   // Wed 7 Oct, 08:00 AEDT
+        controller.refresh(input: GTGScheduleInput(programs: [paused], timeZone: tz, activeWorkoutStartedAt: nil),
+                           now: tuesdayTen, canStart: true, allowed: true)
+        await controller.settled()
+        #expect(controller.activityId == nil)
+        #expect(fake.list.isEmpty)
+    }
 }
 
 @MainActor
