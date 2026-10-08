@@ -308,10 +308,12 @@ struct SetRowView: View {
                 if set.isCompleted && !isHolding {
                     Color.clear
                 } else {
+                    // Switching sides to this set: ▶ starts it now.
+                    let switching = if case .switching = holdTimer.state.phase { isHolding } else { false }
                     Button {
-                        if isHolding { holdTimer.stop() } else { onStartHold?() }
+                        if switching { holdTimer.startNext() } else if isHolding { holdTimer.stop() } else { onStartHold?() }
                     } label: {
-                        Image(systemName: isHolding ? "stop.fill" : "play.fill")
+                        Image(systemName: isHolding && !switching ? "stop.fill" : "play.fill")
                             .font(.eddy(.caption))
                             .frame(width: SetTable.timer, height: EddyLayout.minTap)
                             .contentShape(Rectangle())
@@ -320,7 +322,7 @@ struct SetRowView: View {
                     .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
                     .disabled(!isHolding && holdTimer.isActive)
                     .opacity(!isHolding && holdTimer.isActive ? 0.3 : 1)
-                    .accessibilityLabel(isHolding ? "Stop hold" : "Start hold")
+                    .accessibilityLabel(switching ? "Start the other side" : isHolding ? "Stop hold" : "Start hold")
                     .accessibilityIdentifier("hold-\(idSuffix)")
                 }
             }

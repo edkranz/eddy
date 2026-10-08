@@ -97,6 +97,11 @@ struct LiveWorkoutView: View {
                     guard let scroll else { return }
                     withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(scroll.target, anchor: .center) }
                 }
+                // A hold starting, or switching to the other side's row: its set and the panel under it come into view.
+                .onChange(of: app.holdTimer.state.currentSetId) { _, id in
+                    guard let id else { return }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.3)) }
+                }
             }
             .eddyList()
             // PR toasts, under the top bar (on the list, so the bar's buttons stay free).
