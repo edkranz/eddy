@@ -18,6 +18,10 @@ export interface Env {
   APPLE_PRIVATE_KEY?: string;
   /** api.data.gov key for USDA FoodData Central (M9, secret). Unset → DEMO_KEY (very low rate limit). */
   USDA_API_KEY?: string;
+  /** Strava gateway origin (wrangler var): https://strava.eddy.au. */
+  STRAVA_GATEWAY_URL?: string;
+  /** The gateway's `sgw_…` client key for Eddy (secret). Unset → Strava is "unavailable" and nothing is uploaded. */
+  STRAVA_GATEWAY_KEY?: string;
   /** "1" only in .dev.vars and tests. Never set in production. */
   DEV_AUTH?: string;
 }

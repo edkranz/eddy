@@ -95,6 +95,21 @@ enum Endpoints {
         return Endpoint(method: .get, path: "/v1/exercises/\(encoded)/substitutes", query: q)
     }
 
+    /// GET /v1/strava: the Strava connection. `refresh` skips the server's short cache (after the connect callback).
+    static func stravaStatus(refresh: Bool) -> Endpoint {
+        Endpoint(method: .get, path: "/v1/strava", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
+    }
+
+    /// POST /v1/strava/connect: a one-time Strava consent URL from the gateway.
+    static func stravaConnect() -> Endpoint {
+        Endpoint(method: .post, path: "/v1/strava/connect")
+    }
+
+    /// DELETE /v1/strava/link: disconnects Strava.
+    static func stravaDisconnect() -> Endpoint {
+        Endpoint(method: .delete, path: "/v1/strava/link")
+    }
+
     static func hevyPreview(csv: Data) -> Endpoint {
         Endpoint(method: .post, path: "/v1/import/hevy/preview", body: csv, contentType: "text/csv")
     }

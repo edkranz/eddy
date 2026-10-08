@@ -56,6 +56,11 @@ targets:
         NSHealthUpdateUsageDescription: "Eddy saves the strength, calisthenics and mobility sessions you log as workouts in Apple Health."
         NSCameraUsageDescription: "Eddy uses the camera to scan food barcodes."
         UIBackgroundModes: [fetch]
+        # eddy:// is the Strava gateway's return after consent (eddy://strava/connected). ASWebAuthenticationSession
+        # catches it inside the sign-in sheet; the registration keeps the scheme Eddy's.
+        CFBundleURLTypes:
+          - CFBundleURLName: au.eddy.app
+            CFBundleURLSchemes: [eddy]
         BGTaskSchedulerPermittedIdentifiers: [au.eddy.app.refresh]
         # Grey Ledger: JetBrains Mono (OFL 1.1), bundled from Shared/Fonts into the app and the widget extension.
         UIAppFonts:

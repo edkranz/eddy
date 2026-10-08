@@ -33,6 +33,8 @@ describe('0001_core migration', () => {
         'gtg_programs', 'gtg_sets',
         // M9 (0009_protein)
         'foods', 'food_logs', 'saved_meals',
+        // Strava (0017_strava)
+        'strava_connections', 'strava_uploads',
       ].sort(),
     );
   });

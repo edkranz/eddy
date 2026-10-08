@@ -29,6 +29,11 @@ struct SettingsStore {
         try updatePreferences { $0["track_rir"] = .bool(on) }
     }
 
+    /// Settings › Strava "Upload workouts automatically": synced so the server knows before it uploads.
+    func setStravaAutoUpload(_ on: Bool) throws {
+        try updatePreferences { $0[UserSettings.stravaAutoUploadKey] = .bool(on) }
+    }
+
     /// Settings › Agent › Coach notes: replaces `preferences.coach_notes` (blank removes it), keeping every other key.
     /// Throws `CoachNotesError.tooLong` past the server's 20,000 characters. The caller then syncs.
     func setCoachNotes(_ notes: String) throws {

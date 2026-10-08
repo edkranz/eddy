@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport, type CallToolResult } from '@modelcontextprotocol/client';
 import { createExecutionContext, env } from 'cloudflare:test';
+import type { Env } from '../src/env';
 import { serveMcp } from '../src/mcp/handler';
 import { BASE, workerFetch } from './m4-fixtures';
 
@@ -45,6 +46,11 @@ async function connect(send: Send, token?: string): Promise<Client> {
 /** Connects an MCP client straight to the MCP handler as `userId`, bypassing OAuth. */
 export function connectDirect(userId: string): Promise<Client> {
   return connect((req) => serveMcp(req, env, createExecutionContext(), { userId, via: 'api_key' }));
+}
+
+/** Like connectDirect, with a chosen Env and ExecutionContext (to wait for the tools' waitUntil work). */
+export function connectDirectWith(userId: string, e: Env, ctx: ExecutionContext): Promise<Client> {
+  return connect((req) => serveMcp(req, e, ctx, { userId, via: 'api_key' }));
 }
 
 /** Connects through the whole Worker (OAuth provider included) with a bearer token. */
