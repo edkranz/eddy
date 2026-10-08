@@ -66,6 +66,11 @@ enum Endpoints {
         Endpoint(method: .post, path: "/v1/api-keys", body: json(["name": name]), contentType: "application/json")
     }
 
+    /// GET /v1/agent-setup: how to connect an agent (public, the same content as the `/docs/mcp` page).
+    static func agentSetup() -> Endpoint {
+        Endpoint(method: .get, path: "/v1/agent-setup", requiresAuth: false)
+    }
+
     /// DELETE /v1/api-keys/:id (M4).
     static func revokeAPIKey(id: String) -> Endpoint {
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id

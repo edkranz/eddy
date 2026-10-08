@@ -143,6 +143,9 @@ targets:
     platform: iOS
     sources:
       - path: EddyUITests
+      # The "Connect an agent" content the UI tests hand the app (GET /v1/agent-setup's body; see UITestAgentSetup).
+      - path: EddyTests/Fixtures/agent-setup.json
+        buildPhase: resources
     dependencies:
       - target: Eddy
     settings:
