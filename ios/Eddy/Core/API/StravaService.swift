@@ -44,8 +44,10 @@ extension APIClient: StravaAPI {
 
 /// Where the Strava gateway sends the browser after consent: `eddy://strava/connected?status=connected&athlete=<id>&name=<first>`
 /// or `…?status=error&reason=denied|missing_scope|exchange_failed|client_revoked`.
+/// Only the outcome is read: any page or app can produce an `eddy://` URL, so the athlete id and name are never trusted.
+/// A `connected` callback only prompts a fresh status check with the server, which asks the gateway.
 enum StravaCallback: Equatable, Sendable {
-    case connected(name: String?)
+    case connected
     case failed(reason: String)
 
     static let scheme = "eddy"
@@ -57,8 +59,7 @@ enum StravaCallback: Equatable, Sendable {
         let value = { (name: String) in items.first { $0.name == name }?.value }
         switch value("status") {
         case "connected":
-            let name = value("name")?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .connected(name: name?.isEmpty == false ? name : nil)
+            return .connected
         default:
             return .failed(reason: value("reason") ?? "unknown")
         }

@@ -39,18 +39,9 @@ private let connectedEddie = StravaStatus(available: true, connected: true, athl
                                           connectedAt: "2026-10-08T00:00:00.000Z", needsReconnect: false)
 
 struct StravaCallbackTests {
-    @Test func parsesAConnectedCallbackWithTheAthleteName() {
-        let url = URL(string: "eddy://strava/connected?status=connected&athlete=12345&name=Eddie")!
-        #expect(StravaCallback.parse(url) == .connected(name: "Eddie"))
-    }
-
-    @Test func decodesAPercentEncodedNameAndTreatsABlankOneAsMissing() {
-        #expect(StravaCallback.parse(URL(string: "eddy://strava/connected?status=connected&athlete=1&name=Ren%C3%A9e")!)
-                == .connected(name: "Renée"))
-        #expect(StravaCallback.parse(URL(string: "eddy://strava/connected?status=connected&athlete=1&name=")!)
-                == .connected(name: nil))
-        #expect(StravaCallback.parse(URL(string: "eddy://strava/connected?status=connected&athlete=1")!)
-                == .connected(name: nil))
+    @Test func parsesAConnectedCallbackWithoutKeepingItsParameters() {
+        #expect(StravaCallback.parse(URL(string: "eddy://strava/connected?status=connected&athlete=12345&name=Eddie")!) == .connected)
+        #expect(StravaCallback.parse(URL(string: "eddy://strava/connected?status=connected")!) == .connected)
     }
 
     @Test func parsesErrorReasons() {
@@ -144,14 +135,28 @@ struct StravaSettingsModelTests {
         #expect(await api.statusCalls == [false, true])   // the refresh after the callback skips the server's cache
     }
 
-    @Test func keepsTheCallbackNameWhenTheRefreshFails() async {
+    @Test func theServerNotTheCallbackSaysWhoIsConnected() async {
         let api = MockStravaAPI()
         let model = StravaSettingsModel(api: api)
         await model.load()
+        await api.set(status: connectedEddie)
+        await model.connect { _ in URL(string: "eddy://strava/connected?status=connected&athlete=666&name=Mallory")! }
+        #expect(model.connectedLabel == "Connected as Eddie")
+    }
+
+    @Test func aConnectedCallbackTheServerDoesNotConfirmChangesNothing() async {
+        let api = MockStravaAPI()
+        let model = StravaSettingsModel(api: api)
+        await model.load()
+        // A forged or premature callback: the server still says disconnected.
+        await model.connect { _ in URL(string: "eddy://strava/connected?status=connected&athlete=1&name=Ed")! }
+        #expect(model.phase == .disconnected)
+        #expect(await api.statusCalls == [false, true])
+
         await api.set(statusError: APIError.transport("offline"))
         await model.connect { _ in URL(string: "eddy://strava/connected?status=connected&athlete=1&name=Ed")! }
-        #expect(model.phase == .connected)
-        #expect(model.connectedLabel == "Connected as Ed")
+        #expect(model.phase == .disconnected)
+        #expect(model.errorMessage == "Couldn't check Strava. Check your connection and try again.")
     }
 
     @Test func showsTheGatewayReasonWhenConsentFails() async {
@@ -160,6 +165,19 @@ struct StravaSettingsModelTests {
         await model.connect { _ in URL(string: "eddy://strava/connected?status=error&reason=denied")! }
         #expect(model.phase == .disconnected)
         #expect(model.errorMessage == "Strava access wasn't allowed.")
+    }
+
+    @Test func aMissingPermissionShowsTheReasonAndTheServerReconnectState() async {
+        let api = MockStravaAPI()
+        let model = StravaSettingsModel(api: api)
+        await model.load()
+        var linked = connectedEddie
+        linked.needsReconnect = true
+        await api.set(status: linked)
+        await model.connect { _ in URL(string: "eddy://strava/connected?status=error&reason=missing_scope")! }
+        #expect(model.errorMessage == "Allow Eddy to upload activities, then try again.")
+        #expect(model.phase == .connected)
+        #expect(model.needsReconnect)
     }
 
     @Test func cancellingTheSheetIsNotAnError() async {

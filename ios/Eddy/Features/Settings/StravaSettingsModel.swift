@@ -68,12 +68,17 @@ final class StravaSettingsModel {
             return
         }
         switch StravaCallback.parse(callback) {
-        case .connected(let name):
-            // Show the athlete at once; the refresh below replaces it with the server's view.
-            status = StravaStatus(available: true, connected: true, athleteName: name, connectedAt: nil, needsReconnect: false)
-            await load(refresh: true)
+        case .connected:
+            // The callback's parameters are not trusted: what the server reports (from the gateway) is the state.
+            do {
+                status = try await api.stravaStatus(refresh: true)
+            } catch {
+                errorMessage = "Couldn't check Strava. \(APIKeysViewModel.describe(error))"
+            }
         case .failed(let reason):
             errorMessage = StravaCallback.message(forReason: reason)
+            // A missing permission still links the athlete (the gateway saves the grant): show what the server has now.
+            if let fresh = try? await api.stravaStatus(refresh: true) { status = fresh }
         case nil:
             errorMessage = StravaCallback.message(forReason: "unknown")
         }
