@@ -50,8 +50,8 @@ struct WorkoutDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $editing, onDismiss: reload) {
-            WorkoutEditView(workoutId: workoutId) { app.requestSync() }.presentationBackground(.paper)
+        .eddySheet(isPresented: $editing, onDismiss: reload) {
+            WorkoutEditView(workoutId: workoutId) { app.requestSync() }
         }
         .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete workout", role: .destructive) { deleteWorkout() }

@@ -260,8 +260,8 @@ private struct GTGDefaultWindowView: View {
     var body: some View {
         List {
             EddyListSection {
-                DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
-                DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)
+                DatePicker("Start", selection: $start.timeOfDay, displayedComponents: .hourAndMinute)
+                DatePicker("End", selection: $end.timeOfDay, displayedComponents: .hourAndMinute)
                 Stepper("Every \(interval) min", value: $interval, in: NotificationPrefs.Range.windowIntervalMin, step: 15)
             } footer: {
                 Text(end > start ? "Used when you or your agent create a GTG program without a window." : "End must be after start.")
@@ -274,14 +274,5 @@ private struct GTGDefaultWindowView: View {
             save(NotificationPrefs.Window(start: NotificationScheduler.hhmm(fromMinutes: start),
                                           end: NotificationScheduler.hhmm(fromMinutes: end), intervalMin: interval))
         }
-    }
-
-    private func time(_ minutes: Binding<Int>) -> Binding<Date> {
-        Binding(
-            get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            })
     }
 }

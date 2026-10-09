@@ -53,14 +53,13 @@ struct SettingsView: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel("About training status")
                     .accessibilityIdentifier("trainingStatusInfo")
-                    .popover(isPresented: $showTrainingStatusInfo) {
+                    .eddyPopover(isPresented: $showTrainingStatusInfo) {
                         Text(TrainingStatusInfo.text)
                             .font(.eddy(.body))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(idealWidth: 300)
                             .padding()
                             .presentationCompactAdaptation(.popover)
-                            .presentationBackground(.paper)
                     }
                     Spacer()
                     Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
@@ -409,7 +408,6 @@ struct EquipmentProfilesView: View {
                             editing = p
                         } label: {
                             EddyRow(p.name, subtitle: EquipmentCatalog.describe(p.equipment), subtitleLines: 2)
-                                .foregroundStyle(.ink)
                         }
                     }
                     .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
@@ -427,8 +425,8 @@ struct EquipmentProfilesView: View {
         .toolbar {
             EddyBarItem("New profile", systemImage: "plus") { creating = true }
         }
-        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
-        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
+        .eddySheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
+        .eddySheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
     }
 }
 
@@ -486,18 +484,23 @@ struct EquipmentProfileEditor: View {
     }
 }
 
-/// A top-bar key that opens Settings, on every tab's root: Today draws it in its header (with a 44 pt hit area, its
-/// navigation bar is hidden), the other tabs through `settingsToolbar()`.
-struct SettingsToolbarButton: View {
+/// A tab root's Settings key and the Settings sheet it opens. The sheet hangs off the screen, not the key: inside the
+/// bar item every button inherits the key's style, and Settings' own buttons would have drawn as bar keys.
+private struct SettingsToolbar: ViewModifier {
     @State private var showing = false
-    var body: some View {
-        Button { showing = true } label: {
-            Image(systemName: "gearshape")
-        }
-            .eddyBarKey()
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("openSettings")
-        .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                EddyBarItem(placement: .primaryAction) {
+                    Button { showing = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("openSettings")
+                }
+            }
+            .eddySheet(isPresented: $showing) { SettingsView() }
     }
 }
 
@@ -506,9 +509,6 @@ extension View {
     /// puts it after every `.topBarTrailing` key, the screen's own and its segments' (a separate `.topBarTrailing`
     /// toolbar would sit left of the keys of views nested inside it).
     func settingsToolbar() -> some View {
-        toolbar {
-            ToolbarItem(placement: .primaryAction) { SettingsToolbarButton() }
-                .eddyBarKeys()
-        }
+        modifier(SettingsToolbar())
     }
 }

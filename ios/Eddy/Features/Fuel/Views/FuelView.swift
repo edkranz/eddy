@@ -43,12 +43,17 @@ struct FuelView: View {
                             gPerKg: settings.first?.proteinGPerKg ?? ProteinMath.defaultGPerKg,
                             bodyweightKg: weights.first?.value)
     }
-    private var todayLogs: [FoodLog] {
-        let today = DayKey.string(.now, timeZone: timeZone)
-        return logs.filter { DayKey.string($0.at, timeZone: timeZone) == today }
+    /// The logs on today's date in `timeZone`, with one Calendar for the whole list: `DayKey.string(_:timeZone:)` built
+    /// a Calendar per log, and the list was read three times per render.
+    static func todayLogs(_ logs: [FoodLog], timeZone: TimeZone, now: Date = .now) -> [FoodLog] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = DayKey.string(now, calendar: calendar)
+        return logs.filter { DayKey.string($0.at, calendar: calendar) == today }
     }
 
     var body: some View {
+        let todayLogs = Self.todayLogs(logs, timeZone: timeZone)
         EddyTabStack {
             List {
                 EddyListSection {
@@ -100,7 +105,7 @@ struct FuelView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
             .settingsToolbar()
-            .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
+            .eddySheet(item: $sheet) { sheetContent($0) }
             .eddyErrorAlert("Couldn’t save", message: $errorMessage)
         }
     }
@@ -124,7 +129,7 @@ struct FuelView: View {
             HStack(spacing: 10) {
                 ForEach(meals) { meal in
                     Button { perform { _ = try store.logMeal(meal) } } label: {
-                        EddyRow(meal.name, subtitle: "\(DecimalInput.format(meal.totalProteinG)) g")
+                        EddyRow(meal.name, subtitle: "\(NumberText.short(meal.totalProteinG, maxFractionDigits: 1)) g")
                             .fixedSize()
                             .padding(10)
                     }
@@ -140,8 +145,8 @@ struct FuelView: View {
 
     private func logRow(_ log: FoodLog) -> some View {
         EddyRow(log.displayTitle,
-                subtitle: log.at.eddyTime(in: timeZone) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? "")) {
-            Text("\(DecimalInput.format(log.proteinG)) g").eddyText(.data)
+                subtitle: log.at.eddyTime(in: timeZone) + (log.grams.map { " · \(NumberText.short($0, maxFractionDigits: 1)) g" } ?? "")) {
+            Text("\(NumberText.short(log.proteinG, maxFractionDigits: 1)) g").eddyText(.data)
         }
     }
 
@@ -155,7 +160,7 @@ struct FuelView: View {
         case .scan:
             ScanFoodView(store: store, api: app.foodsAPI) { self.sheet = nil }
         case .saveMeal:
-            SaveMealSheet(logs: todayLogs) { name, chosen in _ = try store.saveMeal(name: name, from: chosen) }
+            SaveMealSheet(logs: Self.todayLogs(logs, timeZone: timeZone)) { name, chosen in _ = try store.saveMeal(name: name, from: chosen) }
         case .edit(let log):
             EditLogSheet(log: log,
                          onSaveGrams: { grams in perform { try store.update(log, grams: grams) } },

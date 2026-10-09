@@ -31,7 +31,7 @@ struct PlateCalculatorView: View {
                         if load.perSide.isEmpty {
                             Text("Empty bar").foregroundStyle(.ink2)
                         } else {
-                            Text(load.perSide.map { UnitFormatter.trim(formatter.displayWeight($0), maxFractionDigits: 2) }
+                            Text(load.perSide.map { NumberText.short(formatter.displayWeight($0), maxFractionDigits: 2) }
                                 .joined(separator: " + "))
                                 .eddyText(.data)
                                 .accessibilityIdentifier("platesPerSide")
@@ -205,14 +205,7 @@ struct SwapExerciseView: View {
             onPick(id)
             dismiss()
         } label: {
-            EddyRow(name) {
-                ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36)
-            } details: {
-                EmptyView()
-            } trailing: {
-                EmptyView()
-            }
-            .foregroundStyle(.ink)
+            EddyRow(name, leading: ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36))
         }
         .accessibilityIdentifier("swap-\(id)")
     }

@@ -30,7 +30,7 @@ struct SkillCriterion: Codable, Sendable, Equatable {
 
     /// Same wording as the backend `criterionLabel`, except measurement labels start with a capital.
     var displayText: String {
-        let n = Self.number
+        let n = { (v: Double) in NumberText.short(v, maxFractionDigits: 1) }
         switch type {
         case .reps:
             var s = "\(sets ?? 1) × \(n(target ?? 0))"
@@ -50,12 +50,10 @@ struct SkillCriterion: Codable, Sendable, Equatable {
         }
     }
 
-    static func number(_ v: Double) -> String {
-        NumberText.short(v, maxFractionDigits: 1)
-    }
-
+    /// "12.5 s", "45°": one decimal (`NumberText.short`).
     static func format(_ value: Double, unit: String) -> String {
-        unit == "deg" ? "\(number(value))°" : "\(number(value)) \(unit)"
+        let number = NumberText.short(value, maxFractionDigits: 1)
+        return unit == "deg" ? "\(number)°" : "\(number) \(unit)"
     }
 
     static func unitLabel(_ unit: String) -> String {

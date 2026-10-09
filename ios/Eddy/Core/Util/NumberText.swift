@@ -7,7 +7,8 @@ enum NumberText {
     /// figures), and it keeps a figure the same in a list, its detail and its text field; fields still accept "12,5"
     /// (`DecimalInput.parse`, `MeasureUnits.parse`, `NumericField.parse`). Negative zero reads "0"; NaN and infinity
     /// read "0" too (the `Int(safely:)` rule: such a number is noise, never a value to show).
-    /// `UnitFormatter.trim`, `MeasureUnits.number` and `DecimalInput.format` are this with their own digit counts.
+    /// The one decimal formatter: there are no per-feature copies; a weight, a measurement or grams pass
+    /// `maxFractionDigits: 1`.
     static func short(_ v: Double, maxFractionDigits: Int = 2) -> String {
         guard v.isFinite else { return "0" }
         let digits = min(max(maxFractionDigits, 0), 6)

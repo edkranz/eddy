@@ -8,10 +8,10 @@ struct FuelInputTests {
         #expect(DecimalInput.parse("") == nil)
         #expect(DecimalInput.parse("abc") == nil)
         #expect(DecimalInput.parse("-3") == nil)
-        #expect(DecimalInput.format(12) == "12")
+        #expect(NumberText.short(12, maxFractionDigits: 1) == "12")
         // Display is POSIX in every region (`NumberText.short`); parsing takes either separator.
-        #expect(DecimalInput.format(12.26) == "12.3")
-        #expect(DecimalInput.parse(DecimalInput.format(12.5)) == 12.5)
+        #expect(NumberText.short(12.26, maxFractionDigits: 1) == "12.3")
+        #expect(DecimalInput.parse(NumberText.short(12.5, maxFractionDigits: 1)) == 12.5)
     }
 
     @Test func portionDefaultsToFirstServingOrGrams() {

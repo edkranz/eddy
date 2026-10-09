@@ -31,12 +31,11 @@ struct ScanFoodView: View {
                 .toolbar {
                     EddyCancelItem("Close", action: onDone)
                 }
-                .sheet(item: $customPrefill) { prefill in
+                .eddySheet(item: $customPrefill) { prefill in
                     CustomFoodEditor(existing: nil, prefillBarcode: prefill.id) { draft in
                         let food = try store.saveCustomFood(nil, draft: draft)
                         phase = .found(FoodItem(custom: food))
                     }
-                    .presentationBackground(.paper)
                 }
         }
     }

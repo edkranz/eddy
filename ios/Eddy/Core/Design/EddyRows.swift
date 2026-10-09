@@ -1,30 +1,15 @@
 import SwiftUI
 
-// Rows (spec §6, §7.7): one row anatomy, one separator and one chevron for every list, whether the rows sit in a List
-// card group (`EddyListSection`) or in a card on a scrolling screen (`EddyRowStack`).
-
-// MARK: - Separator
-
-extension EddyPalette {
-    /// The hairline between two rows, in List card groups (`eddyRows`) and card row stacks (`EddyRowStack`) alike.
-    var rowSeparator: Color { hairline }
-}
-
-/// The line between two rows of a card on a scrolling screen: the same hairline (`EddyPalette.rowSeparator`, one device
-/// pixel) that a List card group draws between its rows, across the card's content width as the List's runs between
-/// its `cardPad` insets.
-struct EddyRowSeparator: View {
-    var body: some View {
-        EddyRule(.hairline)
-    }
-}
+// Rows (spec §6, §7.7): one row anatomy, one separator, one tap area and one link face for every list, whether the
+// rows sit in a List card group (`EddyListSection`) or in a card on a scrolling screen (`EddyRowStack`).
 
 // MARK: - Row stack
 
 /// Rows in a card on a scrolling screen (Today's cards, Recovery's list): each row `rowPad` above and below, with the
-/// row separator between rows and none above the first or under the last (the card's edges close it), like a List card
-/// group. Each subview of `content` is a row: a `ForEach`'s elements, or static rows one after another; a row that
-/// draws as more than one view goes in a stack of its own.
+/// row hairline (`EddyRule(.hairline)`, the line a List card group draws between its rows) between rows and none above
+/// the first or under the last (the card's edges close it). Each subview of `content` is a row: a `ForEach`'s
+/// elements, or static rows one after another; a row that draws as more than one view goes in a stack of its own. A
+/// tappable row takes its taps over that padding too (`eddyRowTapArea()`).
 struct EddyRowStack<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -32,7 +17,7 @@ struct EddyRowStack<Content: View>: View {
         Group(subviews: content) { rows in
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
-                    if row.id != rows.first?.id { EddyRowSeparator() }
+                    if row.id != rows.first?.id { EddyRule(.hairline) }
                     row
                         .padding(.vertical, EddyLayout.rowPad)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -57,6 +42,27 @@ extension EddyRowStack {
     }
 }
 
+// MARK: - Tap area and detail lines
+
+extension View {
+    /// A tappable row's hit area, on the label of a plain Button or NavigationLink row: the whole width, at least
+    /// `minTap` tall counting the `rowPad` its container puts above and below it (`EddyRowStack`; a List row's insets
+    /// are larger), and that padding takes the tap too. The container pads outside the button, so without this a plain
+    /// button answered only where its label drew. The one place a row's 44 pt minimum lives.
+    func eddyRowTapArea() -> some View {
+        frame(maxWidth: .infinity, minHeight: EddyLayout.minTap - 2 * EddyLayout.rowPad, alignment: .leading)
+            .padding(.vertical, EddyLayout.rowPad)
+            .contentShape(Rectangle())
+            .padding(.vertical, -EddyLayout.rowPad)
+    }
+
+    /// A row's detail line that is more than text (a gauge, a menu, a link), in the detail lines' style (`caption`,
+    /// `ink2`), stacked under a bare `EddyRow`.
+    func eddyRowDetail() -> some View {
+        eddyText(.caption).foregroundStyle(.ink2)
+    }
+}
+
 // MARK: - Row
 
 /// How much a row's title stands out.
@@ -67,31 +73,32 @@ enum EddyRowProminence: Sendable {
     case secondary
 }
 
-/// A list row (spec §7.7): an optional leading view (an icon, an index, a thumbnail), the title over an optional
-/// `caption` subtitle in `ink2` and any further detail lines, then an optional trailing view (a value, a tag, a switch,
-/// a chevron) centred on the row. The title takes the surrounding foreground (ink; `ink2` for a quiet row). The row draws
-/// no vertical padding of its own: its container gives it (a List row's insets, `EddyRowStack`'s `rowPad`). Plain `Text`
-/// in `details` takes the subtitle's style. A lone trailing closure is the trailing view; details come with a trailing
-/// view (`trailing: { EmptyView() }` for none) and a leading view with both, so no two initialisers match one call.
-struct EddyRow<Leading: View, Details: View, Trailing: View>: View {
+/// A list row (spec §7.7): an optional `leading` view (an icon, an index, a thumbnail), the title over an optional
+/// `subtitle` and any further `details` lines (`caption` in `ink2`), then an optional trailing view (a value, a tag, a
+/// switch) centred on the row. The title is ink (`ink2` when `isQuiet`) whatever a button or link around it would tint
+/// it. The row draws no vertical padding of its own: its container gives it (a List row's insets, `EddyRowStack`'s
+/// `rowPad`). `leading` is a value and `trailing` the only closure, so a lone trailing closure means one thing.
+struct EddyRow<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String?
+    var details: [String] = []
     var prominence: EddyRowProminence = .primary
     /// The subtitle's line limit (nil: as many as it needs).
     var subtitleLines: Int?
+    /// The title in `ink2`: a quiet prompt such as "No plan yet. Ask your agent".
+    var isQuiet = false
     let leading: Leading
-    let details: Details
     let trailing: Trailing
 
-    init(_ title: String, subtitle: String? = nil, prominence: EddyRowProminence = .primary, subtitleLines: Int? = nil,
-         @ViewBuilder leading: () -> Leading, @ViewBuilder details: () -> Details,
-         @ViewBuilder trailing: () -> Trailing) {
+    init(_ title: String, subtitle: String? = nil, details: [String] = [], prominence: EddyRowProminence = .primary,
+         subtitleLines: Int? = nil, isQuiet: Bool = false, leading: Leading, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
         self.subtitle = subtitle
+        self.details = details
         self.prominence = prominence
         self.subtitleLines = subtitleLines
-        self.leading = leading()
-        self.details = details()
+        self.isQuiet = isQuiet
+        self.leading = leading
         self.trailing = trailing()
     }
 
@@ -105,41 +112,44 @@ struct EddyRow<Leading: View, Details: View, Trailing: View>: View {
                 if let subtitle {
                     Text(subtitle)
                         .lineLimit(subtitleLines)
-                        .eddyText(.caption)
-                        .foregroundStyle(.ink2)
+                        .eddyRowDetail()
                         .multilineTextAlignment(.leading)
                 }
-                details
-                    .eddyText(.caption)
-                    .foregroundStyle(.ink2)
+                ForEach(Array(details.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .eddyRowDetail()
+                        .multilineTextAlignment(.leading)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
+        .foregroundStyle(isQuiet ? EddyToken.ink2 : EddyToken.ink)
         .contentShape(Rectangle())
     }
 }
 
 extension EddyRow where Leading == EmptyView {
-    init(_ title: String, subtitle: String? = nil, prominence: EddyRowProminence = .primary, subtitleLines: Int? = nil,
-         @ViewBuilder details: () -> Details, @ViewBuilder trailing: () -> Trailing) {
-        self.init(title, subtitle: subtitle, prominence: prominence, subtitleLines: subtitleLines,
-                  leading: { EmptyView() }, details: details, trailing: trailing)
+    init(_ title: String, subtitle: String? = nil, details: [String] = [], prominence: EddyRowProminence = .primary,
+         subtitleLines: Int? = nil, isQuiet: Bool = false, @ViewBuilder trailing: () -> Trailing) {
+        self.init(title, subtitle: subtitle, details: details, prominence: prominence, subtitleLines: subtitleLines,
+                  isQuiet: isQuiet, leading: EmptyView(), trailing: trailing)
     }
 }
 
-extension EddyRow where Leading == EmptyView, Details == EmptyView {
-    init(_ title: String, subtitle: String? = nil, prominence: EddyRowProminence = .primary, subtitleLines: Int? = nil,
-         @ViewBuilder trailing: () -> Trailing) {
-        self.init(title, subtitle: subtitle, prominence: prominence, subtitleLines: subtitleLines,
-                  leading: { EmptyView() }, details: { EmptyView() }, trailing: trailing)
+extension EddyRow where Trailing == EmptyView {
+    init(_ title: String, subtitle: String? = nil, details: [String] = [], prominence: EddyRowProminence = .primary,
+         subtitleLines: Int? = nil, isQuiet: Bool = false, leading: Leading) {
+        self.init(title, subtitle: subtitle, details: details, prominence: prominence, subtitleLines: subtitleLines,
+                  isQuiet: isQuiet, leading: leading, trailing: { EmptyView() })
     }
 }
 
-extension EddyRow where Leading == EmptyView, Details == EmptyView, Trailing == EmptyView {
-    init(_ title: String, subtitle: String? = nil, prominence: EddyRowProminence = .primary, subtitleLines: Int? = nil) {
-        self.init(title, subtitle: subtitle, prominence: prominence, subtitleLines: subtitleLines,
-                  leading: { EmptyView() }, details: { EmptyView() }, trailing: { EmptyView() })
+extension EddyRow where Leading == EmptyView, Trailing == EmptyView {
+    init(_ title: String, subtitle: String? = nil, details: [String] = [], prominence: EddyRowProminence = .primary,
+         subtitleLines: Int? = nil, isQuiet: Bool = false) {
+        self.init(title, subtitle: subtitle, details: details, prominence: prominence, subtitleLines: subtitleLines,
+                  isQuiet: isQuiet, leading: EmptyView(), trailing: { EmptyView() })
     }
 }
 
@@ -169,79 +179,44 @@ struct EddyChevron: View {
 
 /// What a link row ends with.
 enum EddyLinkGlyph: Sendable {
-    /// Opens something (`EddyChevron`).
+    /// Opens something, or shows and hides it (`EddyChevron`).
     case chevron
     /// Adds or starts something: a `+` in `ink2`.
     case add
 }
 
-/// A link row's face: an `EddyRow` (title in `body`) ending in the chevron or `+`, 44 pt tall at least with its row's
-/// padding, the whole row tappable. `EddyLinkRow` puts it in a NavigationLink or a Button; other wrappers (`AgentSetupLink`) use it as their
-/// label with `.buttonStyle(.plain)`.
-struct EddyLinkLabel: View {
-    let title: String
-    var subtitle: String?
+/// A link row (`.buttonStyle(.eddyLink())`): the label, then the chevron or `+` centred on the row, over the row's
+/// whole tap area (`eddyRowTapArea()`). The one face for a row that opens or runs something, so a NavigationLink, a
+/// Button and `AgentSetupLink` draw alike in a card and in a List. A bare title (`NavigationLink("This week") { … }`)
+/// reads in `body` ink like a settings row; a label with more to say is an `EddyRow` (a subtitle, `headline`,
+/// `isQuiet`). A List draws its own chevron on NavigationLink rows; this is for every other link row.
+struct EddyLinkButtonStyle: ButtonStyle {
     var glyph: EddyLinkGlyph = .chevron
-    /// The title in `ink2` (a quiet prompt such as "No plan yet. Ask your agent").
-    var isQuiet = false
+    /// The chevron turned down (`EddyChevron(isExpanded:)`): the row is showing its content.
+    var isExpanded = false
 
-    init(_ title: String, subtitle: String? = nil, glyph: EddyLinkGlyph = .chevron, isQuiet: Bool = false) {
-        self.title = title
-        self.subtitle = subtitle
-        self.glyph = glyph
-        self.isQuiet = isQuiet
-    }
-
-    var body: some View {
-        EddyRow(title, subtitle: subtitle, prominence: .secondary) {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            configuration.label
+                .eddyText(.body)
+                .foregroundStyle(.ink)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
             switch glyph {
-            case .chevron: EddyChevron()
+            case .chevron: EddyChevron(isExpanded: isExpanded)
             case .add: Text("+").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
             }
         }
-        .foregroundStyle(isQuiet ? EddyToken.ink2 : EddyToken.ink)
-        // 44 pt with the row's padding (`EddyRowStack`, or a List row's larger insets) …
-        .frame(minHeight: EddyLayout.minTap - 2 * EddyLayout.rowPad)
-        // … and the padding takes the tap too.
-        .padding(.vertical, EddyLayout.rowPad)
-        .contentShape(Rectangle())
-        .padding(.vertical, -EddyLayout.rowPad)
+        .eddyRowTapArea()
+        // The plain style's press feedback, which a custom style has to draw itself.
+        .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
-/// A row that opens a screen (NavigationLink) or runs an action (Button), drawn as `EddyLinkLabel`. For cards on a
-/// scrolling screen; a List draws its NavigationLink rows' chevrons itself.
-struct EddyLinkRow<Destination: View>: View {
-    let label: EddyLinkLabel
-    let destination: Destination?
-    let action: (() -> Void)?
-
-    /// Opens `destination`.
-    init(_ title: String, subtitle: String? = nil, glyph: EddyLinkGlyph = .chevron, isQuiet: Bool = false,
-         @ViewBuilder destination: () -> Destination) {
-        label = EddyLinkLabel(title, subtitle: subtitle, glyph: glyph, isQuiet: isQuiet)
-        self.destination = destination()
-        action = nil
-    }
-
-    var body: some View {
-        if let destination {
-            NavigationLink { destination } label: { label }
-                .buttonStyle(.plain)
-        } else if let action {
-            Button(action: action) { label }
-                .buttonStyle(.plain)
-        }
-    }
-}
-
-extension EddyLinkRow where Destination == Never {
-    /// Runs `action`.
-    init(_ title: String, subtitle: String? = nil, glyph: EddyLinkGlyph = .chevron, isQuiet: Bool = false,
-         action: @escaping () -> Void) {
-        label = EddyLinkLabel(title, subtitle: subtitle, glyph: glyph, isQuiet: isQuiet)
-        destination = nil
-        self.action = action
+extension ButtonStyle where Self == EddyLinkButtonStyle {
+    /// A link row: the label, then the chevron (or `+`), the whole row tappable (`EddyLinkButtonStyle`).
+    static func eddyLink(_ glyph: EddyLinkGlyph = .chevron, isExpanded: Bool = false) -> EddyLinkButtonStyle {
+        EddyLinkButtonStyle(glyph: glyph, isExpanded: isExpanded)
     }
 }
 
@@ -271,7 +246,7 @@ struct EddySelectRow: View {
                     .opacity(isSelected ? 1 : 0)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: EddyLayout.minTap)
+            .eddyRowTapArea()
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

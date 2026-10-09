@@ -18,7 +18,8 @@ struct GTGProgramRow<Destination: View>: View {
             NavigationLink {
                 destination
             } label: {
-                EddyRow(name) {
+                VStack(alignment: .leading, spacing: 2) {
+                    EddyRow(name)
                     // One line when it fits; on narrow phones the days drop to their own line.
                     ViewThatFits(in: .horizontal) {
                         Text(GTGProgramSummary.schedule(snapshot)).lineLimit(1)
@@ -27,11 +28,10 @@ struct GTGProgramRow<Destination: View>: View {
                             Text(GTGProgramSummary.days(snapshot.weekdays))
                         }
                     }
+                    .eddyRowDetail()
                     if let today {
-                        Text(GTGProgramSummary.today(today))
+                        Text(GTGProgramSummary.today(today)).eddyRowDetail()
                     }
-                } trailing: {
-                    EmptyView()
                 }
             }
             .accessibilityIdentifier("gtg-program-\(name)")

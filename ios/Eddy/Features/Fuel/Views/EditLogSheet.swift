@@ -15,7 +15,7 @@ struct EditLogSheet: View {
         self.onSaveGrams = onSaveGrams
         self.onSaveProtein = onSaveProtein
         self.onDelete = onDelete
-        _text = State(initialValue: DecimalInput.format(log.grams ?? log.proteinG))
+        _text = State(initialValue: NumberText.short(log.grams ?? log.proteinG, maxFractionDigits: 1))
     }
 
     private var editsGrams: Bool { log.grams != nil }
@@ -32,7 +32,7 @@ struct EditLogSheet: View {
                         Text(editsGrams ? "g eaten" : "g protein").foregroundStyle(.ink2)
                     }
                     if editsGrams, let value, let grams = log.grams, grams > 0 {
-                        Text("≈ \(DecimalInput.format(ProteinMath.round1(log.proteinG * value / grams))) g protein")
+                        Text("≈ \(NumberText.short(ProteinMath.round1(log.proteinG * value / grams), maxFractionDigits: 1)) g protein")
                             .foregroundStyle(.ink2)
                     }
                     LabeledContent("Logged", value: log.at.eddyDateTime(in: app.timeZone))

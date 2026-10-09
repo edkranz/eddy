@@ -60,7 +60,7 @@ struct PlanTimeSheet: View {
                     Toggle("Set a start time", isOn: Binding(get: { draft.hasTime }, set: { draft.setHasTime($0) }))
                         .accessibilityIdentifier("planHasTime")
                     if draft.hasTime {
-                        DatePicker("Start", selection: timeBinding, displayedComponents: .hourAndMinute)
+                        DatePicker("Start", selection: $draft.minutes.timeOfDay, displayedComponents: .hourAndMinute)
                             .accessibilityIdentifier("planStartTime")
                     }
                 } footer: {
@@ -91,15 +91,6 @@ struct PlanTimeSheet: View {
         .presentationDetents([.medium, .large])
         // Save asks for permission and closes this sheet: the explanation waits until it is gone.
         .notificationPrimer(presents: false)
-    }
-
-    private var timeBinding: Binding<Date> {
-        Binding(
-            get: { Calendar.current.date(bySettingHour: draft.minutes / 60, minute: draft.minutes % 60, second: 0, of: .now) ?? .now },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                draft.minutes = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            })
     }
 
     private func save() {

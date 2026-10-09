@@ -90,7 +90,7 @@ struct DoubleField: View {
     let label: String
     @Binding var value: Double?
     var body: some View {
-        NumericField(placeholder: label, initial: value.map { UnitFormatter.trim($0) } ?? "") { text in
+        NumericField(placeholder: label, initial: value.map { NumberText.short($0, maxFractionDigits: 1) } ?? "") { text in
             value = NumericField.parse(text)
         }
     }

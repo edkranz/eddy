@@ -155,44 +155,39 @@ struct LiveWorkoutView: View {
             } message: {
                 Text("Nothing from this workout is saved.")
             }
-            .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
+            .alert("Notes", isPresented: $notesTarget.isPresent) {
                 TextField("Notes", text: $notesText)
                 Button("Save") { if let t = notesTarget { try? session.setNotes(notesText, for: t) } }
                 Button("Cancel", role: .cancel) {}
             }
-            .sheet(isPresented: $addingExercise) {
+            .eddySheet(isPresented: $addingExercise) {
                 ExercisePickerView { e in
                     _ = try? session.addExercise(e.id)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $swapTarget) { wex in
+            .eddySheet(item: $swapTarget) { wex in
                 SwapExerciseView(exerciseId: wex.exerciseId, profileId: session.workout.equipmentProfileId) { newId in
                     try? session.swapExercise(wex, to: newId)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $plateTarget) { target in
+            .eddySheet(item: $plateTarget) { target in
                 PlateCalculatorView(initialKg: target.kg, settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium, .large])
-                    .presentationBackground(.paper)
             }
-            .sheet(item: $warmupTarget) { wex in
+            .eddySheet(item: $warmupTarget) { wex in
                 WarmupSheet(session: session, wex: wex, previous: previous[wex.exerciseId] ?? [],
                             settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium])
-                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session).presentationBackground(.paper) }
-            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id).presentationBackground(.paper) }
-            .sheet(item: $supersetTarget) { wex in
+            .eddySheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
+            .eddySheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .eddySheet(item: $supersetTarget) { wex in
                 SupersetPickerSheet(
                     candidates: session.exercises.filter { $0.id != wex.id }.map {
                         .init(id: $0.id, name: session.exercise(for: $0)?.name ?? $0.exerciseId, label: $0.superset)
                     },
                     selected: session.supersetMembers(of: wex)
                 ) { members in try? session.setSuperset(wex, members: members) }
-                .presentationBackground(.paper)
             }
         }
     }
@@ -484,7 +479,7 @@ struct WorkoutStatsBar: View {
         HStack(spacing: 0) {
             stat("Time", leading: true) { Text(startedAt, style: .timer) }
             EddyRule(.dotted, axis: .vertical)
-            stat("Vol \(formatter.weightUnit)") { Text(UnitFormatter.trim(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
+            stat("Vol \(formatter.weightUnit)") { Text(NumberText.short(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
             EddyRule(.dotted, axis: .vertical)
             stat("Sets") { Text("\(completed)") }
             EddyRule(.dotted, axis: .vertical)

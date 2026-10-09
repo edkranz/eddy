@@ -25,18 +25,8 @@ struct UpcomingPlansView: View {
                                 }
                             } label: {
                                 EddyRow(PlanKindMarker.title(plan),
-                                        subtitle: plan.equipmentProfileId.flatMap { profileNames[$0] }) {
-                                    // ● a run, – a rest day (the History calendar's markers), beside the title.
-                                    if let glyph = PlanKindMarker.glyph(plan.kindValue) {
-                                        Text(glyph)
-                                            .eddyText(.headline)
-                                            .frame(maxHeight: .infinity, alignment: .top)
-                                            .padding(.trailing, -6)
-                                            .accessibilityHidden(true)
-                                    }
-                                } details: {
-                                    EmptyView()
-                                } trailing: {
+                                        subtitle: plan.equipmentProfileId.flatMap { profileNames[$0] },
+                                        leading: kindGlyph(plan)) {
                                     if !plan.warnings.isEmpty {
                                         EddyBang()
                                             // EddyBang hides itself from VoiceOver: a new element carries the count.
@@ -57,5 +47,17 @@ struct UpcomingPlansView: View {
         }
         .eddyList()
         .navigationTitle("This week")
+    }
+
+    /// ● a run, – a rest day (the History calendar's markers), beside the title.
+    @ViewBuilder
+    private func kindGlyph(_ plan: PlannedWorkout) -> some View {
+        if let glyph = PlanKindMarker.glyph(plan.kindValue) {
+            Text(glyph)
+                .eddyText(.headline)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.trailing, -6)
+                .accessibilityHidden(true)
+        }
     }
 }

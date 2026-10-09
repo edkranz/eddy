@@ -20,7 +20,7 @@ struct MeasurementChart: View {
         .chartYAxisLabel(MeasureUnits.displayUnit(dimension, imperial: imperial))
         .eddyChartAxes(palette)
         .overlay {
-            if points.isEmpty { Text("No entries yet").eddyText(.body).foregroundStyle(.ink2) }
+            if points.isEmpty { EddyEmptyRow("No entries yet") }
         }
     }
 }

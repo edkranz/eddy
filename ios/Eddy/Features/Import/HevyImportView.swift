@@ -31,12 +31,11 @@ struct HevyImportView: View {
             guard let data = try? Data(contentsOf: url) else { return }
             Task { await model.loadPreview(csv: data) }
         }
-        .sheet(item: Binding(get: { searchingFor.map(IdentifiedName.init) }, set: { searchingFor = $0?.name })) { item in
-            ExercisePickerView { e in model?.map(item.name, to: e.id) }.presentationBackground(.paper)
+        .eddySheet(item: Binding(get: { searchingFor.map(IdentifiedName.init) }, set: { searchingFor = $0?.name })) { item in
+            ExercisePickerView { e in model?.map(item.name, to: e.id) }
         }
-        .sheet(item: Binding(get: { creatingFor.map(IdentifiedName.init) }, set: { creatingFor = $0?.name })) { item in
+        .eddySheet(item: Binding(get: { creatingFor.map(IdentifiedName.init) }, set: { creatingFor = $0?.name })) { item in
             ExerciseEditorView(exercise: nil, initialName: item.name) { e in model?.map(item.name, to: e.id) }
-                .presentationBackground(.paper)
         }
     }
 
@@ -92,7 +91,9 @@ struct HevyImportView: View {
         let selectedName = selected.flatMap { id in
             u.suggestions.first { $0.exerciseId == id }?.name ?? (try? Exercise.find(id: id, in: context))?.name
         }
-        return EddyRow(u.hevyName) {
+        // The choice is a menu, not text: it stacks under the row.
+        return VStack(alignment: .leading, spacing: 2) {
+            EddyRow(u.hevyName)
             Menu {
                 ForEach(u.suggestions, id: \.exerciseId) { s in
                     Button("\(s.name) (\(Int((s.score * 100).rounded()))%)") { model.map(u.hevyName, to: s.exerciseId) }
@@ -108,8 +109,7 @@ struct HevyImportView: View {
                 }
                 .eddyText(.body)
             }
-        } trailing: {
-            EmptyView()
+            .eddyRowDetail()
         }
     }
 }

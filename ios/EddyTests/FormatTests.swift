@@ -81,12 +81,12 @@ struct NumberTextTests {
         #expect(NumberText.short(1e20) == "100000000000000000000")
     }
 
+    /// A food's protein, a skill's criterion and a measurement all print through `NumberText.short` at one decimal.
     @Test func everyDisplayDecimalSharesTheRule() {
-        #expect(DecimalInput.format(12.5) == "12.5")
-        #expect(DecimalInput.format(12.25) == "12.3")
-        #expect(MeasureUnits.number(12.25) == "12.3")
-        #expect(SkillCriterion.number(12.25) == "12.3")
-        #expect(UnitFormatter.trim(12.25) == "12.3")
+        #expect(NumberText.short(12.5, maxFractionDigits: 1) == "12.5")
+        #expect(NumberText.short(12.25, maxFractionDigits: 1) == "12.3")
+        #expect(SkillCriterion.format(12.25, unit: "s") == "12.3 s")
+        #expect(MeasureUnits.format(12.25, .percent, imperial: false) == "12.3%")
         #expect(FoodItem.sample("afcd-egg", "Egg", protein: 12.6).proteinLabel == "12.6 g protein / 100 g")
     }
 
@@ -160,6 +160,20 @@ struct DateTextTests {
         #expect(instant.eddyWeekdayDateTime(in: sydney, locale: gb).hasSuffix("20:05"))
         #expect(instant.eddyDate(in: kolkata, locale: gb) == "9 Oct 2026")
         #expect(instant.eddyFullDate(in: kolkata, locale: gb) == "Friday, 9 October 2026")
+        #expect(instant.eddyWeekdayDate(in: sydney, locale: gb) == "Fri 9 Oct")
+        #expect(instant.eddyLongWeekdayDate(in: sydney, locale: gb) == "Friday 9 October")
+        #expect(instant.eddyDayMonth(in: sydney, locale: gb) == "9 Oct")
+        #expect(instant.eddyDayMonthRange(to: instant.addingTimeInterval(6 * 86_400), in: sydney, locale: gb)
+                == "9 Oct – 15 Oct")
+        #expect(instant.eddyMonthYear(in: sydney, locale: gb) == "October 2026")
+        #expect(instant.eddyMonth(in: sydney, locale: gb) == "October")
+    }
+
+    /// The month too: 23:30 UTC on 31 October is already November in Sydney.
+    @Test func theMonthFollowsTheZone() {
+        let halloween = Date(timeIntervalSince1970: 1_793_489_400)   // 2026-10-31 23:30 UTC
+        #expect(halloween.eddyMonth(in: .gmt, locale: gb) == "October")
+        #expect(halloween.eddyMonth(in: sydney, locale: gb) == "November")
     }
 
     @Test func theDayFollowsTheZoneToo() {

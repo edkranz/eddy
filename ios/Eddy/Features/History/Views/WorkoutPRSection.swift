@@ -13,13 +13,11 @@ struct WorkoutPRSection: View {
                 EddyEmptyRow("No new PRs this time")
             } else {
                 ForEach(hits) { hit in
-                    EddyRow(hit.exerciseName) {
-                        Image(systemName: "trophy").foregroundStyle(.ink)
-                    } details: {
-                        Text(hit.label).accessibilityIdentifier("pr-\(hit.exerciseId)")
-                    } trailing: {
-                        EmptyView()
-                    }
+                    EddyRow(hit.exerciseName, details: [hit.label],
+                            leading: Image(systemName: "trophy").accessibilityHidden(true))
+                        // One element: VoiceOver reads the exercise with its record.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("pr-\(hit.exerciseId)")
                 }
             }
         }

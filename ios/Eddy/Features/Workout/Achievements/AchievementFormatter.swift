@@ -66,7 +66,7 @@ enum AchievementFormatter {
 
     /// Whole numbers in the user's unit: "2450 kg".
     static func volume(_ kg: Double, _ formatter: UnitFormatter) -> String {
-        "\(UnitFormatter.trim(formatter.displayWeight(kg), maxFractionDigits: 0)) \(formatter.weightUnit)"
+        "\(NumberText.short(formatter.displayWeight(kg), maxFractionDigits: 0)) \(formatter.weightUnit)"
     }
 
     /// `PRFormatter.weightLabel` in the toast's units: "60 kg", "bodyweight", "BW +10 kg".

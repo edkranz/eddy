@@ -73,13 +73,12 @@ struct RoutineEditorView: View {
                 EddyConfirmItem(identifier: "routineSave",
                                 isEnabled: !draft.name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
-            .sheet(isPresented: $picking) {
+            .eddySheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
                     draft.addExercise(exercise.id, tracking: exercise.tracking, restS: nil)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $supersetTarget) { target in
+            .eddySheet(item: $supersetTarget) { target in
                 if let index = draft.entries.firstIndex(where: { $0.id == target.id }) {
                     let block = draft.entries[index].block
                     SupersetPickerSheet(
@@ -91,7 +90,6 @@ struct RoutineEditorView: View {
                     ) { members in
                         if let i = draft.entries.firstIndex(where: { $0.id == target.id }) { draft.setSuperset(i, members: members) }
                     }
-                    .presentationBackground(.paper)
                 }
             }
         }

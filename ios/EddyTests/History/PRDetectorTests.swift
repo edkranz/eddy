@@ -56,5 +56,8 @@ struct PRFormatterTests {
         #expect(PRFormatter.title(pr(.mostRepsAtWeight, 6, key: -20), trackingType: "bodyweight_reps", imperial: false) == "Most reps at BW −20 kg")
         #expect(PRFormatter.title(pr(.mostRepsAtWeight, 5, key: 100), trackingType: "weight_reps", imperial: false) == "Most reps at 100 kg")
         #expect(PRFormatter.label(pr(.longestHold, 45), trackingType: "hold", imperial: false) == "Longest hold: 45 s")
+        // A hold reads as the set did (`TimeText.short`): a tenth under a minute, a clock from one.
+        #expect(PRFormatter.value(pr(.longestHold, 12.5), imperial: false) == "12.5 s")
+        #expect(PRFormatter.value(pr(.longestHold, 90), imperial: false) == "1:30")
     }
 }

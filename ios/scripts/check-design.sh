@@ -85,70 +85,64 @@ report < <(awk -v styles="$styles" '
     prevFile = file; prevCode = code
   }' "$listing")
 
-# Sheet top bars (Core/Design/EddySheetToolbar.swift): Cancel and Save / Done go through EddyCancelItem and
-# EddyConfirmItem, so every sheet draws them as the same keys.
+# Top bars (Core/Design/EddyTopBar.swift): a sheet's Cancel and Save / Done are EddyCancelItem and EddyConfirmItem, a
+# screen's other keys EddyBarItem (a button, or a link, picker or key of its own) and EddyBarMenu (a choice of things),
+# so every bar draws its keys, labels and placement the same way and nothing on it is a glass pill. The key face itself
+# is private to that file. No ToolbarItem or ToolbarItemGroup outside Core/Design, whatever it holds (a Button, a Menu,
+# a picker)…
+report < <(grep -E '\bToolbarItem(Group)?\b' "$listing")
+# …no sheet placement…
 report < <(grep -E 'placement:[[:space:]]*\.(cancellationAction|confirmationAction)\b' "$listing")
-# A bare Button in a toolbar draws as a glass pill: top-bar buttons are keys (`.eddyBarKey()`), on one line…
-report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]' "$listing" | grep -v 'eddyBarKey')
-# …or as the first line of a `.toolbar {` block.
+# …and no bare Button straight in a `.toolbar {`, on its line or as the block's first line.
+report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]' "$listing")
 report < <(awk '
   {
     file = $0; sub(/:.*/, "", file)
     code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
-    if (file == prevFile && prevCode ~ /\.toolbar[[:space:]]*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/ && code !~ /eddyBarKey/) print
+    if (file == prevFile && prevCode ~ /\.toolbar[[:space:]]*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/) print
     prevFile = file; prevCode = code
   }' "$listing")
-# A screen's own top-bar keys are `EddyBarItem` (a button) and `EddyBarMenu` (a menu: "···", or "+" with choices), so
-# every bar draws its keys, labels and placement the same way: no Button in a ToolbarItem, on its line or the next…
-report < <(grep -E 'ToolbarItem\(.*\{[[:space:]]*Button[[:space:](\{]' "$listing")
-report < <(awk '
-  {
-    file = $0; sub(/:.*/, "", file)
-    code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
-    if (file == prevFile && prevCode ~ /ToolbarItem\(.*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/) print
-    prevFile = file; prevCode = code
-  }' "$listing")
-# …and no bar key face built by hand around a Menu label.
-report < <(grep -E 'EddyBarKey[[:space:]]*\{' "$listing")
 
 # Shared chrome (Core/Design/EddyChrome.swift): each piece is drawn one way.
-# "···" menus: `EddyMoreMenu` in a card or row, `EddyBarMenu` in the top bar.
-report < <(grep -E 'Image\(systemName:[[:space:]]*"ellipsis' "$listing")
+# "···" menus: `EddyMoreMenu` in a card or row, `EddyBarMenu` in the top bar; as an Image, a Label or a Button's symbol.
+report < <(grep -E '(Image\(systemName|systemImage):[[:space:]]*"ellipsis' "$listing")
 # Adding a row to a card: `EddyAddButton` ("[+] ADD SET", the dashed key).
 report < <(grep -E '"(\[\+\]|\+ Add)' "$listing")
 # The underlined input: `.eddyLedgerField()`.
 report < <(grep -E 'overlay\(alignment:[[:space:]]*\.bottom\)[[:space:]]*\{[[:space:]]*Rectangle\(\)' "$listing")
-# The error alert with its OK: `.eddyErrorAlert(_:message:)`.
-report < <(grep -E 'Button\("OK"' "$listing")
-# A sheet, cover or popover draws on paper (`.presentationBackground(.paper)`), not the system's glass: somewhere in
-# its content closure (counted by braces from the presenting line). Exempt: system view controllers (SafariView, the
-# share sheet's ActivityView), which draw their own.
+# An error alert is `.eddyErrorAlert(_:message:)`, with its OK: no hand-built OK inside an `.alert(` (counted by braces
+# from the `.alert(` line). An OK elsewhere (a sheet's form) is fine.
 report < <(awk '
-  function finish() { if (!ok) print start; active = 0 }
   {
     file = $0; sub(/:.*/, "", file)
     code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
-    if (active && file != startFile) finish()
-    if (!active && code ~ /\.(sheet|fullScreenCover|popover)\(/) {
-      active = 1; startFile = file; start = $0; depth = 0; opened = 0; ok = 0
-    }
+    if (active && file != startFile) active = 0
+    if (!active && code ~ /\.alert\(/) { active = 1; startFile = file; depth = 0; opened = 0 }
     if (active) {
-      if (code ~ /presentationBackground|SafariView|ActivityView/) ok = 1
+      if (code ~ /Button\("OK"/) print
       line = code
       opens = gsub(/\{/, "", line)
       closes = gsub(/\}/, "", line)
       depth += opens - closes
       if (opens > 0) opened = 1
-      if (opened && depth <= 0) finish()
+      if (opened && depth <= 0) active = 0
     }
-  }
-  END { if (active) finish() }' "$listing")
+  }' "$listing")
+# Sheets, covers and popovers draw on paper, never the system's glass: `eddySheet`, `eddyFullScreenCover` and
+# `eddyPopover` (Core/Design/EddyPresentations.swift), never the bare modifier. Allowed bare, by file: a system view
+# controller that draws its own background, and a file still to move over.
+bare_presentations=(
+  'Eddy/Features/History/Views/ExportCSVButton.swift'   # the share sheet (ActivityView)
+  'Eddy/Features/Agent/AgentSetupLink.swift'            # SafariView
+  'Eddy/Features/Settings/AccountSection.swift'         # its share sheet, and its delete sheet until it moves over
+)
+report < <(grep -E '\.(sheet|fullScreenCover|popover)\(' "$listing" | grep -vF -f <(printf '%s:\n' "${bare_presentations[@]}"))
 
-# Rows (Core/Design/EddyRows.swift): rows in a card are divided by EddyRowStack's row separator, the hairline a List
-# draws between its rows, never by a dotted rule (dotted rules divide summary grids only)…
+# Rows (Core/Design/EddyRows.swift): rows in a card are divided by EddyRowStack's hairline, the one a List draws
+# between its rows, never by a dotted rule (dotted rules divide summary grids only)…
 report < <(grep -E 'EddyRule\(\.dotted\)' "$listing")
-# …and a link row ends in EddyChevron, not a hand-drawn "›" (PlanRationale's "›" is a bullet, not a link).
-report < <(grep -E 'Text\("›"\)' "$listing" | grep -v '/PlanRationale\.swift:')
+# …and a link row ends in EddyChevron (`.buttonStyle(.eddyLink())`), not a hand-drawn "›".
+report < <(grep -E 'Text\("›"\)' "$listing")
 
 # Font.custom must scale with a text style (relativeTo:) or say that it doesn't (fixedSize:).
 report < <(grep -E '(Font)?\.custom\(' "$listing" | grep -vE 'relativeTo:|fixedSize:')

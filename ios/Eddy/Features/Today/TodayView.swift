@@ -119,11 +119,13 @@ struct TodayView: View {
                     EddySection("Protein") { ProteinRingCard(size: 110) }
                     EddySection("Training") {
                         EddyRowStack {
-                            EddyLinkRow("This week") {
+                            NavigationLink("This week") {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
                                                   profileNames: profileNames, formatter: formatter)
                             }
-                            EddyLinkRow("Start empty workout", glyph: .add) { app.startEmptyWorkout() }
+                            .buttonStyle(.eddyLink())
+                            Button("Start empty workout") { app.startEmptyWorkout() }
+                                .buttonStyle(.eddyLink(.add))
                                 .accessibilityIdentifier("startEmptyWorkout")
                         }
                     }
@@ -134,9 +136,9 @@ struct TodayView: View {
                             }
                             ForEach(recent) { w in
                                 NavigationLink(value: w.id) {
-                                    WorkoutRow(workout: w, timeZone: timeZone) { EddyChevron() }
+                                    WorkoutRow(workout: w, timeZone: timeZone)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.eddyLink())
                             }
                         }
                     }
@@ -152,15 +154,13 @@ struct TodayView: View {
             .eddyScreen()
             // The system title, as on the other tabs: it collapses into the bar as Today scrolls. The date sits under it.
             .navigationTitle("Today")
-            .navigationSubtitle(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide))
-                .uppercased())
+            .navigationSubtitle(Date.now.eddyLongWeekdayDate(in: app.timeZone).uppercased())
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
-            .sheet(item: $timeTarget) { plan in
+            .eddySheet(item: $timeTarget) { plan in
                 PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
-                    .presentationBackground(.paper)
             }
             .eddyErrorAlert("Couldn’t update the plan", message: $errorMessage)
         }

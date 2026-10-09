@@ -27,9 +27,9 @@ struct AgentSetupView: View {
                 EddyListSection {
                     // Drawn like the List's own NavigationLink rows (its chevron matches theirs).
                     AgentSetupLink {
-                        EddyLinkLabel("Full guide")
+                        Text("Full guide")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.eddyLink())
                     .accessibilityIdentifier("agentSetupFullGuide")
                 }
             }
@@ -171,13 +171,9 @@ private struct AgentClientRow: View {
 
     var body: some View {
         Button(action: toggle) {
-            EddyRow(client.name, subtitle: subtitle) {
-                EddyChevron(isExpanded: isExpanded)
-            }
-            .foregroundStyle(.ink)
-            .frame(minHeight: EddyLayout.minTap)
+            EddyRow(client.name, subtitle: subtitle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eddyLink(isExpanded: isExpanded))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(client.name)
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")

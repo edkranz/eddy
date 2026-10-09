@@ -26,7 +26,7 @@ struct HistoryView: View {
         if let selectedDay {
             return selectedDay.eddyFullDate(in: calendar.timeZone)
         }
-        return month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide))
+        return month.eddyMonth(in: calendar.timeZone)
     }
 
     var body: some View {
@@ -61,15 +61,10 @@ struct HistoryView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("History")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                EddyBarItem(placement: .topBarLeading) {
                     NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }
-                        .eddyBarKey()
                 }
-                .eddyBarKeys()
-                ToolbarItem(placement: .topBarTrailing) {
-                    ExportCSVButton().eddyBarKey()
-                }
-                .eddyBarKeys()
+                EddyBarItem { ExportCSVButton() }
             }
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }

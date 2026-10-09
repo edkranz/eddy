@@ -69,18 +69,19 @@ struct AcknowledgementsView: View {
         List {
             EddyListSection {
                 ForEach(Self.entries) { entry in
-                    EddyRow(entry.name, subtitle: entry.detail) {
+                    // The link and the licence are more than text: they stack under the row in its detail style.
+                    VStack(alignment: .leading, spacing: 2) {
+                        EddyRow(entry.name, subtitle: entry.detail)
                         if let url = URL(string: entry.url) {
-                            Link(entry.url, destination: url).foregroundStyle(.ink).underline()
+                            Link(entry.url, destination: url).eddyRowDetail().foregroundStyle(.ink).underline()
                         }
                         if let license = entry.license {
                             DisclosureGroup("License") {
                                 Text(license).foregroundStyle(.ink2).textSelection(.enabled)
                             }
+                            .eddyRowDetail()
                             .foregroundStyle(.ink)
                         }
-                    } trailing: {
-                        EmptyView()
                     }
                 }
             }

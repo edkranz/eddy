@@ -49,17 +49,9 @@ struct ActivityRow: View {
 
     var body: some View {
         let p = ActivityPresentation(activity, imperial: imperial)
-        EddyRow(p.title,
-                subtitle: activity.startedAt.eddyWeekdayDateTime(in: timeZone)) {
-            Image(systemName: p.symbol)
-                .font(.eddy(.title))
-                .foregroundStyle(.ink)
-                .frame(width: 32)
-        } details: {
-            if activity.isDuplicate {
-                Text("Duplicate")
-            }
-        } trailing: {
+        EddyRow(p.title, subtitle: activity.startedAt.eddyWeekdayDateTime(in: timeZone),
+                details: activity.isDuplicate ? ["Duplicate"] : [],
+                leading: Image(systemName: p.symbol).font(.eddy(.title)).frame(width: 32)) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(p.distance ?? p.duration).font(.eddy(.body))
                 if let intensity = activity.intensity {

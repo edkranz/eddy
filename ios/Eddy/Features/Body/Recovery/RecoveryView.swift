@@ -80,11 +80,10 @@ struct RecoveryView: View {
         .eddyScreen()
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
-        .sheet(item: $selection) { sel in
+        .eddySheet(item: $selection) { sel in
             MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.asOf,
                               timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
-                .presentationBackground(.paper)
         }
     }
 
@@ -153,7 +152,8 @@ struct RecoveryTableRow: View {
             Text(RecoverySummary.weeklyText(state)).eddyText(.caption).foregroundStyle(.ink2)
         }
         .foregroundStyle(.ink)
-        .contentShape(Rectangle())
+        // A row of Recovery's list, which opens the muscle: the row's padding takes the tap too.
+        .eddyRowTapArea()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue("\(Int(pct.rounded())) percent, \(RecoveryColor.label(for: pct)), "

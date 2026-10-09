@@ -99,11 +99,11 @@ struct GTGProgramDetailView: View {
         }
         .eddyList()
         .navigationTitle(name)
-        .sheet(isPresented: $editing) {
-            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
+        .eddySheet(isPresented: $editing) {
+            NavigationStack { GTGProgramEditorView(program: program) }
         }
-        .sheet(isPresented: $testingMax) {
-            NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) }.presentationBackground(.paper)
+        .eddySheet(isPresented: $testingMax) {
+            NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) }
         }
     }
 

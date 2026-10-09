@@ -56,9 +56,8 @@ struct ExerciseListContent: View {
         .toolbar {
             EddyBarItem("New custom exercise", systemImage: "plus") { creating = true }
         }
-        .sheet(isPresented: $creating) {
+        .eddySheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }
-                .presentationBackground(.paper)
         }
     }
 

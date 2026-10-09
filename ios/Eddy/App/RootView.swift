@@ -24,28 +24,24 @@ struct RootView: View {
                         showHealthOnboarding = app.health.isAvailable && !app.health.hasRequestedAuthorization
                             && !healthOnboardingDismissed
                     }
-                    .sheet(isPresented: $showHealthOnboarding) {
+                    .eddySheet(isPresented: $showHealthOnboarding) {
                         // The notification explanation waits until Health onboarding is done.
                         HealthOnboardingView().notificationPrimer(presents: false).environment(app)
-                            .presentationBackground(.paper)
                     }
                     // Up while a workout runs, unless it was minimised (⌄): then the tabs show its resume bar.
-                    .fullScreenCover(isPresented: Binding(get: { app.showsLiveWorkout }, set: { _ in })) {
+                    .eddyFullScreenCover(isPresented: Binding(get: { app.showsLiveWorkout }, set: { _ in })) {
                         if let session = app.activeSession {
                             LiveWorkoutView(session: session)
                                 .environment(app)
-                                .presentationBackground(.paper)
                         }
                     }
-                    .sheet(item: $routedProgram) { program in
+                    .eddySheet(item: $routedProgram) { program in
                         NavigationStack { GTGProgramDetailView(program: program) }
                             .notificationPrimer()
-                            .presentationBackground(.paper)
                     }
-                    .sheet(isPresented: $showNotificationSettings) {
+                    .eddySheet(isPresented: $showNotificationSettings) {
                         NavigationStack { NotificationSettingsView() }
                             .notificationPrimer()
-                            .presentationBackground(.paper)
                     }
                     .onChange(of: app.pendingRoute, initial: true) { _, route in
                         guard let route else { return }

@@ -57,7 +57,7 @@ struct SignInView: View {
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paper)
-        .sheet(isPresented: $enteringKey) { AccessKeySignInSheet().presentationBackground(.paper) }
+        .eddySheet(isPresented: $enteringKey) { AccessKeySignInSheet() }
     }
 }
 

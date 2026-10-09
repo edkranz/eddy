@@ -52,16 +52,15 @@ struct APIKeysView: View {
         }
         .confirmationDialog(
             "Revoke this key?",
-            isPresented: Binding(get: { pendingRevoke != nil }, set: { if !$0 { pendingRevoke = nil } }),
+            isPresented: $pendingRevoke.isPresent,
             presenting: pendingRevoke
         ) { key in
             Button("Revoke \(key.name)", role: .destructive) { Task { await model.revoke(key) } }
         } message: { key in
             Text("Anything using \(key.prefix)… stops working.")
         }
-        .sheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
+        .eddySheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
             NewAPIKeySheet(key: key) { model.dismissNewKey() }
-                .presentationBackground(.paper)
         }
         .eddyErrorAlert("Something went wrong", message: $model.errorMessage)
     }
@@ -77,17 +76,13 @@ private struct APIKeyRow: View {
     }
 
     var body: some View {
-        EddyRow(key.name, subtitle: "\(key.prefix)…") {
-            if let revoked = display(key.revokedAt) {
-                Text("Revoked \(revoked)")
-            } else if let used = display(key.lastUsedAt) {
-                Text("Last used \(used)")
-            } else {
-                Text("Never used")
-            }
-        } trailing: {
-            EmptyView()
-        }
+        EddyRow(key.name, subtitle: "\(key.prefix)…", details: [use])
+    }
+
+    private var use: String {
+        if let revoked = display(key.revokedAt) { return "Revoked \(revoked)" }
+        if let used = display(key.lastUsedAt) { return "Last used \(used)" }
+        return "Never used"
     }
 }
 
@@ -107,13 +102,17 @@ private struct NewAPIKeySheet: View {
         NavigationStack {
             List {
                 EddyListSection {
-                    EddyCodeBlock(key.key, style: .body, isCopied: copied == "key") { copy(key.key, id: "key") }
+                    EddyCodeBlock(key.key, style: .body, isCopied: copied == "key", copyLabel: "Copy key") {
+                        copy(key.key, id: "key")
+                    }
                         .padding(.vertical, 4)
                 } footer: {
                     Text("Shown once. Copy it now.")
                 }
                 EddyListSection("Connect an agent") {
-                    EddyCodeBlock(command, isCopied: copied == "command") { copy(command, id: "command") }
+                    EddyCodeBlock(command, isCopied: copied == "command", copyLabel: "Copy command") {
+                        copy(command, id: "command")
+                    }
                         .padding(.vertical, 4)
                     NavigationLink("Other agents") { AgentSetupView(model: .live(app: app, initialKey: key)) }
                     .accessibilityIdentifier("agentSetup")

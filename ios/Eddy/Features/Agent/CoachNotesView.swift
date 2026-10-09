@@ -48,23 +48,20 @@ struct CoachNotesView: View {
             let rendering = await Task.detached(priority: .userInitiated) { CoachNotesRendering(notes) }.value
             if !Task.isCancelled { rendered = rendering }
         }
-        .sheet(isPresented: $isEditing) {
+        .eddySheet(isPresented: $isEditing) {
             CoachNotesEditor(store: store, settings: settings) { app.requestSync() }
-                .presentationBackground(.paper)
         }
     }
 
     private var emptyState: some View {
         EddySection {
-            VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
-                Text("No coach notes yet. Your agent writes these as it coaches you.")
-                    .eddyText(.body)
-                    .foregroundStyle(.ink2)
+            EddyRowStack {
+                EddyEmptyRow("No coach notes yet. Your agent writes these as it coaches you")
                     .accessibilityIdentifier("coachNotesEmpty")
                 AgentSetupLink {
-                    EddyLinkLabel("Set up your agent")
+                    Text("Set up your agent")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eddyLink())
                 .accessibilityIdentifier("coachNotesAgentSetup")
             }
         }

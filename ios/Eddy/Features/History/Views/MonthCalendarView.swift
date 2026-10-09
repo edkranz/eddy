@@ -21,7 +21,7 @@ struct MonthCalendarView: View {
     var body: some View {
         let cells = MonthGrid.cells(for: month, calendar: calendar)
         VStack(spacing: 8) {
-            EddyPeriodHeader(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()),
+            EddyPeriodHeader(month.eddyMonthYear(in: calendar.timeZone),
                              previousLabel: "Previous month", nextLabel: "Next month",
                              titleIdentifier: "calendarMonth", previousIdentifier: "previousMonth",
                              nextIdentifier: "nextMonth") {

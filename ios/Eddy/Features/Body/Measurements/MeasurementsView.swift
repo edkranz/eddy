@@ -41,8 +41,8 @@ struct MeasurementsView: View {
         .toolbar {
             EddyBarItem("Add measurement", systemImage: "plus") { adding = true }
         }
-        .sheet(isPresented: $adding) {
-            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }.presentationBackground(.paper)
+        .eddySheet(isPresented: $adding) {
+            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }
         }
     }
 }

@@ -64,6 +64,14 @@ struct TodayPlannerTests {
         #expect(summary.blocks[0].items[0].setLines == ["1 × warm-up · 8 reps · 40 kg", "2 × 6–10 reps · 60 kg · RIR 2", "1 × 20 s hold · +5 kg"])
     }
 
+    /// A planned activity's length reads in words from a whole minute; a hold, and a time off the minute, as a clock.
+    @Test func summarisesTimes() throws {
+        let json = #"{"v":1,"blocks":[{"kind":"main","items":[{"exercise_id":"row","sets":[{"type":"normal","duration_s":300},{"type":"normal","duration_s":4500,"distance_m":10000},{"type":"normal","duration_s":90},{"type":"normal","duration_s":45},{"type":"normal","hold_s":90}]}]}]}"#
+        let summary = try #require(PlanDocSummary.decode(Data(json.utf8)))
+        #expect(summary.blocks[0].items[0].setLines == ["1 × 5 min", "1 × 1 h 15 min · 10 km", "1 × 1:30", "1 × 45 s",
+                                                        "1 × 1:30 hold"])
+    }
+
     @Test func reconcilerMarksFinishedPlansDone() {
         let finished = plan("2026-10-01", status: .started)
         let untouched = plan("2026-10-01")

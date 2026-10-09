@@ -55,15 +55,14 @@ struct SkillDetailView: View {
                 Button("Pause goal", systemImage: "pause.circle") { pause() }
             }
         }
-        .sheet(isPresented: $showingLog) {
+        .eddySheet(isPresented: $showingLog) {
             if let skill {
                 LogMeasurementSheet(skill: skill, steps: steps, currentStep: currentStep)
-                    .presentationBackground(.paper)
             }
         }
         .confirmationDialog(
             "Change current step?",
-            isPresented: Binding(get: { pendingStep != nil }, set: { if !$0 { pendingStep = nil } }),
+            isPresented: $pendingStep.isPresent,
             titleVisibility: .visible,
             presenting: pendingStep
         ) { step in

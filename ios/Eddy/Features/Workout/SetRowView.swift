@@ -199,7 +199,7 @@ struct SetRowView: View {
             secondsInput(\.durationS, id: "duration", placeholder: "sec").setColumn(SetTable.field)
         case .distanceDuration:
             NumericField(placeholder: formatter.system == .metric ? "km" : "mi",
-                         initial: set.distanceM.map { UnitFormatter.trim($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
+                         initial: set.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
                 stage { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
             }
             .setColumn(SetTable.field)
@@ -230,7 +230,7 @@ struct SetRowView: View {
     }
 
     private func secondsInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String, placeholder: String) -> some View {
-        NumericField(placeholder: placeholder, initial: set[keyPath: kp].map { UnitFormatter.trim($0) } ?? "", keyboard: .numberPad) { text in
+        NumericField(placeholder: placeholder, initial: set[keyPath: kp].map { NumberText.short($0, maxFractionDigits: 1) } ?? "", keyboard: .numberPad) { text in
             stage { $0[keyPath: kp] = NumericField.parse(text) }
         }
         .accessibilityIdentifier("\(id)-\(idSuffix)")

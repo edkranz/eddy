@@ -50,13 +50,9 @@ enum MeasureUnits {
         return value
     }
 
-    /// One decimal, without a trailing ".0" (`NumberText.short`).
-    static func number(_ value: Double) -> String {
-        NumberText.short(value, maxFractionDigits: 1)
-    }
-
+    /// "82.5 kg", "18%": one decimal (`NumberText.short`) and the display unit.
     static func format(_ stored: Double, _ dimension: Dimension, imperial: Bool) -> String {
-        let text = number(toDisplay(stored, dimension, imperial: imperial))
+        let text = NumberText.short(toDisplay(stored, dimension, imperial: imperial), maxFractionDigits: 1)
         return dimension == .percent ? "\(text)%" : "\(text) \(displayUnit(dimension, imperial: imperial))"
     }
 

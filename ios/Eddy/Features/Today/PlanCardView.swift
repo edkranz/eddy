@@ -209,36 +209,33 @@ struct PlanExerciseRow: View {
         NavigationLink {
             ExercisePageView(exerciseId: item.exerciseId)
         } label: {
-            EddyRow(name) {
-                if let index {
-                    // The index column stays beside the name, however many set lines follow.
-                    Text("\(index)")
-                        .eddyText(.caption)
-                        .foregroundStyle(.ink2)
-                        .padding(.top, 3)
-                        .frame(width: 18, alignment: .leading)
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.trailing, -12)
-                }
-                if showsThumbnail {
-                    ExerciseThumbnailView(url: thumbnail, size: 32)
-                }
-            } details: {
-                ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()),
-                        id: \.offset) { _, line in
-                    Text(line)
-                }
-                if let notes = item.notes, !notes.isEmpty {
-                    // No italic: JetBrains Mono ships upright faces only (spec §5); the note is caption ink2.
-                    Text(notes)
-                }
-            } trailing: {
+            // No italic on the notes: JetBrains Mono ships upright faces only (spec §5); they read as a detail line.
+            EddyRow(name, details: (lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR))
+                        + [item.notes].compactMap { $0 }.filter { !$0.isEmpty },
+                    leading: leading) {
                 if showsChevron { EddyChevron() }
             }
-            .foregroundStyle(.ink)
+            .eddyRowTapArea()
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("planExercise-\(item.exerciseId)")
+    }
+
+    @ViewBuilder
+    private var leading: some View {
+        if let index {
+            // The index column stays beside the name, however many set lines follow.
+            Text("\(index)")
+                .eddyText(.caption)
+                .foregroundStyle(.ink2)
+                .padding(.top, 3)
+                .frame(width: 18, alignment: .leading)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.trailing, -12)
+        }
+        if showsThumbnail {
+            ExerciseThumbnailView(url: thumbnail, size: 32)
+        }
     }
 }
 
