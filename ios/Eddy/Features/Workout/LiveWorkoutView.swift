@@ -621,7 +621,7 @@ struct RestTimerBar: View {
                     .accessibilityLabel("Rest remaining")
                     .accessibilityValue(clock.countdown)
                     .accessibilityIdentifier("restRemaining")
-                Text("/ " + Self.clock(clock.total)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
+                Text("/ " + TimeText.paddedClock(clock.total, rounding: .up)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
                 Spacer(minLength: 0)
             }
             RestProgressLine(clock: clock)
@@ -662,12 +662,6 @@ struct RestTimerBar: View {
     private var skipButton: some View {
         EddyButton("Skip") { timer.skip() }
             .accessibilityIdentifier("skipRest")
-    }
-
-    /// "01:24": zero-padded minutes and seconds.
-    static func clock(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds.rounded(.up)))
-        return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
     /// The elapsed share of the rest, 0…1.

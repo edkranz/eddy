@@ -14,10 +14,4 @@ enum EddyCalendar {
     static func weekStart(of date: Date, calendar: Calendar) -> Date {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
-
-    /// `YYYY-MM-DD` in the calendar's timezone.
-    static func dayKey(_ date: Date, calendar: Calendar) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04ld-%02ld-%02ld", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
 }

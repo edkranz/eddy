@@ -35,7 +35,7 @@ struct GTGTodayCard: View {
         let today = calendar.startOfDay(for: .now)
         let since = calendar.date(byAdding: .day, value: -2, to: today) ?? today.addingTimeInterval(-2 * 86_400)
         _recent = Query(filter: #Predicate<GTGSet> { $0.at >= since && $0.deletedAt == nil }, sort: \GTGSet.at, order: .reverse)
-        let firstPlanDate = TodayPlanner.localDateString(since, timeZone: calendar.timeZone)
+        let firstPlanDate = DayKey.string(since, timeZone: calendar.timeZone)
         _plans = Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil && $0.date >= firstPlanDate })
     }
 
@@ -131,10 +131,8 @@ struct GTGTodayCard: View {
 
     /// "14:00", or "Tue 09:00" on another day.
     static func when(_ date: Date, now: Date, timeZone: TimeZone) -> String {
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
-        guard TodayPlanner.localDateString(date, timeZone: timeZone) != TodayPlanner.localDateString(now, timeZone: timeZone)
-        else { return time }
-        return date.formatted(Date.FormatStyle(timeZone: timeZone).weekday(.abbreviated)) + " " + time
+        DayKey.string(date, timeZone: timeZone) == DayKey.string(now, timeZone: timeZone)
+            ? date.eddyTime(in: timeZone) : date.eddyWeekdayTime(in: timeZone)
     }
 
     // MARK: A program
@@ -143,7 +141,6 @@ struct GTGTodayCard: View {
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
                      holds: [GTGHold], next: Date?, target: Int, restDay: Bool = false) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         return HStack(alignment: .center, spacing: 14) {
             NavigationLink {
                 GTGProgramDetailView(program: program)
@@ -161,7 +158,7 @@ struct GTGTodayCard: View {
                             .accessibilityValue("\(today.sets) of \(target)")
                     }
                     if let until = program.activePause() {
-                        Text("Paused until \(until.formatted(style))")
+                        Text("Paused until \(until.eddyTime(in: timeZone))")
                     } else if restDay {
                         Text("Paused today: rest day")
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
@@ -188,7 +185,7 @@ struct GTGTodayCard: View {
     /// spacing.
     private func shortNote(_ snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot]) -> String? {
         guard let snapshot, snapshot.scheduleMode == .fitWindow,
-              let close = PlanTime.instant(date: TodayPlanner.localDateString(.now, timeZone: timeZone),
+              let close = PlanTime.instant(date: DayKey.string(.now, timeZone: timeZone),
                                            startTime: snapshot.windowEnd, timeZone: timeZone),
               Date.now < close else { return nil }
         return GTGProgramSummary.shortNote(snapshot, schedule: GTGStats.daySchedule(snapshot, sets: sets, now: .now,
@@ -307,7 +304,7 @@ enum GTGTodayLookups {
         let today = input.today(now: now, programIds: programIds)
         var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone,
                             targetMet: today.targetMet,
-                            restDay: input.pausesForRest(on: TodayPlanner.localDateString(now, timeZone: input.timeZone)))
+                            restDay: input.pausesForRest(on: DayKey.string(now, timeZone: input.timeZone)))
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             if perProgram { values.nextByProgram[program.id] = input.today(now: now, programIds: [program.id]).nextPrompt }

@@ -12,7 +12,7 @@ enum NextTargetFormatter {
             return "Next: \(load(t, units: units)) · \(repsText(reps))" + (showRIR ? " at RIR \(t.rirTarget)" : "")
         case .addHold:
             guard let holds = t.holdS, !holds.isEmpty else { return nil }
-            return "Next: holds \(holds.map(NumberText.short).joined(separator: "/")) s"
+            return "Next: holds \(holds.map { NumberText.short($0) }.joined(separator: "/")) s"
         case .nextProgression:
             return "Next: move to the harder progression"
         case .unknown:

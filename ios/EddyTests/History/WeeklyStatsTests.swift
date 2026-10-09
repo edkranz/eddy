@@ -46,7 +46,7 @@ struct WeeklyStatsTests {
         ]
         let week = WeeklyStats.compute(sets: sets, exercises: exercises, workoutStarts: [sundayLate, mondayEarly],
                                        weekOf: at("2026-09-30T00:00:00.000Z"), calendar: sydney)
-        #expect(EddyCalendar.dayKey(week.weekStart, calendar: sydney) == "2026-09-28")
+        #expect(DayKey.string(week.weekStart, calendar: sydney) == "2026-09-28")
         #expect(week.setsPerMuscle["chest"] == 1)
         #expect(week.trainingDays == 1)
     }

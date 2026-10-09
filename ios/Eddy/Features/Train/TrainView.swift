@@ -232,10 +232,10 @@ struct RoutineDetailView: View {
             var reps = ""
             if let lo = first.repsMin, let hi = first.repsMax { reps = lo == hi ? "\(lo)" : "\(lo)–\(hi)" }
             else if let r = first.repsMin ?? first.repsMax { reps = "\(r)" }
-            else if let h = first.holdS { reps = UnitFormatter.duration(h) }
+            else if let h = first.holdS { reps = TimeText.short(h) }
             parts.append("\(working.count) × \(reps)" + ((showRIR ? first.rirTarget : nil).map { " @\($0)" } ?? ""))
         }
-        if let rest = item.restS { parts.append("rest \(UnitFormatter.duration(Double(rest)))") }
+        if let rest = item.restS { parts.append("rest \(TimeText.short(Double(rest)))") }
         return parts.joined(separator: " · ")
     }
 }

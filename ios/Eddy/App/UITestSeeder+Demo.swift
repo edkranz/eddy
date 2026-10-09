@@ -86,7 +86,7 @@ extension UITestSeeder {
                                   at: now - minutes * 60))
         }
         context.insert(GTGProgram(exerciseId: "pushups", repsPerSet: 10, active: false, now: now - 6 * day))
-        let today = TodayPlanner.localDateString(now, timeZone: .current)
+        let today = DayKey.string(now, timeZone: .current)
         let planKinds = planKindsVariant()
         if planKinds != "rest" {   // a rest day has no other plan
             context.insert(PlannedWorkout(date: today, name: "Push A", createdBy: "claude",

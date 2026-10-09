@@ -34,6 +34,7 @@ import UserNotifications
 
     @Test func aRunsReminderCopyFollowsUnitsAndFallsBackToItsDescription() throws {
         let miles = try #require(WorkoutReminderScheduler.requests(plans: [plan(.run, run: easy, units: .imperial)], now: now, timeZone: tz).first)
+        // 8 km is 4.97 mi; a plan target keeps one decimal (`RunFormat.targetParts`).
         #expect(miles.title.hasPrefix("Easy run 5 mi at "))
         #expect(miles.body == "5 mi · 45 min · 8:26–8:51/mi")
         let intervals = RunDoc(type: .intervals, description: "6 × 800 m @ 5k pace")
@@ -77,7 +78,7 @@ import UserNotifications
         let untimed = PlanReadyDetector.event(for: plan(.run, start: nil, remind: nil, run: RunDoc(type: .long, durationMin: 90)),
                                               isToday: true)
         #expect(untimed.title == "Today: Long run")
-        #expect(untimed.body == "90 min.")
+        #expect(untimed.body == "1 h 30 min.")
     }
 
     @Test func aNewClaudeRestDayIsAnnounced() {

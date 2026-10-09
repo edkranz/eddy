@@ -9,7 +9,9 @@ struct FuelInputTests {
         #expect(DecimalInput.parse("abc") == nil)
         #expect(DecimalInput.parse("-3") == nil)
         #expect(DecimalInput.format(12) == "12")
-        #expect(DecimalInput.format(12.26).replacingOccurrences(of: ",", with: ".") == "12.3")
+        // Display is POSIX in every region (`NumberText.short`); parsing takes either separator.
+        #expect(DecimalInput.format(12.26) == "12.3")
+        #expect(DecimalInput.parse(DecimalInput.format(12.5)) == 12.5)
     }
 
     @Test func portionDefaultsToFirstServingOrGrams() {

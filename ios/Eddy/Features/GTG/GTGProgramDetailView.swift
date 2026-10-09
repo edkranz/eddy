@@ -32,14 +32,14 @@ struct GTGProgramDetailView: View {
                 // Today's next prompt only: none once the program is done for today (`GTGStats.today`).
                 if program.active,
                    let next = model.gtgScheduleInput()?.today(now: .now, programIds: [program.id]).nextPrompt {
-                    LabeledContent("Next prompt", value: next.formatted(date: .omitted, time: .shortened))
+                    LabeledContent("Next prompt", value: next.eddyTime(in: timeZone))
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
             if program.active {
                 EddyListSection {
                     if let until = program.activePause() {
-                        LabeledContent("Paused until", value: until.formatted(date: .abbreviated, time: .shortened))
+                        LabeledContent("Paused until", value: until.eddyDateTime(in: timeZone))
                         Button("Resume") { model.setGTGPause(program, until: nil) }
                             .accessibilityIdentifier("gtgResume")
                     } else {
@@ -65,7 +65,7 @@ struct GTGProgramDetailView: View {
             EddyListSection("Max") {
                 LabeledContent("Current max", value: program.currentMax.map(String.init) ?? "Not tested")
                 if let tested = program.maxTestedAt {
-                    LabeledContent("Tested", value: tested.formatted(date: .abbreviated, time: .omitted))
+                    LabeledContent("Tested", value: tested.eddyDate(in: timeZone))
                 }
                 GTGMaxSuggestionRow(program: program, exerciseName: name)
                 Button("Test max") { testingMax = true }
@@ -77,7 +77,7 @@ struct GTGProgramDetailView: View {
             }
             EddyListSection("Recent sets") {
                 ForEach(sets.prefix(30), id: \.id) { set in
-                    LabeledContent(set.at.formatted(date: .abbreviated, time: .shortened),
+                    LabeledContent(set.at.eddyDateTime(in: timeZone),
                                    value: set.statusValue == .done ? "\(set.reps) reps" : "Skipped")
                         .swipeActions {
                             Button("Delete", role: .destructive) {

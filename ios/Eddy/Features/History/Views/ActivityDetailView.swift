@@ -11,8 +11,7 @@ struct ActivityDetailView: View {
         let p = ActivityPresentation(activity, imperial: app.formatter.system == .imperial)
         List {
             EddyListSection {
-                LabeledContent("Started", value: activity.startedAt.formatted(
-                    Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: app.timeZone)))
+                LabeledContent("Started", value: activity.startedAt.eddyDateTime(in: app.timeZone))
                 LabeledContent("Duration", value: p.duration)
                 if let distance = p.distance { LabeledContent("Distance", value: distance) }
                 if let pace = p.pace { LabeledContent("Pace", value: pace) }

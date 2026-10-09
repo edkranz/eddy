@@ -50,7 +50,7 @@ struct GTGProgramListView: View {
                     }
                 } header: {
                     if let next {
-                        EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
+                        EddyListHeader("Next prompt \(next.eddyTime(in: timeZone))")
                             .accessibilityIdentifier("gtgNextPrompt")
                     }
                 }

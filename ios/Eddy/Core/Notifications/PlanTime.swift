@@ -37,7 +37,7 @@ enum PlanTime {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let date = calendar.date(from: DateComponents(year: 2001, month: 1, day: 1, hour: minutes / 60, minute: minutes % 60))
         guard let date else { return startTime }
-        return date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: calendar.timeZone))
+        return date.eddyTime(in: calendar.timeZone)
     }
 
     /// "30 min before", "1 h before", "At start", "24 h before". 1440 is 24 hours before the start, not "the day

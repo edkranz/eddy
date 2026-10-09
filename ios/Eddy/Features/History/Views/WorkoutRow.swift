@@ -10,8 +10,8 @@ struct WorkoutRow<Trailing: View>: View {
     var body: some View {
         // One subtitle, so a long line wraps between words instead of squeezing two side-by-side columns.
         EddyRow(workout.name, subtitle:
-            workout.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute())
-                 + (workout.endedAt.map { " · " + UnitFormatter.duration($0.timeIntervalSince(workout.startedAt)) } ?? "")) {
+            workout.startedAt.eddyWeekdayDateTime(in: timeZone)
+                 + (workout.endedAt.map { " · " + TimeText.duration($0.timeIntervalSince(workout.startedAt)) } ?? "")) {
             trailing
         }
         .accessibilityElement(children: .combine)

@@ -112,7 +112,7 @@ private struct WorkoutClock: View {
         } else if now.kind == .hold || now.kind == .switchSides, let started = now.holdStartedAt {
             Text(timerInterval: started...Date.distantFuture, countsDown: false)
         } else if now.kind == .restPaused {
-            Text(WorkoutActivityNow.clock(now.restRemainingS ?? 0))
+            Text(TimeText.clock(now.restRemainingS ?? 0))
         } else {
             Text("\(state.completedSets)/\(state.totalSets)")
         }

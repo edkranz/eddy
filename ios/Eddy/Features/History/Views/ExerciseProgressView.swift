@@ -4,6 +4,7 @@ import SwiftUI
 struct ExerciseProgressView: View {
     let exerciseId: String
     @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
     @State private var state: ExerciseProgressState?
     @State private var loaded = false
 
@@ -37,7 +38,7 @@ struct ExerciseProgressView: View {
                     Text(PRFormatter.value(record, imperial: state.imperial)).monospacedDigit()
                 } label: {
                     Text(PRFormatter.title(record, trackingType: state.trackingType, imperial: state.imperial))
-                    Text(record.at.formatted(date: .abbreviated, time: .omitted))
+                    Text(record.at.eddyDate(in: app.timeZone))
                 }
             }
         }

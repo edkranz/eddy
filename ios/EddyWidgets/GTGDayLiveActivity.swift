@@ -85,14 +85,13 @@ private struct GTGStatusLine: View {
     let timeZone: TimeZone
 
     var body: some View {
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         switch status {
         case .next(let date):
-            ActivityEyebrow("Next prompt \(date.formatted(style))")
+            ActivityEyebrow("Next prompt \(date.eddyTime(in: timeZone))")
         case .due:
             ActivityEyebrow("Prompt due")
         case .held(let until, let reason):
-            ActivityEyebrow("Held until \(until.formatted(style))" + (reason.map { " · \($0)" } ?? ""))
+            ActivityEyebrow("Held until \(until.eddyTime(in: timeZone))" + (reason.map { " · \($0)" } ?? ""))
         case .finished(let summary), .outOfPrompts(let summary):
             Text(summary).font(.eddy(.body)).minimumScaleFactor(0.85)
         case .none:

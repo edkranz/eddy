@@ -28,7 +28,7 @@ struct MeasurementsView: View {
             EddyListSection("Entries") {
                 let entries = Array(series.reversed())
                 ForEach(entries, id: \.id) { m in
-                    LabeledContent(m.at.formatted(date: .abbreviated, time: .omitted),
+                    LabeledContent(m.at.eddyDate(in: app.timeZone),
                                    value: MeasureUnits.format(m.value, kind.dimension, imperial: imperial))
                 }
                 .onDelete { offsets in

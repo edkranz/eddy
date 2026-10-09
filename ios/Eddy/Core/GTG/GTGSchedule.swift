@@ -62,7 +62,7 @@ enum GTGSchedule {
         guard !grid.isEmpty else { return .empty }
         let target = grid.count
         let done = answers.filter { $0.status == .done }.count
-        let localDate = TodayPlanner.localDateString(day, timeZone: calendar.timeZone)
+        let localDate = DayKey.string(day, timeZone: calendar.timeZone)
         guard let latest = answers.map(\.at).max(),
               let openDate = PlanTime.instant(date: localDate, startTime: program.windowStart, timeZone: calendar.timeZone),
               let closeDate = PlanTime.instant(date: localDate, startTime: program.windowEnd, timeZone: calendar.timeZone)

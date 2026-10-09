@@ -51,7 +51,7 @@ struct HealthSettingsView: View {
                 .disabled(health.isRunning)
                 .accessibilityIdentifier("importHealth")
                 if let last = health.lastImportAt {
-                    LabeledContent("Last import", value: last.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Last import", value: last.eddyDateTime(in: app.timeZone))
                 }
             }
             if let error = health.lastError {

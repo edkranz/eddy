@@ -60,7 +60,7 @@ enum WeeklyStats {
         }
 
         let starts = workoutStarts.filter(inWeek)
-        let days = Set(starts.map { EddyCalendar.dayKey($0, calendar: calendar) })
+        let days = Set(starts.map { DayKey.string($0, calendar: calendar) })
         return WeeklyStatsResult(weekStart: start, setsPerMuscle: perMuscle, hardSets: hardSets,
                                  trainingDays: days.count, workouts: starts.count)
     }

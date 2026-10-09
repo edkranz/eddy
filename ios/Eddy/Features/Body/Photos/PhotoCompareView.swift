@@ -5,6 +5,7 @@ struct PhotoCompareView: View {
     let older: ProgressPhoto
     let newer: ProgressPhoto
     let api: PhotoAPI
+    @Environment(AppModel.self) private var app
 
     enum Mode: String, CaseIterable, Identifiable {
         case sideBySide = "Side by side"
@@ -53,7 +54,7 @@ struct PhotoCompareView: View {
                     .accessibilityLabel("Comparison position")
             }
 
-            Text("\(older.at.formatted(date: .abbreviated, time: .omitted)) → \(newer.at.formatted(date: .abbreviated, time: .omitted))")
+            Text("\(older.at.eddyDate(in: app.timeZone)) → \(newer.at.eddyDate(in: app.timeZone))")
                 .font(.eddy(.caption))
                 .foregroundStyle(.ink2)
         }
@@ -90,7 +91,7 @@ struct PhotoCompareView: View {
     private func labeled(_ image: UIImage?, _ date: Date) -> some View {
         VStack(spacing: 4) {
             picture(image)
-            Text(date.formatted(date: .abbreviated, time: .omitted)).font(.eddy(.caption))
+            Text(date.eddyDate(in: app.timeZone)).font(.eddy(.caption))
         }
     }
 }

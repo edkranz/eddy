@@ -109,7 +109,7 @@ extension AppModel {
     /// rows it reads (`gtgInputEntities`), the local day changes, or 10 minutes pass.
     func gtgScheduleInput(now: Date = .now) -> GTGScheduleInput? {
         if let cache = gtgInputCache, abs(now.timeIntervalSince(cache.loadedAt)) < 600,
-           TodayPlanner.localDateString(now, timeZone: cache.input.timeZone) == cache.day {
+           DayKey.string(now, timeZone: cache.input.timeZone) == cache.day {
             return cache.input
         }
         gtgInputLoads += 1
@@ -117,7 +117,7 @@ extension AppModel {
             gtgInputCache = nil
             return nil
         }
-        gtgInputCache = GTGInputCache(input: input, loadedAt: now, day: TodayPlanner.localDateString(now, timeZone: input.timeZone))
+        gtgInputCache = GTGInputCache(input: input, loadedAt: now, day: DayKey.string(now, timeZone: input.timeZone))
         return input
     }
 

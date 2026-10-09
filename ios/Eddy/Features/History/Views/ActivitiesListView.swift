@@ -50,7 +50,7 @@ struct ActivityRow: View {
     var body: some View {
         let p = ActivityPresentation(activity, imperial: imperial)
         EddyRow(p.title,
-                subtitle: activity.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute())) {
+                subtitle: activity.startedAt.eddyWeekdayDateTime(in: timeZone)) {
             Image(systemName: p.symbol)
                 .font(.eddy(.title))
                 .foregroundStyle(.ink)

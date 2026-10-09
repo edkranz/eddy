@@ -127,18 +127,17 @@ enum WorkoutActivityState {
             if let assist = set.assistKg ?? previous?.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
             return "\(reps) \(reps == "1" ? "rep" : "reps")" + rir
         case .hold, .holdPerSide:
-            return (set.holdS ?? previous?.holdS).map { "Hold \(UnitFormatter.duration($0))" }
+            return (set.holdS ?? previous?.holdS).map { "Hold \(TimeText.short($0))" }
         case .duration:
-            return (set.durationS ?? previous?.durationS).map(UnitFormatter.duration)
+            return (set.durationS ?? previous?.durationS).map(TimeText.short)
         case .distanceDuration:
             return (set.distanceM ?? previous?.distanceM).map(formatter.distance(meters:))
         }
     }
 
-    /// "52 min · 18 sets · 6,420 kg".
+    /// "52 min · 18 sets · 6420 kg"; "1 h 15 min · …" past the hour.
     static func finishedSummary(_ summary: WorkoutSummary, formatter: UnitFormatter) -> String {
-        let minutes = Int((summary.durationS / 60).rounded())
-        var parts = ["\(minutes) min", "\(summary.completedSets) \(summary.completedSets == 1 ? "set" : "sets")"]
+        var parts = [TimeText.duration(summary.durationS), "\(summary.completedSets) \(summary.completedSets == 1 ? "set" : "sets")"]
         if summary.volumeKg > 0 { parts.append(formatter.format(kg: summary.volumeKg)) }
         return parts.joined(separator: " · ")
     }

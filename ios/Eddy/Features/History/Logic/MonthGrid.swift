@@ -58,7 +58,7 @@ enum HistoryIndex {
     /// strength session shows as a logged workout); a day with a done run among several shows it done.
     static func planMarkers(_ plans: [(date: String, kind: PlanKind?, status: PlannedWorkoutStatus)], month: Date,
                             calendar: Calendar) -> [String: PlanDayMarker] {
-        let prefix = String(EddyCalendar.dayKey(month, calendar: calendar).prefix(8))   // "2026-10-"
+        let prefix = String(DayKey.string(month, calendar: calendar).prefix(8))   // "2026-10-"
         var out: [String: PlanDayMarker] = [:]
         for plan in plans where plan.status != .skipped && plan.date.hasPrefix(prefix) {
             switch plan.kind {
@@ -75,7 +75,7 @@ enum HistoryIndex {
     }
 
     static func dayKeys(_ starts: [Date], calendar: Calendar) -> Set<String> {
-        Set(starts.map { EddyCalendar.dayKey($0, calendar: calendar) })
+        Set(starts.map { DayKey.string($0, calendar: calendar) })
     }
 
     /// The instants of `month`'s calendar month: the calendar only marks (and the list only shows) those days, so the

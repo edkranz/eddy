@@ -106,7 +106,7 @@ struct SkillDetailView: View {
                         if progress?.stalled == true { EddyStatusTag(text: "Stalled 3+ weeks", outlined: true) }
                     }
                     if let asOf = progress.flatMap({ ISO8601.date(from: $0.asOf) }) {
-                        Text("as of \(asOf.formatted(date: .abbreviated, time: .shortened))")
+                        Text("as of \(asOf.eddyDateTime(in: app.timeZone))")
                             .font(.eddy(.caption)).foregroundStyle(.ink2)
                     }
                 }

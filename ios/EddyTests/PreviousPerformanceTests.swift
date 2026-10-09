@@ -58,8 +58,8 @@ struct PreviousPerformanceTests {
         #expect(PreviousPerformance.describe(SetSnapshot(addedKg: 10, reps: 5), tracking: .bodyweightReps, formatter: kg) == "+10 kg × 5")
         #expect(PreviousPerformance.describe(SetSnapshot(assistKg: 16, reps: 6, rir: 5), tracking: .bodyweightReps, formatter: kg) == "−16 kg × 6 @5+")
         #expect(PreviousPerformance.describe(SetSnapshot(reps: 12), tracking: .bodyweightReps, formatter: kg) == "BW × 12")
-        #expect(PreviousPerformance.describe(SetSnapshot(side: .left, holdS: 45), tracking: .holdPerSide, formatter: kg) == "L 45s")
-        #expect(PreviousPerformance.describe(SetSnapshot(durationS: 1500, distanceM: 5000), tracking: .distanceDuration, formatter: kg) == "5.00 km · 25:00")
+        #expect(PreviousPerformance.describe(SetSnapshot(side: .left, holdS: 45), tracking: .holdPerSide, formatter: kg) == "L 45 s")
+        #expect(PreviousPerformance.describe(SetSnapshot(durationS: 1500, distanceM: 5000), tracking: .distanceDuration, formatter: kg) == "5 km · 25:00")
         #expect(PreviousPerformance.describe(SetSnapshot(weightKg: 100, reps: 5), tracking: .weightReps,
                                              formatter: UnitFormatter(system: .imperial)) == "220.5 lb × 5")
     }

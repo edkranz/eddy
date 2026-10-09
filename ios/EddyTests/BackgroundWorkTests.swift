@@ -53,7 +53,7 @@ struct BackgroundWorkTests {
 
     private func todaysPlan(_ app: AppModel) throws -> PlannedWorkout {
         let doc = Data(#"{"v":1,"blocks":[{"kind":"main","items":[{"exercise_id":"row","sets":[{"type":"normal"}]}]}]}"#.utf8)
-        let plan = PlannedWorkout(date: TodayPlanner.localDateString(.now, timeZone: app.timeZone), name: "Pull", docData: doc)
+        let plan = PlannedWorkout(date: DayKey.string(.now, timeZone: app.timeZone), name: "Pull", docData: doc)
         app.context.insert(plan)
         try app.context.save()
         return plan
