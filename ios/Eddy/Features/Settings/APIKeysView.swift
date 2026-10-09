@@ -14,7 +14,7 @@ struct APIKeysView: View {
 
     var body: some View {
         List {
-            EddyListSection {
+            EddyListSection("Active") {
                 if model.activeKeys.isEmpty {
                     Text("No active keys").foregroundStyle(.ink2)
                 }
@@ -24,8 +24,6 @@ struct APIKeysView: View {
                             Button("Revoke", role: .destructive) { pendingRevoke = key }.eddySwipeTint()
                         }
                 }
-            } header: {
-                EddyListHeader("Active")
             } footer: {
                 Text("A key can read and change your training data.")
             }
@@ -46,10 +44,7 @@ struct APIKeysView: View {
         .eddyList()
         .navigationTitle("API keys")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { isNaming = true } label: { Label("New key", systemImage: "plus") }.eddyBarKey()
-            }
-            .eddyBarKeys()
+            EddyBarItem("New key", systemImage: "plus") { isNaming = true }
         }
         .overlay { if model.isLoading && model.keys.isEmpty { ProgressView() } }
         .task { await model.load() }
@@ -72,14 +67,7 @@ struct APIKeysView: View {
             NewAPIKeySheet(key: key) { model.dismissNewKey() }
                 .presentationBackground(.paper)
         }
-        .alert(
-            "Something went wrong",
-            isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
+        .eddyErrorAlert("Something went wrong", message: $model.errorMessage)
     }
 }
 
@@ -114,6 +102,9 @@ private struct NewAPIKeySheet: View {
     @Environment(AppModel.self) private var app
     let key: CreatedAPIKey
     let onDone: () -> Void
+    /// What was copied last ("key" or "command"): its Copy key reads "Copied" for a moment, as in Connect an agent.
+    @State private var copied: String?
+    @State private var copyCount = 0
 
     private var command: String {
         #"claude mcp add --transport http eddy https://api.eddy.au/mcp --header "Authorization: Bearer \#(key.key)""#
@@ -123,26 +114,20 @@ private struct NewAPIKeySheet: View {
         NavigationStack {
             List {
                 EddyListSection {
-                    Text(key.key)
-                        .font(.eddy(.body))
-                        .textSelection(.enabled)
-                    Button("Copy key", systemImage: "doc.on.doc") { UIPasteboard.general.string = key.key }
+                    EddyCodeBlock(key.key, style: .body, isCopied: copied == "key") { copy(key.key, id: "key") }
+                        .padding(.vertical, 4)
                 } footer: {
                     Text("Shown once. Copy it now.")
                 }
-                EddyListSection {
-                    Text(command)
-                        .font(.eddy(.caption))
-                        .textSelection(.enabled)
-                    Button("Copy command", systemImage: "terminal") { UIPasteboard.general.string = command }
+                EddyListSection("Connect an agent") {
+                    EddyCodeBlock(command, isCopied: copied == "command") { copy(command, id: "command") }
+                        .padding(.vertical, 4)
                     NavigationLink {
                         AgentSetupView(model: .live(app: app, initialKey: key))
                     } label: {
                         Label("Other agents", systemImage: "link")
                     }
                     .accessibilityIdentifier("agentSetup")
-                } header: {
-                    EddyListHeader("Connect an agent")
                 } footer: {
                     Text("The command is for Claude Code. Other agents use the same key in an Authorization header.")
                 }
@@ -154,5 +139,17 @@ private struct NewAPIKeySheet: View {
             }
         }
         .interactiveDismissDisabled()
+        .loggedHaptic(trigger: copyCount)
+        .task(id: copyCount) {
+            guard copied != nil else { return }
+            do { try await Task.sleep(for: AgentSetupModel.copiedFor) } catch { return }
+            copied = nil
+        }
+    }
+
+    private func copy(_ text: String, id: String) {
+        UIPasteboard.general.string = text
+        copied = id
+        copyCount += 1
     }
 }

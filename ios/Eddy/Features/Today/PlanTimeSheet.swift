@@ -86,11 +86,7 @@ struct PlanTimeSheet: View {
                 EddyCancelItem { dismiss() }
                 EddyConfirmItem(identifier: "savePlanTime", action: save)
             }
-            .alert("Couldn't save", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddyErrorAlert("Couldn’t save", message: $errorMessage)
         }
         .presentationDetents([.medium, .large])
         // Save asks for permission and closes this sheet: the explanation waits until it is gone.

@@ -41,12 +41,7 @@ struct CoachNotesView: View {
         .navigationTitle("Coach notes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { isEditing = true }
-                    .eddyBarKey()
-                    .accessibilityIdentifier("editCoachNotes")
-            }
-            .eddyBarKeys()
+            EddyBarItem("Edit", identifier: "editCoachNotes") { isEditing = true }
         }
         .task(id: notes) {
             guard let notes else { rendered = nil; return }
@@ -203,12 +198,7 @@ struct CoachNotesBlockView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         case .code:
-            Text(block.text)
-                .eddyText(style)
-                .foregroundStyle(.ink)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.cell)
+            EddyCodeBlock(block.text, style: style)
         case .rule:
             EddyRule(.hairline).padding(.vertical, 4)
         }

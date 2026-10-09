@@ -34,11 +34,7 @@ struct ExportCSVButton: View {
         }
         .disabled(exporting)
         .sheet(item: $file) { ActivityView(items: [$0.url]) }
-        .alert("Export failed", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .eddyErrorAlert("Export failed", message: $errorMessage)
     }
 
     private func export() async {

@@ -64,8 +64,7 @@ struct ExerciseDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if exercise.isCustom {
-                ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
-                    .eddyBarKeys()
+                EddyBarItem("Edit") { editing = true }
             }
         }
         .sheet(isPresented: $editing) {

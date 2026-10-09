@@ -80,23 +80,13 @@ struct TrainView: View {
                 if segment == .routines {
                     ToolbarItem(placement: .topBarLeading) { EddyEditKey() }
                         .eddyBarKeys()
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
-                            Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
-                        } label: { EddyBarKey { Image(systemName: "plus") } }
-                        .accessibilityLabel("Add")
-                        .accessibilityIdentifier("trainAddMenu")
+                    EddyBarMenu("Add", systemImage: "plus", identifier: "trainAddMenu") {
+                        Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
+                        Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
                     }
-                    .eddyBarKeys()
                 }
                 if segment == .gtg {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add GTG program", systemImage: "plus") { addingGTG = true }
-                            .eddyBarKey()
-                            .accessibilityIdentifier("gtgAdd")
-                    }
-                    .eddyBarKeys()
+                    EddyBarItem("Add GTG program", systemImage: "plus", identifier: "gtgAdd") { addingGTG = true }
                 }
             }
             .settingsToolbar()
@@ -127,12 +117,7 @@ struct TrainView: View {
         let names = Exercise.names(for: routines.flatMap { $0.doc.allItems.map(\.exerciseId) }, in: context)
         return List {
             EddyListSection {
-                Button {
-                    app.startEmptyWorkout()
-                } label: {
-                    Text("[+] Start empty workout").eddyText(.label).foregroundStyle(.ink)
-                }
-                .accessibilityLabel("Start empty workout")
+                EddyAddButton("Start empty workout") { app.startEmptyWorkout() }
             }
             routineSection(title: "My routines", folderId: nil, names: names)
             ForEach(folders) { folder in
@@ -149,7 +134,7 @@ struct TrainView: View {
     @ViewBuilder
     private func routineSection(title: String, folderId: UUID?, names: [String: String]) -> some View {
         let items = routines.filter { $0.folderId == folderId }
-        EddyListSection {
+        EddyListSection(title) {
             ForEach(items) { r in
                 NavigationLink(value: r.id) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -171,13 +156,7 @@ struct TrainView: View {
             }
             .onMove { from, to in try? store.moveRoutines(in: folderId, from: from, to: to) }
             .onDelete { idx in for i in idx { try? store.deleteRoutine(items[i]) } }
-            Button { editingRoutine = EditTarget(folderId: folderId) } label: {
-                Text("[+] New routine").eddyText(.label)
-            }
-            .foregroundStyle(.ink)
-            .accessibilityLabel("New routine")
-        } header: {
-            EddyListHeader(title)
+            EddyAddButton("New routine") { editingRoutine = EditTarget(folderId: folderId) }
         }
     }
 
@@ -222,10 +201,11 @@ struct RoutineDetailView: View {
         .eddyList()
         .navigationTitle(routine?.name ?? "Routine")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
-                .eddyBarKeys()
+            EddyBarItem("Edit") { editing = true }
         }
-        .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }
+        .sheet(isPresented: $editing) {
+            RoutineEditorView(routine: routine, initialFolderId: routine?.folderId).presentationBackground(.paper)
+        }
     }
 
     /// "3 × 8–12 @2 · rest 2:00" ("@2" only when effort is logged)

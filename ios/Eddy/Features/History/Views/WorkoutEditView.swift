@@ -138,14 +138,10 @@ private struct SetEditRow: View {
     private var massUnit: String { MeasureUnits.displayUnit(.mass, imperial: imperial) }
 
     private func field(_ label: String, _ text: Binding<String>, decimal: Bool = true) -> some View {
-        // Grey Ledger input (as NumericField): `data` type over a 1 pt underline, no rounded box.
         TextField(label, text: text, prompt: Text(label).foregroundStyle(.ink2))
             .keyboardType(decimal ? .decimalPad : .numberPad)
             .multilineTextAlignment(.trailing)
-            .textFieldStyle(.plain)
-            .font(.eddy(.data))
-            .padding(.vertical, 6)
-            .overlay(alignment: .bottom) { Rectangle().fill(.ink2).frame(height: 1) }
+            .eddyLedgerField()
             .accessibilityLabel(label)
     }
 }

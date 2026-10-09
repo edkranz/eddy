@@ -22,7 +22,7 @@ struct ActivityDetailView: View {
                     LabeledContent("Intensity") { ActivityIntensityChip(intensity: level) }
                 }
             }
-            EddyListSection {
+            EddyListSection("Intensity") {
                 Picker("Intensity", selection: intensity) {
                     Text("Auto").tag(ActivityIntensity?.none)
                     ForEach(ActivityIntensity.allCases) { level in
@@ -31,8 +31,6 @@ struct ActivityDetailView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("activityIntensity")
-            } header: {
-                EddyListHeader("Intensity")
             } footer: {
                 Text("Auto uses heart rate or pace. Pick a level to override it.")
             }

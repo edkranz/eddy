@@ -23,7 +23,7 @@ struct WorkoutDetailView: View {
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }
                 ForEach(detail.blocks) { block in
-                    EddyListSection {
+                    EddyListSection(block.exerciseName) {
                         ForEach(block.lines) { line in
                             Text(line.text).font(.eddy(.body))
                         }
@@ -35,8 +35,6 @@ struct WorkoutDetailView: View {
                         } label: {
                             Label("View progress", systemImage: "chart.line.uptrend.xyaxis")
                         }
-                    } header: {
-                        EddyListHeader(block.exerciseName)
                     }
                 }
             } else if loaded {
@@ -49,16 +47,10 @@ struct WorkoutDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
-                        Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
-                    } label: {
-                        EddyBarKey { Image(systemName: "ellipsis") }
-                    }
-                    .accessibilityLabel("More")
+                EddyBarMenu {
+                    Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
+                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
                 }
-                .eddyBarKeys()
             }
         }
         .sheet(isPresented: $editing, onDismiss: reload) {

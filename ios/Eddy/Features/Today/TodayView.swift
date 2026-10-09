@@ -178,11 +178,7 @@ struct TodayView: View {
                 PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
                     .presentationBackground(.paper)
             }
-            .alert("Couldn't update the plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddyErrorAlert("Couldn’t update the plan", message: $errorMessage)
         }
     }
 

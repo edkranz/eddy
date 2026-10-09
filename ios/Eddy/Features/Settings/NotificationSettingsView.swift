@@ -66,16 +66,14 @@ struct NotificationSettingsView: View {
             }
 
             Group {
-                EddyListSection {
+                EddyListSection("Workouts") {
                     Toggle("Workout reminders", isOn: bind(store, prefs, \.workoutReminders))
                     Toggle("Plan ready", isOn: bind(store, prefs, \.planReady))
-                } header: {
-                    EddyListHeader("Workouts")
                 } footer: {
                     Text("Reminders need a start time on the plan.")
                 }
 
-                EddyListSection {
+                EddyListSection("Live workout") {
                     Toggle("Live Activity", isOn: bind(store, prefs, \.liveActivity))
                         .disabled(activitiesOff)
                     Picker("Rest-over alert", selection: bind(store, prefs, \.restAlert)) {
@@ -88,8 +86,6 @@ struct NotificationSettingsView: View {
                     }
                     Toggle("Personal records", isOn: bind(store, prefs, \.personalRecords))
                         .accessibilityIdentifier("personalRecords")
-                } header: {
-                    EddyListHeader("Live workout")
                 } footer: {
                     liveWorkoutFooter(permission: permission, activitiesOff: activitiesOff)
                 }
@@ -126,7 +122,7 @@ struct NotificationSettingsView: View {
 
     @ViewBuilder
     private func gtgSection(_ store: SettingsStore, _ prefs: NotificationPrefs, activitiesOff: Bool) -> some View {
-        EddyListSection {
+        EddyListSection("Grease the groove") {
             Toggle("Prompts", isOn: bind(store, prefs, \.gtgEnabled))
             if prefs.gtgEnabled {
                 let names = programNames
@@ -153,8 +149,6 @@ struct NotificationSettingsView: View {
                                    value: "\(prefs.gtgDefaultWindow.start)–\(prefs.gtgDefaultWindow.end), \(prefs.gtgDefaultWindow.intervalMin) min")
                 }
             }
-        } header: {
-            EddyListHeader("Grease the groove")
         } footer: {
             if prefs.gtgEnabled, prefs.gtgPauseBeforeSessions {
                 Text("For planned workouts with a start time that train the same muscles: prompts stop \(prefs.gtgPauseLeadH) h before and resume \(prefs.gtgResumeAfterH) h after the start (set under Timing).\(prefs.gtgFatigueHoldAllDay ? " If Eddy's plan check flagged GTG fatigue, prompts hold from the start of that day." : "")")
@@ -164,7 +158,7 @@ struct NotificationSettingsView: View {
 
     /// Every user-meaningful timing in one place (synced; the server checks the same ranges).
     private func timingSection(_ store: SettingsStore, _ prefs: NotificationPrefs) -> some View {
-        EddyListSection {
+        EddyListSection("Timing") {
             Picker("Suggested reminder", selection: bind(store, prefs, \.defaultRemindBeforeMin)) {
                 ForEach(Self.reminderChoices + (Self.reminderChoices.contains(prefs.defaultRemindBeforeMin) ? [] : [prefs.defaultRemindBeforeMin]),
                         id: \.self) { minutes in
@@ -189,8 +183,6 @@ struct NotificationSettingsView: View {
                     step: 5, text: "\(prefs.gtgSnoozeMin) min")
             stepper("GTG prompts scheduled ahead", value: bind(store, prefs, \.gtgHorizonH), range: NotificationPrefs.Range.horizonH,
                     step: 12, text: "\(prefs.gtgHorizonH) h")
-        } header: {
-            EddyListHeader("Timing")
         } footer: {
             Text("A reminder your agent set on a plan always wins.")
         }

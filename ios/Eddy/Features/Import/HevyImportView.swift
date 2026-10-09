@@ -65,12 +65,10 @@ struct HevyImportView: View {
                     LabeledContent("Sets", value: "\(preview.sets)")
                 }
                 if !preview.unmatched.isEmpty {
-                    EddyListSection {
+                    EddyListSection("Match these exercises") {
                         ForEach(preview.unmatched, id: \.hevyName) { u in
                             mappingRow(model, u)
                         }
-                    } header: {
-                        EddyListHeader("Match these exercises")
                     } footer: {
                         Text("Remembered for next time.")
                     }

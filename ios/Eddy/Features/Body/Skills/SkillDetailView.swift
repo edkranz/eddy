@@ -51,15 +51,9 @@ struct SkillDetailView: View {
         .eddyList()
         .navigationTitle(skill?.name ?? "Skill")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Pause goal", systemImage: "pause.circle") { pause() }
-                } label: {
-                    EddyBarKey { Image(systemName: "ellipsis") }
-                }
-                .accessibilityLabel("More")
+            EddyBarMenu {
+                Button("Pause goal", systemImage: "pause.circle") { pause() }
             }
-            .eddyBarKeys()
         }
         .sheet(isPresented: $showingLog) {
             if let skill {
@@ -81,11 +75,7 @@ struct SkillDetailView: View {
         } message: {
             Text("Advanced in the last 14 days. Hold each step about two weeks so tendons catch up.")
         }
-        .alert("Couldn’t save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(saveError ?? "")
-        }
+        .eddyErrorAlert("Couldn’t save", message: $saveError)
         .task { await store.refresh(route.skillId) }
     }
 

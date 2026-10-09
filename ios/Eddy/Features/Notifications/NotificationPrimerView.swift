@@ -8,30 +8,17 @@ struct NotificationPrimerView: View {
     let onNotNow: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image(systemName: "bell.badge")
-                .font(.eddyIcon(size: 44, weight: .light))
-                .foregroundStyle(.ink)
-                .accessibilityHidden(true)
-            Text("Turn on notifications").eddyText(.title)
-            Text(reason.message)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.ink2)
+        EddyPromptSheet(systemImage: "bell.badge", title: "Turn on notifications", message: reason.message) {
             Text("You choose what Eddy sends in Settings › Notifications.")
                 .font(.eddy(.caption))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.ink2)
-            Spacer()
-            VStack(spacing: 6) {
-                EddyButton("Turn on", action: onTurnOn)
-                    .accessibilityIdentifier("notificationsTurnOn")
-                EddyButton("Not now", kind: .secondary, action: onNotNow)
-                    .accessibilityIdentifier("notificationsNotNow")
-            }
+        } actions: {
+            EddyButton("Turn on", action: onTurnOn)
+                .accessibilityIdentifier("notificationsTurnOn")
+            EddyButton("Not now", kind: .secondary, action: onNotNow)
+                .accessibilityIdentifier("notificationsNotNow")
         }
-        .padding(24)
-        .presentationBackground(.paper)
         .presentationDetents([.medium, .large])
     }
 }
@@ -75,6 +62,7 @@ struct NotificationPrimerModifier: ViewModifier {
                     reason: reason,
                     onTurnOn: { Task { await permissions.request() } },
                     onNotNow: { permissions.notNow() })
+                .presentationBackground(.paper)
             }
     }
 }
