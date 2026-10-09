@@ -25,16 +25,13 @@ struct MiniHeatmapCard: View {
                                                              timeZone: app.timeZone), style: .caption)
                     }
                 }
-                .foregroundStyle(.ink)
                 // The most fatigued muscles stay with VoiceOver.
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(Self.fatiguedHint(RecoverySummary.mostFatigued(store.state?.muscles ?? [], names: names)))
-                Spacer(minLength: 0)
-                EddyChevron()
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // The link row's face: the chevron after the map, the whole card's content tappable.
+        .buttonStyle(.eddyLink())
         .accessibilityIdentifier("miniHeatmapCard")
         .task { await store.refresh() }
     }

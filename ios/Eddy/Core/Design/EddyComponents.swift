@@ -12,8 +12,10 @@ extension EnvironmentValues {
 
 // MARK: - Rules
 
-/// A line: `rule` (section hairline), `hairline` (row hairline; between rows use `EddyRowSeparator`), `dotted` (summary
-/// grid dividers, never between rows) or `frame` (1 pt ink, above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules solid.
+/// A line: `rule` (section hairline), `hairline` (between two rows: `EddyRowStack` draws it in cards, and a List card
+/// group's separators take the same `hairline` token), `dotted` (summary grid dividers, never between rows) or `frame`
+/// (1 pt ink, above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules
+/// solid.
 struct EddyRule: View {
     enum Kind: Sendable {
         case rule, hairline, dotted, frame
@@ -41,7 +43,7 @@ struct EddyRule: View {
     private var color: Color {
         switch kind {
         case .rule: palette.rule
-        case .hairline: palette.rowSeparator
+        case .hairline: palette.hairline
         case .dotted: palette.increasedContrast ? palette.ink2 : palette.dotted
         case .frame: palette.ink
         }
@@ -588,11 +590,8 @@ struct EddyCard<Content: View, Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
             if let title {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    trailing
-                }
+                // The same title row as a List card group's, so a card reads the same in a List and on a screen.
+                EddyListHeader(title) { trailing }
             }
             content
         }
@@ -769,8 +768,8 @@ extension EddyListSection where Footer == EmptyView {
     }
 }
 
-/// A card group's title: the `label` in `ink2` inside the card's top, with meta or an action on the right, as on
-/// `EddyCard`.
+/// A card's title row: the `label` in `ink2`, with meta or an action on the right. A List card group's title
+/// (`EddyListSection`) and `EddyCard`'s title row alike.
 struct EddyListHeader<Trailing: View>: View {
     let title: String
     let trailing: Trailing

@@ -205,14 +205,7 @@ struct SwapExerciseView: View {
             onPick(id)
             dismiss()
         } label: {
-            EddyRow(name) {
-                ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36)
-            } details: {
-                EmptyView()
-            } trailing: {
-                EmptyView()
-            }
-            .foregroundStyle(.ink)
+            EddyRow(name, leading: ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36))
         }
         .accessibilityIdentifier("swap-\(id)")
     }

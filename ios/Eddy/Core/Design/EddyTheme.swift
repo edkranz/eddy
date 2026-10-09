@@ -120,9 +120,9 @@ struct EddyRowsModifier: ViewModifier {
             // Content `cardPad` inside the card's edges, as on `EddyCard`; the system's vertical insets.
             .listRowInsets(EdgeInsets(top: EddyListMetrics.rowInset, leading: EddyLayout.cardPad,
                                       bottom: EddyListMetrics.rowInset, trailing: EddyLayout.cardPad))
-            // Row hairlines between rows (the row separator `EddyRowStack` draws in cards), inside the card's padding
-            // on both sides; none above the first row or under the last (the card's own edges close it).
-            .listRowSeparatorTint(palette.rowSeparator)
+            // The `hairline` between rows (as `EddyRowStack` draws `EddyRule(.hairline)` in cards), inside the card's
+            // padding on both sides; none above the first row or under the last (the card's own edges close it).
+            .listRowSeparatorTint(palette.hairline)
             .listSectionSeparator(.hidden)
             // The guides read the row's width, not its content's: a row narrower than the card (a short caption, a
             // label that hugs its text) drew a hairline only as long as its text. A List places a row's content at

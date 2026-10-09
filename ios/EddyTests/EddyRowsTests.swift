@@ -45,10 +45,15 @@ struct EddyRowsTests {
 
     /// A one-line link row in a card is a 44 pt target with the stack's padding, not 44 pt plus padding.
     @Test func aLinkRowIsATapTargetTall() {
-        #expect(height(EddyRowStack { EddyLinkLabel("This week") }) == EddyLayout.minTap)
+        #expect(height(EddyRowStack { Button("This week") {}.buttonStyle(.eddyLink()) }) == EddyLayout.minTap)
     }
 
     @Test func aSelectRowIsATapTargetTall() {
-        #expect(height(EddySelectRow("Book", isSelected: true) {}) >= EddyLayout.minTap)
+        #expect(height(EddyRowStack { EddySelectRow("Book", isSelected: true) {} }) == EddyLayout.minTap)
+    }
+
+    /// Any tappable row (`eddyRowTapArea()`) is a 44 pt target with the stack's padding, however short its content.
+    @Test func aTappableRowIsATapTargetTall() {
+        #expect(height(EddyRowStack { Color.clear.frame(height: 4).eddyRowTapArea() }) == EddyLayout.minTap)
     }
 }

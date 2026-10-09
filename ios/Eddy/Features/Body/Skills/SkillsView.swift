@@ -79,16 +79,18 @@ struct SkillGoalRow: View {
 
     var body: some View {
         // The state as a status tag: READY inverse, STALLED outlined.
-        EddyRow(name, subtitle: stepName ?? "Choose a starting step") {
+        // The gauge is no text: it stacks under the row.
+        VStack(alignment: .leading, spacing: 2) {
+            EddyRow(name, subtitle: stepName ?? "Choose a starting step") {
+                if progress?.readyToAdvance == true {
+                    EddyStatusTag(text: "Ready")
+                } else if progress?.stalled == true {
+                    EddyStatusTag(text: "Stalled", outlined: true)
+                }
+            }
             ProgressRing(progress: Double(progress?.progressPct ?? 0) / 100)
                 .foregroundStyle(.ink)
                 .padding(.top, 4)
-        } trailing: {
-            if progress?.readyToAdvance == true {
-                EddyStatusTag(text: "Ready")
-            } else if progress?.stalled == true {
-                EddyStatusTag(text: "Stalled", outlined: true)
-            }
         }
     }
 }

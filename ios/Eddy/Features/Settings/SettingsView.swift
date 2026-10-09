@@ -409,7 +409,6 @@ struct EquipmentProfilesView: View {
                             editing = p
                         } label: {
                             EddyRow(p.name, subtitle: EquipmentCatalog.describe(p.equipment), subtitleLines: 2)
-                                .foregroundStyle(.ink)
                         }
                     }
                     .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }

@@ -119,11 +119,13 @@ struct TodayView: View {
                     EddySection("Protein") { ProteinRingCard(size: 110) }
                     EddySection("Training") {
                         EddyRowStack {
-                            EddyLinkRow("This week") {
+                            NavigationLink("This week") {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
                                                   profileNames: profileNames, formatter: formatter)
                             }
-                            EddyLinkRow("Start empty workout", glyph: .add) { app.startEmptyWorkout() }
+                            .buttonStyle(.eddyLink())
+                            Button("Start empty workout") { app.startEmptyWorkout() }
+                                .buttonStyle(.eddyLink(.add))
                                 .accessibilityIdentifier("startEmptyWorkout")
                         }
                     }
@@ -134,9 +136,9 @@ struct TodayView: View {
                             }
                             ForEach(recent) { w in
                                 NavigationLink(value: w.id) {
-                                    WorkoutRow(workout: w, timeZone: timeZone) { EddyChevron() }
+                                    WorkoutRow(workout: w, timeZone: timeZone)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.eddyLink())
                             }
                         }
                     }

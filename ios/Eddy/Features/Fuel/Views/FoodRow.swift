@@ -4,12 +4,7 @@ struct FoodRow: View {
     let item: FoodItem
 
     var body: some View {
-        EddyRow(item.name) {
-            HStack(spacing: 6) {
-                if let brand = item.brand { Text(brand).lineLimit(1) }
-                Text(item.proteinLabel)
-            }
-        } trailing: {
+        EddyRow(item.name, details: [[item.brand, item.proteinLabel].compactMap { $0 }.joined(separator: " · ")]) {
             EddyStatusTag(text: item.sourceLabel, outlined: true)
         }
     }

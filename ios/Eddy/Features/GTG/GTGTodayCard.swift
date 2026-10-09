@@ -145,7 +145,9 @@ struct GTGTodayCard: View {
             NavigationLink {
                 GTGProgramDetailView(program: program)
             } label: {
-                EddyRow(name) {
+                // The progress animates and the gauge is no text: they stack under the row in its detail style.
+                VStack(alignment: .leading, spacing: 2) {
+                    EddyRow(name)
                     Text(Self.shortProgress(today, target: target))
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         // The full counts stay with VoiceOver.
@@ -172,9 +174,9 @@ struct GTGTodayCard: View {
                     if let warning = warnings[program.id.wireString] {
                         EddyWarning(warning, style: .caption)
                     }
-                } trailing: {
-                    EmptyView()
                 }
+                .eddyRowDetail()
+                .eddyRowTapArea()
             }
             .buttonStyle(.plain)
             tick(program, name: name)

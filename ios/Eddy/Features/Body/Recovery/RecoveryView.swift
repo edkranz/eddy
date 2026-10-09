@@ -153,7 +153,8 @@ struct RecoveryTableRow: View {
             Text(RecoverySummary.weeklyText(state)).eddyText(.caption).foregroundStyle(.ink2)
         }
         .foregroundStyle(.ink)
-        .contentShape(Rectangle())
+        // A row of Recovery's list, which opens the muscle: the row's padding takes the tap too.
+        .eddyRowTapArea()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue("\(Int(pct.rounded())) percent, \(RecoveryColor.label(for: pct)), "

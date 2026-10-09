@@ -15,11 +15,7 @@ struct FoodDetailView: View {
     var body: some View {
         List {
             EddyListSection {
-                EddyRow(item.name, subtitle: item.brand) {
-                    Text("\(item.proteinLabel) · \(item.sourceLabel)")
-                } trailing: {
-                    EmptyView()
-                }
+                EddyRow(item.name, subtitle: item.brand, details: ["\(item.proteinLabel) · \(item.sourceLabel)"])
             }
             EddyListSection("Amount") {
                 Picker("Portion", selection: $portion.unit) {

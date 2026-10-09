@@ -77,17 +77,13 @@ private struct APIKeyRow: View {
     }
 
     var body: some View {
-        EddyRow(key.name, subtitle: "\(key.prefix)…") {
-            if let revoked = display(key.revokedAt) {
-                Text("Revoked \(revoked)")
-            } else if let used = display(key.lastUsedAt) {
-                Text("Last used \(used)")
-            } else {
-                Text("Never used")
-            }
-        } trailing: {
-            EmptyView()
-        }
+        EddyRow(key.name, subtitle: "\(key.prefix)…", details: [use])
+    }
+
+    private var use: String {
+        if let revoked = display(key.revokedAt) { return "Revoked \(revoked)" }
+        if let used = display(key.lastUsedAt) { return "Last used \(used)" }
+        return "Never used"
     }
 }
 
