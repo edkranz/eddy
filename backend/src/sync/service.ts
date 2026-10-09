@@ -10,6 +10,8 @@ import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
 import { isValidPlanDoc, PLAN_KINDS, type PlanKind } from '../shared/plan-docs';
 import { TemplateDoc } from '../shared/template-doc';
+import { followupStatement } from '../account/followups';
+import { unauthorized } from '../lib/errors';
 import { findNaturalKeyConflict, findNaturalKeyConflicts, naturalKeyOf } from './dedupe';
 import { dropRacedAnswers, findAnsweredPrompt } from './gtg-prompts';
 import { checkPlannedRows, PLAN_KIND_CONTRACT, reconcileAfterPush } from './plans';
@@ -149,19 +151,45 @@ function encode(userId: string, change: SyncChange): Encoded {
   return { ok: true, candidate: { table: change.table, def, id, updatedAt, values } };
 }
 
+/** The stored owner and updated_at of each id, in one query (the ids travel as one JSON parameter). */
 async function loadExisting(
   db: D1Database,
   table: string,
   ids: string[],
 ): Promise<Map<string, { user_id: string | null; updated_at: string }>> {
-  const out = new Map<string, { user_id: string | null; updated_at: string }>();
-  for (let i = 0; i < ids.length; i += 90) {
-    const chunk = ids.slice(i, i + 90);
+  const { results } = await db
+    .prepare(`SELECT id, user_id, updated_at FROM ${table} WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(ids))
+    .all<{ id: string; user_id: string | null; updated_at: string }>();
+  return new Map(results.map((r) => [r.id, { user_id: r.user_id, updated_at: r.updated_at }]));
+}
+
+/**
+ * Per-user unique indexes on synced columns that are not natural keys (migrations: idx_workouts_external). The sync
+ * push leaves them to the write (a clash fails the batch and the row-by-row retry reports it); an import checks them
+ * up front in one query per column, so a file full of clashes never reaches the retry.
+ */
+const UNIQUE_COLUMNS: Record<string, readonly string[]> = { workouts: ['external_ref'] };
+
+/** Import: row id → `duplicate:` reason for rows whose unique column value another row of the user already holds. */
+async function findUniqueClashes(db: D1Database, userId: string, table: string, list: Candidate[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const col of UNIQUE_COLUMNS[table] ?? []) {
+    const values = [...new Set(list.map((c) => c.values.get(col)).filter((v) => v !== undefined && v !== null))];
+    if (values.length === 0) continue;
     const { results } = await db
-      .prepare(`SELECT id, user_id, updated_at FROM ${table} WHERE id IN (${chunk.map(() => '?').join(', ')})`)
-      .bind(...chunk)
-      .all<{ id: string; user_id: string | null; updated_at: string }>();
-    for (const r of results) out.set(r.id, { user_id: r.user_id, updated_at: r.updated_at });
+      .prepare(`SELECT id, ${col} AS k FROM ${table} WHERE user_id = ? AND ${col} IN (SELECT value FROM json_each(?))`)
+      .bind(userId, JSON.stringify(values))
+      .all<{ id: string; k: unknown }>();
+    const owner = new Map(results.map((r) => [r.k, r.id]));
+    for (const c of list) {
+      const v = c.values.get(col);
+      if (v === undefined || v === null) continue;
+      const other = owner.get(v);
+      if (other !== undefined && other !== c.id) out.set(c.id, `duplicate: ${col} already used by ${other}`);
+      // Two rows of the file with one value: the first keeps it.
+      else if (other === undefined) owner.set(v, c.id);
+    }
   }
   return out;
 }
@@ -183,17 +211,39 @@ function writeStatement(db: D1Database, c: Candidate, exists: boolean, userId: s
   return db.prepare(sql).bind(...c.values.values(), userId, fromEnd);
 }
 
+export interface ApplyOptions {
+  /** The client's sync contract version (SyncRequest.contract, absent = 3). */
+  contract?: number;
+  /** Also skip a row whose updated_at equals the stored one, so importing the same file again writes nothing. */
+  skipNotNewer?: boolean;
+  /**
+   * `import` (account import, account/import.ts) keeps every rule of the sync push but spends a bounded number of D1
+   * queries however the rows look, so one part of a big file stays inside a Worker invocation's query and CPU limits:
+   * - no GTG prompt race checks (findAnsweredPrompt before the write, dropRacedAnswers after it): an export is one
+   *   account's consistent state, and the prompt natural key is still checked (in bulk, like every natural key);
+   * - unique columns (UNIQUE_COLUMNS) are checked up front in bulk, and the row-by-row retry after a failed batch
+   *   stops after IMPORT_RETRY_ROWS rows;
+   * - the activity duplicate rule and run matching do not run per push: the time range the written rows cover is
+   *   recorded in the same transaction (account/followups.ts) and worked through later in bounded steps;
+   * - an id held by a global reference row (user_id NULL) is rejected as `forbidden_reference`, not `forbidden`.
+   */
+  mode?: 'sync' | 'import';
+}
+
+/** Import: rows retried one by one after a failed batch, at most (each retry is one D1 query). */
+export const IMPORT_RETRY_ROWS = 10;
+
 /**
  * Applies pushed rows with last-writer-wins on updated_at (contracts §5 rules 1–5).
  * Rows that lose LWW are skipped silently; rows that break a rule are returned in `rejected`.
- * `contract` is the client's sync contract version (SyncRequest.contract, absent = 3).
  */
 export async function applyChanges(
   db: D1Database,
   userId: string,
   changes: SyncChange[],
-  opts: { contract?: number } = {},
+  opts: ApplyOptions = {},
 ): Promise<{ applied: number; rejected: Rejection[] }> {
+  const importing = opts.mode === 'import';
   const rejected: Rejection[] = [];
   // Last occurrence of the same (table, id) in one request wins, unless an earlier one is newer.
   const byKey = new Map<string, Candidate>();
@@ -233,11 +283,12 @@ export async function applyChanges(
         activities: accepted.filter((a) => a.c.table === 'activities').map((a) => a.c),
       })
       : new Map<string, string>();
+    const clashes = importing ? await findUniqueClashes(db, userId, table, list) : new Map<string, string>();
     const claimed = new Map<string, string>();
     for (const c of list) {
       const cur = existing.get(c.id);
       if (cur && cur.user_id !== userId) {
-        rejected.push({ table, id: c.id, reason: 'forbidden' });
+        rejected.push({ table, id: c.id, reason: importing && cur.user_id === null ? 'forbidden_reference' : 'forbidden' });
         continue;
       }
       // A tombstone holds no natural key on a live-only table, so it is neither checked nor claimed.
@@ -251,18 +302,19 @@ export async function applyChanges(
         if (key !== null) claimed.set(key, c.id);
       }
       // Notifications §9.3: a new answer to a prompt that another set already answered (adaptive schedules can show
-      // two devices different prompts for one slot until they sync).
-      if (table === 'gtg_sets' && !cur) {
+      // two devices different prompts for one slot until they sync). Not on import (see ApplyOptions).
+      if (table === 'gtg_sets' && !cur && !importing) {
         const answeredBy = await findAnsweredPrompt(db, userId, c.id, c.values, { ignore: released });
         if (answeredBy) {
           rejected.push({ table, id: c.id, reason: `duplicate: prompt already answered by ${answeredBy}` });
           continue;
         }
       }
-      if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
-      const planIssue = planIssues.get(c.id);
-      if (planIssue) {
-        rejected.push({ table, id: c.id, reason: planIssue });
+      // Older than the server copy: the pull returns the newer row.
+      if (cur && (c.updatedAt < cur.updated_at || (opts.skipNotNewer === true && c.updatedAt === cur.updated_at))) continue;
+      const issue = planIssues.get(c.id) ?? clashes.get(c.id);
+      if (issue) {
+        rejected.push({ table, id: c.id, reason: issue });
         continue;
       }
       accepted.push({ c, exists: cur !== undefined });
@@ -276,16 +328,26 @@ export async function applyChanges(
   // Seqs are reserved inside the same transaction as the writes (see db/seq.ts).
   const n = accepted.length;
   const statements = accepted.map((a, i) => writeStatement(db, a.c, a.exists, userId, n - 1 - i));
+  const followup = importing ? followupStatement(db, userId, accepted.map((a) => a.c)) : null;
   let written: Candidate[];
   try {
-    await db.batch([reserveSeqStatement(db, userId, n), ...statements]);
+    await db.batch([reserveSeqStatement(db, userId, n), ...statements, ...(followup ? [followup] : [])]);
     written = accepted.map((a) => a.c);
   } catch {
-    // One bad row (e.g. a NOT NULL column missing on insert) aborts the whole batch. Retry row by row
-    // so the good rows land and the bad ones are reported.
+    // The account was deleted while this request ran: the seq reservation wrote nothing (db/seq.ts), so every
+    // statement would fail the same way. Stop here instead of retrying each row.
+    if (!(await db.prepare('SELECT 1 AS live FROM users WHERE id = ?').bind(userId).first())) throw unauthorized('Account deleted');
+    // One bad row (e.g. a NOT NULL column missing on insert) aborts the whole batch. Retry row by row so the good
+    // rows land and the bad ones are reported. An import retries at most IMPORT_RETRY_ROWS rows (one query each)
+    // and reports the rest as not written; importing the file again retries them.
     written = [];
+    const retries = importing ? Math.min(n, IMPORT_RETRY_ROWS) : n;
     for (let i = 0; i < n; i++) {
       const { c, exists } = accepted[i]!;
+      if (i >= retries) {
+        rejected.push({ table: c.table, id: c.id, reason: 'not_written' });
+        continue;
+      }
       try {
         await db.batch([reserveSeqStatement(db, userId, 1), writeStatement(db, c, exists, userId, 0)]);
         written.push(c);
@@ -295,7 +357,9 @@ export async function applyChanges(
         rejected.push({ table: c.table, id: c.id, reason: duplicate ?? `constraint: ${message}` });
       }
     }
+    if (followup && written.length > 0) await followup.run();
   }
+  if (importing) return { applied: written.length, rejected };
   const inserted = new Set(accepted.filter((a) => !a.exists).map((a) => a.c.id));
   const raced = await dropRacedGtgAnswers(db, userId, written.filter((c) => c.table === 'gtg_sets' && inserted.has(c.id)));
   for (const r of raced) rejected.push({ table: 'gtg_sets', id: r.id, reason: `duplicate: prompt already answered by ${r.answeredBy}` });
@@ -352,6 +416,33 @@ async function refreshActivityDuplicates(db: D1Database, userId: string, written
   }
 }
 
+/** Which rows of a synced table `readRowsPage` returns. */
+export interface RowsPage {
+  /** Rows with server_seq above this. */
+  after: number;
+  limit: number;
+  /** And at most this (a snapshot bound: a row rewritten after it moves past it and is left out). */
+  through?: number;
+  /** Live rows only (no tombstones). */
+  liveOnly?: boolean;
+  /** The column list to read; default `*`. Names from the SYNC_TABLES registry only, never from a request. */
+  columns?: string;
+}
+
+/**
+ * One page of the user's rows of a synced table, oldest write first, read on its (user_id, server_seq) index: the
+ * sync pull and the account export (account/export.ts) page through a table with it.
+ */
+export async function readRowsPage(db: D1Database, table: string, userId: string, page: RowsPage): Promise<Record<string, unknown>[]> {
+  const through = page.through === undefined ? '' : ' AND server_seq <= ?';
+  const live = page.liveOnly ? ' AND deleted_at IS NULL' : '';
+  const { results } = await db
+    .prepare(`SELECT ${page.columns ?? '*'} FROM ${table} WHERE user_id = ? AND server_seq > ?${through}${live} ORDER BY server_seq LIMIT ?`)
+    .bind(userId, page.after, ...(page.through === undefined ? [] : [page.through]), page.limit)
+    .all<Record<string, unknown>>();
+  return results;
+}
+
 /**
  * Returns the user's rows with server_seq > cursor across all synced tables, oldest first. `contract` is the client's
  * sync contract version (SyncRequest.contract, absent = 3): below PLAN_KIND_CONTRACT, run and rest plans are left out,
@@ -366,10 +457,7 @@ export async function pullChanges(
 ): Promise<{ cursor: number; has_more: boolean; changes: SyncChange[] }> {
   const merged: { seq: number; change: SyncChange }[] = [];
   for (const [table, def] of Object.entries(SYNC_TABLES)) {
-    const { results } = await db
-      .prepare(`SELECT * FROM ${table} WHERE user_id = ? AND server_seq > ? ORDER BY server_seq LIMIT ?`)
-      .bind(userId, cursor, limit + 1)
-      .all<Record<string, unknown>>();
+    const results = await readRowsPage(db, table, userId, { after: cursor, limit: limit + 1 });
     for (const r of results) merged.push({ seq: r.server_seq as number, change: { table, row: decodeRow(def, r) } });
   }
   merged.sort((a, b) => a.seq - b.seq);

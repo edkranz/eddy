@@ -117,7 +117,7 @@ extension AppModel {
     /// a plan for another day (a day-before reminder from an older build, or its snooze, has Start too).
     func startPlanFromReminder(_ ids: [UUID], isVariantGroup: Bool) async {
         guard !isVariantGroup, ids.count == 1, let plan = try? PlannedWorkout.find(id: ids[0], in: context),
-              plan.date == TodayPlanner.localDateString(.now, timeZone: timeZone) else {
+              plan.date == DayKey.string(.now, timeZone: timeZone) else {
             open(.today)
             return
         }

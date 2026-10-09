@@ -52,7 +52,7 @@ struct FoodItem: Identifiable, Hashable, Sendable {
     }
 
     var proteinLabel: String {
-        "\(proteinPer100g.formatted(.number.precision(.fractionLength(0...1)))) g protein / 100 g"
+        "\(NumberText.short(proteinPer100g, maxFractionDigits: 1)) g protein / 100 g"
     }
 }
 

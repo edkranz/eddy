@@ -27,14 +27,14 @@ struct SetDraft: Equatable, Sendable {
 extension SetDraft {
     init(_ set: WorkoutSet, trackingType: String, imperial: Bool) {
         func massText(_ kg: Double?) -> String {
-            kg.map { MeasureUnits.number(MeasureUnits.toDisplay($0, .mass, imperial: imperial)) } ?? ""
+            kg.map { NumberText.short(MeasureUnits.toDisplay($0, .mass, imperial: imperial), maxFractionDigits: 1) } ?? ""
         }
         self.init(
             weight: trackingType == TrackingTypes.bodyweightReps ? massText(set.addedKg) : massText(set.weightKg),
             assist: massText(set.assistKg),
             reps: set.reps.map { String($0) } ?? "",
             rir: set.rir.map { String($0) } ?? "",
-            hold: set.holdS.map { MeasureUnits.number($0) } ?? "")
+            hold: set.holdS.map { NumberText.short($0, maxFractionDigits: 1) } ?? "")
     }
 }
 

@@ -9,15 +9,10 @@ struct AskAgentRow: View {
         NavigationLink {
             AgentSetupView(model: .live(app: app))
         } label: {
-            HStack {
-                Text("No plan yet. Ask your agent").eddyText(.body).foregroundStyle(.ink2)
-                Spacer(minLength: 8)
-                Text("›").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-            }
-            .frame(minHeight: EddyLayout.minTap)
-            .contentShape(Rectangle())
+            // Quiet, as an empty card's line (`EddyEmptyRow`), but a link.
+            EddyRow("No plan yet. Ask your agent", prominence: .secondary, isQuiet: true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eddyLink())
         .accessibilityHint("Shows how to connect an AI agent to Eddy")
         .accessibilityIdentifier("noPlanToday")
     }

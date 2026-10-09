@@ -54,16 +54,10 @@ struct ExerciseListContent: View {
             if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history) { ranked = (q, ids) }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { creating = true } label: { Image(systemName: "plus") }
-                    .eddyBarKey()
-                    .accessibilityLabel("New custom exercise")
-            }
-            .eddyBarKeys()
+            EddyBarItem("New custom exercise", systemImage: "plus") { creating = true }
         }
-        .sheet(isPresented: $creating) {
+        .eddySheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }
-                .presentationBackground(.paper)
         }
     }
 
@@ -99,13 +93,9 @@ struct ExerciseListContent: View {
 struct ExerciseRow: View {
     let exercise: Exercise
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(exercise.name).eddyText(.body, weight: .semibold)
-                if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
-            }
-            Text("\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))")
-                .font(.eddy(.caption)).foregroundStyle(.ink2)
+        EddyRow(exercise.name,
+                subtitle: "\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))") {
+            if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
         }
     }
 }

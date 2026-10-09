@@ -12,7 +12,7 @@ struct StravaSettingsSection: View {
     @State private var confirmDisconnect = false
 
     var body: some View {
-        EddyListSection {
+        EddyListSection("Strava") {
             switch model.phase {
             case .loading:
                 ProgressView()
@@ -42,8 +42,6 @@ struct StravaSettingsSection: View {
             if let error = model.errorMessage, model.phase != .unavailable {
                 EddyWarning(error, style: .caption)
             }
-        } header: {
-            EddyListHeader("Strava")
         } footer: {
             if model.phase == .disconnected || (model.phase == .connected && autoUpload) {
                 Text("Finished workouts logged in Eddy go to Strava.")

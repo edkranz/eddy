@@ -54,7 +54,7 @@ struct GTGScheduleInput {
         let sets = try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { $0.at >= since && $0.deletedAt == nil }))
         let rest = PlanKind.rest.rawValue
         let skipped = PlannedWorkoutStatus.skipped.rawValue
-        let firstRestDate = TodayPlanner.addDays(TodayPlanner.localDateString(now, timeZone: timeZone), -1)
+        let firstRestDate = TodayPlanner.addDays(DayKey.string(now, timeZone: timeZone), -1)
         let restDates = try context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate {
             $0.deletedAt == nil && $0.kind == rest && $0.status != skipped && $0.date >= firstRestDate
         })).map(\.date)
@@ -192,13 +192,13 @@ final class GTGNotificationService {
                                                     sets: input.recentSets)
         let byID = Dictionary(uniqueKeysWithValues: input.programs.map { ($0.id, $0) })
         let progress = input.prefs.gtgShowProgress ? todaysProgress(input, now: now) : [:]
-        let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
+        let today = DayKey.string(now, timeZone: input.timeZone)
 
         if registersCategories {
             await registerCategory(repCounts: Set(input.programs.map(\.repsPerSet)), snoozeMin: input.prefs.gtgSnoozeMin)
         }
         let wanted = notes + prompts.compactMap { prompt in
-            let sameDay = TodayPlanner.localDateString(prompt.fireDate, timeZone: input.timeZone) == today
+            let sameDay = DayKey.string(prompt.fireDate, timeZone: input.timeZone) == today
             return GTGNotificationContent.request(for: prompt, programs: byID, now: now, progress: sameDay ? progress : [:])
         }
         // Only what changed: a log moves today's prompts and their progress line, not the days after it. Stale ones

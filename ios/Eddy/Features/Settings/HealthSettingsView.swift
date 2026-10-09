@@ -25,7 +25,7 @@ struct HealthSettingsView: View {
 
     private var connectionSection: some View {
         let health = app.health!
-        return EddyListSection {
+        return EddyListSection("Connection") {
             if !health.isAvailable {
                 Text("Apple Health isn't available on this device.")
             } else if !health.hasRequestedAuthorization {
@@ -51,21 +51,19 @@ struct HealthSettingsView: View {
                 .disabled(health.isRunning)
                 .accessibilityIdentifier("importHealth")
                 if let last = health.lastImportAt {
-                    LabeledContent("Last import", value: last.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Last import", value: last.eddyDateTime(in: app.timeZone))
                 }
             }
             if let error = health.lastError {
                 EddyWarning(error, style: .caption)
             }
-        } header: {
-            EddyListHeader("Connection")
         } footer: {
             Text("Manage access in Health › Profile › Apps › Eddy.")
         }
     }
 
     private var heartRateSection: some View {
-        EddyListSection {
+        EddyListSection("Heart rate") {
             Toggle("Resting HR from Health", isOn: $useHealthRestingHR)
             LabeledContent("Resting HR") {
                 TextField("bpm", value: bind(\.hrRest, HRParams.plausibleRest), format: .number)
@@ -89,8 +87,6 @@ struct HealthSettingsView: View {
                 Text("Male").tag(String?.some("male"))
                 Text("Female").tag(String?.some("female"))
             }
-        } header: {
-            EddyListHeader("Heart rate")
         } footer: {
             Text("Empty Max HR uses 208 − 0.7 × age.")
         }

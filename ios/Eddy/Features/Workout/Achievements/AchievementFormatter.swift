@@ -35,7 +35,7 @@ enum AchievementFormatter {
         case .mostRepsAtWeight:
             return "Most reps at \(weightLabel(a.weightKey ?? 0, trackingType: trackingType, formatter: formatter))"
         case .longestHold:
-            return "Longest hold \(UnitFormatter.duration(a.value))"
+            return "Longest hold \(TimeText.short(a.value))"
         case .bestVolumeSet:
             return "Set volume \(volume(a.value, formatter))"
         case .sessionVolume:
@@ -66,7 +66,7 @@ enum AchievementFormatter {
 
     /// Whole numbers in the user's unit: "2450 kg".
     static func volume(_ kg: Double, _ formatter: UnitFormatter) -> String {
-        "\(UnitFormatter.trim(formatter.displayWeight(kg), maxFractionDigits: 0)) \(formatter.weightUnit)"
+        "\(NumberText.short(formatter.displayWeight(kg), maxFractionDigits: 0)) \(formatter.weightUnit)"
     }
 
     /// `PRFormatter.weightLabel` in the toast's units: "60 kg", "bodyweight", "BW +10 kg".

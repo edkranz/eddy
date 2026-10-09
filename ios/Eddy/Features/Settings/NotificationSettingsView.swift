@@ -66,16 +66,14 @@ struct NotificationSettingsView: View {
             }
 
             Group {
-                EddyListSection {
+                EddyListSection("Workouts") {
                     Toggle("Workout reminders", isOn: bind(store, prefs, \.workoutReminders))
                     Toggle("Plan ready", isOn: bind(store, prefs, \.planReady))
-                } header: {
-                    EddyListHeader("Workouts")
                 } footer: {
                     Text("Reminders need a start time on the plan.")
                 }
 
-                EddyListSection {
+                EddyListSection("Live workout") {
                     Toggle("Live Activity", isOn: bind(store, prefs, \.liveActivity))
                         .disabled(activitiesOff)
                     Picker("Rest-over alert", selection: bind(store, prefs, \.restAlert)) {
@@ -88,8 +86,6 @@ struct NotificationSettingsView: View {
                     }
                     Toggle("Personal records", isOn: bind(store, prefs, \.personalRecords))
                         .accessibilityIdentifier("personalRecords")
-                } header: {
-                    EddyListHeader("Live workout")
                 } footer: {
                     liveWorkoutFooter(permission: permission, activitiesOff: activitiesOff)
                 }
@@ -126,12 +122,14 @@ struct NotificationSettingsView: View {
 
     @ViewBuilder
     private func gtgSection(_ store: SettingsStore, _ prefs: NotificationPrefs, activitiesOff: Bool) -> some View {
-        EddyListSection {
+        EddyListSection("Grease the groove") {
             Toggle("Prompts", isOn: bind(store, prefs, \.gtgEnabled))
             if prefs.gtgEnabled {
                 let names = programNames
                 ForEach(programs, id: \.id) { program in
-                    GTGProgramSettingsRow(program: program, name: names[program.exerciseId] ?? program.exerciseId)
+                    GTGProgramRow(program: program, name: names[program.exerciseId] ?? program.exerciseId) {
+                        GTGProgramEditorView(program: program)
+                    }
                 }
                 Toggle("Show today's progress", isOn: bind(store, prefs, \.gtgShowProgress))
                 Toggle("Lock-screen summary (Live Activity)", isOn: bind(store, prefs, \.gtgLiveActivity))
@@ -153,8 +151,6 @@ struct NotificationSettingsView: View {
                                    value: "\(prefs.gtgDefaultWindow.start)–\(prefs.gtgDefaultWindow.end), \(prefs.gtgDefaultWindow.intervalMin) min")
                 }
             }
-        } header: {
-            EddyListHeader("Grease the groove")
         } footer: {
             if prefs.gtgEnabled, prefs.gtgPauseBeforeSessions {
                 Text("For planned workouts with a start time that train the same muscles: prompts stop \(prefs.gtgPauseLeadH) h before and resume \(prefs.gtgResumeAfterH) h after the start (set under Timing).\(prefs.gtgFatigueHoldAllDay ? " If Eddy's plan check flagged GTG fatigue, prompts hold from the start of that day." : "")")
@@ -164,7 +160,7 @@ struct NotificationSettingsView: View {
 
     /// Every user-meaningful timing in one place (synced; the server checks the same ranges).
     private func timingSection(_ store: SettingsStore, _ prefs: NotificationPrefs) -> some View {
-        EddyListSection {
+        EddyListSection("Timing") {
             Picker("Suggested reminder", selection: bind(store, prefs, \.defaultRemindBeforeMin)) {
                 ForEach(Self.reminderChoices + (Self.reminderChoices.contains(prefs.defaultRemindBeforeMin) ? [] : [prefs.defaultRemindBeforeMin]),
                         id: \.self) { minutes in
@@ -189,8 +185,6 @@ struct NotificationSettingsView: View {
                     step: 5, text: "\(prefs.gtgSnoozeMin) min")
             stepper("GTG prompts scheduled ahead", value: bind(store, prefs, \.gtgHorizonH), range: NotificationPrefs.Range.horizonH,
                     step: 12, text: "\(prefs.gtgHorizonH) h")
-        } header: {
-            EddyListHeader("Timing")
         } footer: {
             Text("A reminder your agent set on a plan always wins.")
         }
@@ -249,37 +243,6 @@ private struct PermissionBanner: View {
     }
 }
 
-/// One GTG program on the Notifications screen: its schedule, prompts a day and an active switch; opens the editor.
-private struct GTGProgramSettingsRow: View {
-    let program: GTGProgram
-    /// The exercise's name (the screen looks every program's up in one fetch).
-    let name: String
-    @Environment(AppModel.self) private var app
-    @Environment(\.modelContext) private var context
-
-    var body: some View {
-        let draft = GTGProgramDraft(program: program)
-        HStack {
-            NavigationLink {
-                GTGProgramEditorView(program: program)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                    Text("\(program.windowStart)–\(program.windowEnd) · every \(program.intervalMin) min · \(draft.promptsPerDay)/day")
-                        .font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-            }
-            Toggle("Active", isOn: Binding(get: { program.active }, set: { on in
-                program.active = on
-                program.touch()
-                try? context.save()
-                app.requestSync()
-            }))
-            .labelsHidden()
-        }
-    }
-}
-
 /// "New program defaults": the window new GTG programs (and Claude's create_gtg_program) start with.
 private struct GTGDefaultWindowView: View {
     @State private var start: Int
@@ -297,8 +260,8 @@ private struct GTGDefaultWindowView: View {
     var body: some View {
         List {
             EddyListSection {
-                DatePicker("Start", selection: time($start), displayedComponents: .hourAndMinute)
-                DatePicker("End", selection: time($end), displayedComponents: .hourAndMinute)
+                DatePicker("Start", selection: $start.timeOfDay, displayedComponents: .hourAndMinute)
+                DatePicker("End", selection: $end.timeOfDay, displayedComponents: .hourAndMinute)
                 Stepper("Every \(interval) min", value: $interval, in: NotificationPrefs.Range.windowIntervalMin, step: 15)
             } footer: {
                 Text(end > start ? "Used when you or your agent create a GTG program without a window." : "End must be after start.")
@@ -311,14 +274,5 @@ private struct GTGDefaultWindowView: View {
             save(NotificationPrefs.Window(start: NotificationScheduler.hhmm(fromMinutes: start),
                                           end: NotificationScheduler.hhmm(fromMinutes: end), intervalMin: interval))
         }
-    }
-
-    private func time(_ minutes: Binding<Int>) -> Binding<Date> {
-        Binding(
-            get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            })
     }
 }

@@ -35,11 +35,11 @@ struct RunCardText: Equatable {
 
     /// A "Link to a run…" choice: "07:02 · 8.2 km · 42:10".
     static func choiceLabel(_ activity: ImportedActivity, units: UnitSystem, timeZone: TimeZone) -> String {
-        var parts = [activity.startedAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))]
+        var parts = [activity.startedAt.eddyTime(in: timeZone)]
         if let meters = activity.distanceM, meters > 0 {
-            parts.append(RunFormat.distance(meters: meters, units: units, maxFractionDigits: 1))
+            parts.append(UnitFormatter(system: units).distance(meters: meters))
         }
-        parts.append(RunFormat.clock(activity.duration))
+        parts.append(TimeText.longClock(activity.duration))
         return parts.joined(separator: " · ")
     }
 }
@@ -201,7 +201,7 @@ struct RunPlanCard: View {
     private func menu(status: PlannedWorkoutStatus) -> some View {
         let options = RunCardMenu(plan: plan, activity: activity, candidates: candidates, canEditTime: onEditTime != nil)
         if !options.isEmpty {
-            Menu {
+            EddyMoreMenu("Plan options") {
                 if options.canEditTime, let onEditTime {
                     Button("Time and reminder…", systemImage: "clock", action: onEditTime)
                 }
@@ -217,14 +217,7 @@ struct RunPlanCard: View {
                     Button(unlinkTitle, systemImage: "arrow.uturn.backward", action: onUnlink)
                         .accessibilityIdentifier("runUnlink")
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.eddy(.headline))
-                    .foregroundStyle(.ink)
-                    .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("Plan options")
             .accessibilityIdentifier("planMenu")
         }
     }

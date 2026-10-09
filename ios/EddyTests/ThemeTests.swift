@@ -387,9 +387,10 @@ struct DesignComponentTests {
     }
 
     @Test func clocksAreZeroPadded() {
-        #expect(RestTimerBar.clock(84) == "01:24")
-        #expect(RestTimerBar.clock(0) == "00:00")
-        #expect(RestTimerBar.clock(119.2) == "02:00")
+        // The rest card's total, beside its padded countdown (`RestTimerBar.Clock.countdown`).
+        #expect(TimeText.paddedClock(84, rounding: .up) == "01:24")
+        #expect(TimeText.paddedClock(0, rounding: .up) == "00:00")
+        #expect(TimeText.paddedClock(119.2, rounding: .up) == "02:00")
         #expect(TodaySummaryGrid.ratio(8, 22) == "08/22")
     }
 

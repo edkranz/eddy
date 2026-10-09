@@ -17,7 +17,7 @@ struct MuscleDetailSheet: View {
                         if let s = states[id] {
                             MuscleRecoveryRows(state: s, timeZone: timeZone)
                         } else {
-                            Text("No data yet").foregroundStyle(.ink2)
+                            EddyEmptyRow("No data yet")
                         }
                     } header: {
                         if muscleIds.count > 1 { EddyListHeader(names[id] ?? id) }
@@ -61,7 +61,7 @@ private struct MuscleRecoveryRows: View {
             Text(RecoverySummary.readyInText(state.readyAt)).eddyText(.body, weight: .semibold)
             Spacer()
             if let readyAt = state.readyAt, readyAt > .now {
-                Text(RecoverySummary.dayTimeText(readyAt, timeZone: timeZone))
+                Text(readyAt.eddyWeekdayTime(in: timeZone))
                     .eddyText(.caption).foregroundStyle(.ink2)
             }
         }
@@ -99,8 +99,8 @@ private struct WeeklyVolumeRow: View {
                         Rectangle().fill(palette.ink).frame(width: 1, height: 15).offset(x: w * edge - 0.5)
                     }
                 }
-                tick(NumberText.short(state.targetMin), at: w * volume.bandStart)
-                tick(NumberText.short(state.targetMax), at: w * volume.bandEnd)
+                tick(RecoverySummary.sets(state.targetMin), at: w * volume.bandStart)
+                tick(RecoverySummary.sets(state.targetMax), at: w * volume.bandEnd)
             }
             .frame(height: 9)
             .padding(.bottom, 16)
@@ -109,8 +109,8 @@ private struct WeeklyVolumeRow: View {
         .padding(.vertical, 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("This week")
-        .accessibilityValue("\(NumberText.short(state.weeklyHardSets)) of \(NumberText.short(state.targetMin)) to "
-            + "\(NumberText.short(state.targetMax)) hard sets. \(statusText(volume))")
+        .accessibilityValue("\(RecoverySummary.sets(state.weeklyHardSets)) of \(RecoverySummary.sets(state.targetMin))"
+            + " to \(RecoverySummary.sets(state.targetMax)) hard sets. \(statusText(volume))")
         .accessibilityIdentifier("muscleWeeklyVolume")
     }
 
@@ -122,9 +122,9 @@ private struct WeeklyVolumeRow: View {
 
     private func statusText(_ v: WeeklyVolume) -> String {
         switch v.status {
-        case .below: "\(NumberText.short(v.min - v.sets)) hard sets below the weekly target"
+        case .below: "\(RecoverySummary.sets(v.min - v.sets)) hard sets below the weekly target"
         case .inRange: "Within the weekly target"
-        case .above: "\(NumberText.short(v.sets - v.max)) hard sets above the weekly target"
+        case .above: "\(RecoverySummary.sets(v.sets - v.max)) hard sets above the weekly target"
         }
     }
 }

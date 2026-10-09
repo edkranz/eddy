@@ -25,7 +25,7 @@ struct UnitFormatter: Sendable, Equatable {
 
     /// "62.5 kg", "137.8 lb". Trailing zeros are dropped.
     func format(kg: Double) -> String {
-        "\(Self.trim(displayWeight(kg))) \(weightUnit)"
+        "\(NumberText.short(displayWeight(kg), maxFractionDigits: 1)) \(weightUnit)"
     }
 
     /// Pound steps for loads the engine suggests (the engine works in kg).
@@ -39,29 +39,33 @@ struct UnitFormatter: Sendable, Equatable {
         let lb = displayWeight(kg)
         let step = Self.targetStepLb
         let steps = roundUp ? ((lb - 0.01) / step).rounded(.up) : (lb / step).rounded()
-        return "\(Self.trim(steps * step)) \(weightUnit)"
+        return "\(NumberText.short(steps * step, maxFractionDigits: 1)) \(weightUnit)"
     }
 
     /// Number only, for text fields: "62.5".
     func inputString(kg: Double?) -> String {
         guard let kg else { return "" }
-        return Self.trim(displayWeight(kg))
+        return NumberText.short(displayWeight(kg), maxFractionDigits: 1)
     }
 
-    static func trim(_ v: Double, maxFractionDigits: Int = 1) -> String {
-        v.formatted(.number.precision(.fractionLength(0...maxFractionDigits)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-    }
+    static let metersPerMile = 1609.344
 
-    /// "1:30" for 90 seconds, "45s" under a minute.
-    static func duration(_ seconds: Double) -> String {
-        let s = Int(safely: seconds.rounded()) ?? 0
-        return s < 60 ? "\(s)s" : String(format: "%d:%02d", s / 60, s % 60)
-    }
-
-    /// "5.20 km" or "3.23 mi".
+    /// "5.2 km", "5.25 km", "10 km"; "3.23 mi" for imperial. Up to two decimals, trailing zeros dropped (the one rule
+    /// for a measured distance: a set, an imported activity, a matched run; `RunFormat.targetDistance` for a plan).
     func distance(meters: Double) -> String {
+        distance(meters: meters, maxFractionDigits: 2)
+    }
+
+    func distance(meters: Double, maxFractionDigits: Int) -> String {
         system == .metric
-            ? String(format: "%.2f km", meters / 1000)
-            : String(format: "%.2f mi", meters / 1609.344)
+            ? "\(NumberText.short(meters / 1000, maxFractionDigits: maxFractionDigits)) km"
+            : "\(NumberText.short(meters / Self.metersPerMile, maxFractionDigits: maxFractionDigits)) mi"
+    }
+
+    /// "5:08/km" or "8:16/mi" from a pace in seconds per km. Whole seconds, rounded down (308.5 s/km is 5:08), as a
+    /// running watch shows it.
+    func pace(secondsPerKm: Double) -> String {
+        let perUnit = system == .metric ? secondsPerKm : secondsPerKm * Self.metersPerMile / 1000
+        return TimeText.clock(perUnit, rounding: .down) + (system == .metric ? "/km" : "/mi")
     }
 }

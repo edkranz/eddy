@@ -156,7 +156,7 @@ enum RunMatching {
     /// A live, non-duplicate Health run that started on local `date` in `timeZone`.
     static func isCandidate(_ activity: ImportedActivity, on date: String, timeZone: TimeZone) -> Bool {
         activity.type == "run" && activity.deletedAt == nil && !activity.isDuplicate
-            && TodayPlanner.localDateString(activity.startedAt, timeZone: timeZone) == date
+            && DayKey.string(activity.startedAt, timeZone: timeZone) == date
     }
 
     /// "Link to a run…" choices for `plan`: the day's runs no other live run plan holds, earliest first. Only runs the

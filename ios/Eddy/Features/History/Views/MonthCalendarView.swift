@@ -21,20 +21,14 @@ struct MonthCalendarView: View {
     var body: some View {
         let cells = MonthGrid.cells(for: month, calendar: calendar)
         VStack(spacing: 8) {
-            HStack {
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous month")
-                    .accessibilityIdentifier("previousMonth")
-                Spacer()
-                Text(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()))
-                    .font(.eddy(.headline))
-                    .accessibilityIdentifier("calendarMonth")
-                Spacer()
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel("Next month")
-                    .accessibilityIdentifier("nextMonth")
+            EddyPeriodHeader(month.eddyMonthYear(in: calendar.timeZone),
+                             previousLabel: "Previous month", nextLabel: "Next month",
+                             titleIdentifier: "calendarMonth", previousIdentifier: "previousMonth",
+                             nextIdentifier: "nextMonth") {
+                shift(-1)
+            } onNext: {
+                shift(1)
             }
-            .buttonStyle(.borderless)
 
             HStack(spacing: 0) {
                 ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in
@@ -67,7 +61,7 @@ struct MonthCalendarView: View {
     }
 
     private func dayCell(_ day: Date) -> some View {
-        let key = EddyCalendar.dayKey(day, calendar: calendar)
+        let key = DayKey.string(day, calendar: calendar)
         let hasWorkout = workoutDays.contains(key)
         let marker = planMarkers[key]
         let isSelected = selectedDay.map { calendar.isDate($0, inSameDayAs: day) } ?? false
@@ -105,7 +99,7 @@ struct MonthCalendarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(day.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone)))
+        .accessibilityLabel(day.eddyFullDate(in: calendar.timeZone))
         .accessibilityValue(((hasWorkout ? ["Workout logged"] : []) + (marker?.spoken ?? [])).joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

@@ -24,8 +24,6 @@ interface StoredPlan {
 }
 interface StoredActivity { id: string; user_id: string; type: string | undefined; started_at: string | undefined; deleted_at: string | null }
 
-const CHUNK = 90;
-const placeholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
 /** A plan that counts for rest exclusivity (§3.4): not deleted, not skipped. */
 const isLive = (status: unknown, deletedAt: unknown) => status !== 'skipped' && (deletedAt === null || deletedAt === undefined);
 
@@ -38,13 +36,10 @@ function parseJson(v: unknown): unknown {
   }
 }
 
-async function loadByIds<T>(db: D1Database, sql: (ph: string) => string, ids: string[]): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const chunk = ids.slice(i, i + CHUNK);
-    out.push(...(await db.prepare(sql(placeholders(chunk.length))).bind(...chunk).all<T>()).results);
-  }
-  return out;
+/** Rows by id in one query: `sql` gets the IN list, which reads the ids from one JSON parameter. */
+async function loadByIds<T>(db: D1Database, sql: (inList: string) => string, ids: string[]): Promise<T[]> {
+  if (ids.length === 0) return [];
+  return (await db.prepare(sql('SELECT value FROM json_each(?)')).bind(JSON.stringify(ids)).all<T>()).results;
 }
 
 /** The value a column will have after the write: the pushed one when present, else the stored one. */
@@ -185,10 +180,20 @@ async function restConflicts(db: D1Database, userId: string, rows: PushedRow[], 
     if (n.live) live.set(n.id, { date: n.date, kind: n.kind });
     else live.delete(n.id);
   }
+  // Per date: how many live plans, and how many of them are rest days (one pass, so a push of many plans stays linear).
+  const perDate = new Map<string, { plans: number; rests: number }>();
+  for (const p of live.values()) {
+    const d = perDate.get(p.date) ?? { plans: 0, rests: 0 };
+    d.plans++;
+    if (p.kind === 'rest') d.rests++;
+    perDate.set(p.date, d);
+  }
   return joining
     .filter((n) => {
-      const others = [...live].filter(([id, p]) => id !== n.id && p.date === n.date).map(([, p]) => p);
-      return others.length > 0 && (n.kind === 'rest' || others.some((p) => p.kind === 'rest'));
+      // The joining row itself is live on its date: the others are everything else there.
+      const d = perDate.get(n.date)!;
+      const otherRests = d.rests - (n.kind === 'rest' ? 1 : 0);
+      return d.plans > 1 && (n.kind === 'rest' || otherRests > 0);
     })
     .map((n) => n.id);
 }

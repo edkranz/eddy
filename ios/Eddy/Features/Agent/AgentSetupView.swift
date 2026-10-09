@@ -25,15 +25,11 @@ struct AgentSetupView: View {
             }
             if model.content != nil || model.isUnavailable {
                 EddyListSection {
+                    // Drawn like the List's own NavigationLink rows (its chevron matches theirs).
                     AgentSetupLink {
-                        HStack {
-                            Text("Full guide").eddyText(.body).foregroundStyle(.ink)
-                            Spacer(minLength: 8)
-                            Text("›").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
+                        Text("Full guide")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.eddyLink())
                     .accessibilityIdentifier("agentSetupFullGuide")
                 }
             }
@@ -46,14 +42,7 @@ struct AgentSetupView: View {
         .refreshable { await model.refresh() }
         .loggedHaptic(trigger: model.copyCount)
         .successHaptic(trigger: model.createdKey?.id) { _, new in new != nil }
-        .alert(
-            "Something went wrong",
-            isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
+        .eddyErrorAlert("Something went wrong", message: $model.errorMessage)
     }
 
     @ViewBuilder
@@ -182,22 +171,9 @@ private struct AgentClientRow: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(client.name).eddyText(.headline).foregroundStyle(.ink)
-                    Text(subtitle).eddyText(.caption).foregroundStyle(.ink2)
-                }
-                Spacer(minLength: 8)
-                Text("›")
-                    .eddyText(.body, weight: .bold)
-                    .foregroundStyle(.ink2)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: EddyLayout.minTap)
-            .contentShape(Rectangle())
+            EddyRow(client.name, subtitle: subtitle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eddyLink(isExpanded: isExpanded))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(client.name)
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
@@ -264,27 +240,16 @@ private struct AgentBlockView: View {
     }
 }
 
-/// Copyable text on a `cell` block, with a Copy key that reads "Copied" for a moment.
+/// Copyable text (`EddyCodeBlock`), with a Copy key that reads "Copied" for a moment.
 private struct AgentSnippet: View {
     let id: String
     let text: String
     let model: AgentSetupModel
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            Text(text)
-                .eddyText(.caption)
-                .foregroundStyle(.ink)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(.cell)
-                .accessibilityIdentifier("snippet.\(id)")
-            EddyButton(model.copiedId == id ? "Copied" : "Copy", kind: .secondary, size: .small, fullWidth: false) {
-                model.copy(text, id: id)
-            }
-            .accessibilityIdentifier("copy.\(id)")
+        EddyCodeBlock(text, isCopied: model.copiedId == id, textIdentifier: "snippet.\(id)",
+                      copyIdentifier: "copy.\(id)") {
+            model.copy(text, id: id)
         }
         .padding(.vertical, 4)
     }

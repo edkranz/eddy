@@ -41,41 +41,27 @@ struct CoachNotesView: View {
         .navigationTitle("Coach notes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { isEditing = true }
-                    .eddyBarKey()
-                    .accessibilityIdentifier("editCoachNotes")
-            }
-            .eddyBarKeys()
+            EddyBarItem("Edit", identifier: "editCoachNotes") { isEditing = true }
         }
         .task(id: notes) {
             guard let notes else { rendered = nil; return }
             let rendering = await Task.detached(priority: .userInitiated) { CoachNotesRendering(notes) }.value
             if !Task.isCancelled { rendered = rendering }
         }
-        .sheet(isPresented: $isEditing) {
+        .eddySheet(isPresented: $isEditing) {
             CoachNotesEditor(store: store, settings: settings) { app.requestSync() }
-                .presentationBackground(.paper)
         }
     }
 
     private var emptyState: some View {
         EddySection {
-            VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
-                Text("No coach notes yet. Your agent writes these as it coaches you.")
-                    .eddyText(.body)
-                    .foregroundStyle(.ink2)
+            EddyRowStack {
+                EddyEmptyRow("No coach notes yet. Your agent writes these as it coaches you")
                     .accessibilityIdentifier("coachNotesEmpty")
                 AgentSetupLink {
-                    HStack {
-                        Text("Set up your agent").eddyText(.body).foregroundStyle(.ink)
-                        Spacer(minLength: 8)
-                        Text("›").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-                    }
-                    .frame(minHeight: EddyLayout.minTap)
-                    .contentShape(Rectangle())
+                    Text("Set up your agent")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eddyLink())
                 .accessibilityIdentifier("coachNotesAgentSetup")
             }
         }
@@ -203,12 +189,7 @@ struct CoachNotesBlockView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         case .code:
-            Text(block.text)
-                .eddyText(style)
-                .foregroundStyle(.ink)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.cell)
+            EddyCodeBlock(block.text, style: style)
         case .rule:
             EddyRule(.hairline).padding(.vertical, 4)
         }

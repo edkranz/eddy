@@ -22,7 +22,7 @@ import Testing
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), gtgCenter: FakeGTGCenter())
         #expect(app.activeSession == nil)
         let doc = Data(#"{"v":1,"blocks":[{"kind":"main","items":[{"exercise_id":"row","sets":[{"type":"normal"}]}]}]}"#.utf8)
-        let today = TodayPlanner.localDateString(.now, timeZone: app.timeZone)
+        let today = DayKey.string(.now, timeZone: app.timeZone)
         let plan = PlannedWorkout(date: TodayPlanner.addDays(today, 1), name: "Pull", docData: doc)
         app.context.insert(plan)
         try app.context.save()

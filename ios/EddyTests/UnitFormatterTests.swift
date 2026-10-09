@@ -37,14 +37,28 @@ struct UnitFormatterTests {
         #expect(metric.inputString(kg: nil) == "")
     }
 
-    @Test func durations() {
-        #expect(UnitFormatter.duration(45) == "45s")
-        #expect(UnitFormatter.duration(90) == "1:30")
-        #expect(UnitFormatter.duration(3_725) == "62:05")
+    @Test func distancesTrimToTwoDecimals() {
+        #expect(metric.distance(meters: 5200) == "5.2 km")
+        #expect(metric.distance(meters: 5250) == "5.25 km")
+        #expect(metric.distance(meters: 10_000) == "10 km")
+        #expect(metric.distance(meters: 1234.5) == "1.23 km")
+        #expect(metric.distance(meters: 0) == "0 km")
+        #expect(imperial.distance(meters: 5200) == "3.23 mi")
+        #expect(imperial.distance(meters: 1609.344) == "1 mi")
+        #expect(imperial.distance(meters: 8_046.72) == "5 mi")
+        #expect(imperial.distance(meters: 2_414.016) == "1.5 mi")
     }
 
-    @Test func distances() {
-        #expect(metric.distance(meters: 5200) == "5.20 km")
-        #expect(imperial.distance(meters: 5200) == "3.23 mi")
+    @Test func paceIsPerTheUsersUnitRoundedDown() {
+        #expect(metric.pace(secondsPerKm: 300) == "5:00/km")
+        #expect(metric.pace(secondsPerKm: 308.9) == "5:08/km")
+        #expect(imperial.pace(secondsPerKm: 300) == "8:02/mi")   // 482.8 s/mi
+    }
+
+    @Test func trimIsPOSIXWithOneDecimal() {
+        #expect(NumberText.short(62.5, maxFractionDigits: 1) == "62.5")
+        #expect(NumberText.short(62.46, maxFractionDigits: 1) == "62.5")
+        #expect(NumberText.short(12_345.67, maxFractionDigits: 1) == "12345.7")
+        #expect(NumberText.short(0.125, maxFractionDigits: 2) == "0.13")
     }
 }

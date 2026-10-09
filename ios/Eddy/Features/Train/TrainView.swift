@@ -78,38 +78,25 @@ struct TrainView: View {
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
                 if segment == .routines {
-                    ToolbarItem(placement: .topBarLeading) { EddyEditKey() }
-                        .eddyBarKeys()
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
-                            Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
-                        } label: { EddyBarKey { Image(systemName: "plus") } }
-                        .accessibilityLabel("Add")
-                        .accessibilityIdentifier("trainAddMenu")
+                    EddyBarItem(placement: .topBarLeading) { EddyEditKey() }
+                    EddyBarMenu("Add", systemImage: "plus", identifier: "trainAddMenu") {
+                        Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
+                        Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
                     }
-                    .eddyBarKeys()
                 }
                 if segment == .gtg {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Add GTG program", systemImage: "plus") { addingGTG = true }
-                            .eddyBarKey()
-                            .accessibilityIdentifier("gtgAdd")
-                    }
-                    .eddyBarKeys()
+                    EddyBarItem("Add GTG program", systemImage: "plus", identifier: "gtgAdd") { addingGTG = true }
                 }
             }
             .settingsToolbar()
-            .sheet(item: $editingRoutine) { target in
+            .eddySheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
-                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $addingGTG) {
+            .eddySheet(isPresented: $addingGTG) {
                 NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
-                    .presentationBackground(.paper)
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
-                   isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {
+                   isPresented: $folderPrompt.isPresent) {
                 TextField("Name", text: $folderName)
                 Button("Save") {
                     let name = folderName.trimmingCharacters(in: .whitespaces)
@@ -127,12 +114,7 @@ struct TrainView: View {
         let names = Exercise.names(for: routines.flatMap { $0.doc.allItems.map(\.exerciseId) }, in: context)
         return List {
             EddyListSection {
-                Button {
-                    app.startEmptyWorkout()
-                } label: {
-                    Text("[+] Start empty workout").eddyText(.label).foregroundStyle(.ink)
-                }
-                .accessibilityLabel("Start empty workout")
+                EddyAddButton("Start empty workout") { app.startEmptyWorkout() }
             }
             routineSection(title: "My routines", folderId: nil, names: names)
             ForEach(folders) { folder in
@@ -149,14 +131,10 @@ struct TrainView: View {
     @ViewBuilder
     private func routineSection(title: String, folderId: UUID?, names: [String: String]) -> some View {
         let items = routines.filter { $0.folderId == folderId }
-        EddyListSection {
+        EddyListSection(title) {
             ForEach(items) { r in
                 NavigationLink(value: r.id) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(r.name).font(.eddy(.headline))
-                        Text(Self.summary(of: r, names: names)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
-                    }
-                    .padding(.vertical, 4)
+                    EddyRow(r.name, subtitle: Self.summary(of: r, names: names), subtitleLines: 1)
                 }
                 .accessibilityIdentifier("routine-\(r.name)")
                 .contextMenu {
@@ -171,13 +149,7 @@ struct TrainView: View {
             }
             .onMove { from, to in try? store.moveRoutines(in: folderId, from: from, to: to) }
             .onDelete { idx in for i in idx { try? store.deleteRoutine(items[i]) } }
-            Button { editingRoutine = EditTarget(folderId: folderId) } label: {
-                Text("[+] New routine").eddyText(.label)
-            }
-            .foregroundStyle(.ink)
-            .accessibilityLabel("New routine")
-        } header: {
-            EddyListHeader(title)
+            EddyAddButton("New routine") { editingRoutine = EditTarget(folderId: folderId) }
         }
     }
 
@@ -222,10 +194,11 @@ struct RoutineDetailView: View {
         .eddyList()
         .navigationTitle(routine?.name ?? "Routine")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
-                .eddyBarKeys()
+            EddyBarItem("Edit") { editing = true }
         }
-        .sheet(isPresented: $editing) { RoutineEditorView(routine: routine, initialFolderId: routine?.folderId) }
+        .eddySheet(isPresented: $editing) {
+            RoutineEditorView(routine: routine, initialFolderId: routine?.folderId)
+        }
     }
 
     /// "3 × 8–12 @2 · rest 2:00" ("@2" only when effort is logged)
@@ -236,10 +209,10 @@ struct RoutineDetailView: View {
             var reps = ""
             if let lo = first.repsMin, let hi = first.repsMax { reps = lo == hi ? "\(lo)" : "\(lo)–\(hi)" }
             else if let r = first.repsMin ?? first.repsMax { reps = "\(r)" }
-            else if let h = first.holdS { reps = UnitFormatter.duration(h) }
+            else if let h = first.holdS { reps = TimeText.short(h) }
             parts.append("\(working.count) × \(reps)" + ((showRIR ? first.rirTarget : nil).map { " @\($0)" } ?? ""))
         }
-        if let rest = item.restS { parts.append("rest \(UnitFormatter.duration(Double(rest)))") }
+        if let rest = item.restS { parts.append("rest \(TimeText.short(Double(rest)))") }
         return parts.joined(separator: " · ")
     }
 }

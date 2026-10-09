@@ -42,10 +42,10 @@ struct CustomFoodDraft: Equatable, Sendable {
         name = food.name
         brand = food.brand ?? ""
         barcode = food.barcode ?? ""
-        proteinText = DecimalInput.format(food.proteinPer100g)
+        proteinText = NumberText.short(food.proteinPer100g, maxFractionDigits: 1)
         if let serving = food.servings.first {
             servingLabel = serving.label
-            servingGramsText = DecimalInput.format(serving.grams)
+            servingGramsText = NumberText.short(serving.grams, maxFractionDigits: 1)
         }
     }
 

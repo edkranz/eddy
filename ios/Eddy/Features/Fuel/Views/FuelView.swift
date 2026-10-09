@@ -43,12 +43,17 @@ struct FuelView: View {
                             gPerKg: settings.first?.proteinGPerKg ?? ProteinMath.defaultGPerKg,
                             bodyweightKg: weights.first?.value)
     }
-    private var todayLogs: [FoodLog] {
-        let today = ProteinMath.dayKey(.now, timeZone)
-        return logs.filter { ProteinMath.dayKey($0.at, timeZone) == today }
+    /// The logs on today's date in `timeZone`, with one Calendar for the whole list: `DayKey.string(_:timeZone:)` built
+    /// a Calendar per log, and the list was read three times per render.
+    static func todayLogs(_ logs: [FoodLog], timeZone: TimeZone, now: Date = .now) -> [FoodLog] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = DayKey.string(now, calendar: calendar)
+        return logs.filter { DayKey.string($0.at, calendar: calendar) == today }
     }
 
     var body: some View {
+        let todayLogs = Self.todayLogs(logs, timeZone: timeZone)
         EddyTabStack {
             List {
                 EddyListSection {
@@ -66,9 +71,9 @@ struct FuelView: View {
                     EddyListSection("Saved meals") { mealsRow }
                 }
 
-                EddyListSection {
+                EddyListSection("Today") {
                     if todayLogs.isEmpty {
-                        Text("Nothing logged today.").foregroundStyle(.ink2)
+                        EddyEmptyRow("Nothing logged today")
                     }
                     ForEach(todayLogs) { log in
                         Button { sheet = .edit(log) } label: { logRow(log) }
@@ -82,45 +87,26 @@ struct FuelView: View {
                                     .eddySwipeTint()
                             }
                     }
-                } header: {
-                    // The card's title row, with its action on the right (as on Today's cards).
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Today").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if !todayLogs.isEmpty {
-                            Button("Save as meal") { sheet = .saveMeal }
-                                .eddyText(.label)
-                                .foregroundStyle(.ink)
-                                .underline()
-                                // Plain: the title row is a List row, and only the words should take the tap.
-                                .buttonStyle(.plain)
-                        }
+                } trailing: {
+                    if !todayLogs.isEmpty {
+                        EddyHeaderAction("Save as meal") { sheet = .saveMeal }
                     }
                 }
 
-                EddyListSection {
+                EddyListSection("Last 7 days") {
                     ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
                                      targetG: summary.targetG)
-                } header: {
+                } trailing: {
                     // The target's value on the right of the title row, clear of the plot.
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Last 7 days").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if let target = summary.targetG { ProteinTargetKey(targetG: target) }
-                    }
+                    if let target = summary.targetG { ProteinTargetKey(targetG: target) }
                 }
             }
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
             .settingsToolbar()
-            .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
-            .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
-                                                          set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddySheet(item: $sheet) { sheetContent($0) }
+            .eddyErrorAlert("Couldn’t save", message: $errorMessage)
         }
     }
 
@@ -143,11 +129,9 @@ struct FuelView: View {
             HStack(spacing: 10) {
                 ForEach(meals) { meal in
                     Button { perform { _ = try store.logMeal(meal) } } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(meal.name).font(.eddy(.body, weight: .bold)).lineLimit(1)
-                            Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.eddy(.caption)).foregroundStyle(.ink2)
-                        }
-                        .padding(10)
+                        EddyRow(meal.name, subtitle: "\(NumberText.short(meal.totalProteinG, maxFractionDigits: 1)) g")
+                            .fixedSize()
+                            .padding(10)
                     }
                     .buttonStyle(EddyTileKeyStyle())
                     .padding(.vertical, 4)
@@ -160,17 +144,10 @@ struct FuelView: View {
     }
 
     private func logRow(_ log: FoodLog) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(log.displayTitle).lineLimit(1)
-                Text(log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
-                    .font(.eddy(.caption))
-                    .foregroundStyle(.ink2)
-            }
-            Spacer()
-            Text("\(DecimalInput.format(log.proteinG)) g").monospacedDigit().bold()
+        EddyRow(log.displayTitle,
+                subtitle: log.at.eddyTime(in: timeZone) + (log.grams.map { " · \(NumberText.short($0, maxFractionDigits: 1)) g" } ?? "")) {
+            Text("\(NumberText.short(log.proteinG, maxFractionDigits: 1)) g").eddyText(.data)
         }
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -183,7 +160,7 @@ struct FuelView: View {
         case .scan:
             ScanFoodView(store: store, api: app.foodsAPI) { self.sheet = nil }
         case .saveMeal:
-            SaveMealSheet(logs: todayLogs) { name, chosen in _ = try store.saveMeal(name: name, from: chosen) }
+            SaveMealSheet(logs: Self.todayLogs(logs, timeZone: timeZone)) { name, chosen in _ = try store.saveMeal(name: name, from: chosen) }
         case .edit(let log):
             EditLogSheet(log: log,
                          onSaveGrams: { grams in perform { try store.update(log, grams: grams) } },

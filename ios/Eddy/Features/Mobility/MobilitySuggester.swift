@@ -37,9 +37,4 @@ enum MobilitySuggester {
         guard let best else { return nil }
         return MobilitySuggestion(templateId: best.template.id, templateName: best.template.name, deficits: gaps)
     }
-
-    static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
 }

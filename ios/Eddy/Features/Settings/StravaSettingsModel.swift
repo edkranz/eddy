@@ -47,7 +47,7 @@ final class StravaSettingsModel {
             status = try await api.stravaStatus(refresh: refresh)
             errorMessage = nil
         } catch {
-            if status == nil { errorMessage = "Couldn't check Strava. \(APIKeysViewModel.describe(error))" }
+            if status == nil { errorMessage = "Couldn't check Strava. \(APIError.message(for: error))" }
         }
     }
 
@@ -64,7 +64,7 @@ final class StravaSettingsModel {
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch {
-            errorMessage = "Couldn't connect Strava. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn't connect Strava. \(APIError.message(for: error))"
             return
         }
         switch StravaCallback.parse(callback) {
@@ -73,7 +73,7 @@ final class StravaSettingsModel {
             do {
                 status = try await api.stravaStatus(refresh: true)
             } catch {
-                errorMessage = "Couldn't check Strava. \(APIKeysViewModel.describe(error))"
+                errorMessage = "Couldn't check Strava. \(APIError.message(for: error))"
             }
         case .failed(let reason):
             errorMessage = StravaCallback.message(forReason: reason)
@@ -93,7 +93,7 @@ final class StravaSettingsModel {
             try await api.stravaDisconnect()
             status = StravaStatus(available: true, connected: false, athleteName: nil, connectedAt: nil, needsReconnect: false)
         } catch {
-            errorMessage = "Couldn't disconnect Strava. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn't disconnect Strava. \(APIError.message(for: error))"
         }
     }
 }

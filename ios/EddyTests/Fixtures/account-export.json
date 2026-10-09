@@ -1,0 +1,42 @@
+{
+  "format": "eddy-export",
+  "version": 1,
+  "header_keys": [
+    "format",
+    "version",
+    "exported_at",
+    "user",
+    "settings"
+  ],
+  "sections": [
+    "equipment_profiles",
+    "exercises",
+    "foods",
+    "routine_folders",
+    "routines",
+    "workouts",
+    "workout_exercises",
+    "sets",
+    "body_measurements",
+    "progress_photos",
+    "user_muscle_overrides",
+    "user_skill_goals",
+    "skill_measurements",
+    "activities",
+    "planned_workouts",
+    "gtg_programs",
+    "gtg_sets",
+    "food_logs",
+    "saved_meals",
+    "hevy_exercise_map"
+  ],
+  "export_only_sections": [
+    "progress_photos"
+  ],
+  "import_part_rows": 500,
+  "import_section_part_rows": {
+    "routines": 200,
+    "planned_workouts": 200
+  },
+  "import_part_bytes": 2097152
+}

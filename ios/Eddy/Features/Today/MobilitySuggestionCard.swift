@@ -13,7 +13,7 @@ struct MobilitySuggestionCard: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(muscleName(deficit.muscleId)).eddyText(.body)
                         Spacer()
-                        Text("\(deficit.minutes, format: .number.precision(.fractionLength(0...1))) / \(Int(deficit.target)) min this week")
+                        Text("\(NumberText.short(deficit.minutes, maxFractionDigits: 1)) / \(Int(deficit.target)) min this week")
                             .eddyText(.caption)
                             .foregroundStyle(.ink2)
                     }

@@ -57,17 +57,13 @@ struct FoodSearchView: View {
             }
             .toolbar {
                 EddyCancelItem("Close", action: onDone)
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showingCustomEditor = true } label: { Label("New custom food", systemImage: "plus") }
-                        .eddyBarKey()
-                }.eddyBarKeys()
+                EddyBarItem("New custom food", systemImage: "plus") { showingCustomEditor = true }
             }
-            .sheet(isPresented: $showingCustomEditor) {
+            .eddySheet(isPresented: $showingCustomEditor) {
                 CustomFoodEditor(existing: nil, prefillBarcode: nil) { draft in
                     let food = try store.saveCustomFood(nil, draft: draft)
                     path.append(FoodItem(custom: food))
                 }
-                .presentationBackground(.paper)
             }
         }
     }
@@ -86,7 +82,7 @@ struct FoodSearchView: View {
                 Text("Searching online…").foregroundStyle(.ink2)
             }
         case .done:
-            if online.isEmpty { Text("No online results.").foregroundStyle(.ink2) }
+            if online.isEmpty { EddyEmptyRow("No online results") }
         case .failed(let message):
             Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(.ink2)
         }

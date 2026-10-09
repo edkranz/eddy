@@ -18,15 +18,6 @@ struct SkillsView: View {
 
     var body: some View {
         List {
-            if goals.isEmpty {
-                VStack(spacing: 12) {
-                    EddyEmptyState(title: "No skill goals", systemImage: "figure.gymnastics",
-                                   message: "Pick a ladder, like planche or front splits.")
-                    EddyButton("Add a skill goal", fullWidth: false) { showingAddGoal = true }
-                }
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-            }
             if !goals.isEmpty {
                 EddyListSection {
                     ForEach(goals) { goal in
@@ -50,17 +41,20 @@ struct SkillsView: View {
             }
         }
         .eddyList()
+        .overlay {
+            if goals.isEmpty {
+                EddyEmptyState(title: "No skill goals", systemImage: "figure.gymnastics",
+                               message: "Pick a ladder, like planche or front splits.",
+                               action: .init("Add a skill goal") { showingAddGoal = true })
+            }
+        }
         .navigationDestination(for: SkillGoalRoute.self) { route in
             SkillDetailView(route: route, store: app.skillProgress)
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showingAddGoal = true } label: { Label("Add skill goal", systemImage: "plus") }
-                    .eddyBarKey()
-            }
-            .eddyBarKeys()
+            EddyBarItem("Add skill goal", systemImage: "plus") { showingAddGoal = true }
         }
-        .sheet(isPresented: $showingAddGoal) { AddSkillGoalSheet().presentationBackground(.paper) }
+        .eddySheet(isPresented: $showingAddGoal) { AddSkillGoalSheet() }
         .task(id: goals.map(\.skillId)) { await refreshAll() }
         .refreshable { await refreshAll() }
     }
@@ -84,31 +78,19 @@ struct SkillGoalRow: View {
     let progress: SkillProgressDTO?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.eddy(.headline))
-                    Text(stepName ?? "Choose a starting step").font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-                Spacer()
+        // The state as a status tag: READY inverse, STALLED outlined.
+        // The gauge is no text: it stacks under the row.
+        VStack(alignment: .leading, spacing: 2) {
+            EddyRow(name, subtitle: stepName ?? "Choose a starting step") {
                 if progress?.readyToAdvance == true {
-                    SkillChip(text: "Ready")
+                    EddyStatusTag(text: "Ready")
                 } else if progress?.stalled == true {
-                    SkillChip(text: "Stalled", outlined: true)
+                    EddyStatusTag(text: "Stalled", outlined: true)
                 }
             }
             ProgressRing(progress: Double(progress?.progressPct ?? 0) / 100)
+                .foregroundStyle(.ink)
+                .padding(.top, 4)
         }
-        .padding(.vertical, 4)
-    }
-}
-
-/// A skill's state as a status tag: READY inverse, STALLED outlined.
-struct SkillChip: View {
-    let text: String
-    var outlined = false
-
-    var body: some View {
-        EddyStatusTag(text: text, outlined: outlined)
     }
 }

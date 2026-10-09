@@ -94,12 +94,12 @@ enum NotificationScheduler {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let end = now.addingTimeInterval(horizon)
-        let answers = Dictionary(grouping: sets) { answerKey($0.programId, GTGStats.localDateString($0.at, calendar: calendar)) }
+        let answers = Dictionary(grouping: sets) { answerKey($0.programId, DayKey.string($0.at, calendar: calendar)) }
         var byDate: [Date: Set<UUID>] = [:]
         var day = calendar.startOfDay(for: now)
 
         while day < end {
-            let date = GTGStats.localDateString(day, calendar: calendar)
+            let date = DayKey.string(day, calendar: calendar)
             for program in programs {
                 let schedule = GTGSchedule.day(program, day: day, calendar: calendar,
                                                answers: answers[answerKey(program.id, date)] ?? [])

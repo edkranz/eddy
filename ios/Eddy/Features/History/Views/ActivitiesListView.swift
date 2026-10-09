@@ -12,12 +12,6 @@ struct ActivitiesListView: View {
         let imperial = app.formatter.system == .imperial
         let listed = ImportedActivity.listed(activities, showDuplicates: showDuplicates)
         List {
-            if activities.isEmpty {
-                EddyEmptyState(title: "No activities yet", systemImage: "figure.run",
-                               message: "Connect Apple Health in Settings.")
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
             if !listed.isEmpty {
                 EddyListSection {
                     ForEach(listed) { activity in
@@ -38,6 +32,12 @@ struct ActivitiesListView: View {
             }
         }
         .eddyList()
+        .overlay {
+            if activities.isEmpty {
+                EddyEmptyState(title: "No activities yet", systemImage: "figure.run",
+                               message: "Connect Apple Health in Settings.")
+            }
+        }
         .navigationTitle("Runs & activities")
     }
 }
@@ -49,21 +49,9 @@ struct ActivityRow: View {
 
     var body: some View {
         let p = ActivityPresentation(activity, imperial: imperial)
-        HStack(spacing: 12) {
-            Image(systemName: p.symbol)
-                .font(.eddy(.title))
-                .foregroundStyle(.ink)
-                .frame(width: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.title).font(.eddy(.headline))
-                Text(activity.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute()))
-                    .font(.eddy(.body))
-                    .foregroundStyle(.ink2)
-                if activity.isDuplicate {
-                    Text("Duplicate").font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-            }
-            Spacer()
+        EddyRow(p.title, subtitle: activity.startedAt.eddyWeekdayDateTime(in: timeZone),
+                details: activity.isDuplicate ? ["Duplicate"] : [],
+                leading: Image(systemName: p.symbol).font(.eddy(.title)).frame(width: 32)) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(p.distance ?? p.duration).font(.eddy(.body))
                 if let intensity = activity.intensity {

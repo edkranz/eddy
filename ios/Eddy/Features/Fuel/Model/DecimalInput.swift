@@ -7,8 +7,4 @@ enum DecimalInput {
         guard !t.isEmpty, let value = Double(t), value.isFinite, value >= 0 else { return nil }
         return value
     }
-
-    static func format(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...1)).grouping(.never))
-    }
 }

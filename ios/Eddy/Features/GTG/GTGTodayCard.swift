@@ -35,7 +35,7 @@ struct GTGTodayCard: View {
         let today = calendar.startOfDay(for: .now)
         let since = calendar.date(byAdding: .day, value: -2, to: today) ?? today.addingTimeInterval(-2 * 86_400)
         _recent = Query(filter: #Predicate<GTGSet> { $0.at >= since && $0.deletedAt == nil }, sort: \GTGSet.at, order: .reverse)
-        let firstPlanDate = TodayPlanner.localDateString(since, timeZone: calendar.timeZone)
+        let firstPlanDate = DayKey.string(since, timeZone: calendar.timeZone)
         _plans = Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil && $0.date >= firstPlanDate })
     }
 
@@ -68,16 +68,18 @@ struct GTGTodayCard: View {
                     if model.permissions.snapshot.status == .denied {
                         Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
                     }
-                    ForEach(Array(programs.filter { dueIds.contains($0.id) }.enumerated()), id: \.element.id) { index, program in
+                    EddyRowStack(programs.filter { dueIds.contains($0.id) }) { program in
                         let name = names[program.id] ?? program.exerciseId
-                        if index > 0 { EddyRule(.dotted) }
-                        row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
-                            holds: holds, next: lookups.nextByProgram[program.id], target: lookups.targets[program.id] ?? 0,
-                            restDay: lookups.restDay)
-                        if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
-                                                     repsPerSet: program.repsPerSet,
-                                                     handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
-                            GTGMaxSuggestionRow(program: program, exerciseName: name)
+                        // The program and its max-test suggestion are one row.
+                        VStack(alignment: .leading, spacing: 0) {
+                            row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
+                                holds: holds, next: lookups.nextByProgram[program.id],
+                                target: lookups.targets[program.id] ?? 0, restDay: lookups.restDay)
+                            if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
+                                                         repsPerSet: program.repsPerSet,
+                                                         handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
+                                GTGMaxSuggestionRow(program: program, exerciseName: name)
+                            }
                         }
                     }
                 }, trailing: {
@@ -129,10 +131,8 @@ struct GTGTodayCard: View {
 
     /// "14:00", or "Tue 09:00" on another day.
     static func when(_ date: Date, now: Date, timeZone: TimeZone) -> String {
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
-        guard TodayPlanner.localDateString(date, timeZone: timeZone) != TodayPlanner.localDateString(now, timeZone: timeZone)
-        else { return time }
-        return date.formatted(Date.FormatStyle(timeZone: timeZone).weekday(.abbreviated)) + " " + time
+        DayKey.string(date, timeZone: timeZone) == DayKey.string(now, timeZone: timeZone)
+            ? date.eddyTime(in: timeZone) : date.eddyWeekdayTime(in: timeZone)
     }
 
     // MARK: A program
@@ -141,16 +141,14 @@ struct GTGTodayCard: View {
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
                      holds: [GTGHold], next: Date?, target: Int, restDay: Bool = false) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         return HStack(alignment: .center, spacing: 14) {
             NavigationLink {
                 GTGProgramDetailView(program: program)
             } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(name).eddyText(.headline).foregroundStyle(.ink)
+                // The progress animates and the gauge is no text: they stack under the row in its detail style.
+                VStack(alignment: .leading, spacing: 2) {
+                    EddyRow(name)
                     Text(Self.shortProgress(today, target: target))
-                        .eddyText(.caption)
-                        .foregroundStyle(.ink2)
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         // The full counts stay with VoiceOver.
                         .accessibilityLabel(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
@@ -162,36 +160,34 @@ struct GTGTodayCard: View {
                             .accessibilityValue("\(today.sets) of \(target)")
                     }
                     if let until = program.activePause() {
-                        Text("Paused until \(until.formatted(style))").eddyText(.caption).foregroundStyle(.ink2)
+                        Text("Paused until \(until.eddyTime(in: timeZone))")
                     } else if restDay {
-                        Text("Paused today: rest day").eddyText(.caption).foregroundStyle(.ink2)
+                        Text("Paused today: rest day")
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
                         Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
-                            .eddyText(.caption).foregroundStyle(.ink2)
                     } else if let next {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
-                            .eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let note = shortNote(snapshot, sets: sets) {
-                        Text(note).eddyText(.caption).foregroundStyle(.ink2)
+                        Text(note)
                     }
                     if let warning = warnings[program.id.wireString] {
                         EddyWarning(warning, style: .caption)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .eddyRowDetail()
+                .eddyRowTapArea()
             }
             .buttonStyle(.plain)
             tick(program, name: name)
         }
-        .padding(.vertical, EddyLayout.rowPad)
     }
 
     /// Fit the window (§9.8): while today's window is open, how many of the day's sets no longer fit at the minimum
     /// spacing.
     private func shortNote(_ snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot]) -> String? {
         guard let snapshot, snapshot.scheduleMode == .fitWindow,
-              let close = PlanTime.instant(date: TodayPlanner.localDateString(.now, timeZone: timeZone),
+              let close = PlanTime.instant(date: DayKey.string(.now, timeZone: timeZone),
                                            startTime: snapshot.windowEnd, timeZone: timeZone),
               Date.now < close else { return nil }
         return GTGProgramSummary.shortNote(snapshot, schedule: GTGStats.daySchedule(snapshot, sets: sets, now: .now,
@@ -310,7 +306,7 @@ enum GTGTodayLookups {
         let today = input.today(now: now, programIds: programIds)
         var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone,
                             targetMet: today.targetMet,
-                            restDay: input.pausesForRest(on: TodayPlanner.localDateString(now, timeZone: input.timeZone)))
+                            restDay: input.pausesForRest(on: DayKey.string(now, timeZone: input.timeZone)))
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             if perProgram { values.nextByProgram[program.id] = input.today(now: now, programIds: [program.id]).nextPrompt }

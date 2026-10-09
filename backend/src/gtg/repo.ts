@@ -47,11 +47,13 @@ function toProgramRow(r: RawProgram): GtgProgramRow {
 
 export function toEngineProgram(r: GtgProgramRow): EngineGtgProgram {
   const pausedUntil = r.paused_until ? Date.parse(r.paused_until) : NaN;
+  const maxTestedAt = r.max_tested_at ? Date.parse(r.max_tested_at) : NaN;
   return {
     id: r.id, exerciseId: r.exercise_id, repsPerSet: r.reps_per_set, windowStart: r.window_start,
     windowEnd: r.window_end, intervalMin: r.interval_min, weekdays: r.weekdays, active: r.active,
     pausedUntil: Number.isFinite(pausedUntil) ? pausedUntil : null,
     scheduleMode: r.schedule_mode, minSpacingMin: r.min_spacing_min,
+    currentMax: r.current_max, maxTestedAt: Number.isFinite(maxTestedAt) ? maxTestedAt : null,
   };
 }
 
@@ -130,7 +132,11 @@ async function listUpcomingPlannedSessions(
   return out;
 }
 
-/** Everything the engine needs for GTG: programs, 22 days of sets, and planned sessions in the next 2 local days. */
+/**
+ * Everything the engine needs for GTG: programs (with current_max for the RIR estimate), 22 days of sets, and planned
+ * sessions in the next 2 local days. 22 days covers the 21-day recovery window plus, for sets in the 7-day volume
+ * window, the 14-day max look-back (engine/gtg.ts GTG_MAX_WINDOW_MS); widen both together.
+ */
 export async function loadGtgEngineData(
   db: D1Database, userId: string, now: number, tz: string, preferredTime: string,
 ): Promise<{ programs: EngineGtgProgram[]; sets: EngineGtgSet[]; plannedSessions: EnginePlannedSession[] }> {

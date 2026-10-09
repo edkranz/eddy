@@ -28,7 +28,7 @@ struct MeasurementsView: View {
             EddyListSection("Entries") {
                 let entries = Array(series.reversed())
                 ForEach(entries, id: \.id) { m in
-                    LabeledContent(m.at.formatted(date: .abbreviated, time: .omitted),
+                    LabeledContent(m.at.eddyDate(in: app.timeZone),
                                    value: MeasureUnits.format(m.value, kind.dimension, imperial: imperial))
                 }
                 .onDelete { offsets in
@@ -39,14 +39,10 @@ struct MeasurementsView: View {
         }
         .eddyList()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Label("Add measurement", systemImage: "plus") }
-                    .eddyBarKey()
-            }
-            .eddyBarKeys()
+            EddyBarItem("Add measurement", systemImage: "plus") { adding = true }
         }
-        .sheet(isPresented: $adding) {
-            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }.presentationBackground(.paper)
+        .eddySheet(isPresented: $adding) {
+            AddMeasurementSheet(kind: kind, imperial: imperial) { app.requestSync() }
         }
     }
 }

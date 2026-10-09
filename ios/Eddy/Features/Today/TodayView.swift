@@ -17,7 +17,7 @@ struct TodayView: View {
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
 
-    private var today: String { TodayPlanner.localDateString(.now, timeZone: app.timeZone) }
+    private var today: String { DayKey.string(.now, timeZone: app.timeZone) }
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
     private var actions: TodayActions { TodayActions(host: app) }
 
@@ -118,41 +118,27 @@ struct TodayView: View {
                     EddySection("Recovery") { MiniHeatmapCard() }
                     EddySection("Protein") { ProteinRingCard(size: 110) }
                     EddySection("Training") {
-                        VStack(spacing: 0) {
-                            NavigationLink {
+                        EddyRowStack {
+                            NavigationLink("This week") {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
                                                   profileNames: profileNames, formatter: formatter)
-                            } label: {
-                                linkRow("This week")
                             }
-                            .buttonStyle(.plain)
-                            EddyRule(.dotted)
-                            Button {
-                                app.startEmptyWorkout()
-                            } label: {
-                                linkRow("Start empty workout", glyph: "+")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("startEmptyWorkout")
+                            .buttonStyle(.eddyLink())
+                            Button("Start empty workout") { app.startEmptyWorkout() }
+                                .buttonStyle(.eddyLink(.add))
+                                .accessibilityIdentifier("startEmptyWorkout")
                         }
                     }
                     EddySection("Recent workouts") {
-                        VStack(alignment: .leading, spacing: 0) {
+                        EddyRowStack {
                             if recent.isEmpty {
-                                Text("No workouts yet").eddyText(.body).foregroundStyle(.ink2)
+                                EddyEmptyRow("No workouts yet")
                             }
-                            ForEach(Array(recent.enumerated()), id: \.element.id) { index, w in
-                                if index > 0 { EddyRule(.dotted) }
+                            ForEach(recent) { w in
                                 NavigationLink(value: w.id) {
-                                    HStack {
-                                        WorkoutRow(workout: w, timeZone: timeZone)
-                                        Spacer(minLength: 8)
-                                        Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
-                                    }
-                                    .padding(.vertical, EddyLayout.rowPad)
-                                    .contentShape(Rectangle())
+                                    WorkoutRow(workout: w, timeZone: timeZone)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.eddyLink())
                             }
                         }
                     }
@@ -168,33 +154,16 @@ struct TodayView: View {
             .eddyScreen()
             // The system title, as on the other tabs: it collapses into the bar as Today scrolls. The date sits under it.
             .navigationTitle("Today")
-            .navigationSubtitle(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide))
-                .uppercased())
+            .navigationSubtitle(Date.now.eddyLongWeekdayDate(in: app.timeZone).uppercased())
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
-            .sheet(item: $timeTarget) { plan in
+            .eddySheet(item: $timeTarget) { plan in
                 PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
-                    .presentationBackground(.paper)
             }
-            .alert("Couldn't update the plan", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddyErrorAlert("Couldn’t update the plan", message: $errorMessage)
         }
-    }
-
-    /// A link row: `body` text and a trailing glyph, 44 pt tall.
-    private func linkRow(_ title: String, glyph: String = "›") -> some View {
-        HStack {
-            Text(title).eddyText(.body).foregroundStyle(.ink)
-            Spacer()
-            Text(glyph).eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-        }
-        .frame(minHeight: EddyLayout.minTap)
-        .contentShape(Rectangle())
     }
 
     private func start(_ plan: PlannedWorkout) throws {
@@ -240,7 +209,7 @@ enum TodayQueries {
     static var plans: FetchDescriptor<PlannedWorkout> {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let first = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+        let first = DayKey.string(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
                                                  timeZone: calendar.timeZone)
         return FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil && $0.date >= first },
                                                sortBy: [SortDescriptor(\.date)])

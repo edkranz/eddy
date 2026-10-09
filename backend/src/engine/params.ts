@@ -1,7 +1,7 @@
 import type { MuscleOverride, MuscleParams, SetType, TrainingStatus } from './types';
 
 /** Bump whenever a constant or formula in engine/ changes. Stored with every snapshot. */
-export const ENGINE_PARAMS_VERSION = 1;
+export const ENGINE_PARAMS_VERSION = 2; // 2: GTG sets use E(estimated RIR) and can count as hard sets (engine/gtg.ts)
 
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;

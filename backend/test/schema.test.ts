@@ -35,6 +35,8 @@ describe('0001_core migration', () => {
         'foods', 'food_logs', 'saved_meals',
         // Strava (0017_strava)
         'strava_connections', 'strava_uploads',
+        // Account deletion and import upkeep (0018_account_jobs)
+        'account_purges', 'import_followups',
       ].sort(),
     );
   });

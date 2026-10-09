@@ -37,9 +37,9 @@ export function naturalKeyOf(def: SyncTableDef, row: Record<string, unknown>): s
 
 /**
  * Bulk form of findNaturalKeyConflict for one push: returns row id → id of another row of the user that already uses
- * its natural key. Single-column keys are read with chunked IN queries (one per 90 rows, like loadExisting) so a large
- * HealthKit backlog does not cost one D1 query per row; multi-column keys fall back to per-row lookups. Owners in
- * `ignore` are skipped, as in findNaturalKeyConflict.
+ * its natural key. One D1 query per call whatever the key and the number of rows: the keys travel as one JSON
+ * parameter (a row value per key for multi-column keys, gtg_sets' program and prompt), so a large HealthKit backlog
+ * or an account import never costs one query per row. Owners in `ignore` are skipped, as in findNaturalKeyConflict.
  */
 export async function findNaturalKeyConflicts(
   db: D1Database,
@@ -52,26 +52,28 @@ export async function findNaturalKeyConflicts(
   const out = new Map<string, string>();
   const key = def.naturalKey;
   if (!key || key.length === 0 || rows.length === 0) return out;
-  if (key.length > 1) {
-    for (const row of rows) {
-      const other = await findNaturalKeyConflict(db, table, def, userId, row, ignore);
-      if (other) out.set(String(row.id), other);
-    }
-    return out;
+  const keys = new Map<string, unknown[]>();
+  for (const row of rows) {
+    const k = naturalKeyOf(def, row);
+    if (k !== null) keys.set(k, key.map((c) => row[c]));
   }
-  const col = key[0]!;
-  const values = [...new Set(rows.map((r) => r[col]).filter((v) => v !== undefined && v !== null))];
-  const owners = new Map<unknown, string[]>();
-  for (let i = 0; i < values.length; i += 90) {
-    const chunk = values.slice(i, i + 90);
-    const { results } = await db
-      .prepare(`SELECT id, ${col} AS k FROM ${table} WHERE user_id = ? AND ${col} IN (${chunk.map(() => '?').join(', ')})${def.naturalKeyLiveOnly ? ' AND deleted_at IS NULL' : ''}`)
-      .bind(userId, ...chunk)
-      .all<{ id: string; k: unknown }>();
-    for (const r of results) owners.set(r.k, [...(owners.get(r.k) ?? []), r.id]);
+  if (keys.size === 0) return out;
+  const cols = key.join(', ');
+  const picks = key.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ');
+  // `IS NOT NULL` on every key column lets SQLite use the partial unique indexes (idx_gtg_sets_prompt).
+  const where = `user_id = ? AND ${key.map((c) => `${c} IS NOT NULL`).join(' AND ')}${def.naturalKeyLiveOnly ? ' AND deleted_at IS NULL' : ''}`;
+  const { results } = await db
+    .prepare(`SELECT id, ${cols} FROM ${table} WHERE ${where} AND (${cols}) IN (SELECT ${picks} FROM json_each(?))`)
+    .bind(userId, JSON.stringify([...keys.values()]))
+    .all<Record<string, unknown> & { id: string }>();
+  const owners = new Map<string, string[]>();
+  for (const r of results) {
+    const k = naturalKeyOf(def, r);
+    if (k !== null) owners.set(k, [...(owners.get(k) ?? []), r.id]);
   }
   for (const row of rows) {
-    const other = (owners.get(row[col]) ?? []).find((id) => id !== String(row.id) && !ignore.has(id));
+    const k = naturalKeyOf(def, row);
+    const other = k === null ? undefined : (owners.get(k) ?? []).find((id) => id !== String(row.id) && !ignore.has(id));
     if (other) out.set(String(row.id), other);
   }
   return out;

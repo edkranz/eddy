@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { accountRoutes } from './account/routes';
 import { agentSetupRoutes } from './agent-setup/routes';
 import { apiKeyRoutes } from './apikeys/routes';
 import { authRoutes, meRoutes } from './auth/routes';
@@ -25,6 +26,7 @@ export function buildApp(): Hono<AppEnv> {
   app.get('/v1/health', (c) => c.json({ ok: true }));
   app.route('/v1/auth', authRoutes);
   app.route('/v1/me', meRoutes);
+  app.route('/v1/account', accountRoutes);
   app.route('/v1/sync', syncRoutes);
   app.route('/v1/reference', referenceRoutes);
   app.route('/v1/exercises', exerciseRoutes);

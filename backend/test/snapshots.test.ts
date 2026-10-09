@@ -1,5 +1,6 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import { ENGINE_PARAMS_VERSION } from '../src/engine/params';
 import worker from '../src/index';
 import { TrainingState } from '../src/shared/training-state';
 import { createTestUser } from './helpers';
@@ -28,7 +29,7 @@ describe('nightly recovery snapshot cron', () => {
       .bind(userId).all<{ at: string; params_version: number; state: string }>();
     expect(results).toHaveLength(1);
     expect(results[0]!.at).toBe(new Date(scheduledTime).toISOString());
-    expect(results[0]!.params_version).toBe(1);
+    expect(results[0]!.params_version).toBe(ENGINE_PARAMS_VERSION);
     const state = TrainingState.parse(JSON.parse(results[0]!.state));
     expect(state.as_of).toBe(results[0]!.at);
     expect(state.muscles.find((m) => m.id === 'chest')!.recovery_pct).toBeLessThan(100);

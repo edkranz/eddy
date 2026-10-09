@@ -4,6 +4,7 @@ import UIKit
 struct PhotoThumbnail: View {
     let photo: ProgressPhoto
     let api: PhotoAPI
+    @Environment(AppModel.self) private var app
     /// From the shared cache when this photo was decoded before (scrolling back, returning to the screen).
     @State private var image: UIImage?
 
@@ -25,7 +26,7 @@ struct PhotoThumbnail: View {
             }
             .clipped()
             .overlay(alignment: .bottomLeading) {
-                Text(photo.at.formatted(date: .abbreviated, time: .omitted))
+                Text(photo.at.eddyDate(in: app.timeZone))
                     .font(.eddy(.caption))
                     .padding(4)
                     .background(.paper)
@@ -54,6 +55,6 @@ struct PhotoThumbnail: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(photo.pose.capitalized) photo, \(photo.at.formatted(date: .abbreviated, time: .omitted))")
+            .accessibilityLabel("\(photo.pose.capitalized) photo, \(photo.at.eddyDate(in: app.timeZone))")
     }
 }

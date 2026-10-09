@@ -26,14 +26,14 @@ struct NotificationLifecycleModifier: ViewModifier {
         _recentSets = Query(filter: #Predicate<GTGSet> { $0.at >= since })
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let firstPlanDate = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+        let firstPlanDate = DayKey.string(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
                                                          timeZone: calendar.timeZone)
         _plans = Query(filter: #Predicate<PlannedWorkout> { $0.deletedAt == nil && $0.date >= firstPlanDate })
     }
 
     /// Changes with anything a plan's reminder, plan-ready or GTG hold depends on.
     private var planSignature: [String] {
-        let today = TodayPlanner.localDateString(.now, timeZone: app.timeZone)
+        let today = DayKey.string(.now, timeZone: app.timeZone)
         // Reminders look 3 days ahead; GTG holds from yesterday to as far as the longest prompt horizon reaches.
         let first = TodayPlanner.addDays(today, -1)
         let holdDays = GTGHoldPlanner.Settings(horizonHours: NotificationPrefs.Range.horizonH.upperBound).lookaheadDays
@@ -99,7 +99,7 @@ struct NotificationLifecycleModifier: ViewModifier {
                     // refreshes it (`onRescheduled`). A recompute in the last minute stands: at launch the sign-in
                     // trigger has just run one, and a system sheet, Control Center or the permission prompt make the
                     // app inactive and active again (data changes reschedule on their own; only time passing is left).
-                    app.gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: app.timeZone))
+                    app.gtgDayActivity.reconcile(today: DayKey.string(.now, timeZone: app.timeZone))
                     await app.notifications.rescheduleAll(reason: "activation", requestPermissionIfNeeded: true,
                                                           startsGTGActivity: true,
                                                           skipIfRanWithin: NotificationCoordinator.activationWindow)

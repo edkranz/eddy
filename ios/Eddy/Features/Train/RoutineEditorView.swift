@@ -58,7 +58,7 @@ struct RoutineEditorView: View {
                     entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
                 }
                 EddyListSection {
-                    Button("Add exercise", systemImage: "plus") { picking = true }
+                    EddyAddButton("Add exercise") { picking = true }
                         .accessibilityIdentifier("routineAddExercise")
                 }
                 if let error { EddyListSection { EddyWarning(error, style: .caption) } }
@@ -73,13 +73,12 @@ struct RoutineEditorView: View {
                 EddyConfirmItem(identifier: "routineSave",
                                 isEnabled: !draft.name.trimmingCharacters(in: .whitespaces).isEmpty) { save() }
             }
-            .sheet(isPresented: $picking) {
+            .eddySheet(isPresented: $picking) {
                 ExercisePickerView { exercise in
                     draft.addExercise(exercise.id, tracking: exercise.tracking, restS: nil)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $supersetTarget) { target in
+            .eddySheet(item: $supersetTarget) { target in
                 if let index = draft.entries.firstIndex(where: { $0.id == target.id }) {
                     let block = draft.entries[index].block
                     SupersetPickerSheet(
@@ -106,7 +105,7 @@ struct RoutineEditorView: View {
                 ExerciseCardHeader(name: exercise?.name ?? entry.item.exerciseId,
                                    thumbnail: exercise?.thumbnail)
                 Spacer(minLength: 8)
-                Menu {
+                EddyMoreMenu("Exercise options") {
                     Picker("Block", selection: $draft.entries[index].block) {
                         ForEach(TemplateBlock.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
@@ -122,7 +121,7 @@ struct RoutineEditorView: View {
                     if index > 0 { Button("Move up") { draft.moveEntries(from: [index], to: index - 1) } }
                     if index + 1 < draft.entries.count { Button("Move down") { draft.moveEntries(from: [index], to: index + 2) } }
                     Button("Remove exercise", role: .destructive) { draft.removeEntry(at: index) }.eddyMenuTint()
-                } label: { Image(systemName: "ellipsis").font(.eddy(.headline)).frame(width: EddyLayout.minTap, height: EddyLayout.minTap) }
+                }
                 .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }
             .listRowBackground(SupersetRowBackground(label: label))
@@ -135,7 +134,7 @@ struct RoutineEditorView: View {
                     .listRowBackground(SupersetRowBackground(label: label))
             }
             Group {
-                Button("Add set", systemImage: "plus") { draft.addSet(to: index) }.font(.eddy(.body))
+                EddyAddButton("Add set") { draft.addSet(to: index) }
                 // Without a rest of its own the exercise shows the default it follows; a step gives it its own.
                 let ownRest = draft.entries[index].item.restS
                 let rest = RestDefaults.resolve(item: ownRest, routine: draft.restS, settings: app.defaultRestS)

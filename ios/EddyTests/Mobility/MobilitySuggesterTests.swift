@@ -33,11 +33,4 @@ import Testing
     @Test func deficitNoTemplateCoversGivesNoCard() {
         #expect(MobilitySuggester.suggest(stretchMinutes: ["neck": 0], templates: templates) == nil)
     }
-
-    @Test func dayKeyUsesTheLocalCalendarDay() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Australia/Sydney")!
-        let lateUTC = ISO8601DateFormatter().date(from: "2026-09-30T20:00:00Z")!
-        #expect(MobilitySuggester.dayKey(lateUTC, calendar: calendar) == "2026-10-01")
-    }
 }

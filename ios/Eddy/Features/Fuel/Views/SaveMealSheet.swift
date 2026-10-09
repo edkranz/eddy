@@ -23,10 +23,8 @@ struct SaveMealSheet: View {
                 EddyListSection("Items") {
                     ForEach(logs) { log in
                         Toggle(isOn: binding(for: log.id)) {
-                            VStack(alignment: .leading) {
-                                Text(log.displayTitle)
-                                Text("\(DecimalInput.format(log.proteinG)) g protein").font(.eddy(.caption)).foregroundStyle(.ink2)
-                            }
+                            EddyRow(log.displayTitle, subtitle: "\(NumberText.short(log.proteinG, maxFractionDigits: 1)) g protein",
+                                    prominence: .secondary)
                         }
                     }
                 }

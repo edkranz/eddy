@@ -26,7 +26,7 @@ final class APIKeysViewModel {
             keys = try await service.list()
             errorMessage = nil
         } catch {
-            errorMessage = "Couldn't load API keys. \(Self.describe(error))"
+            errorMessage = "Couldn't load API keys. \(APIError.message(for: error))"
         }
     }
 
@@ -40,7 +40,7 @@ final class APIKeysViewModel {
             newKey = try await service.create(name: trimmed)
             await load()
         } catch {
-            errorMessage = "Couldn't create the key. \(Self.describe(error))"
+            errorMessage = "Couldn't create the key. \(APIError.message(for: error))"
         }
     }
 
@@ -49,21 +49,11 @@ final class APIKeysViewModel {
             try await service.revoke(id: key.id)
             await load()
         } catch {
-            errorMessage = "Couldn't revoke \(key.name). \(Self.describe(error))"
+            errorMessage = "Couldn't revoke \(key.name). \(APIError.message(for: error))"
         }
     }
 
     func dismissNewKey() {
         newKey = nil
-    }
-
-    /// The server's own message when there is one; APIError's default description says nothing useful.
-    static func describe(_ error: Error) -> String {
-        switch error as? APIError {
-        case .server(_, _, let message): message
-        case .transport: "Check your connection and try again."
-        case .unauthorized: "Sign in again."
-        default: error.localizedDescription
-        }
     }
 }

@@ -15,54 +15,43 @@ struct WorkoutDetailView: View {
         List {
             if let detail {
                 EddyListSection {
-                    LabeledContent("Started", value: detail.startedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Started", value: detail.startedAt.eddyDateTime(in: app.timeZone))
                     if let ended = detail.endedAt {
-                        LabeledContent("Duration", value: Duration.seconds(ended.timeIntervalSince(detail.startedAt))
-                            .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                        LabeledContent("Duration", value: TimeText.duration(ended.timeIntervalSince(detail.startedAt)))
                     }
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }
                 ForEach(detail.blocks) { block in
-                    EddyListSection {
+                    EddyListSection(block.exerciseName) {
                         ForEach(block.lines) { line in
                             Text(line.text).font(.eddy(.body))
                         }
                         if let notes = block.notes, !notes.isEmpty {
                             Text(notes).font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
-                        NavigationLink {
-                            ExerciseProgressView(exerciseId: block.exerciseId)
-                        } label: {
-                            Label("View progress", systemImage: "chart.line.uptrend.xyaxis")
-                        }
-                    } header: {
-                        EddyListHeader(block.exerciseName)
+                        NavigationLink("View progress") { ExerciseProgressView(exerciseId: block.exerciseId) }
                     }
                 }
-            } else if loaded {
-                EddyEmptyState(title: "Workout not found", systemImage: "questionmark.circle")
-                    .listRowBackground(Color.clear)
             }
         }
         .eddyList()
+        .overlay {
+            if detail == nil && loaded {
+                EddyEmptyState(title: "Workout not found", systemImage: "questionmark.circle")
+            }
+        }
         .navigationTitle(detail?.name ?? "Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
-                        Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
-                    } label: {
-                        EddyBarKey { Image(systemName: "ellipsis") }
-                    }
-                    .accessibilityLabel("More")
+                EddyBarMenu {
+                    Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
+                    Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete workout", systemImage: "trash") }.eddyMenuTint()
                 }
-                .eddyBarKeys()
             }
         }
-        .sheet(isPresented: $editing, onDismiss: reload) {
-            WorkoutEditView(workoutId: workoutId) { app.requestSync() }.presentationBackground(.paper)
+        .eddySheet(isPresented: $editing, onDismiss: reload) {
+            WorkoutEditView(workoutId: workoutId) { app.requestSync() }
         }
         .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete workout", role: .destructive) { deleteWorkout() }

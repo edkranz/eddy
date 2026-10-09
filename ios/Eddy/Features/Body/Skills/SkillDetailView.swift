@@ -51,25 +51,18 @@ struct SkillDetailView: View {
         .eddyList()
         .navigationTitle(skill?.name ?? "Skill")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button("Pause goal", systemImage: "pause.circle") { pause() }
-                } label: {
-                    EddyBarKey { Image(systemName: "ellipsis") }
-                }
-                .accessibilityLabel("More")
+            EddyBarMenu {
+                Button("Pause goal", systemImage: "pause.circle") { pause() }
             }
-            .eddyBarKeys()
         }
-        .sheet(isPresented: $showingLog) {
+        .eddySheet(isPresented: $showingLog) {
             if let skill {
                 LogMeasurementSheet(skill: skill, steps: steps, currentStep: currentStep)
-                    .presentationBackground(.paper)
             }
         }
         .confirmationDialog(
             "Change current step?",
-            isPresented: Binding(get: { pendingStep != nil }, set: { if !$0 { pendingStep = nil } }),
+            isPresented: $pendingStep.isPresent,
             titleVisibility: .visible,
             presenting: pendingStep
         ) { step in
@@ -81,11 +74,7 @@ struct SkillDetailView: View {
         } message: {
             Text("Advanced in the last 14 days. Hold each step about two weeks so tendons catch up.")
         }
-        .alert("Couldn’t save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(saveError ?? "")
-        }
+        .eddyErrorAlert("Couldn’t save", message: $saveError)
         .task { await store.refresh(route.skillId) }
     }
 
@@ -102,11 +91,11 @@ struct SkillDetailView: View {
                         Text("Best recent: \(best.summary)").font(.eddy(.caption))
                     }
                     HStack(spacing: 6) {
-                        if progress?.readyToAdvance == true { SkillChip(text: "Ready to advance") }
-                        if progress?.stalled == true { SkillChip(text: "Stalled 3+ weeks", outlined: true) }
+                        if progress?.readyToAdvance == true { EddyStatusTag(text: "Ready to advance") }
+                        if progress?.stalled == true { EddyStatusTag(text: "Stalled 3+ weeks", outlined: true) }
                     }
                     if let asOf = progress.flatMap({ ISO8601.date(from: $0.asOf) }) {
-                        Text("as of \(asOf.formatted(date: .abbreviated, time: .shortened))")
+                        Text("as of \(asOf.eddyDateTime(in: app.timeZone))")
                             .font(.eddy(.caption)).foregroundStyle(.ink2)
                     }
                 }

@@ -75,12 +75,12 @@ enum PreviousPerformance {
             else { load = "BW" }
             return "\(side)\(load) × \(s.reps.map(String.init) ?? "–")\(rir)"
         case .hold, .holdPerSide:
-            return "\(side)\(s.holdS.map(UnitFormatter.duration) ?? "–")\(rir)"
+            return "\(side)\(s.holdS.map(TimeText.short) ?? "–")\(rir)"
         case .duration:
-            return s.durationS.map(UnitFormatter.duration) ?? "–"
+            return s.durationS.map(TimeText.short) ?? "–"
         case .distanceDuration:
             let d = s.distanceM.map(formatter.distance(meters:)) ?? "–"
-            return "\(d) · \(s.durationS.map(UnitFormatter.duration) ?? "–")"
+            return "\(d) · \(s.durationS.map(TimeText.short) ?? "–")"
         }
     }
 }

@@ -22,8 +22,11 @@ import Testing
     }
 
     @Test func formattersSurviveAbsurdDurations() {
-        #expect(UnitFormatter.duration(.infinity) == "0s")
-        #expect(UnitFormatter.duration(1e30) == "0s")
-        #expect(UnitFormatter.duration(90) == "1:30")
+        #expect(TimeText.short(.infinity) == "0 s")
+        #expect(TimeText.short(1e30) == "0 s")
+        #expect(TimeText.short(90) == "1:30")
+        #expect(TimeText.duration(.nan) == "0 s")
+        #expect(TimeText.clock(-.infinity) == "0:00")
+        #expect(NumberText.short(.nan) == "0")
     }
 }

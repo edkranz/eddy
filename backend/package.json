@@ -11,7 +11,7 @@
     "db:migrate:local": "wrangler d1 migrations apply eddy --local",
     "db:seed:local": "wrangler d1 execute eddy --local --file seed/reference.sql",
     "deploy": "bash scripts/deploy.sh",
-    "sync-tables:export": "node scripts/export-sync-tables.mjs",
+    "sync-tables:export": "tsx scripts/export-sync-tables.mjs",
     "agent-setup:export": "node scripts/export-agent-setup.mjs",
     "bootstrap-owner": "tsx scripts/bootstrap-owner.ts"
   },

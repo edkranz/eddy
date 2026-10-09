@@ -29,11 +29,7 @@ struct ExerciseDetailView: View {
             if let progress, !progress.result.bestSets.isEmpty {
                 ExerciseProgressChartSection(state: progress)
                 EddyListSection {
-                    NavigationLink {
-                        ExerciseProgressView(exerciseId: exercise.id)
-                    } label: {
-                        Label("Records", systemImage: "trophy")
-                    }
+                    NavigationLink("Records") { ExerciseProgressView(exerciseId: exercise.id) }
                 }
             }
             EddyListSection {
@@ -41,7 +37,7 @@ struct ExerciseDetailView: View {
                 LabeledContent("Equipment", value: EquipmentCatalog.describe(exercise.equipment))
                 LabeledContent("Tracking", value: exercise.tracking.title)
                 if let level = exercise.level { LabeledContent("Level", value: level.capitalized) }
-                if let bw = exercise.bwFactor { LabeledContent("Bodyweight factor", value: UnitFormatter.trim(bw, maxFractionDigits: 2)) }
+                if let bw = exercise.bwFactor { LabeledContent("Bodyweight factor", value: NumberText.short(bw, maxFractionDigits: 2)) }
             }
             EddyListSection("Muscles") {
                 ForEach(exercise.muscles, id: \.muscleId) { m in
@@ -64,12 +60,11 @@ struct ExerciseDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if exercise.isCustom {
-                ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.eddyBarKey() }
-                    .eddyBarKeys()
+                EddyBarItem("Edit") { editing = true }
             }
         }
-        .sheet(isPresented: $editing) {
-            ExerciseEditorView(exercise: exercise, initialName: "") { _ in }.presentationBackground(.paper)
+        .eddySheet(isPresented: $editing) {
+            ExerciseEditorView(exercise: exercise, initialName: "") { _ in }
         }
         .task(id: exercise.id) {
             progress = try? ExerciseProgressLoader.load(exerciseId: exercise.id, store: HistoryStore(context: context))

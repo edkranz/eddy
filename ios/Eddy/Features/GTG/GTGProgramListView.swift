@@ -50,7 +50,7 @@ struct GTGProgramListView: View {
                     }
                 } header: {
                     if let next {
-                        EddyListHeader("Next prompt \(next.formatted(date: .omitted, time: .shortened))")
+                        EddyListHeader("Next prompt \(next.eddyTime(in: timeZone))")
                             .accessibilityIdentifier("gtgNextPrompt")
                     }
                 }
@@ -63,51 +63,19 @@ struct GTGProgramListView: View {
                                message: "Tap + for easy sets through the day.")
             }
         }
-        .sheet(item: $editing) { program in
-            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
+        .eddySheet(item: $editing) { program in
+            NavigationStack { GTGProgramEditorView(program: program) }
         }
-        .sheet(item: $testingMax) { program in
+        .eddySheet(item: $testingMax) { program in
             NavigationStack { GTGMaxTestSheet(program: program, exerciseName: GTGExerciseNames.name(for: program.exerciseId, in: context)) }
-                .presentationBackground(.paper)
         }
     }
 
     private func row(_ program: GTGProgram, name: String, sets: [GTGSetSnapshot]) -> some View {
-        let snapshot = program.snapshot(exerciseName: name)
-        let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
-        return HStack(spacing: 12) {
-            NavigationLink {
-                GTGProgramDetailView(program: program)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).font(.eddy(.headline))
-                    Group {
-                        // One line when it fits; on narrow phones the days drop to their own line.
-                        ViewThatFits(in: .horizontal) {
-                            Text(GTGProgramSummary.schedule(snapshot)).lineLimit(1)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(GTGProgramSummary.repsAndWindow(snapshot))
-                                Text(GTGProgramSummary.days(snapshot.weekdays))
-                            }
-                        }
-                        Text(GTGProgramSummary.today(today))
-                    }
-                    .font(.eddy(.caption))
-                    .foregroundStyle(.ink2)
-                }
-            }
-            .accessibilityIdentifier("gtg-program-\(name)")
-            Toggle("Active", isOn: Binding(get: { program.active }, set: { setActive(program, $0) }))
-                .labelsHidden()
-                .accessibilityIdentifier("gtg-active-\(name)")
+        GTGProgramRow(program: program, name: name,
+                      today: GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)) {
+            GTGProgramDetailView(program: program)
         }
-    }
-
-    private func setActive(_ program: GTGProgram, _ active: Bool) {
-        program.active = active
-        program.touch()
-        try? context.save()
-        Task { await model.syncAfterGTGLog() }
     }
 
     private func delete(_ program: GTGProgram) {

@@ -25,7 +25,7 @@ struct MeasureUnitsTests {
         #expect(MeasureUnits.format(100, .mass, imperial: true) == "220.5 lb")
         #expect(MeasureUnits.format(82.5, .length, imperial: true) == "32.5 in")
         #expect(MeasureUnits.format(18.25, .percent, imperial: false) == "18.3%")
-        #expect(MeasureUnits.number(-0.04) == "0")
+        #expect(NumberText.short(-0.04, maxFractionDigits: 1) == "0")
     }
 
     @Test func rejectsImplausibleValues() {

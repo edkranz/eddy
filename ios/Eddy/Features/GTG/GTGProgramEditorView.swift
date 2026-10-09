@@ -28,9 +28,9 @@ struct GTGProgramEditorView: View {
                 }
                 Stepper("Reps per set: \(draft.repsPerSet)", value: $draft.repsPerSet, in: 1...100)
             }
-            EddyListSection {
-                DatePicker("Start", selection: timeBinding(\.windowStartMinutes), displayedComponents: .hourAndMinute)
-                DatePicker("End", selection: timeBinding(\.windowEndMinutes), displayedComponents: .hourAndMinute)
+            EddyListSection("Window") {
+                DatePicker("Start", selection: $draft.windowStartMinutes.timeOfDay, displayedComponents: .hourAndMinute)
+                DatePicker("End", selection: $draft.windowEndMinutes.timeOfDay, displayedComponents: .hourAndMinute)
                 Stepper("Every \(draft.intervalMin) min", value: $draft.intervalMin, in: 15...480, step: 15)
                 HStack(spacing: 4) {
                     ForEach(Self.dayLabels, id: \.iso) { day in
@@ -41,20 +41,15 @@ struct GTGProgramEditorView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-            } header: {
-                EddyListHeader("Window")
             } footer: {
                 Text("\(draft.promptsPerDay) prompts a day.")
             }
-            EddyListSection {
+            EddyListSection("Schedule") {
                 Picker("Schedule", selection: $draft.scheduleMode) {
                     ForEach(GTGScheduleMode.allCases, id: \.self) { mode in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(GTGProgramSummary.modeTitle(mode))
-                            Text(GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay))
-                                .font(.eddy(.caption))
-                                .foregroundStyle(.ink2)
-                        }
+                        EddyRow(GTGProgramSummary.modeTitle(mode),
+                                subtitle: GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay),
+                                prominence: .secondary)
                         .tag(mode)
                         .accessibilityIdentifier("gtgSchedule-\(mode.rawValue)")
                     }
@@ -66,8 +61,6 @@ struct GTGProgramEditorView: View {
                             in: draft.minSpacingBounds, step: 5)
                         .accessibilityIdentifier("gtgMinSpacing")
                 }
-            } header: {
-                EddyListHeader("Schedule")
             } footer: {
                 Text(draft.scheduleExplainer)
             }
@@ -92,19 +85,6 @@ struct GTGProgramEditorView: View {
             EddyCancelItem { dismiss() }
             EddyConfirmItem(isEnabled: draft.validationMessage == nil, action: save)
         }
-    }
-
-    private func timeBinding(_ keyPath: WritableKeyPath<GTGProgramDraft, Int>) -> Binding<Date> {
-        Binding(
-            get: {
-                let minutes = draft[keyPath: keyPath]
-                return Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                draft[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            }
-        )
     }
 
     private func save() {

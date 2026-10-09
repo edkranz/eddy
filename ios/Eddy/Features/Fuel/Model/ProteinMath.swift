@@ -42,20 +42,10 @@ enum ProteinMath {
         return calendar
     }
 
-    static func dayKey(_ date: Date, _ timeZone: TimeZone) -> String {
-        dayKey(date, calendar: calendar(timeZone))
-    }
-
-    /// With a calendar built once for a whole list (a `Calendar` per entry was most of a Today redraw's protein cost).
-    static func dayKey(_ date: Date, calendar: Calendar) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
     private static func totals(_ entries: [ProteinEntry], _ timeZone: TimeZone) -> [String: Double] {
         let calendar = calendar(timeZone)
         var totals: [String: Double] = [:]
-        for entry in entries { totals[dayKey(entry.at, calendar: calendar), default: 0] += entry.proteinG }
+        for entry in entries { totals[DayKey.string(entry.at, calendar: calendar), default: 0] += entry.proteinG }
         return totals
     }
 
@@ -64,10 +54,10 @@ enum ProteinMath {
         let totals = totals(entries, timeZone)
         let cal = calendar(timeZone)
         let startOfToday = cal.startOfDay(for: now)
-        let prior = (1...7).compactMap { cal.date(byAdding: .day, value: -$0, to: startOfToday) }.map { dayKey($0, calendar: cal) }
+        let prior = (1...7).compactMap { cal.date(byAdding: .day, value: -$0, to: startOfToday) }.map { DayKey.string($0, calendar: cal) }
         let logged = prior.compactMap { totals[$0] }
         let avg = logged.isEmpty ? 0 : logged.reduce(0, +) / Double(logged.count)
-        return ProteinSummaryValue(todayG: round1(totals[dayKey(now, calendar: cal)] ?? 0),
+        return ProteinSummaryValue(todayG: round1(totals[DayKey.string(now, calendar: cal)] ?? 0),
                                    targetG: target(gPerKg: gPerKg, bodyweightKg: bodyweightKg),
                                    avg7dG: round1(avg))
     }
@@ -79,7 +69,7 @@ enum ProteinMath {
         let startOfToday = cal.startOfDay(for: now)
         return (0..<n).reversed().compactMap { offset -> DailyProtein? in
             guard let date = cal.date(byAdding: .day, value: -offset, to: startOfToday) else { return nil }
-            let key = dayKey(date, calendar: cal)
+            let key = DayKey.string(date, calendar: cal)
             return DailyProtein(day: key, date: date, totalG: round1(totals[key] ?? 0))
         }
     }

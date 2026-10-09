@@ -48,26 +48,20 @@ struct ProgressPhotosView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            EddyBarItem {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
                     Label("Add photo", systemImage: "plus")
                 }
-                .eddyBarKey()
             }
-            .eddyBarKeys()
-            ToolbarItem(placement: .bottomBar) {
-                Button("Compare (\(selection.count)/2)") { comparing = true }
-                    .eddyBarKey(.primary)
-                    .disabled(selection.count != 2)
-            }
-            .eddyBarKeys()
+            EddyBarItem("Compare (\(selection.count)/2)", placement: .bottomBar, kind: .primary,
+                        isEnabled: selection.count == 2) { comparing = true }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await loadPicked(item) }
         }
-        .sheet(item: $pending) { item in
-            NewPhotoSheet(data: item.data) { pose, at in save(item.data, pose: pose, at: at) }.presentationBackground(.paper)
+        .eddySheet(item: $pending) { item in
+            NewPhotoSheet(data: item.data) { pose, at in save(item.data, pose: pose, at: at) }
         }
         .navigationDestination(isPresented: $comparing) {
             let chosen = photos.filter { selection.contains($0.id) }
@@ -76,11 +70,7 @@ struct ProgressPhotosView: View {
                 PhotoCompareView(older: pair.older, newer: pair.newer, api: api)
             }
         }
-        .alert("Photo problem", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .eddyErrorAlert("Photo problem", message: $errorMessage)
         .task { await upload() }
     }
 

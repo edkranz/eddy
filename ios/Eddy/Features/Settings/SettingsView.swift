@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showTrainingStatusInfo = false
     @State private var appleLink: AppleLinkModel?
     @State private var strava: StravaSettingsModel?
+    @State private var account: AccountDataModel?
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
@@ -52,7 +53,7 @@ struct SettingsView: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel("About training status")
                     .accessibilityIdentifier("trainingStatusInfo")
-                    .popover(isPresented: $showTrainingStatusInfo) {
+                    .eddyPopover(isPresented: $showTrainingStatusInfo) {
                         Text(TrainingStatusInfo.text)
                             .font(.eddy(.body))
                             .fixedSize(horizontal: false, vertical: true)
@@ -82,7 +83,7 @@ struct SettingsView: View {
             }
             EddyListSection("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
-                    LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
+                    LabeledContent("Default rest", value: TimeText.short(Double(s.defaultRestS)))
                 }
                 Toggle("Log effort (RIR)", isOn: Binding(get: { s.tracksRIR }, set: { on in
                     try? store.setTracksRIR(on)
@@ -107,7 +108,7 @@ struct SettingsView: View {
                 .accessibilityIdentifier("notificationSettings")
             }
             appearanceSection
-            EddyListSection {
+            EddyListSection("Sounds and haptics") {
                 Toggle("Sounds", isOn: Binding(get: { soundsOn }, set: { on in
                     soundsOn = on
                     SoundEffects.shared.isEnabled = on
@@ -117,8 +118,6 @@ struct SettingsView: View {
                 .accessibilityIdentifier("soundsToggle")
                 Toggle("Haptics", isOn: $hapticsOn)
                     .accessibilityIdentifier("hapticsToggle")
-            } header: {
-                EddyListHeader("Sounds and haptics")
             } footer: {
                 Text("On this iPhone only.")
             }
@@ -126,7 +125,7 @@ struct SettingsView: View {
                 try? store.setProteinGPerKg(value)
                 app.requestSync()
             }
-            EddyListSection {
+            EddyListSection("Data") {
                 NavigationLink("Import from Hevy") { HevyImportView() }
                 // Status sits outside the button so it keeps the secondary colour instead of the tint.
                 LabeledContent {
@@ -151,34 +150,28 @@ struct SettingsView: View {
                     LabeledContent("Rejected by server", value: "\(rejectedChanges)")
                         .accessibilityIdentifier("rejectedChanges")
                 }
-            } header: {
-                EddyListHeader("Data")
             } footer: {
                 if rejectedChanges > 0 {
                     Text("Refused changes stay on this iPhone. Edit one to retry.")
                 }
             }
             EddyListSection("Agent") {
-                NavigationLink {
-                    AgentSetupView(model: .live(app: app))
-                } label: {
-                    Label("Connect an agent", systemImage: "link")
-                }
-                .accessibilityIdentifier("connectAgent")
-                NavigationLink {
+                // Titles only, as every other Settings row (no icons in settings-style rows).
+                NavigationLink("Connect an agent") { AgentSetupView(model: .live(app: app)) }
+                    .accessibilityIdentifier("connectAgent")
+                NavigationLink("API keys") {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
-                } label: {
-                    Label("API keys", systemImage: "key")
                 }
                 .accessibilityIdentifier("apiKeys")
-                NavigationLink { CoachNotesView(store: store, settings: s) } label: {
-                    Label("Coach notes", systemImage: "note.text")
-                }
-                .accessibilityIdentifier("coachNotes")
+                NavigationLink("Coach notes") { CoachNotesView(store: store, settings: s) }
+                    .accessibilityIdentifier("coachNotes")
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
             EddyListSection("About") {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
+            }
+            if let account {
+                AccountSection(model: account)
             }
             EddyListSection {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
@@ -186,6 +179,7 @@ struct SettingsView: View {
             }
         }
         .eddyForm()
+        .accountDataPresentations(account, onDeleted: { dismiss() })
         .navigationTitle("Settings")
         .toolbar {
             EddyConfirmItem("Done") { dismiss() }
@@ -196,6 +190,15 @@ struct SettingsView: View {
             let model = StravaSettingsModel(api: app.isUITesting ? UITestStravaService() : app.api)
             strava = model
             await model.load()
+        }
+        .task {
+            guard account == nil else { return }
+            let app = app
+            account = AccountDataModel(
+                api: app.isUITesting ? UITestAccountService() : app.api,
+                syncFirst: { await app.refresh(afterLocalChange: true) },
+                syncAfterImport: { await app.syncNow() },
+                host: app)
         }
         .task {
             guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }
@@ -219,29 +222,11 @@ struct SettingsView: View {
     private var appearanceSection: some View {
         EddyListSection("Appearance") {
             ForEach(EddyAppearance.allCases) { choice in
-                Button {
+                EddySelectRow(choice.title,
+                              subtitle: choice.detail + (choice == EddyAppearance.defaultValue ? " · default" : ""),
+                              isSelected: choice == appearance) {
                     appearance = choice
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(choice.title).eddyText(.body, weight: .semibold)
-                            Text(choice.detail + (choice == EddyAppearance.defaultValue ? " · default" : ""))
-                                .eddyText(.caption)
-                                .foregroundStyle(.ink2)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "checkmark")
-                            .font(.eddy(.body, weight: .bold))
-                            .opacity(choice == appearance ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(.ink)
-                    .frame(minHeight: EddyLayout.minTap)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(choice == appearance ? [.isSelected, .isButton] : .isButton)
                 .accessibilityIdentifier("appearance-\(choice.rawValue)")
             }
         } footer: {
@@ -276,7 +261,7 @@ struct AppleLinkSection: View {
 
     var body: some View {
         if model.showsLinkRow || model.successMessage != nil {
-            EddyListSection {
+            EddyListSection("Link Sign in with Apple") {
                 if model.showsLinkRow {
                     SignInWithAppleButton(.continue) { request in
                         request.requestedScopes = []
@@ -295,8 +280,6 @@ struct AppleLinkSection: View {
                 if let error = model.errorMessage {
                     EddyWarning(error, style: .caption)
                 }
-            } header: {
-                EddyListHeader("Link Sign in with Apple")
             } footer: {
                 if model.showsLinkRow {
                     Text("Sign in without your access key.")
@@ -317,11 +300,9 @@ struct TimeZonePicker: View {
             if !ids.isEmpty {
                 EddyListSection {
                     ForEach(ids, id: \.self) { id in
-                        Button {
+                        EddySelectRow(id, isSelected: id == selection) {
                             selection = id
                             dismiss()
-                        } label: {
-                            HStack { Text(id).foregroundStyle(.ink); Spacer(); if id == selection { Image(systemName: "checkmark") } }
                         }
                     }
                 }
@@ -355,7 +336,7 @@ struct PlatesView: View {
                     WeightField(label: formatter.weightUnit, kg: $barKg, formatter: formatter)
                 }
             }
-            EddyListSection {
+            EddyListSection("Plates per side") {
                 ForEach(plates.indices, id: \.self) { i in
                     HStack {
                         WeightField(label: formatter.weightUnit, kg: Binding(get: { plates[i].kg }, set: { plates[i].kg = $0 ?? 0 }),
@@ -365,9 +346,7 @@ struct PlatesView: View {
                     }
                 }
                 .onDelete { plates.remove(atOffsets: $0) }
-                Button("Add plate", systemImage: "plus") { plates.append(PlateSpec(kg: 0, count: 2)) }
-            } header: {
-                EddyListHeader("Plates per side")
+                EddyAddButton("Add plate") { plates.append(PlateSpec(kg: 0, count: 2)) }
             }
         }
         .eddyForm()
@@ -394,7 +373,7 @@ struct BandsView: View {
 
     var body: some View {
         List {
-            EddyListSection {
+            EddyListSection("Assistance per band") {
                 ForEach(bands.indices, id: \.self) { i in
                     HStack {
                         TextField("Colour", text: $bands[i].color)
@@ -404,9 +383,7 @@ struct BandsView: View {
                     }
                 }
                 .onDelete { bands.remove(atOffsets: $0) }
-                Button("Add band", systemImage: "plus") { bands.append(BandSpec(color: "", kg: 0)) }
-            } header: {
-                EddyListHeader("Assistance per band")
+                EddyAddButton("Add band") { bands.append(BandSpec(color: "", kg: 0)) }
             }
         }
         .eddyForm()
@@ -430,31 +407,26 @@ struct EquipmentProfilesView: View {
                         Button {
                             editing = p
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.eddy(.headline)).foregroundStyle(.ink)
-                                Text(EquipmentCatalog.describe(p.equipment)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                            }
-                            .padding(.vertical, EddyLayout.rowPad)
+                            EddyRow(p.name, subtitle: EquipmentCatalog.describe(p.equipment), subtitleLines: 2)
                         }
                     }
                     .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
                 }
             }
-            if profiles.isEmpty {
-                EddyButton("Add Gym, Home and Nothing", fullWidth: false) { try? store.addDefaultProfilesIfNone() }
-                    .listRowBackground(Color.clear)
-            }
         }
         .eddyList()
+        .overlay {
+            if profiles.isEmpty {
+                EddyEmptyState(title: "No equipment profiles", message: "Plans can differ by where you train.",
+                               action: .init("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() })
+            }
+        }
         .navigationTitle("Equipment profiles")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { creating = true } label: { Image(systemName: "plus") }.eddyBarKey().accessibilityLabel("New profile")
-            }
-            .eddyBarKeys()
+            EddyBarItem("New profile", systemImage: "plus") { creating = true }
         }
-        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
-        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
+        .eddySheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
+        .eddySheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
     }
 }
 
@@ -512,18 +484,23 @@ struct EquipmentProfileEditor: View {
     }
 }
 
-/// A top-bar key that opens Settings, on every tab's root: Today draws it in its header (with a 44 pt hit area, its
-/// navigation bar is hidden), the other tabs through `settingsToolbar()`.
-struct SettingsToolbarButton: View {
+/// A tab root's Settings key and the Settings sheet it opens. The sheet hangs off the screen, not the key: inside the
+/// bar item every button inherits the key's style, and Settings' own buttons would have drawn as bar keys.
+private struct SettingsToolbar: ViewModifier {
     @State private var showing = false
-    var body: some View {
-        Button { showing = true } label: {
-            Image(systemName: "gearshape")
-        }
-            .eddyBarKey()
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("openSettings")
-        .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                EddyBarItem(placement: .primaryAction) {
+                    Button { showing = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("openSettings")
+                }
+            }
+            .eddySheet(isPresented: $showing) { SettingsView() }
     }
 }
 
@@ -532,9 +509,6 @@ extension View {
     /// puts it after every `.topBarTrailing` key, the screen's own and its segments' (a separate `.topBarTrailing`
     /// toolbar would sit left of the keys of views nested inside it).
     func settingsToolbar() -> some View {
-        toolbar {
-            ToolbarItem(placement: .primaryAction) { SettingsToolbarButton() }
-                .eddyBarKeys()
-        }
+        modifier(SettingsToolbar())
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct ExerciseProgressView: View {
     let exerciseId: String
     @Environment(\.modelContext) private var context
+    @Environment(AppModel.self) private var app
     @State private var state: ExerciseProgressState?
     @State private var loaded = false
 
@@ -12,12 +13,14 @@ struct ExerciseProgressView: View {
             if let state {
                 ExerciseProgressChartSection(state: state)
                 recordsSection(state)
-            } else if loaded {
-                EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
-                    .listRowBackground(Color.clear)
             }
         }
         .eddyList()
+        .overlay {
+            if state == nil && loaded {
+                EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
+            }
+        }
         .navigationTitle(state?.exerciseName ?? "Progress")
         .task {
             state = try? ExerciseProgressLoader.load(exerciseId: exerciseId, store: HistoryStore(context: context))
@@ -28,14 +31,14 @@ struct ExerciseProgressView: View {
     private func recordsSection(_ state: ExerciseProgressState) -> some View {
         EddyListSection("Personal records") {
             if state.result.prs.isEmpty {
-                Text("No records yet.").foregroundStyle(.ink2)
+                EddyEmptyRow("No records yet")
             }
             ForEach(state.result.prs) { record in
                 LabeledContent {
                     Text(PRFormatter.value(record, imperial: state.imperial)).monospacedDigit()
                 } label: {
                     Text(PRFormatter.title(record, trackingType: state.trackingType, imperial: state.imperial))
-                    Text(record.at.formatted(date: .abbreviated, time: .omitted))
+                    Text(record.at.eddyDate(in: app.timeZone))
                 }
             }
         }

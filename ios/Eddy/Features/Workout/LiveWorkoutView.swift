@@ -77,10 +77,8 @@ struct LiveWorkoutView: View {
                                         continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                     }
                     Section {
-                        Button { addingExercise = true } label: { Text("+ Add exercise") }
-                            .buttonStyle(.eddyDashed)
+                        EddyAddButton("Add exercise") { addingExercise = true }
                             .padding(.top, EddyLayout.cardGap)
-                            .accessibilityLabel("Add exercise")
                             .accessibilityIdentifier("addExercise")
                         if exercises.count > 1 {
                             Button { reordering = true } label: { Text("Reorder exercises").eddyText(.label) }
@@ -157,44 +155,39 @@ struct LiveWorkoutView: View {
             } message: {
                 Text("Nothing from this workout is saved.")
             }
-            .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
+            .alert("Notes", isPresented: $notesTarget.isPresent) {
                 TextField("Notes", text: $notesText)
                 Button("Save") { if let t = notesTarget { try? session.setNotes(notesText, for: t) } }
                 Button("Cancel", role: .cancel) {}
             }
-            .sheet(isPresented: $addingExercise) {
+            .eddySheet(isPresented: $addingExercise) {
                 ExercisePickerView { e in
                     _ = try? session.addExercise(e.id)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $swapTarget) { wex in
+            .eddySheet(item: $swapTarget) { wex in
                 SwapExerciseView(exerciseId: wex.exerciseId, profileId: session.workout.equipmentProfileId) { newId in
                     try? session.swapExercise(wex, to: newId)
                 }
-                .presentationBackground(.paper)
             }
-            .sheet(item: $plateTarget) { target in
+            .eddySheet(item: $plateTarget) { target in
                 PlateCalculatorView(initialKg: target.kg, settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium, .large])
-                    .presentationBackground(.paper)
             }
-            .sheet(item: $warmupTarget) { wex in
+            .eddySheet(item: $warmupTarget) { wex in
                 WarmupSheet(session: session, wex: wex, previous: previous[wex.exerciseId] ?? [],
                             settings: app.settings, formatter: app.formatter)
                     .presentationDetents([.medium])
-                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $reordering) { ReorderExercisesView(session: session).presentationBackground(.paper) }
-            .sheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id).presentationBackground(.paper) }
-            .sheet(item: $supersetTarget) { wex in
+            .eddySheet(isPresented: $reordering) { ReorderExercisesView(session: session) }
+            .eddySheet(item: $pageTarget) { ExercisePageSheet(exerciseId: $0.id) }
+            .eddySheet(item: $supersetTarget) { wex in
                 SupersetPickerSheet(
                     candidates: session.exercises.filter { $0.id != wex.id }.map {
                         .init(id: $0.id, name: session.exercise(for: $0)?.name ?? $0.exerciseId, label: $0.superset)
                     },
                     selected: session.supersetMembers(of: wex)
                 ) { members in try? session.setSuperset(wex, members: members) }
-                .presentationBackground(.paper)
             }
         }
     }
@@ -245,7 +238,7 @@ struct LiveWorkoutView: View {
 
     /// The workout's own actions; Discard (behind its confirmation) lives here, away from ⌄ and [FINISH].
     private var workoutMenu: some View {
-        Menu {
+        EddyMoreMenu("Workout options") {
             Button("Add exercise", systemImage: "plus") { addingExercise = true }
             if session.exercises.count > 1 {
                 Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
@@ -255,14 +248,7 @@ struct LiveWorkoutView: View {
             Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
                 .eddyMenuTint()
                 .accessibilityIdentifier("discardWorkout")
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.eddy(.headline))
-                .foregroundStyle(.ink)
-                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel("Workout options")
         .accessibilityIdentifier("workoutMenu")
     }
 
@@ -392,13 +378,9 @@ struct LiveWorkoutView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            Button { _ = try? session.addSet(to: wex) } label: {
-                Text("+ Add set")
-            }
-            .buttonStyle(.eddyDashed)
+            EddyAddButton("Add set") { _ = try? session.addSet(to: wex) }
             .padding(.top, 4)
             .padding(.bottom, 8)
-            .accessibilityLabel("Add set")
             .accessibilityIdentifier("addSet-\(exIndex)")
             .listRowBackground(EddyCardPiece(position: .bottom, accent: wex.superset != nil))
             .listRowSeparator(.hidden, edges: .bottom)
@@ -418,7 +400,7 @@ struct LiveWorkoutView: View {
 
     private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
                               prev: [SetSnapshot]) -> some View {
-        Menu {
+        EddyMoreMenu("Exercise options") {
             Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
             Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
             if tracking == .weightReps {
@@ -442,14 +424,7 @@ struct LiveWorkoutView: View {
             }
             Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
                 .eddyMenuTint()
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.eddy(.headline))
-                .foregroundStyle(.ink)
-                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel("Exercise options")
         .accessibilityIdentifier("exerciseMenu-\(exIndex)")
     }
 
@@ -504,7 +479,7 @@ struct WorkoutStatsBar: View {
         HStack(spacing: 0) {
             stat("Time", leading: true) { Text(startedAt, style: .timer) }
             EddyRule(.dotted, axis: .vertical)
-            stat("Vol \(formatter.weightUnit)") { Text(UnitFormatter.trim(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
+            stat("Vol \(formatter.weightUnit)") { Text(NumberText.short(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
             EddyRule(.dotted, axis: .vertical)
             stat("Sets") { Text("\(completed)") }
             EddyRule(.dotted, axis: .vertical)
@@ -621,7 +596,7 @@ struct RestTimerBar: View {
                     .accessibilityLabel("Rest remaining")
                     .accessibilityValue(clock.countdown)
                     .accessibilityIdentifier("restRemaining")
-                Text("/ " + Self.clock(clock.total)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
+                Text("/ " + TimeText.paddedClock(clock.total, rounding: .up)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
                 Spacer(minLength: 0)
             }
             RestProgressLine(clock: clock)
@@ -662,12 +637,6 @@ struct RestTimerBar: View {
     private var skipButton: some View {
         EddyButton("Skip") { timer.skip() }
             .accessibilityIdentifier("skipRest")
-    }
-
-    /// "01:24": zero-padded minutes and seconds.
-    static func clock(_ seconds: TimeInterval) -> String {
-        let s = max(0, Int(seconds.rounded(.up)))
-        return String(format: "%02d:%02d", s / 60, s % 60)
     }
 
     /// The elapsed share of the rest, 0…1.

@@ -67,6 +67,15 @@ final class AppModel {
     @ObservationIgnored var nextBackgroundWorkKey = 0
     /// Where a notification tap asked to go; `RootView` consumes it.
     var pendingRoute: AppRoute?
+    /// Settings › Account › Delete account is running: no refresh (sync, photo upload) starts (`AppModel+Account`).
+    @ObservationIgnored var isDeletingAccount = false
+    /// A deletion whose answer never came is being checked with the server: RootView shows none of the account until
+    /// it is settled (`AppModel+Account`).
+    var isConfirmingAccountDeletion = false
+    /// The check in flight, so a launch's refreshes share one.
+    @ObservationIgnored var accountDeletionCheck: Task<Void, Never>?
+    /// GET /v1/me, the account check after an unconfirmed deletion (a test seam).
+    @ObservationIgnored var checkAccount: @Sendable () async throws -> Void = {}
 
     /// The in-progress workout, shown full screen while non-nil and not minimised.
     var activeSession: WorkoutSession?
@@ -181,6 +190,13 @@ final class AppModel {
         }
         lastSyncedAt = defaults.object(forKey: Self.lastSyncedAtKey) as? Date
         reference = ReferenceLoader(context: context, api: uiTesting ? nil : api, defaults: defaults)
+        if uiTesting {
+            checkAccount = { try await UITestAccountService().checkAccount() }
+        } else {
+            checkAccount = { try await client.checkAccount() }
+        }
+        // Settled by the first refresh (`resolvePendingAccountDeletion`).
+        isConfirmingAccountDeletion = auth.userId != nil && defaults.bool(forKey: AccountDefaults.deletionPendingKey)
 
         if uiTesting {
             try? UITestSeeder.seed(context)
@@ -219,7 +235,7 @@ final class AppModel {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
             workoutActivity.reconcile(liveWorkoutId: activeSession?.workout.id.wireString)
-            gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: timeZone))
+            gtgDayActivity.reconcile(today: DayKey.string(.now, timeZone: timeZone))
         } else {
             workoutActivity.isEnabled = { false }
             gtgDayActivity.isEnabled = { false }
@@ -250,9 +266,15 @@ final class AppModel {
     /// Called when signed in and whenever the app becomes active. A plain call joins a refresh in flight, or stands down
     /// when one finished within `refreshDebounce`; `force` (pull to refresh, Sync now) skips only the latter. A call
     /// `afterLocalChange` always runs: the sync engine queues its follow-up push. In the foreground, a background-scoped
-    /// refresh (in flight or just finished) does not stand in for a full one.
+    /// refresh (in flight or just finished) does not stand in for a full one. Nothing runs while the account is being
+    /// deleted, and a deletion whose answer never came is settled first (`AppModel+Account`).
     func refresh(afterLocalChange: Bool = false, force: Bool = false) async {
-        guard auth.userId != nil, syncEngine != nil else { return }
+        guard auth.userId != nil, !isDeletingAccount else { return }
+        if accountDeletionPending {
+            await resolvePendingAccountDeletion()
+            guard auth.userId != nil else { return }
+        }
+        guard syncEngine != nil else { return }
         if !afterLocalChange {
             while let refreshInFlight {
                 await refreshInFlight.value
@@ -453,7 +475,7 @@ final class AppModel {
         let iso = weekday == 1 ? 7 : weekday - 1
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         if let picked = settingsSnapshot.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
             return picked
         }
@@ -463,7 +485,7 @@ final class AppModel {
     /// Saves the Today pick for today's local date (nil clears it) and syncs it.
     func pickTodaysProfile(_ id: UUID?, now: Date = .now) {
         guard let userId = auth.userId else { return }
-        let date = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let date = DayKey.string(now, timeZone: timeZone)
         try? SettingsStore(context: context, userId: userId).setTodayProfile(id, date: date)
         requestSync()
     }
@@ -476,6 +498,26 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             _ = try? await syncEngine.sync()
         }
+        await clearAccountFromDevice()
+    }
+
+    /// Settings › Account › Delete account, once the server has deleted the account: sign-out's wipe without its last
+    /// sync (unsynced changes are discarded; the account is gone), plus the account's UserDefaults state and exported
+    /// files (the pending-deletion mark among them). Returns to the sign-in screen, where signing in again (even with
+    /// the same Apple ID) starts a new, empty account on a wiped iPhone.
+    func finishAccountDeletion() async {
+        cancelNetworkWork()
+        await clearAccountFromDevice()
+        AccountDefaults.forgetAccount(in: defaults)
+        AccountDefaults.removeExportedFiles()
+        auth.clearError()   // a sync cut off by the deletion must not say "Session expired"
+        isDeletingAccount = false
+        isConfirmingAccountDeletion = false
+    }
+
+    /// Everything of the signed-in account on this iPhone: rows, photos, sync cursor, Health import state, the live
+    /// workout, notifications, Live Activities, cached server state and the Keychain tokens.
+    private func clearAccountFromDevice() async {
         // No reschedule may add this account's notifications back between their removal and the wipe.
         notifications.holdsReschedules = true
         defer { notifications.holdsReschedules = false }

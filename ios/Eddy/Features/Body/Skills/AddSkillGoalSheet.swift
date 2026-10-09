@@ -20,11 +20,7 @@ struct AddSkillGoalSheet: View {
             .toolbar {
                 EddyCancelItem { dismiss() }
             }
-            .alert("Couldn’t add the goal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddyErrorAlert("Couldn’t add the goal", message: $errorMessage)
         }
     }
 
@@ -33,10 +29,7 @@ struct AddSkillGoalSheet: View {
         return EddyListSection(title) {
             ForEach(skills.filter { $0.kind == kind && !taken.contains($0.id) }) { skill in
                 Button { add(skill) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(skill.name).foregroundStyle(.ink)
-                        Text(skill.skillDescription).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                    }
+                    EddyRow(skill.name, subtitle: skill.skillDescription, prominence: .secondary, subtitleLines: 2)
                 }
                 .accessibilityIdentifier("add-skill-\(skill.id)")
             }

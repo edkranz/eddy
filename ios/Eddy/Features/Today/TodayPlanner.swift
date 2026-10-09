@@ -16,13 +16,6 @@ struct PlanDay: Identifiable {
 enum TodayPlanner {
     private static let utc = TimeZone(identifier: "UTC")!
 
-    static func localDateString(_ date: Date, timeZone: TimeZone) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
     static func addDays(_ date: String, _ days: Int) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = utc
@@ -30,7 +23,7 @@ enum TodayPlanner {
         guard parts.count == 3,
               let start = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])),
               let shifted = calendar.date(byAdding: .day, value: days, to: start) else { return date }
-        return localDateString(shifted, timeZone: utc)
+        return DayKey.string(shifted, timeZone: utc)
     }
 
     /// The day's sessions (strength, runs and rest), one group per session, in start-time order: untimed sessions
@@ -80,12 +73,10 @@ enum TodayPlanner {
         }
     }
 
-    /// "Thu, 1 Oct" in the device locale.
+    /// "Thu 1 Oct" in the device locale: the day key's noon in UTC, read in UTC, so it is that day in every zone.
     static func displayTitle(for date: String) -> String {
         guard let instant = try? Date("\(date)T12:00:00Z", strategy: .iso8601) else { return date }
-        var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
-        style.timeZone = utc
-        return instant.formatted(style)
+        return instant.eddyWeekdayDate(in: utc)
     }
 }
 

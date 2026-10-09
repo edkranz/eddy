@@ -24,9 +24,9 @@ struct HistoryView: View {
 
     private func sectionTitle(_ calendar: Calendar) -> String {
         if let selectedDay {
-            return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
+            return selectedDay.eddyFullDate(in: calendar.timeZone)
         }
-        return month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide))
+        return month.eddyMonth(in: calendar.timeZone)
     }
 
     var body: some View {
@@ -37,11 +37,7 @@ struct HistoryView: View {
         EddyTabStack {
             List {
                 EddyListSection {
-                    NavigationLink {
-                        ActivitiesListView()
-                    } label: {
-                        Label("Runs & activities", systemImage: "figure.run")
-                    }
+                    NavigationLink("Runs & activities") { ActivitiesListView() }
                 }
                 EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
@@ -52,7 +48,7 @@ struct HistoryView: View {
                 }
                 EddyListSection(sectionTitle(calendar)) {
                     if shown.isEmpty {
-                        Text("No workouts logged.").foregroundStyle(.ink2)
+                        EddyEmptyRow("No workouts logged")
                     }
                     ForEach(shown) { workout in
                         NavigationLink(value: workout.id) {
@@ -65,15 +61,10 @@ struct HistoryView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("History")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                EddyBarItem(placement: .topBarLeading) {
                     NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }
-                        .eddyBarKey()
                 }
-                .eddyBarKeys()
-                ToolbarItem(placement: .topBarTrailing) {
-                    ExportCSVButton().eddyBarKey()
-                }
-                .eddyBarKeys()
+                EddyBarItem { ExportCSVButton() }
             }
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }

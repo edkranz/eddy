@@ -10,19 +10,14 @@ struct WorkoutPRSection: View {
     var body: some View {
         EddyListSection("Personal records") {
             if hits.isEmpty {
-                Text("No new PRs this time.")
-                    .foregroundStyle(.ink2)
+                EddyEmptyRow("No new PRs this time")
             } else {
                 ForEach(hits) { hit in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Image(systemName: "trophy")
-                            .foregroundStyle(.ink)
-                        VStack(alignment: .leading) {
-                            Text(hit.exerciseName).font(.eddy(.headline))
-                            Text(hit.label).font(.eddy(.body))
-                                .accessibilityIdentifier("pr-\(hit.exerciseId)")
-                        }
-                    }
+                    EddyRow(hit.exerciseName, details: [hit.label],
+                            leading: Image(systemName: "trophy").accessibilityHidden(true))
+                        // One element: VoiceOver reads the exercise with its record.
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("pr-\(hit.exerciseId)")
                 }
             }
         }

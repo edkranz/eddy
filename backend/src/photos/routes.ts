@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { requireUser } from '../auth/middleware';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import type { AppEnv } from '../env';
-import { ApiError } from '../lib/errors';
+import { ApiError, unauthorized } from '../lib/errors';
 import { isUuid } from '../lib/ids';
 import { nowIso } from '../lib/time';
 
@@ -50,10 +50,14 @@ photoRoutes.post(
     if (!parsed.success) throw new ApiError(400, 'bad_request', 'invalid photo fields', parsed.error.issues);
     const { id, pose, at } = parsed.data;
 
-    const existing = await c.env.DB
-      .prepare('SELECT user_id, created_at, deleted_at FROM progress_photos WHERE id = ?1')
-      .bind(id)
-      .first<{ user_id: string; created_at: string; deleted_at: string | null }>();
+    // The account itself is read from D1, not from requireUser's session cache: bytes stored for an account that was
+    // just deleted would outlive its R2 purge.
+    const [account, photo] = await c.env.DB.batch<Record<string, unknown>>([
+      c.env.DB.prepare('SELECT 1 AS live FROM users WHERE id = ?1').bind(userId),
+      c.env.DB.prepare('SELECT user_id, created_at, deleted_at FROM progress_photos WHERE id = ?1').bind(id),
+    ]);
+    if (!account?.results.length) throw unauthorized('Account deleted');
+    const existing = photo?.results[0] as { user_id: string; created_at: string; deleted_at: string | null } | undefined;
     if (existing && existing.user_id !== userId) throw new ApiError(403, 'forbidden', 'photo id belongs to another user');
     // A retried upload must not bring back a photo the user deleted (on any device) while it was in flight.
     if (existing?.deleted_at) throw new ApiError(409, 'conflict', 'photo was deleted');
@@ -63,19 +67,27 @@ photoRoutes.post(
 
     const now = nowIso();
     const createdAt = existing?.created_at ?? now;
-    // Reserve the seq in the same batch as the write (see db/seq.ts), so a concurrent pull never skips this row.
-    const [, written] = await c.env.DB.batch([
-      reserveSeqStatement(c.env.DB, userId, 1),
-      c.env.DB
-        .prepare(
-          `INSERT INTO progress_photos (id, r2_key, pose, at, user_id, created_at, updated_at, deleted_at, server_seq)
-           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ${SEQ_FROM_COUNTER})
-           ON CONFLICT(id) DO UPDATE SET r2_key = excluded.r2_key, pose = excluded.pose, at = excluded.at,
-             updated_at = excluded.updated_at, deleted_at = NULL, server_seq = excluded.server_seq
-           RETURNING server_seq`,
-        )
-        .bind(id, key, pose, at, userId, createdAt, now, userId, 0),
-    ]);
+    // Reserve the seq in the same batch as the write (see db/seq.ts), so a concurrent pull never skips this row. The
+    // reservation fails the batch when the account was deleted after the check above: the stored bytes go too.
+    let written: D1Result | undefined;
+    try {
+      [, written] = await c.env.DB.batch([
+        reserveSeqStatement(c.env.DB, userId, 1),
+        c.env.DB
+          .prepare(
+            `INSERT INTO progress_photos (id, r2_key, pose, at, user_id, created_at, updated_at, deleted_at, server_seq)
+             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ${SEQ_FROM_COUNTER})
+             ON CONFLICT(id) DO UPDATE SET r2_key = excluded.r2_key, pose = excluded.pose, at = excluded.at,
+               updated_at = excluded.updated_at, deleted_at = NULL, server_seq = excluded.server_seq
+             RETURNING server_seq`,
+          )
+          .bind(id, key, pose, at, userId, createdAt, now, userId, 0),
+      ]);
+    } catch (err) {
+      if (await c.env.DB.prepare('SELECT 1 AS live FROM users WHERE id = ?1').bind(userId).first()) throw err;
+      await c.env.MEDIA!.delete(key);
+      throw unauthorized('Account deleted');
+    }
     const seq = (written?.results[0] as { server_seq: number } | undefined)?.server_seq ?? 0;
 
     return c.json(

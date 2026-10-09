@@ -25,12 +25,18 @@ export async function allocateSeq(db: D1Database, userId: string, n: number): Pr
  * put `reserveSeqStatement(db, userId, n)` first, and give the i-th of the n rows
  * `server_seq = SEQ_FROM_COUNTER`, bound to `(userId, n - 1 - i)`. D1 runs batches one at a time, so every
  * seq a pull can see belongs to a committed row, and later commits always get higher seqs.
+ *
+ * The reservation also ties the batch to the account: it reserves nothing once the `users` row is gone (account
+ * deletion removes the counter with it), so `SEQ_FROM_COUNTER` is NULL, the NOT NULL `server_seq` of the first
+ * written row fails, and the whole batch rolls back. A request that passed requireUser just before the deletion
+ * (or on another isolate's session cache, auth/middleware.ts) can therefore never write rows for an account that
+ * is gone.
  */
 export function reserveSeqStatement(db: D1Database, userId: string, n: number): D1PreparedStatement {
   if (!Number.isInteger(n) || n < 1) throw new Error(`reserveSeqStatement: n must be a positive integer, got ${n}`);
   return db
     .prepare(
-      `INSERT INTO sync_counters (user_id, value) VALUES (?1, ?2)
+      `INSERT INTO sync_counters (user_id, value) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1)
        ON CONFLICT(user_id) DO UPDATE SET value = value + excluded.value`,
     )
     .bind(userId, n);

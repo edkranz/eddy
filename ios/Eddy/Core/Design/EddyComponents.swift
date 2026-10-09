@@ -12,8 +12,10 @@ extension EnvironmentValues {
 
 // MARK: - Rules
 
-/// A line: `rule` (section hairline), `hairline` (row hairline), `dotted` (summary grid dividers) or `frame` (1 pt ink,
-/// above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules solid.
+/// A line: `rule` (section hairline), `hairline` (between two rows: `EddyRowStack` draws it in cards, and a List card
+/// group's separators take the same `hairline` token), `dotted` (summary grid dividers, never between rows) or `frame`
+/// (1 pt ink, above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules
+/// solid.
 struct EddyRule: View {
     enum Kind: Sendable {
         case rule, hairline, dotted, frame
@@ -226,32 +228,48 @@ extension ButtonStyle where Self == EddyDashedButtonStyle {
     static var eddyDashed: EddyDashedButtonStyle { EddyDashedButtonStyle() }
 }
 
-/// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word.
+/// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word. `isWorking` shows a
+/// spinner in place of the word, at the same size, and takes no taps while the action runs.
 struct EddyButton: View {
     let title: String
     var kind: EddyButtonKind = .primary
     var size: EddyButtonSize = .regular
     var fullWidth = true
+    var isWorking = false
     let action: () -> Void
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.eddyOnInverse) private var onInverse
 
     init(_ title: String, kind: EddyButtonKind = .primary, size: EddyButtonSize = .regular, fullWidth: Bool = true,
-         action: @escaping () -> Void) {
+         isWorking: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.kind = kind
         self.size = size
         self.fullWidth = fullWidth
+        self.isWorking = isWorking
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             Text(Self.bracketed(title, size: size))
+                .opacity(isWorking ? 0 : 1)
+                .overlay {
+                    if isWorking {
+                        // The disabled key's label colour.
+                        ProgressView()
+                            .tint(EddyKeyColors.resolve(kind, palette: palette, isEnabled: false, isPressed: false,
+                                                        reduceMotion: false, onInverse: onInverse).foreground)
+                    }
+                }
         }
         .buttonStyle(EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth))
         // Its own element, so the label isn't resolved under the style's uppercase text case ("ADD" read as letters).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
+        // After the element is made, so VoiceOver reads it dimmed while it works (before, the new element dropped it).
+        .disabled(isWorking)
     }
 
     static func bracketed(_ title: String, size: EddyButtonSize = .regular) -> String {
@@ -572,11 +590,8 @@ struct EddyCard<Content: View, Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
             if let title {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title).eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 8)
-                    trailing
-                }
+                // The same title row as a List card group's, so a card reads the same in a List and on a screen.
+                EddyListHeader(title) { trailing }
             }
             content
         }
@@ -714,15 +729,24 @@ extension EddyCardBottomRow where Note == EmptyView {
     }
 }
 
-extension EddyListSection where Header == EddyListHeader, Footer == EmptyView {
+extension EddyListSection where Header == EddyListHeader<EmptyView>, Footer == EmptyView {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.init(content: content, header: { EddyListHeader(title) }, footer: { EmptyView() })
     }
 }
 
-extension EddyListSection where Header == EddyListHeader {
+extension EddyListSection where Header == EddyListHeader<EmptyView> {
     init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.init(content: content, header: { EddyListHeader(title) }, footer: footer)
+    }
+}
+
+extension EddyListSection where Footer == EmptyView {
+    /// A titled card with meta or an action on the right of its title row (`EddyHeaderAction`), as on `EddyCard`.
+    init<Trailing: View>(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing)
+    where Header == EddyListHeader<Trailing> {
+        let trailing = trailing()
+        self.init(content: content, header: { EddyListHeader(title) { trailing } }, footer: { EmptyView() })
     }
 }
 
@@ -744,20 +768,33 @@ extension EddyListSection where Footer == EmptyView {
     }
 }
 
-/// A card group's title: the `label` in `ink2` inside the card's top, as on `EddyCard`.
-struct EddyListHeader: View {
+/// A card's title row: the `label` in `ink2`, with meta or an action on the right. A List card group's title
+/// (`EddyListSection`) and `EddyCard`'s title row alike.
+struct EddyListHeader<Trailing: View>: View {
     let title: String
+    let trailing: Trailing
 
-    init(_ title: String) {
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.trailing = trailing()
     }
 
     var body: some View {
-        Text(title)
-            .eddyText(.label)
-            .foregroundStyle(.ink2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .eddyText(.label)
+                .foregroundStyle(.ink2)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension EddyListHeader where Trailing == EmptyView {
+    init(_ title: String) {
+        self.init(title) { EmptyView() }
     }
 }
 
@@ -849,7 +886,7 @@ struct EddyTile: View {
                 Text(item.key).eddyText(.micro).lineLimit(1).minimumScaleFactor(0.8)
                 if item.action != nil && item.isSelected == nil {
                     Spacer(minLength: 0)
-                    Text("›").eddyText(.caption, weight: .bold).accessibilityHidden(true)
+                    EddyChevron(size: 9)
                 }
             }
             .foregroundStyle(on ? palette.inverseFg : palette.ink2)
@@ -1066,105 +1103,42 @@ private struct EddyTileKeyBody<Label: View>: View {
     }
 }
 
-// MARK: - Top-bar keys
-
-/// The navigation bar's buttons as small ledger keys instead of iOS 26's glass pills: an icon or a short `label` word
-/// on a key face (secondary: `cell` with an ink border; primary, for the confirming action: ink). Put the items in
-/// `.eddyBarKeys()` so the bar draws no glass behind them.
-struct EddyBarKeyStyle: ButtonStyle {
-    var kind: EddyButtonKind = .secondary
-
-    func makeBody(configuration: Configuration) -> some View {
-        EddyBarKey(kind: kind, isPressed: configuration.isPressed) { configuration.label }
-    }
-}
-
-/// A top-bar key's face around its label; a Menu or PhotosPicker label uses it directly.
-struct EddyBarKey<Label: View>: View {
-    var kind: EddyButtonKind = .secondary
-    var isPressed = false
-    @ViewBuilder var label: Label
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.eddyPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let depth = EddyDepthMetrics.keyOffset
-        let shift = EddyKeyPress.faceOffset(isPressed: isPressed, depth: depth, reduceMotion: reduceMotion)
-        let colors = EddyKeyColors.resolve(kind, palette: palette, isEnabled: isEnabled, isPressed: isPressed,
-                                           reduceMotion: reduceMotion, onInverse: false)
-        label
-            .labelStyle(.iconOnly)
-            .font(.eddy(.label, weight: .extraBold))
-            .textCase(.uppercase)
-            .tracking(EddyTextStyle.label.tracking)
-            .lineLimit(1)
-            // Glyphs sit at about 15 pt beside 11 pt words.
-            .imageScale(.large)
-            .padding(.horizontal, 9)
-            .frame(minWidth: 32, minHeight: 32)
-            // Its own size whatever the bar proposes, so a word never runs past the face.
-            .fixedSize()
-            .foregroundStyle(colors.foreground)
-            .offset(x: shift, y: shift)
-            .background {
-                EddyKeySurface(face: colors.face, border: colors.border, shadow: colors.shadow,
-                               shadowOffset: EddyKeyPress.shadowOffset(isPressed: isPressed, depth: depth,
-                                                                       reduceMotion: reduceMotion, isEnabled: isEnabled),
-                               faceOffset: shift)
-            }
-            // Room for the print shadow inside the bar item.
-            .padding(.trailing, depth)
-            .padding(.bottom, depth)
-            .contentShape(Rectangle())
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: isPressed)
-    }
-}
-
-/// The Edit / Done key for a List in edit mode (EditButton's behaviour, drawn as a key).
-struct EddyEditKey: View {
-    @Environment(\.editMode) private var editMode
-
-    var body: some View {
-        let editing = editMode?.wrappedValue.isEditing == true
-        Button(editing ? "Done" : "Edit") {
-            withAnimation { editMode?.wrappedValue = editing ? .inactive : .active }
-        }
-        .eddyBarKey(editing ? .primary : .secondary)
-    }
-}
-
-extension ToolbarContent {
-    /// No glass behind these items: they draw as ledger keys (`EddyBarKeyStyle`).
-    func eddyBarKeys() -> some ToolbarContent {
-        sharedBackgroundVisibility(.hidden)
-    }
-}
-
-extension View {
-    /// A top-bar button as a ledger key (secondary by default; `.primary` for Save, Done and the like).
-    func eddyBarKey(_ kind: EddyButtonKind = .secondary) -> some View {
-        buttonStyle(EddyBarKeyStyle(kind: kind))
-    }
-}
-
 // MARK: - Empty state
 
-/// "No GTG programs" and the like: a quiet headline, a line of `ink2` and an optional symbol.
+/// "No GTG programs" and the like: a quiet headline, a line of `ink2`, an optional symbol and an optional action key
+/// under them. A whole screen's empty state goes in an `.overlay` on the screen (centred, whatever the List draws);
+/// an empty card or card group shows an `EddyEmptyRow` instead.
 struct EddyEmptyState: View {
+    /// The key under the message ("Add a skill goal").
+    struct Action {
+        let title: String
+        var kind: EddyButtonKind = .primary
+        let perform: () -> Void
+
+        init(_ title: String, kind: EddyButtonKind = .primary, perform: @escaping () -> Void) {
+            self.title = title
+            self.kind = kind
+            self.perform = perform
+        }
+    }
+
     let title: String
     var systemImage: String?
     var message: String?
+    var action: Action?
 
     var body: some View {
         VStack(spacing: 8) {
             if let systemImage {
                 Image(systemName: systemImage).font(.eddyIcon(size: 28, weight: .light)).foregroundStyle(.ink2)
             }
-            Text(title).eddyText(.headline).foregroundStyle(.ink)
+            Text(title).eddyText(.headline).foregroundStyle(.ink).multilineTextAlignment(.center)
             if let message {
                 Text(message).eddyText(.body).foregroundStyle(.ink2).multilineTextAlignment(.center)
+            }
+            if let action {
+                EddyButton(action.title, kind: action.kind, fullWidth: false, action: action.perform)
+                    .padding(.top, 4)
             }
         }
         .padding(EddyLayout.gutter)

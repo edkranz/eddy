@@ -30,7 +30,7 @@ struct ReminderPlan: Equatable, Sendable {
         case .run:
             let title = run?.title ?? "Run"
             guard let km = run?.distanceKm else { return title }
-            return "\(title) \(RunFormat.distance(meters: km * 1000, units: units, maxFractionDigits: 1))"
+            return "\(title) \(RunFormat.targetDistance(km, units: units))"
         case .rest: return "Rest day"
         case .strength, nil: return name
         }
@@ -88,7 +88,7 @@ enum WorkoutReminderScheduler {
     static let lookaheadDays = 3
 
     static func requests(plans: [ReminderPlan], now: Date, timeZone: TimeZone) -> [ReminderRequest] {
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         let last = TodayPlanner.addDays(today, lookaheadDays)
         // Once one variant of a group is started or done, the session is happening: the other variants remind nothing.
         let settled = PlanVariantGroups.settledKeys(plans.map { ($0.date, $0.variantGroup, $0.status) })
@@ -176,7 +176,7 @@ enum WorkoutReminderScheduler {
     }
 
     private static func isDayBefore(_ fire: Date, date: String, timeZone: TimeZone) -> Bool {
-        TodayPlanner.localDateString(fire, timeZone: timeZone) < date
+        DayKey.string(fire, timeZone: timeZone) < date
     }
 
     // MARK: Notification content
