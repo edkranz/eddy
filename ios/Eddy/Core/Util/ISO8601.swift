@@ -21,12 +21,4 @@ enum ISO8601 {
         if let d = try? withMillis.parse(string) { return d }
         return try? withoutMillis.parse(string)
     }
-
-    /// Local calendar date `YYYY-MM-DD` in the given time zone.
-    static func localDate(_ date: Date, timeZone: TimeZone) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-        let c = cal.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
 }

@@ -85,10 +85,11 @@ struct APIKeysView: View {
 
 private struct APIKeyRow: View {
     let key: APIKeySummary
+    @Environment(AppModel.self) private var app
 
-    private static func display(_ iso: String?) -> String? {
+    private func display(_ iso: String?) -> String? {
         guard let iso, let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(iso) else { return nil }
-        return date.formatted(date: .abbreviated, time: .shortened)
+        return date.eddyDateTime(in: app.timeZone)
     }
 
     var body: some View {
@@ -96,9 +97,9 @@ private struct APIKeyRow: View {
             Text(key.name).font(.eddy(.headline))
             Text("\(key.prefix)…").font(.eddy(.caption)).foregroundStyle(.ink2)
             Group {
-                if let revoked = Self.display(key.revokedAt) {
+                if let revoked = display(key.revokedAt) {
                     Text("Revoked \(revoked)")
-                } else if let used = Self.display(key.lastUsedAt) {
+                } else if let used = display(key.lastUsedAt) {
                     Text("Last used \(used)")
                 } else {
                     Text("Never used")

@@ -64,7 +64,7 @@ enum RestDefaults {
 
     /// "Off", "45 s", "2:00".
     static func label(_ seconds: Int) -> String {
-        seconds == 0 ? "Off" : UnitFormatter.duration(Double(seconds))
+        seconds == 0 ? "Off" : TimeText.short(Double(seconds))
     }
 }
 

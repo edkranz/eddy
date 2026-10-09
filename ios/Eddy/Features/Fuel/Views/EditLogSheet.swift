@@ -6,6 +6,7 @@ struct EditLogSheet: View {
     let onSaveProtein: (Double) -> Void
     let onDelete: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @State private var text: String
 
     init(log: FoodLog, onSaveGrams: @escaping (Double) -> Void, onSaveProtein: @escaping (Double) -> Void,
@@ -34,7 +35,7 @@ struct EditLogSheet: View {
                         Text("≈ \(DecimalInput.format(ProteinMath.round1(log.proteinG * value / grams))) g protein")
                             .foregroundStyle(.ink2)
                     }
-                    LabeledContent("Logged", value: log.at.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Logged", value: log.at.eddyDateTime(in: app.timeZone))
                 }
                 EddyListSection {
                     Button("Delete entry", role: .destructive) {

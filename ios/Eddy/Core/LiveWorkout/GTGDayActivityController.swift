@@ -50,10 +50,9 @@ final class GTGDayActivityController {
         }
         let today = input.today(now: now, programIds: due)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: input.timeZone)
         var state = GTGDayAttributes.ContentState(
             programs: Array(programs), nextPromptAt: today.nextPrompt, heldUntil: current?.interval.end,
-            holdReason: current.map { "\($0.planName) at \($0.startsAt.formatted(style))" }, finishedSummary: nil)
+            holdReason: current.map { "\($0.planName) at \($0.startsAt.eddyTime(in: input.timeZone))" }, finishedSummary: nil)
         if today.isDone { state.finish(targetMet: today.targetMet) }
         return state
     }
@@ -61,7 +60,7 @@ final class GTGDayActivityController {
     /// Starts (only when `canStart`: foreground, no workout, the setting and iOS allow it), updates or ends the
     /// activity for today.
     func refresh(input: GTGScheduleInput, now: Date, canStart: Bool, allowed: Bool) {
-        let today = TodayPlanner.localDateString(now, timeZone: input.timeZone)
+        let today = DayKey.string(now, timeZone: input.timeZone)
         // A rest day with `pause_on_rest_days` on has no GTG day activity (rest-and-run spec §5).
         // Only today's programs (`GTGStats.dueToday`) open the day: none due, no activity.
         let due = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)

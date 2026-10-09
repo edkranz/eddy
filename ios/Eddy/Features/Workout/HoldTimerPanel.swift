@@ -79,7 +79,7 @@ struct HoldTimerPanel: View {
                     .accessibilityValue(clock.countdown)
                     .accessibilityIdentifier("holdRemaining")
                 if let total {
-                    Text("/ " + RestTimerBar.clock(total)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
+                    Text("/ " + TimeText.paddedClock(total, rounding: .up)).eddyText(.caption).foregroundStyle(palette.inverseFg.opacity(0.7))
                 }
                 Spacer(minLength: 0)
             }

@@ -72,7 +72,7 @@ enum RecoverySummary {
 
     /// "Thu 2:50 AM" in `timeZone`.
     static func dayTimeText(_ date: Date, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
-        date.formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).hour().minute())
+        date.eddyWeekdayTime(in: timeZone, locale: locale)
     }
 
     /// "Ready" once `readyAt` has passed (or is nil), else "Ready in 20 min", "Ready in 6 h" (< 48 h) or "Ready in 3 d".
@@ -109,9 +109,8 @@ enum RecoverySummary {
         guard let asOf else { return failed ? "Couldn't load recovery" : "Loading…" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        var style = Date.FormatStyle(locale: locale, timeZone: timeZone)
-        if !calendar.isDate(asOf, inSameDayAs: now) { style = style.weekday(.abbreviated).day().month(.abbreviated) }
-        let base = "As of \(asOf.formatted(style.hour().minute()))"
+        let base = "As of " + (calendar.isDate(asOf, inSameDayAs: now)
+            ? asOf.eddyTime(in: timeZone, locale: locale) : asOf.eddyWeekdayDateTime(in: timeZone, locale: locale))
         return failed ? base + " · offline" : base
     }
 }

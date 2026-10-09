@@ -76,7 +76,7 @@ enum GTGHoldPlanner {
     /// `primaryMuscles`: exercise id → its primary muscle ids (`Exercise.primaryMuscleIds`).
     static func holds(plans: [GTGHoldPlan], programs: [GTGProgramSnapshot], primaryMuscles: [String: Set<String>],
                       settings: Settings, now: Date, timeZone: TimeZone) -> [GTGHold] {
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         let first = TodayPlanner.addDays(today, -1)
         let last = TodayPlanner.addDays(today, settings.lookaheadDays)
         var out: [GTGHold] = []
@@ -125,10 +125,9 @@ enum GTGHoldPlanner {
 
     /// "Held 13:30–19:30 · Pull day at 17:30 (same muscles: lats)".
     static func describe(_ hold: GTGHold, muscleNames: [String: String], timeZone: TimeZone) -> String {
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         let muscles = hold.muscleIds.map { muscleNames[$0] ?? $0 }.joined(separator: ", ")
-        return "Held \(hold.interval.start.formatted(style))–\(hold.interval.end.formatted(style)) · "
-            + "\(hold.planName) at \(hold.startsAt.formatted(style)) (same muscles: \(muscles))"
+        return "Held \(hold.interval.start.eddyTime(in: timeZone))–\(hold.interval.end.eddyTime(in: timeZone)) · "
+            + "\(hold.planName) at \(hold.startsAt.eddyTime(in: timeZone)) (same muscles: \(muscles))"
     }
 
     // MARK: Hold notes (opt-in, notifications.gtg.notify_pauses)
@@ -136,15 +135,14 @@ enum GTGHoldPlanner {
     /// One passive note per held plan, sent when its hold starts.
     static func noteRequests(_ holds: [GTGHold], muscleNames: [String: String], now: Date, timeZone: TimeZone,
                              limit: Int) -> [UNNotificationRequest] {
-        let style = Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)
         let byPlan = Dictionary(grouping: holds, by: \.planId)
         let notes: [(Date, UNNotificationRequest)] = byPlan.values.compactMap { list in
             guard let first = list.min(by: { $0.interval.start < $1.interval.start }),
                   let until = list.map(\.interval.end).max(), first.interval.start > now else { return nil }
             let muscles = Set(list.flatMap(\.muscleIds)).sorted().map { muscleNames[$0] ?? $0 }.joined(separator: ", ")
             let content = UNMutableNotificationContent()
-            content.title = "GTG held until \(until.formatted(style))"
-            content.body = "\(first.planName) at \(first.startsAt.formatted(style)) trains your \(muscles). Prompts resume after it."
+            content.title = "GTG held until \(until.eddyTime(in: timeZone))"
+            content.body = "\(first.planName) at \(first.startsAt.eddyTime(in: timeZone)) trains your \(muscles). Prompts resume after it."
             content.threadIdentifier = GTGNotificationContent.threadID
             content.interruptionLevel = .passive
             // Names its instant, so a reschedule can keep it pending when nothing changed (`PendingRequestDiff`).

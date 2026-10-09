@@ -145,7 +145,7 @@ enum ProgressCalculator {
         for e in enriched where e.set.type != "warmup" {
             guard let load = e.load, let reps = e.set.reps, reps > 0 else { continue }
             let start = EddyCalendar.weekStart(of: e.set.startedAt, calendar: calendar)
-            let key = EddyCalendar.dayKey(start, calendar: calendar)
+            let key = DayKey.string(start, calendar: calendar)
             weekly[key, default: (start: start, kg: 0)].kg += load.kg * Double(reps)
         }
         let volume = weekly.sorted { $0.key < $1.key }

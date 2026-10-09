@@ -26,12 +26,14 @@ enum SetFormatter {
             if let added = s.addedKg, added > 0 { load += " +\(weight(added, imperial))" }
             if let assist = s.assistKg, assist > 0 { load += " −\(weight(assist, imperial))" }
             text = "\(load) × \(s.reps ?? 0)"
+        // Times as the live workout and the Live Activity print them (`TimeText.short`): "45 s", "1:30".
         case TrackingTypes.hold, TrackingTypes.holdPerSide:
-            text = "\(MeasureUnits.number(s.holdS ?? 0)) s"
+            text = TimeText.short(s.holdS ?? 0)
         case TrackingTypes.duration:
-            text = clock(s.durationS ?? 0)
+            text = TimeText.short(s.durationS ?? 0)
         case TrackingTypes.distanceDuration:
-            text = "\(String(format: "%.2f", (s.distanceM ?? 0) / 1000)) km in \(clock(s.durationS ?? 0))"
+            let units = UnitFormatter(system: imperial ? .imperial : .metric)
+            text = "\(units.distance(meters: s.distanceM ?? 0)) in \(TimeText.short(s.durationS ?? 0))"
         default:
             text = "\(s.reps ?? 0) reps"
         }
@@ -43,10 +45,5 @@ enum SetFormatter {
 
     private static func weight(_ kg: Double, _ imperial: Bool) -> String {
         MeasureUnits.format(kg, .mass, imperial: imperial)
-    }
-
-    private static func clock(_ seconds: Double) -> String {
-        let total = Int(safely: seconds.rounded()) ?? 0
-        return String(format: "%ld:%02ld", total / 60, total % 60)
     }
 }

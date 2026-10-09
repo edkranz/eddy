@@ -9,8 +9,8 @@ struct WorkoutRow: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(workout.name).eddyText(.headline)
             // One Text, so a long line wraps between words instead of squeezing two side-by-side columns.
-            Text(workout.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute())
-                 + (workout.endedAt.map { " · " + UnitFormatter.duration($0.timeIntervalSince(workout.startedAt)) } ?? ""))
+            Text(workout.startedAt.eddyWeekdayDateTime(in: timeZone)
+                 + (workout.endedAt.map { " · " + TimeText.duration($0.timeIntervalSince(workout.startedAt)) } ?? ""))
             .eddyText(.caption)
             .foregroundStyle(.ink2)
         }

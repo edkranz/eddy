@@ -56,7 +56,7 @@ struct ActivityRow: View {
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.title).font(.eddy(.headline))
-                Text(activity.startedAt.formatted(Date.FormatStyle(timeZone: timeZone).weekday().day().month().hour().minute()))
+                Text(activity.startedAt.eddyWeekdayDateTime(in: timeZone))
                     .font(.eddy(.body))
                     .foregroundStyle(.ink2)
                 if activity.isDuplicate {

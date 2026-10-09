@@ -17,7 +17,7 @@ struct TodayView: View {
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
 
-    private var today: String { TodayPlanner.localDateString(.now, timeZone: app.timeZone) }
+    private var today: String { DayKey.string(.now, timeZone: app.timeZone) }
     private var profileNames: [UUID: String] { Dictionary(profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }) }
     private var actions: TodayActions { TodayActions(host: app) }
 
@@ -240,7 +240,7 @@ enum TodayQueries {
     static var plans: FetchDescriptor<PlannedWorkout> {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let first = TodayPlanner.localDateString(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
+        let first = DayKey.string(calendar.date(byAdding: .day, value: -2, to: today) ?? today,
                                                  timeZone: calendar.timeZone)
         return FetchDescriptor<PlannedWorkout>(predicate: #Predicate { $0.deletedAt == nil && $0.date >= first },
                                                sortBy: [SortDescriptor(\.date)])

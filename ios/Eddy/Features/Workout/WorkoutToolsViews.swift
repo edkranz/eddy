@@ -226,7 +226,7 @@ struct WorkoutSummaryView: View {
         NavigationStack {
             List {
                 EddyListSection("Workout") {
-                    LabeledContent("Duration", value: UnitFormatter.duration(summary.durationS))
+                    LabeledContent("Duration", value: TimeText.duration(summary.durationS))
                     LabeledContent("Exercises", value: "\(summary.exerciseCount)")
                     HStack {
                         Text("Sets")

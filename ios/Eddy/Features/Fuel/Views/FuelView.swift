@@ -44,8 +44,8 @@ struct FuelView: View {
                             bodyweightKg: weights.first?.value)
     }
     private var todayLogs: [FoodLog] {
-        let today = ProteinMath.dayKey(.now, timeZone)
-        return logs.filter { ProteinMath.dayKey($0.at, timeZone) == today }
+        let today = DayKey.string(.now, timeZone: timeZone)
+        return logs.filter { DayKey.string($0.at, timeZone: timeZone) == today }
     }
 
     var body: some View {
@@ -163,7 +163,7 @@ struct FuelView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(log.displayTitle).lineLimit(1)
-                Text(log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
+                Text(log.at.eddyTime(in: timeZone) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
                     .font(.eddy(.caption))
                     .foregroundStyle(.ink2)
             }

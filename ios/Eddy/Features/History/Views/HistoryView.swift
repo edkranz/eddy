@@ -24,7 +24,7 @@ struct HistoryView: View {
 
     private func sectionTitle(_ calendar: Calendar) -> String {
         if let selectedDay {
-            return selectedDay.formatted(Date.FormatStyle(date: .complete, time: .omitted, timeZone: calendar.timeZone))
+            return selectedDay.eddyFullDate(in: calendar.timeZone)
         }
         return month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide))
     }

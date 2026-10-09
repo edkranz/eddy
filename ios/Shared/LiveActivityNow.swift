@@ -100,7 +100,7 @@ struct WorkoutActivityNow: Equatable, Sendable {
         case .restPaused:
             return WorkoutActivityNow(kind: .restPaused, eyebrow: "REST PAUSED", title: "Rest", detail: nextLine,
                                       footnote: nil, restEndsAt: nil, restRemainingS: state.restRemainingS,
-                                      compact: clock(state.restRemainingS ?? 0), tick: .endRest, secondary: [.resumeRest])
+                                      compact: TimeText.clock(state.restRemainingS ?? 0), tick: .endRest, secondary: [.resumeRest])
         case .resting where !isStale && state.restEndsAt != nil:
             return WorkoutActivityNow(kind: .rest, eyebrow: "REST", title: "Rest", detail: nextLine, footnote: nil,
                                       restEndsAt: state.restEndsAt, restRemainingS: nil, compact: "",
@@ -128,12 +128,6 @@ struct WorkoutActivityNow: Equatable, Sendable {
         if label.hasPrefix("Set ") { label.removeFirst(4) }
         if label.hasPrefix("Warm-up ") { label = "W" + String(label.dropFirst(8)) }
         return label.replacingOccurrences(of: " · Left", with: " L").replacingOccurrences(of: " · Right", with: " R")
-    }
-
-    /// "1:42".
-    static func clock(_ seconds: Int) -> String {
-        let s = max(0, seconds)
-        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 

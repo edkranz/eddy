@@ -148,7 +148,7 @@ final class NotificationCoordinator {
 
     private func performReminders(now: Date, requestPermissionIfNeeded: Bool) async {
         let (prefs, timeZone) = settings()
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         let wanted = WorkoutReminderScheduler.requests(
             plans: reminderPlans(from: today, to: TodayPlanner.addDays(today, WorkoutReminderScheduler.lookaheadDays)),
             now: now, timeZone: timeZone)
@@ -231,7 +231,7 @@ final class NotificationCoordinator {
     /// a plan written days ahead is then already known when it rolls into tomorrow, and isn't announced at midnight.
     func detectPlanReady(now: Date = .now) async {
         let (prefs, timeZone) = settings()
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         let rows = liveRows(from: today, to: Self.lastDate)
         let plans = reminderPlans(from: today, to: Self.lastDate)
         let after = PlanReadyDetector.snapshot(

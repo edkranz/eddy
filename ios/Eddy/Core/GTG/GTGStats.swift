@@ -32,21 +32,16 @@ struct GTGTodayStatus: Equatable, Sendable {
 }
 
 enum GTGStats {
-    static func localDateString(_ date: Date, calendar: Calendar) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-    }
-
     /// Newest first; `programId == nil` sums across programs.
     static func daySummaries(_ sets: [GTGSetSnapshot], programId: UUID?, now: Date, days: Int, timeZone: TimeZone) -> [GTGDaySummary] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let own = sets.filter { programId == nil || $0.programId == programId }
-        let grouped = Dictionary(grouping: own) { localDateString($0.at, calendar: calendar) }
+        let grouped = Dictionary(grouping: own) { DayKey.string($0.at, calendar: calendar) }
         let today = calendar.startOfDay(for: now)
         return (0..<days).compactMap { offset in
             guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
-            let key = localDateString(day, calendar: calendar)
+            let key = DayKey.string(day, calendar: calendar)
             let onDay = grouped[key] ?? []
             let done = onDay.filter { $0.status == .done }
             return GTGDaySummary(date: key, sets: done.count, reps: done.reduce(0) { $0 + $1.reps },
@@ -111,8 +106,8 @@ enum GTGStats {
     static func daySchedule(_ program: GTGProgramSnapshot, sets: [GTGSetSnapshot], now: Date, timeZone: TimeZone) -> GTGDaySchedule {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let today = localDateString(now, calendar: calendar)
-        let answers = sets.filter { $0.programId == program.id && localDateString($0.at, calendar: calendar) == today }
+        let today = DayKey.string(now, calendar: calendar)
+        let answers = sets.filter { $0.programId == program.id && DayKey.string($0.at, calendar: calendar) == today }
         return GTGSchedule.day(program, day: calendar.startOfDay(for: now), calendar: calendar, answers: answers)
     }
 
@@ -133,11 +128,7 @@ enum GTGStats {
 
     /// The countdown to the next prompt: "42:05", "1:02:05"; "0:00" once it is due.
     static func countdown(to date: Date, now: Date) -> String {
-        let total = max(0, Int(date.timeIntervalSince(now).rounded(.up)))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, seconds) : String(format: "%d:%02d", minutes, seconds)
+        TimeText.longClock(date.timeIntervalSince(now), rounding: .up)
     }
 }
 

@@ -219,7 +219,7 @@ final class AppModel {
             notifications.isAppActive = { UIApplication.shared.applicationState == .active }
             // Spec §8.1 reconcile: adopt the live workout's activity after a relaunch, end the rest.
             workoutActivity.reconcile(liveWorkoutId: activeSession?.workout.id.wireString)
-            gtgDayActivity.reconcile(today: TodayPlanner.localDateString(.now, timeZone: timeZone))
+            gtgDayActivity.reconcile(today: DayKey.string(.now, timeZone: timeZone))
         } else {
             workoutActivity.isEnabled = { false }
             gtgDayActivity.isEnabled = { false }
@@ -453,7 +453,7 @@ final class AppModel {
         let iso = weekday == 1 ? 7 : weekday - 1
         let profiles = (try? context.fetch(FetchDescriptor<EquipmentProfile>(
             predicate: #Predicate { $0.deletedAt == nil }, sortBy: [SortDescriptor(\.sort)]))) ?? []
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         if let picked = settingsSnapshot.pickedProfileId(on: today), profiles.contains(where: { $0.id == picked }) {
             return picked
         }
@@ -463,7 +463,7 @@ final class AppModel {
     /// Saves the Today pick for today's local date (nil clears it) and syncs it.
     func pickTodaysProfile(_ id: UUID?, now: Date = .now) {
         guard let userId = auth.userId else { return }
-        let date = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let date = DayKey.string(now, timeZone: timeZone)
         try? SettingsStore(context: context, userId: userId).setTodayProfile(id, date: date)
         requestSync()
     }

@@ -1,6 +1,7 @@
 import Foundation
 
-/// Display strings for an imported activity. Formatting is locale-independent so it is testable.
+/// Display strings for an imported activity. Figures go through the shared formatters (`TimeText`, `UnitFormatter`),
+/// so a run reads the same here as on Today's run card. Locale-independent, so it is testable.
 struct ActivityPresentation: Equatable {
     let title: String
     let symbol: String
@@ -15,9 +16,10 @@ struct ActivityPresentation: Equatable {
         let type = ImportedActivityType(rawValue: activity.type) ?? .other
         title = Self.title(type)
         symbol = Self.symbol(type)
-        duration = Self.durationText(activity.duration)
-        distance = activity.distanceM.map { Self.distanceText(meters: $0, imperial: imperial) }
-        pace = type == .run || type == .walk ? Self.paceText(seconds: activity.duration, meters: activity.distanceM, imperial: imperial) : nil
+        let units = UnitFormatter(system: imperial ? .imperial : .metric)
+        duration = TimeText.duration(activity.duration)
+        distance = activity.distanceM.map(units.distance(meters:))
+        pace = type == .run || type == .walk ? Self.paceText(seconds: activity.duration, meters: activity.distanceM, units: units) : nil
         heartRate = activity.hrAvg.map { avg in
             let avgText = "\(Int(avg.rounded())) avg"
             return activity.hrMax.map { "\(avgText) · \(Int($0.rounded())) max bpm" } ?? "\(avgText) bpm"
@@ -50,19 +52,10 @@ struct ActivityPresentation: Equatable {
         }
     }
 
-    static func durationText(_ seconds: TimeInterval) -> String {
-        let minutes = Int((seconds / 60).rounded())
-        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
-    }
-
-    static func distanceText(meters: Double, imperial: Bool) -> String {
-        imperial ? String(format: "%.2f mi", meters / 1609.344) : String(format: "%.2f km", meters / 1000)
-    }
-
-    static func paceText(seconds: TimeInterval, meters: Double?, imperial: Bool) -> String? {
+    /// "5:00/km": the average pace, nil without a distance or a time.
+    static func paceText(seconds: TimeInterval, meters: Double?, units: UnitFormatter) -> String? {
         guard let meters, meters > 0, seconds > 0 else { return nil }
-        let perUnit = Int((seconds / meters * (imperial ? 1609.344 : 1000)).rounded())
-        return String(format: "%d:%02d /%@", perUnit / 60, perUnit % 60, imperial ? "mi" : "km")
+        return units.pace(secondsPerKm: seconds / (meters / 1000))
     }
 
     static func elevationText(ascent: Double?, descent: Double?) -> String? {

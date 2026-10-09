@@ -15,10 +15,9 @@ struct WorkoutDetailView: View {
         List {
             if let detail {
                 EddyListSection {
-                    LabeledContent("Started", value: detail.startedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Started", value: detail.startedAt.eddyDateTime(in: app.timeZone))
                     if let ended = detail.endedAt {
-                        LabeledContent("Duration", value: Duration.seconds(ended.timeIntervalSince(detail.startedAt))
-                            .formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))
+                        LabeledContent("Duration", value: TimeText.duration(ended.timeIntervalSince(detail.startedAt)))
                     }
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }

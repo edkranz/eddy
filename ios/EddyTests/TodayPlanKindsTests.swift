@@ -265,7 +265,7 @@ struct TodayPlanKindsTests {
         let matched = RunCardText.make(plan: p, activity: activity, units: .metric)
         #expect(matched.comparison == "Planned 8 km · 45 min · 5:15–5:30/km → Ran 8.2 km · 42:10 · 5:08/km")
         #expect(RunCardText.make(plan: p, activity: activity, units: .imperial).comparison
-            == "Planned 5 mi · 45 min · 8:26–8:51/mi → Ran 5.1 mi · 42:10 · 8:16/mi")
+            == "Planned 4.97 mi · 45 min · 8:26–8:51/mi → Ran 5.1 mi · 42:10 · 8:16/mi")
     }
 
     @Test func linkChoicesReadAsTimeDistanceAndDuration() {

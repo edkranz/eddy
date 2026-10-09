@@ -51,7 +51,7 @@ struct SkillCriterion: Codable, Sendable, Equatable {
     }
 
     static func number(_ v: Double) -> String {
-        v.rounded() == v ? String(Int(v)) : String(format: "%.1f", v)
+        NumberText.short(v, maxFractionDigits: 1)
     }
 
     static func format(_ value: Double, unit: String) -> String {

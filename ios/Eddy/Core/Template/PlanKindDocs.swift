@@ -112,10 +112,9 @@ extension ImportedActivity {
 }
 
 /// A run plan's text (Today's run card, notifications): targets and, once matched, the run against them. Pure, so
-/// the card works it out once per plan and run, not on every redraw. Distances and paces follow the user's units.
+/// the card works it out once per plan and run, not on every redraw. Distances and paces follow the user's units and
+/// the shared rules (`UnitFormatter.distance`/`pace`, `TimeText`), so a run reads the same here as in History.
 enum RunFormat {
-    static let metersPerMile = 1609.344
-
     /// "8 km · 45 min · 5:15–5:30/km", "8 km · Zone 2", or nil when the doc names no distance, time, pace or zone.
     static func targets(_ doc: RunDoc, units: UnitSystem) -> String? {
         let parts = targetParts(doc, units: units)
@@ -124,8 +123,8 @@ enum RunFormat {
 
     static func targetParts(_ doc: RunDoc, units: UnitSystem) -> [String] {
         var parts: [String] = []
-        if let km = doc.distanceKm { parts.append(distance(meters: km * 1000, units: units, maxFractionDigits: 1)) }
-        if let minutes = doc.durationMin { parts.append("\(UnitFormatter.trim(minutes)) min") }
+        if let km = doc.distanceKm { parts.append(UnitFormatter(system: units).distance(meters: km * 1000)) }
+        if let minutes = doc.durationMin { parts.append(TimeText.duration(minutes * 60)) }
         if let pace = doc.pace, let range = paceRange(pace, units: units) { parts.append(range) }
         if let zone = doc.hrZone { parts.append("Zone \(zone)") }
         return parts
@@ -133,11 +132,12 @@ enum RunFormat {
 
     /// "Ran 8.2 km · 42:10 · 5:08/km" (with "· 152 bpm" when the plan targets a heart-rate zone).
     static func actual(_ run: RunActuals, doc: RunDoc?, units: UnitSystem) -> String {
+        let formatter = UnitFormatter(system: units)
         var parts: [String] = []
-        if let meters = run.distanceM, meters > 0 { parts.append(distance(meters: meters, units: units, maxFractionDigits: 1)) }
-        parts.append(clock(run.durationS))
+        if let meters = run.distanceM, meters > 0 { parts.append(formatter.distance(meters: meters)) }
+        parts.append(TimeText.longClock(run.durationS))
         if let meters = run.distanceM, meters > 0, run.durationS > 0 {
-            parts.append(pace(secondsPerKm: run.durationS / (meters / 1000), units: units))
+            parts.append(formatter.pace(secondsPerKm: run.durationS / (meters / 1000)))
         }
         if doc?.hrZone != nil, let hr = run.hrAvg, hr > 0 { parts.append("\(Int(hr.rounded())) bpm") }
         return "Ran " + parts.joined(separator: " · ")
@@ -150,32 +150,12 @@ enum RunFormat {
         return "Planned \(planned) → \(ran)"
     }
 
-    /// "8 km", "8.2 km", "5 mi".
-    static func distance(meters: Double, units: UnitSystem, maxFractionDigits: Int) -> String {
-        units == .metric
-            ? "\(UnitFormatter.trim(meters / 1000, maxFractionDigits: maxFractionDigits)) km"
-            : "\(UnitFormatter.trim(meters / metersPerMile, maxFractionDigits: maxFractionDigits)) mi"
-    }
-
-    /// "42:10", "1:02:10".
-    static func clock(_ seconds: Double) -> String {
-        let total = Int(safely: seconds.rounded()) ?? 0
-        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
-
-    /// "5:08/km" or "8:16/mi". Whole seconds, rounded down (308.5 s/km is 5:08).
-    static func pace(secondsPerKm: Double, units: UnitSystem) -> String {
-        let perUnit = units == .metric ? secondsPerKm : secondsPerKm * metersPerMile / 1000
-        let total = Int(safely: perUnit.rounded(.down)) ?? 0
-        return String(format: "%d:%02d", total / 60, total % 60) + (units == .metric ? "/km" : "/mi")
-    }
-
     /// "5:15–5:30/km", "5:15/km" when both ends match, or nil when either end is not m:ss.
     static func paceRange(_ pace: RunDoc.Pace, units: UnitSystem) -> String? {
         guard let from = seconds(pace.from), let to = seconds(pace.to) else { return nil }
-        let a = Self.pace(secondsPerKm: Double(from), units: units)
-        let b = Self.pace(secondsPerKm: Double(to), units: units)
+        let formatter = UnitFormatter(system: units)
+        let a = formatter.pace(secondsPerKm: Double(from))
+        let b = formatter.pace(secondsPerKm: Double(to))
         let suffix = units == .metric ? "/km" : "/mi"
         let left = String(a.dropLast(suffix.count))
         return a == b ? a : "\(left)–\(b)"

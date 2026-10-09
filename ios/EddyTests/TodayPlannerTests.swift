@@ -20,8 +20,8 @@ private extension PlannedWorkout {
 struct TodayPlannerTests {
     @Test func localDateUsesTheUserTimezone() {
         let instant = Date(timeIntervalSince1970: 1_790_802_000) // 2026-09-30T21:00:00Z
-        #expect(TodayPlanner.localDateString(instant, timeZone: TimeZone(identifier: "Australia/Sydney")!) == "2026-10-01")
-        #expect(TodayPlanner.localDateString(instant, timeZone: TimeZone(identifier: "UTC")!) == "2026-09-30")
+        #expect(DayKey.string(instant, timeZone: TimeZone(identifier: "Australia/Sydney")!) == "2026-10-01")
+        #expect(DayKey.string(instant, timeZone: TimeZone(identifier: "UTC")!) == "2026-09-30")
     }
 
     @Test func addsDaysAcrossYearEnd() {

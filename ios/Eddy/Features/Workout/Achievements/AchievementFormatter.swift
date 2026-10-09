@@ -35,7 +35,7 @@ enum AchievementFormatter {
         case .mostRepsAtWeight:
             return "Most reps at \(weightLabel(a.weightKey ?? 0, trackingType: trackingType, formatter: formatter))"
         case .longestHold:
-            return "Longest hold \(UnitFormatter.duration(a.value))"
+            return "Longest hold \(TimeText.short(a.value))"
         case .bestVolumeSet:
             return "Set volume \(volume(a.value, formatter))"
         case .sessionVolume:

@@ -50,11 +50,9 @@ enum MeasureUnits {
         return value
     }
 
-    /// One decimal, without a trailing ".0".
+    /// One decimal, without a trailing ".0" (`NumberText.short`).
     static func number(_ value: Double) -> String {
-        let rounded = (value * 10).rounded() / 10
-        if rounded == rounded.rounded() { return String(Int(rounded)) }
-        return String(format: "%.1f", rounded)
+        NumberText.short(value, maxFractionDigits: 1)
     }
 
     static func format(_ stored: Double, _ dimension: Dimension, imperial: Bool) -> String {

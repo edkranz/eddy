@@ -16,17 +16,17 @@ import Testing
         #expect(p.title == "Run")
         #expect(p.symbol == "figure.run")
         #expect(p.duration == "50 min")
-        #expect(p.distance == "10.00 km")
-        #expect(p.pace == "5:00 /km")
+        #expect(p.distance == "10 km")
+        #expect(p.pace == "5:00/km")
         #expect(p.heartRate == "165 avg · 182 max bpm")
         #expect(p.elevation == "↑ 120 m")
         #expect(p.intensity == "Auto")
     }
 
     @Test func formatsImperialPace() {
-        // 3000 s / 10000 m x 1609.344 = 482.8 s -> 8:03 /mi
+        // 3000 s / 10000 m x 1609.344 = 482.8 s -> 8:02/mi (whole seconds, rounded down, as on the run card)
         let p = ActivityPresentation(activity(type: "run", minutes: 50, meters: 10_000), imperial: true)
-        #expect(p.pace == "8:03 /mi")
+        #expect(p.pace == "8:02/mi")
         #expect(p.distance == "6.21 mi")
     }
 

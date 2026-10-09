@@ -82,7 +82,7 @@ struct SettingsView: View {
             }
             EddyListSection("Workout") {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
-                    LabeledContent("Default rest", value: UnitFormatter.duration(Double(s.defaultRestS)))
+                    LabeledContent("Default rest", value: TimeText.short(Double(s.defaultRestS)))
                 }
                 Toggle("Log effort (RIR)", isOn: Binding(get: { s.tracksRIR }, set: { on in
                     try? store.setTracksRIR(on)

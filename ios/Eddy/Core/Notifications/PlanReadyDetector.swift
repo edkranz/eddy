@@ -49,7 +49,7 @@ enum PlanReadyDetector {
     static func events(before: [String: PlanReadyEntry]?, after: [String: PlanReadyEntry], plans: [ReminderPlan],
                        now: Date, timeZone: TimeZone) -> [PlanReadyEvent] {
         guard let before else { return [] }
-        let today = TodayPlanner.localDateString(now, timeZone: timeZone)
+        let today = DayKey.string(now, timeZone: timeZone)
         let tomorrow = TodayPlanner.addDays(today, 1)
         var seenGroups = Set<String>()
         var out: [PlanReadyEvent] = []

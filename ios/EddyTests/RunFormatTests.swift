@@ -29,15 +29,22 @@ struct RunFormatTests {
     }
 
     @Test func paceIsWholeSecondsRoundedDown() {
-        #expect(RunFormat.pace(secondsPerKm: 2_530 / 8.2, units: .metric) == "5:08/km")   // 308.54 s/km
-        #expect(RunFormat.pace(secondsPerKm: 300, units: .metric) == "5:00/km")
-        #expect(RunFormat.pace(secondsPerKm: 359.99, units: .metric) == "5:59/km")
-        #expect(RunFormat.clock(2_530) == "42:10")
-        #expect(RunFormat.clock(3_730) == "1:02:10")
+        let metric = UnitFormatter(system: .metric)
+        #expect(metric.pace(secondsPerKm: 2_530 / 8.2) == "5:08/km")   // 308.54 s/km
+        #expect(metric.pace(secondsPerKm: 300) == "5:00/km")
+        #expect(metric.pace(secondsPerKm: 359.99) == "5:59/km")
+        #expect(TimeText.longClock(2_530.0) == "42:10")
+        #expect(TimeText.longClock(3_730.0) == "1:02:10")
+    }
+
+    @Test func distancesKeepUpToTwoDecimalsAndLongPlansReadInHours() {
+        #expect(RunFormat.targets(RunDoc(type: .long, distanceKm: 21.0975), units: .metric) == "21.1 km")
+        #expect(RunFormat.targets(RunDoc(type: .easy, distanceKm: 5.25), units: .metric) == "5.25 km")
+        #expect(RunFormat.targets(RunDoc(type: .long, durationMin: 90), units: .metric) == "1 h 30 min")
     }
 
     @Test func imperialUsersSeeMilesAndPacePerMile() {
-        #expect(RunFormat.targets(easy, units: .imperial) == "5 mi · 45 min · 8:26–8:51/mi")
+        #expect(RunFormat.targets(easy, units: .imperial) == "4.97 mi · 45 min · 8:26–8:51/mi")
         #expect(RunFormat.actual(ran, doc: easy, units: .imperial) == "Ran 5.1 mi · 42:10 · 8:16/mi")
     }
 

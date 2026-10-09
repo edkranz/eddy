@@ -51,10 +51,4 @@ struct ISO8601Tests {
             #expect(ISO8601.string(from: date) == text)
         }
     }
-
-    @Test func localDateUsesTimeZone() {
-        let d = ISO8601.date(from: "2026-09-30T20:00:00.000Z")!
-        #expect(ISO8601.localDate(d, timeZone: TimeZone(identifier: "Australia/Sydney")!) == "2026-10-01")
-        #expect(ISO8601.localDate(d, timeZone: .gmt) == "2026-09-30")
-    }
 }
