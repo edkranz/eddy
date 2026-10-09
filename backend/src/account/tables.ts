@@ -16,7 +16,19 @@ export const SERVER_ONLY_USER_TABLES = [
   'strava_uploads', // the Strava upload outbox
   'strava_connections', // the cached Strava link status
   'sync_counters', // the user's server_seq counter
+  'import_followups', // duplicate rule and run matching an account import left for later (account/followups.ts)
 ] as const;
 
-/** Synced tables first, then the server-only ones. Order does not matter for correctness (one transaction). */
-export const USER_OWNED_TABLES: readonly string[] = [...Object.keys(SYNC_TABLES), ...SERVER_ONLY_USER_TABLES];
+/**
+ * Sessions and API keys first, so the transaction revokes access before it deletes the data (one transaction either
+ * way; the order reads as the intent). Then the synced tables and the other server-only ones.
+ */
+export const USER_OWNED_TABLES: readonly string[] = [
+  'sessions', 'api_keys', ...Object.keys(SYNC_TABLES), ...SERVER_ONLY_USER_TABLES.filter((t) => t !== 'sessions' && t !== 'api_keys'),
+];
+
+/**
+ * Tables with a `user_id` column that account deletion keeps: `account_purges` holds the deletion's own unfinished
+ * steps outside D1 (account/purges.ts), keyed by the deleted account's id and nothing else.
+ */
+export const RETAINED_AFTER_DELETION = ['account_purges'] as const;

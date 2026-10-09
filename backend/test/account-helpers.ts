@@ -1,12 +1,42 @@
 // Fixtures for the account deletion / export / import tests: one valid row in every user-owned table.
 import { env } from 'cloudflare:test';
 import { expect } from 'vitest';
+import { DOCUMENT_SECTIONS } from '../src/account/format';
 import { createApiKey } from '../src/apikeys/service';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
 import type { SyncChange } from '../src/sync/protocol';
+import { api, authed } from './helpers';
 
 export type Row = Record<string, unknown>;
+export type Doc = Record<string, unknown> & { settings: Record<string, unknown> | null; user: Record<string, unknown> };
+export interface ExportPageBody { section: string | null; rows: Row[]; next: string | null }
+
+/**
+ * Downloads the export the way the app does (docs/export-format.md "Export"): the header, then pages until `next` is
+ * null, each page's rows appended to its section in DOCUMENT_SECTIONS order. Also returns every page as sent.
+ */
+export async function exportOf(token: string): Promise<{ doc: Doc; pages: ExportPageBody[]; requests: number }> {
+  const get = authed(api, token);
+  const head = await get('/v1/account/export');
+  expect(head.status).toBe(200);
+  expect(head.headers.get('cache-control')).toBe('no-store');
+  const { document, next } = await head.json<{ document: Doc; next: string }>();
+  const sections: Record<string, Row[]> = Object.fromEntries(DOCUMENT_SECTIONS.map((s) => [s, []]));
+  const pages: ExportPageBody[] = [];
+  let cursor: string | null = next;
+  let requests = 1;
+  while (cursor !== null) {
+    const res = await get(`/v1/account/export?cursor=${encodeURIComponent(cursor)}`);
+    requests++;
+    expect(res.status).toBe(200);
+    const page = await res.json<ExportPageBody>();
+    pages.push(page);
+    if (page.section !== null) sections[page.section]!.push(...page.rows);
+    cursor = page.next;
+  }
+  return { doc: { ...document, ...sections } as Doc, pages, requests };
+}
 
 const T = (min: number) => new Date(Date.parse('2026-09-01T07:00:00.000Z') + min * 60_000).toISOString();
 const doc = { v: 1, rest_s: 90, blocks: [{ kind: 'main', items: [{ exercise_id: 'pushups', sets: [{ type: 'normal', reps_min: 8, reps_max: 12 }] }] }] };
@@ -82,8 +112,9 @@ export async function seedEverything(userId: string): Promise<SyncChange[]> {
   await createApiKey(env.DB, userId, 'Claude');
   await env.DB.batch([
     env.DB.prepare('INSERT INTO recovery_snapshots (id, user_id, at, params_version, state) VALUES (?, ?, ?, 1, ?)').bind(uuidv7(), userId, now, '{}'),
-    env.DB.prepare('INSERT INTO hevy_exercise_map (user_id, hevy_name, exercise_id) VALUES (?, ?, ?)').bind(userId, 'Bench Press (Barbell)', 'barbell-bench-press'),
+    env.DB.prepare('INSERT INTO hevy_exercise_map (user_id, hevy_name, exercise_id) VALUES (?, ?, ?)').bind(userId, 'Bench Press (Barbell)', 'barbell-bench-press-medium-grip'),
     env.DB.prepare('INSERT INTO import_jobs (id, user_id, payload, created_at) VALUES (?, ?, ?, ?)').bind(uuidv7(), userId, '{}', now),
+    env.DB.prepare('INSERT INTO import_followups (user_id, from_ms, to_ms, updated_at) VALUES (?, 0, 0, ?)').bind(userId, now),
     env.DB.prepare(
       `INSERT INTO strava_uploads (id, user_id, workout_id, status, attempts, created_at, updated_at) VALUES (?, ?, ?, 'done', 1, ?, ?)`,
     ).bind(uuidv7(), userId, changes.find((c) => c.table === 'workouts')!.row.id, now, now),
