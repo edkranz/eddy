@@ -27,12 +27,14 @@ struct RootView: View {
                     .sheet(isPresented: $showHealthOnboarding) {
                         // The notification explanation waits until Health onboarding is done.
                         HealthOnboardingView().notificationPrimer(presents: false).environment(app)
+                            .presentationBackground(.paper)
                     }
                     // Up while a workout runs, unless it was minimised (⌄): then the tabs show its resume bar.
                     .fullScreenCover(isPresented: Binding(get: { app.showsLiveWorkout }, set: { _ in })) {
                         if let session = app.activeSession {
                             LiveWorkoutView(session: session)
                                 .environment(app)
+                                .presentationBackground(.paper)
                         }
                     }
                     .sheet(item: $routedProgram) { program in

@@ -80,16 +80,9 @@ struct PlanSummaryRow: View {
                 Spacer(minLength: 8)
                 if showsStatus { StatusBadge(status: plan.statusValue) }
                 if plan.statusValue == .planned, let onEditTime {
-                    Menu {
+                    EddyMoreMenu("Plan options") {
                         Button("Time and reminder…", systemImage: "clock", action: onEditTime)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.eddy(.headline))
-                            .foregroundStyle(.ink)
-                            .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                            .contentShape(Rectangle())
                     }
-                    .accessibilityLabel("Plan options")
                     .accessibilityIdentifier("planMenu")
                 }
             }

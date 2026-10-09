@@ -226,28 +226,43 @@ extension ButtonStyle where Self == EddyDashedButtonStyle {
     static var eddyDashed: EddyDashedButtonStyle { EddyDashedButtonStyle() }
 }
 
-/// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word.
+/// A text button written `[ START ]` (`[SKIP]` when small). VoiceOver reads the bare word. `isWorking` shows a
+/// spinner in place of the word, at the same size, and takes no taps while the action runs.
 struct EddyButton: View {
     let title: String
     var kind: EddyButtonKind = .primary
     var size: EddyButtonSize = .regular
     var fullWidth = true
+    var isWorking = false
     let action: () -> Void
+    @Environment(\.eddyPalette) private var palette
+    @Environment(\.eddyOnInverse) private var onInverse
 
     init(_ title: String, kind: EddyButtonKind = .primary, size: EddyButtonSize = .regular, fullWidth: Bool = true,
-         action: @escaping () -> Void) {
+         isWorking: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.kind = kind
         self.size = size
         self.fullWidth = fullWidth
+        self.isWorking = isWorking
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             Text(Self.bracketed(title, size: size))
+                .opacity(isWorking ? 0 : 1)
+                .overlay {
+                    if isWorking {
+                        // The disabled key's label colour.
+                        ProgressView()
+                            .tint(EddyKeyColors.resolve(kind, palette: palette, isEnabled: false, isPressed: false,
+                                                        reduceMotion: false, onInverse: onInverse).foreground)
+                    }
+                }
         }
         .buttonStyle(EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth))
+        .disabled(isWorking)
         // Its own element, so the label isn't resolved under the style's uppercase text case ("ADD" read as letters).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -714,15 +729,24 @@ extension EddyCardBottomRow where Note == EmptyView {
     }
 }
 
-extension EddyListSection where Header == EddyListHeader, Footer == EmptyView {
+extension EddyListSection where Header == EddyListHeader<EmptyView>, Footer == EmptyView {
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.init(content: content, header: { EddyListHeader(title) }, footer: { EmptyView() })
     }
 }
 
-extension EddyListSection where Header == EddyListHeader {
+extension EddyListSection where Header == EddyListHeader<EmptyView> {
     init(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
         self.init(content: content, header: { EddyListHeader(title) }, footer: footer)
+    }
+}
+
+extension EddyListSection where Footer == EmptyView {
+    /// A titled card with meta or an action on the right of its title row (`EddyHeaderAction`), as on `EddyCard`.
+    init<Trailing: View>(_ title: String, @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing)
+    where Header == EddyListHeader<Trailing> {
+        let trailing = trailing()
+        self.init(content: content, header: { EddyListHeader(title) { trailing } }, footer: { EmptyView() })
     }
 }
 
@@ -744,20 +768,33 @@ extension EddyListSection where Footer == EmptyView {
     }
 }
 
-/// A card group's title: the `label` in `ink2` inside the card's top, as on `EddyCard`.
-struct EddyListHeader: View {
+/// A card group's title: the `label` in `ink2` inside the card's top, with meta or an action on the right, as on
+/// `EddyCard`.
+struct EddyListHeader<Trailing: View>: View {
     let title: String
+    let trailing: Trailing
 
-    init(_ title: String) {
+    init(_ title: String, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.trailing = trailing()
     }
 
     var body: some View {
-        Text(title)
-            .eddyText(.label)
-            .foregroundStyle(.ink2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .eddyText(.label)
+                .foregroundStyle(.ink2)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension EddyListHeader where Trailing == EmptyView {
+    init(_ title: String) {
+        self.init(title) { EmptyView() }
     }
 }
 

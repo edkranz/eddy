@@ -30,14 +30,12 @@ struct CustomFoodEditor: View {
                         Text("g").foregroundStyle(.ink2)
                     }
                 }
-                EddyListSection {
+                EddyListSection("Protein") {
                     Toggle("Protein is per serving", isOn: $draft.perServing)
                     HStack {
                         TextField("Protein", text: $draft.proteinText).keyboardType(.decimalPad)
                         Text(draft.perServing ? "g per serving" : "g per 100 g").foregroundStyle(.ink2)
                     }
-                } header: {
-                    EddyListHeader("Protein")
                 } footer: {
                     Text("From the nutrition panel.")
                 }

@@ -55,12 +55,8 @@ struct ProgressPhotosView: View {
                 .eddyBarKey()
             }
             .eddyBarKeys()
-            ToolbarItem(placement: .bottomBar) {
-                Button("Compare (\(selection.count)/2)") { comparing = true }
-                    .eddyBarKey(.primary)
-                    .disabled(selection.count != 2)
-            }
-            .eddyBarKeys()
+            EddyBarItem("Compare (\(selection.count)/2)", placement: .bottomBar, kind: .primary,
+                        isEnabled: selection.count == 2) { comparing = true }
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -76,11 +72,7 @@ struct ProgressPhotosView: View {
                 PhotoCompareView(older: pair.older, newer: pair.newer, api: api)
             }
         }
-        .alert("Photo problem", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .eddyErrorAlert("Photo problem", message: $errorMessage)
         .task { await upload() }
     }
 

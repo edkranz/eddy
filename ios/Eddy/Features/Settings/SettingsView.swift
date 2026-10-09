@@ -59,6 +59,7 @@ struct SettingsView: View {
                             .frame(idealWidth: 300)
                             .padding()
                             .presentationCompactAdaptation(.popover)
+                            .presentationBackground(.paper)
                     }
                     Spacer()
                     Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
@@ -107,7 +108,7 @@ struct SettingsView: View {
                 .accessibilityIdentifier("notificationSettings")
             }
             appearanceSection
-            EddyListSection {
+            EddyListSection("Sounds and haptics") {
                 Toggle("Sounds", isOn: Binding(get: { soundsOn }, set: { on in
                     soundsOn = on
                     SoundEffects.shared.isEnabled = on
@@ -117,8 +118,6 @@ struct SettingsView: View {
                 .accessibilityIdentifier("soundsToggle")
                 Toggle("Haptics", isOn: $hapticsOn)
                     .accessibilityIdentifier("hapticsToggle")
-            } header: {
-                EddyListHeader("Sounds and haptics")
             } footer: {
                 Text("On this iPhone only.")
             }
@@ -126,7 +125,7 @@ struct SettingsView: View {
                 try? store.setProteinGPerKg(value)
                 app.requestSync()
             }
-            EddyListSection {
+            EddyListSection("Data") {
                 NavigationLink("Import from Hevy") { HevyImportView() }
                 // Status sits outside the button so it keeps the secondary colour instead of the tint.
                 LabeledContent {
@@ -151,8 +150,6 @@ struct SettingsView: View {
                     LabeledContent("Rejected by server", value: "\(rejectedChanges)")
                         .accessibilityIdentifier("rejectedChanges")
                 }
-            } header: {
-                EddyListHeader("Data")
             } footer: {
                 if rejectedChanges > 0 {
                     Text("Refused changes stay on this iPhone. Edit one to retry.")
@@ -251,7 +248,7 @@ struct AppleLinkSection: View {
 
     var body: some View {
         if model.showsLinkRow || model.successMessage != nil {
-            EddyListSection {
+            EddyListSection("Link Sign in with Apple") {
                 if model.showsLinkRow {
                     SignInWithAppleButton(.continue) { request in
                         request.requestedScopes = []
@@ -270,8 +267,6 @@ struct AppleLinkSection: View {
                 if let error = model.errorMessage {
                     EddyWarning(error, style: .caption)
                 }
-            } header: {
-                EddyListHeader("Link Sign in with Apple")
             } footer: {
                 if model.showsLinkRow {
                     Text("Sign in without your access key.")
@@ -328,7 +323,7 @@ struct PlatesView: View {
                     WeightField(label: formatter.weightUnit, kg: $barKg, formatter: formatter)
                 }
             }
-            EddyListSection {
+            EddyListSection("Plates per side") {
                 ForEach(plates.indices, id: \.self) { i in
                     HStack {
                         WeightField(label: formatter.weightUnit, kg: Binding(get: { plates[i].kg }, set: { plates[i].kg = $0 ?? 0 }),
@@ -338,9 +333,7 @@ struct PlatesView: View {
                     }
                 }
                 .onDelete { plates.remove(atOffsets: $0) }
-                Button("Add plate", systemImage: "plus") { plates.append(PlateSpec(kg: 0, count: 2)) }
-            } header: {
-                EddyListHeader("Plates per side")
+                EddyAddButton("Add plate") { plates.append(PlateSpec(kg: 0, count: 2)) }
             }
         }
         .eddyForm()
@@ -367,7 +360,7 @@ struct BandsView: View {
 
     var body: some View {
         List {
-            EddyListSection {
+            EddyListSection("Assistance per band") {
                 ForEach(bands.indices, id: \.self) { i in
                     HStack {
                         TextField("Colour", text: $bands[i].color)
@@ -377,9 +370,7 @@ struct BandsView: View {
                     }
                 }
                 .onDelete { bands.remove(atOffsets: $0) }
-                Button("Add band", systemImage: "plus") { bands.append(BandSpec(color: "", kg: 0)) }
-            } header: {
-                EddyListHeader("Assistance per band")
+                EddyAddButton("Add band") { bands.append(BandSpec(color: "", kg: 0)) }
             }
         }
         .eddyForm()
@@ -420,10 +411,7 @@ struct EquipmentProfilesView: View {
         }
         .navigationTitle("Equipment profiles")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { creating = true } label: { Image(systemName: "plus") }.eddyBarKey().accessibilityLabel("New profile")
-            }
-            .eddyBarKeys()
+            EddyBarItem("New profile", systemImage: "plus") { creating = true }
         }
         .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
         .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }

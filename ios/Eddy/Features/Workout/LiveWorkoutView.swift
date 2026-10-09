@@ -77,10 +77,8 @@ struct LiveWorkoutView: View {
                                         continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
                     }
                     Section {
-                        Button { addingExercise = true } label: { Text("+ Add exercise") }
-                            .buttonStyle(.eddyDashed)
+                        EddyAddButton("Add exercise") { addingExercise = true }
                             .padding(.top, EddyLayout.cardGap)
-                            .accessibilityLabel("Add exercise")
                             .accessibilityIdentifier("addExercise")
                         if exercises.count > 1 {
                             Button { reordering = true } label: { Text("Reorder exercises").eddyText(.label) }
@@ -245,7 +243,7 @@ struct LiveWorkoutView: View {
 
     /// The workout's own actions; Discard (behind its confirmation) lives here, away from ⌄ and [FINISH].
     private var workoutMenu: some View {
-        Menu {
+        EddyMoreMenu("Workout options") {
             Button("Add exercise", systemImage: "plus") { addingExercise = true }
             if session.exercises.count > 1 {
                 Button("Reorder exercises", systemImage: "arrow.up.arrow.down") { reordering = true }
@@ -255,14 +253,7 @@ struct LiveWorkoutView: View {
             Button("Discard workout", systemImage: "trash", role: .destructive) { confirmDiscard = true }
                 .eddyMenuTint()
                 .accessibilityIdentifier("discardWorkout")
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.eddy(.headline))
-                .foregroundStyle(.ink)
-                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel("Workout options")
         .accessibilityIdentifier("workoutMenu")
     }
 
@@ -392,13 +383,9 @@ struct LiveWorkoutView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            Button { _ = try? session.addSet(to: wex) } label: {
-                Text("+ Add set")
-            }
-            .buttonStyle(.eddyDashed)
+            EddyAddButton("Add set") { _ = try? session.addSet(to: wex) }
             .padding(.top, 4)
             .padding(.bottom, 8)
-            .accessibilityLabel("Add set")
             .accessibilityIdentifier("addSet-\(exIndex)")
             .listRowBackground(EddyCardPiece(position: .bottom, accent: wex.superset != nil))
             .listRowSeparator(.hidden, edges: .bottom)
@@ -418,7 +405,7 @@ struct LiveWorkoutView: View {
 
     private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],
                               prev: [SetSnapshot]) -> some View {
-        Menu {
+        EddyMoreMenu("Exercise options") {
             Button("Notes", systemImage: "note.text") { notesText = wex.notes ?? ""; notesTarget = wex }
             Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
             if tracking == .weightReps {
@@ -442,14 +429,7 @@ struct LiveWorkoutView: View {
             }
             Button("Remove exercise", systemImage: "trash", role: .destructive) { try? session.removeExercise(wex) }
                 .eddyMenuTint()
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.eddy(.headline))
-                .foregroundStyle(.ink)
-                .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
-                .contentShape(Rectangle())
         }
-        .accessibilityLabel("Exercise options")
         .accessibilityIdentifier("exerciseMenu-\(exIndex)")
     }
 

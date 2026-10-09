@@ -21,20 +21,14 @@ struct MonthCalendarView: View {
     var body: some View {
         let cells = MonthGrid.cells(for: month, calendar: calendar)
         VStack(spacing: 8) {
-            HStack {
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel("Previous month")
-                    .accessibilityIdentifier("previousMonth")
-                Spacer()
-                Text(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()))
-                    .font(.eddy(.headline))
-                    .accessibilityIdentifier("calendarMonth")
-                Spacer()
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel("Next month")
-                    .accessibilityIdentifier("nextMonth")
+            EddyPeriodHeader(month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide).year()),
+                             previousLabel: "Previous month", nextLabel: "Next month",
+                             titleIdentifier: "calendarMonth", previousIdentifier: "previousMonth",
+                             nextIdentifier: "nextMonth") {
+                shift(-1)
+            } onNext: {
+                shift(1)
             }
-            .buttonStyle(.borderless)
 
             HStack(spacing: 0) {
                 ForEach(Array(MonthGrid.weekdaySymbols(calendar: calendar).enumerated()), id: \.offset) { _, symbol in

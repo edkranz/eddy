@@ -31,12 +31,7 @@ struct MobilityLibraryView: View {
         .eddyList()
         .navigationTitle("Train")
         .task { refresh() }
-        .alert("Can't start the routine", isPresented: Binding(get: { errorMessage != nil },
-                                                             set: { if !$0 { errorMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .eddyErrorAlert("Can’t start the routine", message: $errorMessage)
     }
 
     private func start(_ template: RoutineTemplate) {

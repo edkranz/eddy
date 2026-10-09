@@ -67,11 +67,7 @@ struct LogMeasurementSheet: View {
             .onAppear {
                 if metric.isEmpty { metric = currentStep?.criterion?.metric ?? options.first?.metric ?? "" }
             }
-            .alert("Couldn’t save", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(saveError ?? "")
-            }
+            .eddyErrorAlert("Couldn’t save", message: $saveError)
         }
     }
 

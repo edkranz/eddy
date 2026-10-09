@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Grey Ledger lock-in (docs/superpowers/specs/2026-10-06-redesign-design.md §11, phase 8): hue only where it means
 # intensity, JetBrains Mono roles instead of system text styles, and no rounded corners. Tokens, type and components
-# live in Core/Design and Shared/Design, which are exempt. Runs in scripts/test.sh and in Xcode Cloud
-# (ci_scripts/ci_post_clone.sh), where a violation fails the build.
+# live in Core/Design and Shared/Design, which are exempt. Shared chrome (bar keys, "···" menus, add keys, inputs,
+# error alerts, sheet paper) goes through its Core/Design component, never a hand-built copy. Runs in scripts/test.sh
+# and in Xcode Cloud (ci_scripts/ci_post_clone.sh), where a violation fails the build.
 # Usage: ios/scripts/check-design.sh   (exits non-zero and lists each offending line)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -88,8 +89,7 @@ report < <(awk -v styles="$styles" '
 # EddyConfirmItem, so every sheet draws them as the same keys.
 report < <(grep -E 'placement:[[:space:]]*\.(cancellationAction|confirmationAction)\b' "$listing")
 # A bare Button in a toolbar draws as a glass pill: top-bar buttons are keys (`.eddyBarKey()`), on one line…
-report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]|ToolbarItem\(.*\{[[:space:]]*Button[[:space:](\{]' "$listing" |
-  grep -v 'eddyBarKey')
+report < <(grep -E '\.toolbar[[:space:]]*\{[[:space:]]*Button[[:space:](\{]' "$listing" | grep -v 'eddyBarKey')
 # …or as the first line of a `.toolbar {` block.
 report < <(awk '
   {
@@ -98,6 +98,51 @@ report < <(awk '
     if (file == prevFile && prevCode ~ /\.toolbar[[:space:]]*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/ && code !~ /eddyBarKey/) print
     prevFile = file; prevCode = code
   }' "$listing")
+# A screen's own top-bar keys are `EddyBarItem` (a button) and `EddyBarMenu` (a menu: "···", or "+" with choices), so
+# every bar draws its keys, labels and placement the same way: no Button in a ToolbarItem, on its line or the next…
+report < <(grep -E 'ToolbarItem\(.*\{[[:space:]]*Button[[:space:](\{]' "$listing")
+report < <(awk '
+  {
+    file = $0; sub(/:.*/, "", file)
+    code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
+    if (file == prevFile && prevCode ~ /ToolbarItem\(.*\{[[:space:]]*$/ && code ~ /^[[:space:]]*Button[[:space:](\{]/) print
+    prevFile = file; prevCode = code
+  }' "$listing")
+# …and no bar key face built by hand around a Menu label.
+report < <(grep -E 'EddyBarKey[[:space:]]*\{' "$listing")
+
+# Shared chrome (Core/Design/EddyChrome.swift): each piece is drawn one way.
+# "···" menus: `EddyMoreMenu` in a card or row, `EddyBarMenu` in the top bar.
+report < <(grep -E 'Image\(systemName:[[:space:]]*"ellipsis' "$listing")
+# Adding a row to a card: `EddyAddButton` ("[+] ADD SET", the dashed key).
+report < <(grep -E '"(\[\+\]|\+ Add)' "$listing")
+# The underlined input: `.eddyLedgerField()`.
+report < <(grep -E 'overlay\(alignment:[[:space:]]*\.bottom\)[[:space:]]*\{[[:space:]]*Rectangle\(\)' "$listing")
+# The error alert with its OK: `.eddyErrorAlert(_:message:)`.
+report < <(grep -E 'Button\("OK"' "$listing")
+# A sheet, cover or popover draws on paper (`.presentationBackground(.paper)`), not the system's glass: somewhere in
+# its content closure (counted by braces from the presenting line). Exempt: system view controllers (SafariView, the
+# share sheet's ActivityView), which draw their own.
+report < <(awk '
+  function finish() { if (!ok) print start; active = 0 }
+  {
+    file = $0; sub(/:.*/, "", file)
+    code = $0; sub(/^[^:]+:[0-9]+:/, "", code)
+    if (active && file != startFile) finish()
+    if (!active && code ~ /\.(sheet|fullScreenCover|popover)\(/) {
+      active = 1; startFile = file; start = $0; depth = 0; opened = 0; ok = 0
+    }
+    if (active) {
+      if (code ~ /presentationBackground|SafariView|ActivityView/) ok = 1
+      line = code
+      opens = gsub(/\{/, "", line)
+      closes = gsub(/\}/, "", line)
+      depth += opens - closes
+      if (opens > 0) opened = 1
+      if (opened && depth <= 0) finish()
+    }
+  }
+  END { if (active) finish() }' "$listing")
 
 # Rows (Core/Design/EddyRows.swift): rows in a card are divided by EddyRowStack's row separator, the hairline a List
 # draws between its rows, never by a dotted rule (dotted rules divide summary grids only)…

@@ -66,7 +66,7 @@ struct FuelView: View {
                     EddyListSection("Saved meals") { mealsRow }
                 }
 
-                EddyListSection {
+                EddyListSection("Today") {
                     if todayLogs.isEmpty {
                         EddyEmptyRow("Nothing logged today")
                     }
@@ -82,32 +82,18 @@ struct FuelView: View {
                                     .eddySwipeTint()
                             }
                     }
-                } header: {
-                    // The card's title row, with its action on the right (as on Today's cards).
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Today").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if !todayLogs.isEmpty {
-                            Button("Save as meal") { sheet = .saveMeal }
-                                .eddyText(.label)
-                                .foregroundStyle(.ink)
-                                .underline()
-                                // Plain: the title row is a List row, and only the words should take the tap.
-                                .buttonStyle(.plain)
-                        }
+                } trailing: {
+                    if !todayLogs.isEmpty {
+                        EddyHeaderAction("Save as meal") { sheet = .saveMeal }
                     }
                 }
 
-                EddyListSection {
+                EddyListSection("Last 7 days") {
                     ProteinWeekChart(days: ProteinMath.lastDays(7, entries: entries, now: .now, timeZone: timeZone),
                                      targetG: summary.targetG)
-                } header: {
+                } trailing: {
                     // The target's value on the right of the title row, clear of the plot.
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Last 7 days").eddyText(.label).foregroundStyle(.ink2).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if let target = summary.targetG { ProteinTargetKey(targetG: target) }
-                    }
+                    if let target = summary.targetG { ProteinTargetKey(targetG: target) }
                 }
             }
             .eddyList()
@@ -115,12 +101,7 @@ struct FuelView: View {
             .navigationTitle("Fuel")
             .settingsToolbar()
             .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
-            .alert("Couldn’t save", isPresented: Binding(get: { errorMessage != nil },
-                                                          set: { if !$0 { errorMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage ?? "")
-            }
+            .eddyErrorAlert("Couldn’t save", message: $errorMessage)
         }
     }
 

@@ -14,16 +14,11 @@ struct WeeklyStatsView: View {
     var body: some View {
         List {
             EddyListSection {
-                HStack {
-                    Button { move(-1) } label: { Image(systemName: "chevron.left") }
-                        .accessibilityLabel("Previous week")
-                    Spacer()
-                    Text(weekTitle).font(.eddy(.headline))
-                    Spacer()
-                    Button { move(1) } label: { Image(systemName: "chevron.right") }
-                        .accessibilityLabel("Next week")
+                EddyPeriodHeader(weekTitle, previousLabel: "Previous week", nextLabel: "Next week") {
+                    move(-1)
+                } onNext: {
+                    move(1)
                 }
-                .buttonStyle(.borderless)
                 if let result {
                     LabeledContent("Training days", value: "\(result.trainingDays)")
                     LabeledContent("Workouts", value: "\(result.workouts)")

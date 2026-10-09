@@ -69,11 +69,7 @@ struct RecoveryView: View {
                     }
                 }, trailing: {
                     if !bands.isEmpty {
-                        Button("Show all") { bands = [] }
-                            .eddyText(.label)
-                            .foregroundStyle(.ink)
-                            .underline()
-                            .buttonStyle(.plain)
+                        EddyHeaderAction("Show all") { bands = [] }
                             .accessibilityIdentifier("recoveryShowAll")
                     }
                 })

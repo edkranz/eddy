@@ -10,7 +10,8 @@ import SwiftUI
 // - Nothing destructive in the bar: Delete is the last row of the sheet's form, in ink (no system red), and asks first
 //   when it can't be undone.
 // The sheet itself draws on paper (`.presentationBackground(.paper)`), never the system's glass.
-// `scripts/check-design.sh` keeps the two placements in here: screens use `EddyCancelItem` and `EddyConfirmItem`.
+// `scripts/check-design.sh` keeps the two placements in here: screens use `EddyCancelItem` and `EddyConfirmItem`, and
+// for their other top-bar keys `EddyBarItem` and `EddyBarMenu` (below).
 
 /// The sheet's left key: Cancel (or Close), a secondary top-bar key.
 struct EddyCancelItem: ToolbarContent {
@@ -28,7 +29,7 @@ struct EddyCancelItem: ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button(title, action: action)
                 .eddyBarKey()
-                .modifier(EddyOptionalIdentifier(identifier: identifier))
+                .eddyIdentifier(identifier)
         }
         .eddyBarKeys()
     }
@@ -60,22 +61,86 @@ struct EddyConfirmItem: ToolbarContent {
                 Button(title, action: action)
                     .eddyBarKey(.primary)
                     .disabled(!isEnabled)
-                    .modifier(EddyOptionalIdentifier(identifier: identifier))
+                    .eddyIdentifier(identifier)
             }
         }
         .eddyBarKeys()
     }
 }
 
-/// An accessibility identifier when there is one (an empty identifier would hide the default, the title).
-private struct EddyOptionalIdentifier: ViewModifier {
-    let identifier: String?
+// MARK: - Screen top-bar keys
 
-    func body(content: Content) -> some View {
-        if let identifier {
-            content.accessibilityIdentifier(identifier)
-        } else {
-            content
+/// A top-bar key that does one thing: a symbol ("plus") named by its title for VoiceOver, or a short word ("Edit").
+/// On the right by default; a tab root's Settings key (`settingsToolbar()`) still comes last. `kind: .primary` for a
+/// confirming action outside a sheet's bar (Photos' Compare).
+struct EddyBarItem: ToolbarContent {
+    let title: String
+    var systemImage: String?
+    var placement: ToolbarItemPlacement = .topBarTrailing
+    var kind: EddyButtonKind = .secondary
+    var isEnabled = true
+    var identifier: String?
+    let action: () -> Void
+
+    init(_ title: String, systemImage: String? = nil, placement: ToolbarItemPlacement = .topBarTrailing,
+         kind: EddyButtonKind = .secondary, isEnabled: Bool = true, identifier: String? = nil,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.placement = placement
+        self.kind = kind
+        self.isEnabled = isEnabled
+        self.identifier = identifier
+        self.action = action
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: placement) {
+            Group {
+                if let systemImage {
+                    // A Label: the key shows the symbol (`EddyBarKey` is icon-only), VoiceOver reads the title.
+                    Button(title, systemImage: systemImage, action: action)
+                } else {
+                    Button(title, action: action)
+                }
+            }
+            .eddyBarKey(kind)
+            .disabled(!isEnabled)
+            .eddyIdentifier(identifier)
         }
+        .eddyBarKeys()
+    }
+}
+
+/// A top-bar key that opens a menu: "···" (More) by default, or a symbol such as "plus" for a choice of things to add.
+struct EddyBarMenu<Content: View>: ToolbarContent {
+    let title: String
+    var systemImage: String
+    var placement: ToolbarItemPlacement
+    var identifier: String?
+    let content: Content
+
+    init(_ title: String = "More", systemImage: String = "ellipsis", placement: ToolbarItemPlacement = .topBarTrailing,
+         identifier: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.systemImage = systemImage
+        self.placement = placement
+        self.identifier = identifier
+        self.content = content()
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: placement) {
+            Menu {
+                content
+            } label: {
+                // An Image, not a Label: the bar draws a Menu whose label holds a Label as its own glyph, without the
+                // key face. VoiceOver reads the title from `accessibilityLabel`.
+                EddyBarKey { Image(systemName: systemImage) }
+            }
+            .accessibilityLabel(title)
+            .eddyIdentifier(identifier)
+        }
+        .eddyBarKeys()
     }
 }

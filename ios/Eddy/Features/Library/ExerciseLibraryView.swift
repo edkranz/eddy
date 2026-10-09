@@ -54,12 +54,7 @@ struct ExerciseListContent: View {
             if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history) { ranked = (q, ids) }
         }
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { creating = true } label: { Image(systemName: "plus") }
-                    .eddyBarKey()
-                    .accessibilityLabel("New custom exercise")
-            }
-            .eddyBarKeys()
+            EddyBarItem("New custom exercise", systemImage: "plus") { creating = true }
         }
         .sheet(isPresented: $creating) {
             ExerciseEditorView(exercise: nil, initialName: query.text) { created in onSelect?(created) }

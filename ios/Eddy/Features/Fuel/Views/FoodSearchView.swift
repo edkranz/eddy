@@ -57,10 +57,7 @@ struct FoodSearchView: View {
             }
             .toolbar {
                 EddyCancelItem("Close", action: onDone)
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showingCustomEditor = true } label: { Label("New custom food", systemImage: "plus") }
-                        .eddyBarKey()
-                }.eddyBarKeys()
+                EddyBarItem("New custom food", systemImage: "plus") { showingCustomEditor = true }
             }
             .sheet(isPresented: $showingCustomEditor) {
                 CustomFoodEditor(existing: nil, prefillBarcode: nil) { draft in

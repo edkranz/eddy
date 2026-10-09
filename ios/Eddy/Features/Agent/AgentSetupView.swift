@@ -42,14 +42,7 @@ struct AgentSetupView: View {
         .refreshable { await model.refresh() }
         .loggedHaptic(trigger: model.copyCount)
         .successHaptic(trigger: model.createdKey?.id) { _, new in new != nil }
-        .alert(
-            "Something went wrong",
-            isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.errorMessage ?? "")
-        }
+        .eddyErrorAlert("Something went wrong", message: $model.errorMessage)
     }
 
     @ViewBuilder
@@ -251,27 +244,16 @@ private struct AgentBlockView: View {
     }
 }
 
-/// Copyable text on a `cell` block, with a Copy key that reads "Copied" for a moment.
+/// Copyable text (`EddyCodeBlock`), with a Copy key that reads "Copied" for a moment.
 private struct AgentSnippet: View {
     let id: String
     let text: String
     let model: AgentSetupModel
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            Text(text)
-                .eddyText(.caption)
-                .foregroundStyle(.ink)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(.cell)
-                .accessibilityIdentifier("snippet.\(id)")
-            EddyButton(model.copiedId == id ? "Copied" : "Copy", kind: .secondary, size: .small, fullWidth: false) {
-                model.copy(text, id: id)
-            }
-            .accessibilityIdentifier("copy.\(id)")
+        EddyCodeBlock(text, isCopied: model.copiedId == id, textIdentifier: "snippet.\(id)",
+                      copyIdentifier: "copy.\(id)") {
+            model.copy(text, id: id)
         }
         .padding(.vertical, 4)
     }
