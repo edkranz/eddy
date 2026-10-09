@@ -53,7 +53,7 @@ struct NotificationPrimerModifier: ViewModifier {
                 guard !Task.isCancelled else { return }
                 shown = wanted
             }
-            .sheet(item: $shown, onDismiss: {
+            .eddySheet(item: $shown, onDismiss: {
                 // Swiped away while this host still owns it: the same as "Not now". ("Turn on" and "Not now" have
                 // already cleared it; a host covered by a newer screen hands it over instead.)
                 if permissions.pendingExplanation != nil, permissions.presentsPrimer(hostId) { permissions.notNow() }
@@ -62,7 +62,6 @@ struct NotificationPrimerModifier: ViewModifier {
                     reason: reason,
                     onTurnOn: { Task { await permissions.request() } },
                     onNotNow: { permissions.notNow() })
-                .presentationBackground(.paper)
             }
     }
 }

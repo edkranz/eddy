@@ -31,12 +31,11 @@ struct HevyImportView: View {
             guard let data = try? Data(contentsOf: url) else { return }
             Task { await model.loadPreview(csv: data) }
         }
-        .sheet(item: Binding(get: { searchingFor.map(IdentifiedName.init) }, set: { searchingFor = $0?.name })) { item in
-            ExercisePickerView { e in model?.map(item.name, to: e.id) }.presentationBackground(.paper)
+        .eddySheet(item: Binding(get: { searchingFor.map(IdentifiedName.init) }, set: { searchingFor = $0?.name })) { item in
+            ExercisePickerView { e in model?.map(item.name, to: e.id) }
         }
-        .sheet(item: Binding(get: { creatingFor.map(IdentifiedName.init) }, set: { creatingFor = $0?.name })) { item in
+        .eddySheet(item: Binding(get: { creatingFor.map(IdentifiedName.init) }, set: { creatingFor = $0?.name })) { item in
             ExerciseEditorView(exercise: nil, initialName: item.name) { e in model?.map(item.name, to: e.id) }
-                .presentationBackground(.paper)
         }
     }
 

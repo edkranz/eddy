@@ -16,7 +16,8 @@ enum PlanRationale {
     }
 }
 
-/// The plan's reason as `›` lines in `ink2`: two lines with "More", every paragraph when expanded.
+/// The plan's reason as `–` lines in `ink2` (a dash, not the link chevron `›`): two lines with "More", every paragraph
+/// when expanded.
 struct PlanRationaleView: View {
     let text: String
     @State private var expanded = false
@@ -50,7 +51,7 @@ struct PlanRationaleView: View {
 
     private func line(_ text: String, limit: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+            Text("–").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
             Text(text).eddyText(.body).foregroundStyle(.ink2).lineLimit(limit)
         }
     }

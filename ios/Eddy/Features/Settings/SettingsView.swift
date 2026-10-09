@@ -53,14 +53,13 @@ struct SettingsView: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel("About training status")
                     .accessibilityIdentifier("trainingStatusInfo")
-                    .popover(isPresented: $showTrainingStatusInfo) {
+                    .eddyPopover(isPresented: $showTrainingStatusInfo) {
                         Text(TrainingStatusInfo.text)
                             .font(.eddy(.body))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(idealWidth: 300)
                             .padding()
                             .presentationCompactAdaptation(.popover)
-                            .presentationBackground(.paper)
                     }
                     Spacer()
                     Picker("Training status", selection: bind(store, s, \.trainingStatus)) {
@@ -426,8 +425,8 @@ struct EquipmentProfilesView: View {
         .toolbar {
             EddyBarItem("New profile", systemImage: "plus") { creating = true }
         }
-        .sheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p).presentationBackground(.paper) }
-        .sheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil).presentationBackground(.paper) }
+        .eddySheet(item: $editing) { p in EquipmentProfileEditor(store: store, profile: p) }
+        .eddySheet(isPresented: $creating) { EquipmentProfileEditor(store: store, profile: nil) }
     }
 }
 
@@ -485,18 +484,16 @@ struct EquipmentProfileEditor: View {
     }
 }
 
-/// A top-bar key that opens Settings, on every tab's root: Today draws it in its header (with a 44 pt hit area, its
-/// navigation bar is hidden), the other tabs through `settingsToolbar()`.
+/// The key that opens Settings, on every tab's root through `settingsToolbar()`.
 struct SettingsToolbarButton: View {
     @State private var showing = false
     var body: some View {
         Button { showing = true } label: {
             Image(systemName: "gearshape")
         }
-            .eddyBarKey()
         .accessibilityLabel("Settings")
         .accessibilityIdentifier("openSettings")
-        .sheet(isPresented: $showing) { SettingsView().presentationBackground(.paper) }
+        .eddySheet(isPresented: $showing) { SettingsView() }
     }
 }
 
@@ -506,8 +503,7 @@ extension View {
     /// toolbar would sit left of the keys of views nested inside it).
     func settingsToolbar() -> some View {
         toolbar {
-            ToolbarItem(placement: .primaryAction) { SettingsToolbarButton() }
-                .eddyBarKeys()
+            EddyBarItem(placement: .primaryAction) { SettingsToolbarButton() }
         }
     }
 }

@@ -100,7 +100,7 @@ struct FuelView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
             .settingsToolbar()
-            .sheet(item: $sheet) { sheetContent($0).presentationBackground(.paper) }
+            .eddySheet(item: $sheet) { sheetContent($0) }
             .eddyErrorAlert("Couldn’t save", message: $errorMessage)
         }
     }

@@ -59,9 +59,8 @@ struct APIKeysView: View {
         } message: { key in
             Text("Anything using \(key.prefix)… stops working.")
         }
-        .sheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
+        .eddySheet(item: Binding(get: { model.newKey }, set: { if $0 == nil { model.dismissNewKey() } })) { key in
             NewAPIKeySheet(key: key) { model.dismissNewKey() }
-                .presentationBackground(.paper)
         }
         .eddyErrorAlert("Something went wrong", message: $model.errorMessage)
     }

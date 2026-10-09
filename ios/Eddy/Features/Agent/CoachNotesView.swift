@@ -48,9 +48,8 @@ struct CoachNotesView: View {
             let rendering = await Task.detached(priority: .userInitiated) { CoachNotesRendering(notes) }.value
             if !Task.isCancelled { rendered = rendering }
         }
-        .sheet(isPresented: $isEditing) {
+        .eddySheet(isPresented: $isEditing) {
             CoachNotesEditor(store: store, settings: settings) { app.requestSync() }
-                .presentationBackground(.paper)
         }
     }
 

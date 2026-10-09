@@ -78,8 +78,7 @@ struct TrainView: View {
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
                 if segment == .routines {
-                    ToolbarItem(placement: .topBarLeading) { EddyEditKey() }
-                        .eddyBarKeys()
+                    EddyBarItem(placement: .topBarLeading) { EddyEditKey() }
                     EddyBarMenu("Add", systemImage: "plus", identifier: "trainAddMenu") {
                         Button("New routine", systemImage: "list.bullet.rectangle") { editingRoutine = EditTarget() }
                         Button("New folder", systemImage: "folder.badge.plus") { folderName = ""; folderPrompt = FolderPrompt() }
@@ -90,13 +89,11 @@ struct TrainView: View {
                 }
             }
             .settingsToolbar()
-            .sheet(item: $editingRoutine) { target in
+            .eddySheet(item: $editingRoutine) { target in
                 RoutineEditorView(routine: target.routine, initialFolderId: target.folderId)
-                    .presentationBackground(.paper)
             }
-            .sheet(isPresented: $addingGTG) {
+            .eddySheet(isPresented: $addingGTG) {
                 NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
-                    .presentationBackground(.paper)
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
                    isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {
@@ -199,8 +196,8 @@ struct RoutineDetailView: View {
         .toolbar {
             EddyBarItem("Edit") { editing = true }
         }
-        .sheet(isPresented: $editing) {
-            RoutineEditorView(routine: routine, initialFolderId: routine?.folderId).presentationBackground(.paper)
+        .eddySheet(isPresented: $editing) {
+            RoutineEditorView(routine: routine, initialFolderId: routine?.folderId)
         }
     }
 

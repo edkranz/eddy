@@ -61,15 +61,10 @@ struct HistoryView: View {
             .scrollsToTopOnTabReselect()
             .navigationTitle("History")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                EddyBarItem(placement: .topBarLeading) {
                     NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }
-                        .eddyBarKey()
                 }
-                .eddyBarKeys()
-                ToolbarItem(placement: .topBarTrailing) {
-                    ExportCSVButton().eddyBarKey()
-                }
-                .eddyBarKeys()
+                EddyBarItem { ExportCSVButton() }
             }
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { WorkoutDetailView(workoutId: $0) }

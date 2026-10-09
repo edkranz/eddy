@@ -160,9 +160,8 @@ struct TodayView: View {
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }
             .task(id: linkedWorkouts.map(\.endedAt)) { reconcile() }
-            .sheet(item: $timeTarget) { plan in
+            .eddySheet(item: $timeTarget) { plan in
                 PlanTimeSheet(plan: plan, defaultReminder: app.notificationPrefs.defaultRemindBeforeMin)
-                    .presentationBackground(.paper)
             }
             .eddyErrorAlert("Couldn’t update the plan", message: $errorMessage)
         }

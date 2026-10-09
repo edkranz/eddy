@@ -63,12 +63,11 @@ struct GTGProgramListView: View {
                                message: "Tap + for easy sets through the day.")
             }
         }
-        .sheet(item: $editing) { program in
-            NavigationStack { GTGProgramEditorView(program: program) }.presentationBackground(.paper)
+        .eddySheet(item: $editing) { program in
+            NavigationStack { GTGProgramEditorView(program: program) }
         }
-        .sheet(item: $testingMax) { program in
+        .eddySheet(item: $testingMax) { program in
             NavigationStack { GTGMaxTestSheet(program: program, exerciseName: GTGExerciseNames.name(for: program.exerciseId, in: context)) }
-                .presentationBackground(.paper)
         }
     }
 

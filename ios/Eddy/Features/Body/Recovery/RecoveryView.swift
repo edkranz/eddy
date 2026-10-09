@@ -80,11 +80,10 @@ struct RecoveryView: View {
         .eddyScreen()
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
-        .sheet(item: $selection) { sel in
+        .eddySheet(item: $selection) { sel in
             MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.asOf,
                               timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
-                .presentationBackground(.paper)
         }
     }
 

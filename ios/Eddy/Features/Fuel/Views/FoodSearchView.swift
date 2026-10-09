@@ -59,12 +59,11 @@ struct FoodSearchView: View {
                 EddyCancelItem("Close", action: onDone)
                 EddyBarItem("New custom food", systemImage: "plus") { showingCustomEditor = true }
             }
-            .sheet(isPresented: $showingCustomEditor) {
+            .eddySheet(isPresented: $showingCustomEditor) {
                 CustomFoodEditor(existing: nil, prefillBarcode: nil) { draft in
                     let food = try store.saveCustomFood(nil, draft: draft)
                     path.append(FoodItem(custom: food))
                 }
-                .presentationBackground(.paper)
             }
         }
     }
