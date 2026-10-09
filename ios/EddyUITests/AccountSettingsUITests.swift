@@ -1,7 +1,8 @@
 import XCTest
 
 /// Settings › Account with the UI-test account service (no network): Delete account asks for the word DELETE, then
-/// returns to sign-in; offline it deletes nothing and says so. Saves screenshots to `EDDY_SCREENSHOT_DIR` when set.
+/// returns to sign-in; offline it can't confirm the deletion, says so and keeps the account. Saves screenshots to
+/// `EDDY_SCREENSHOT_DIR` when set.
 @MainActor
 final class AccountSettingsUITests: XCTestCase {
     override func setUp() {
@@ -66,13 +67,13 @@ final class AccountSettingsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["openSettings"].exists)
     }
 
-    func testOfflineDeleteDeletesNothingAndSaysSo() {
+    func testOfflineDeleteSaysItCouldNotConfirmAndKeepsTheAccount() {
         let app = openSettings(["-eddy-ui-account-offline"])
         let (field, confirm) = openDeleteSheet(app)
         field.tap()
         field.typeText("DELETE")
         confirm.tap()
-        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Nothing was deleted")).firstMatch
+        let message = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "confirm the deletion")).firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 5))
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.buttons["deleteAccount"].firstMatch.waitForExistence(timeout: 5))

@@ -43,12 +43,17 @@ struct AccountSection: View {
         return false
     }
 
-    /// A plain settings row, like the rest of Settings, with a spinner while its action runs.
-    private func row(_ title: String, working: Bool) -> some View {
+    /// A plain settings row, like the rest of Settings, with a spinner while its action runs. The delete sheet's
+    /// confirm row is one too.
+    static func row(_ title: String, working: Bool) -> some View {
         EddyRow(title, prominence: .secondary) {
             if working { ProgressView() }
         }
         .foregroundStyle(.ink)
+    }
+
+    private func row(_ title: String, working: Bool) -> some View {
+        Self.row(title, working: working)
     }
 }
 
@@ -132,13 +137,8 @@ struct DeleteAccountSheet: View {
                             }
                         }
                     } label: {
-                        HStack {
-                            Text("Delete account permanently")
-                            Spacer()
-                            if model.activity == .deleting { ProgressView() }
-                        }
+                        AccountSection.row("Delete account permanently", working: model.activity == .deleting)
                     }
-                    .foregroundStyle(.ink)
                     .disabled(!Self.confirms(typed) || model.isWorking)
                     .accessibilityIdentifier("confirmDeleteAccount")
                 }

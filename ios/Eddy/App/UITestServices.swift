@@ -84,8 +84,8 @@ actor UITestStravaService: StravaAPI {
 }
 
 /// Settings › Account for UI-test runs (no network): deletion succeeds after a short pause, unless launched with
-/// `-eddy-ui-account-offline`, which fails every call as if offline. Export returns a minimal document and import
-/// reports one imported row.
+/// `-eddy-ui-account-offline`, which fails every call as if offline (a deletion then can't be confirmed). Export
+/// serves a header and one page with one workout, and import reports one imported row.
 struct UITestAccountService: AccountDataAPI {
     static let offlineArgument = "-eddy-ui-account-offline"
 
@@ -104,14 +104,29 @@ struct UITestAccountService: AccountDataAPI {
         try await Task.sleep(for: .milliseconds(300))
     }
 
-    func exportAccount() async throws -> Data {
+    func checkAccount() async throws {
         try checkOnline()
-        return Data(#"{"format":"eddy-export","version":1,"exported_at":"2026-10-09T08:00:00.000Z","settings":null,"workouts":[]}"#.utf8)
+    }
+
+    func exportHead() async throws -> Data {
+        try checkOnline()
+        let document = #"{"format":"eddy-export","version":1,"exported_at":"2026-10-09T08:00:00.000Z","user":{"id":"ui"},"settings":null}"#
+        return Data(#"{"document":\#(document),"next":"page-1"}"#.utf8)
+    }
+
+    func exportPage(cursor: String) async throws -> Data {
+        try checkOnline()
+        return Data(#"{"section":"workouts","rows":[{"id":"w1","name":"Push"}],"next":null}"#.utf8)
     }
 
     func importAccount(part: Data) async throws -> AccountImportSummary {
         try checkOnline()
         let counts = AccountImportSummary.Counts(received: 1, applied: 1, skipped: 0, rejected: 0)
         return AccountImportSummary(sections: ["workouts": counts], totals: counts)
+    }
+
+    func finishImport() async throws -> Bool {
+        try checkOnline()
+        return true
     }
 }

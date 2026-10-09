@@ -9,6 +9,15 @@ enum AccountDefaults {
         HealthDefaults.requested, HealthDefaults.exportSince,
     ]
 
+    /// Set just before DELETE /v1/account is sent and removed once its outcome is known: while it is set, the app
+    /// checks the account before it syncs or shows it (`AppModel.resolvePendingAccountDeletion`), so a deletion whose
+    /// answer was lost (or an app killed between the server's answer and the wipe) still ends with a wiped iPhone.
+    /// An `eddy.` key, so `forgetAccount` removes it with the rest.
+    static let deletionPendingKey = "eddy.account.deletionPending"
+
+    /// The export file's name starts with this (`AccountDataModel.exportFilename`), and the wipe finds the files by it.
+    static let exportFilePrefix = "eddy-export-"
+
     /// Every other key of the app's own (`eddy.` and `notifications.`): sync cursor and contract, the store owner,
     /// Health anchors and exported workout ids, PR and plan-ready snapshots, dismissed cards.
     static func forgetAccount(in defaults: UserDefaults) {
@@ -21,7 +30,7 @@ enum AccountDefaults {
     /// Exports and CSVs this iPhone downloaded for the share sheet.
     static func removeExportedFiles(in directory: URL = FileManager.default.temporaryDirectory) {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.hasPrefix("eddy-export-") || file.lastPathComponent.hasPrefix("eddy-workouts") {
+        for file in files where file.lastPathComponent.hasPrefix(exportFilePrefix) || file.lastPathComponent.hasPrefix("eddy-workouts") {
             try? FileManager.default.removeItem(at: file)
         }
     }

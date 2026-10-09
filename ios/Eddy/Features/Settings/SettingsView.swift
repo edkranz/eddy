@@ -199,7 +199,7 @@ struct SettingsView: View {
                 api: app.isUITesting ? UITestAccountService() : app.api,
                 syncFirst: { await app.refresh(afterLocalChange: true) },
                 syncAfterImport: { await app.syncNow() },
-                onDeleted: { await app.finishAccountDeletion() })
+                host: app)
         }
         .task {
             guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }

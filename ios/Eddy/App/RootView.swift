@@ -14,7 +14,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if app.auth.userId == nil {
+            if app.auth.userId == nil || app.isConfirmingAccountDeletion {
                 SignInView()
             } else {
                 MainTabView(selection: $tab)
