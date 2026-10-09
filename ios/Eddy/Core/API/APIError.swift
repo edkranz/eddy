@@ -16,6 +16,18 @@ enum APIError: Error, Equatable, Sendable {
         if case .transport = self { return true }
         return false
     }
+
+    /// What to tell the user after "Couldn't …": the server's own message when there is one (APIError's default
+    /// description says nothing useful), what to do when offline or signed out, else the error's description. Every
+    /// screen that calls the API words its failures this way.
+    static func message(for error: Error) -> String {
+        switch error as? APIError {
+        case .server(_, _, let message): message
+        case .transport: "Check your connection and try again."
+        case .unauthorized: "Sign in again."
+        default: error.localizedDescription
+        }
+    }
 }
 
 struct APIErrorBody: Decodable, Sendable {

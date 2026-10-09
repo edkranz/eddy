@@ -99,7 +99,7 @@ struct APIKeysViewModelTests {
     }
 
     @Test func showsTheServerMessage() {
-        #expect(APIKeysViewModel.describe(APIError.server(status: 400, code: "bad_request", message: "name must be 1-60 characters")) == "name must be 1-60 characters")
+        #expect(APIError.message(for: APIError.server(status: 400, code: "bad_request", message: "name must be 1-60 characters")) == "name must be 1-60 characters")
     }
 }
 

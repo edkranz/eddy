@@ -85,7 +85,7 @@ final class AgentSetupModel {
         do {
             createdKey = try await keys.create(name: Self.newKeyName)
         } catch {
-            errorMessage = "Couldn't create the key. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn't create the key. \(APIError.message(for: error))"
         }
     }
 

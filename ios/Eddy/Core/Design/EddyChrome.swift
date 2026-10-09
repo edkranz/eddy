@@ -116,26 +116,29 @@ extension View {
 
 /// Text to copy or read exactly (a command, a key, a code block in notes): ink on a `cell` block, selectable, with a
 /// Copy key under it on the right when there is something to do with it. The key reads "Copied" while `isCopied`.
+/// `copyLabel` names what the key copies for VoiceOver ("Copy key", "Copy command") when a screen has more than one.
 struct EddyCodeBlock: View {
     let text: AttributedString
     var style: EddyTextStyle = .caption
     var isCopied = false
+    var copyLabel: String?
     var textIdentifier: String?
     var copyIdentifier: String?
     var onCopy: (() -> Void)?
 
-    init(_ text: String, style: EddyTextStyle = .caption, isCopied: Bool = false, textIdentifier: String? = nil,
-         copyIdentifier: String? = nil, onCopy: (() -> Void)? = nil) {
-        self.init(AttributedString(text), style: style, isCopied: isCopied, textIdentifier: textIdentifier,
-                  copyIdentifier: copyIdentifier, onCopy: onCopy)
+    init(_ text: String, style: EddyTextStyle = .caption, isCopied: Bool = false, copyLabel: String? = nil,
+         textIdentifier: String? = nil, copyIdentifier: String? = nil, onCopy: (() -> Void)? = nil) {
+        self.init(AttributedString(text), style: style, isCopied: isCopied, copyLabel: copyLabel,
+                  textIdentifier: textIdentifier, copyIdentifier: copyIdentifier, onCopy: onCopy)
     }
 
     /// Styled text (a rendered Markdown code block).
-    init(_ text: AttributedString, style: EddyTextStyle = .caption, isCopied: Bool = false,
+    init(_ text: AttributedString, style: EddyTextStyle = .caption, isCopied: Bool = false, copyLabel: String? = nil,
          textIdentifier: String? = nil, copyIdentifier: String? = nil, onCopy: (() -> Void)? = nil) {
         self.text = text
         self.style = style
         self.isCopied = isCopied
+        self.copyLabel = copyLabel
         self.textIdentifier = textIdentifier
         self.copyIdentifier = copyIdentifier
         self.onCopy = onCopy
@@ -154,6 +157,7 @@ struct EddyCodeBlock: View {
                 .eddyIdentifier(textIdentifier)
             if let onCopy {
                 EddyButton(isCopied ? "Copied" : "Copy", kind: .secondary, size: .small, fullWidth: false, action: onCopy)
+                    .accessibilityLabel(isCopied ? "Copied" : copyLabel ?? "Copy")
                     .eddyIdentifier(copyIdentifier)
             }
         }

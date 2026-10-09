@@ -102,13 +102,17 @@ private struct NewAPIKeySheet: View {
         NavigationStack {
             List {
                 EddyListSection {
-                    EddyCodeBlock(key.key, style: .body, isCopied: copied == "key") { copy(key.key, id: "key") }
+                    EddyCodeBlock(key.key, style: .body, isCopied: copied == "key", copyLabel: "Copy key") {
+                        copy(key.key, id: "key")
+                    }
                         .padding(.vertical, 4)
                 } footer: {
                     Text("Shown once. Copy it now.")
                 }
                 EddyListSection("Connect an agent") {
-                    EddyCodeBlock(command, isCopied: copied == "command") { copy(command, id: "command") }
+                    EddyCodeBlock(command, isCopied: copied == "command", copyLabel: "Copy command") {
+                        copy(command, id: "command")
+                    }
                         .padding(.vertical, 4)
                     NavigationLink("Other agents") { AgentSetupView(model: .live(app: app, initialKey: key)) }
                     .accessibilityIdentifier("agentSetup")

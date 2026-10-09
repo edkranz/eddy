@@ -74,7 +74,7 @@ final class AppleLinkModel {
         } catch let APIError.server(status, _, _) where status == 409 {
             errorMessage = Self.alreadyLinkedMessage
         } catch {
-            errorMessage = "Couldn't link Sign in with Apple. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn't link Sign in with Apple. \(APIError.message(for: error))"
         }
     }
 }
