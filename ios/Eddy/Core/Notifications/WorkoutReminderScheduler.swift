@@ -30,7 +30,7 @@ struct ReminderPlan: Equatable, Sendable {
         case .run:
             let title = run?.title ?? "Run"
             guard let km = run?.distanceKm else { return title }
-            return "\(title) \(UnitFormatter(system: units).distance(meters: km * 1000))"
+            return "\(title) \(RunFormat.targetDistance(km, units: units))"
         case .rest: return "Rest day"
         case .strength, nil: return name
         }

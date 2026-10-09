@@ -121,10 +121,15 @@ enum RunFormat {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// A plan's distance as the coach wrote it ("5.25 km"); converted to miles it is a target, not a measurement, so
+    /// one decimal: an 8 km plan reads "5 mi", not "4.97 mi".
+    static func targetDistance(_ km: Double, units: UnitSystem) -> String {
+        UnitFormatter(system: units).distance(meters: km * 1000, maxFractionDigits: units == .metric ? 2 : 1)
+    }
+
     static func targetParts(_ doc: RunDoc, units: UnitSystem) -> [String] {
         var parts: [String] = []
-        // A target, not a measurement: one decimal, so an 8 km plan reads "5 mi" to an imperial user, not "4.97 mi".
-        if let km = doc.distanceKm { parts.append(UnitFormatter(system: units).distance(meters: km * 1000, maxFractionDigits: 1)) }
+        if let km = doc.distanceKm { parts.append(targetDistance(km, units: units)) }
         if let minutes = doc.durationMin { parts.append(TimeText.duration(minutes * 60)) }
         if let pace = doc.pace, let range = paceRange(pace, units: units) { parts.append(range) }
         if let zone = doc.hrZone { parts.append("Zone \(zone)") }

@@ -56,8 +56,12 @@ struct UnitFormatter: Sendable, Equatable {
     static let metersPerMile = 1609.344
 
     /// "5.2 km", "5.25 km", "10 km"; "3.23 mi" for imperial. Up to two decimals, trailing zeros dropped (the one rule
-    /// for a measured distance: a set, an imported activity, a matched run). Plan targets pass one decimal.
-    func distance(meters: Double, maxFractionDigits: Int = 2) -> String {
+    /// for a measured distance: a set, an imported activity, a matched run; `RunFormat.targetDistance` for a plan).
+    func distance(meters: Double) -> String {
+        distance(meters: meters, maxFractionDigits: 2)
+    }
+
+    func distance(meters: Double, maxFractionDigits: Int) -> String {
         system == .metric
             ? "\(Self.trim(meters / 1000, maxFractionDigits: maxFractionDigits)) km"
             : "\(Self.trim(meters / Self.metersPerMile, maxFractionDigits: maxFractionDigits)) mi"
