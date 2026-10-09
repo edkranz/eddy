@@ -17,7 +17,7 @@ struct MuscleDetailSheet: View {
                         if let s = states[id] {
                             MuscleRecoveryRows(state: s, timeZone: timeZone)
                         } else {
-                            Text("No data yet").foregroundStyle(.ink2)
+                            EddyEmptyRow("No data yet")
                         }
                     } header: {
                         if muscleIds.count > 1 { EddyListHeader(names[id] ?? id) }

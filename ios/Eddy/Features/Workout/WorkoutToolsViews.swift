@@ -173,7 +173,7 @@ struct SwapExerciseView: View {
                         if let e = byId[id] { row(id: e.id, name: e.name, media: e.media) }
                     }
                     if list.library.isEmpty && list.suggested.isEmpty && !loading {
-                        Text("No matches").foregroundStyle(.ink2)
+                        EddyEmptyRow("No matches")
                     }
                 }
             }
@@ -205,10 +205,14 @@ struct SwapExerciseView: View {
             onPick(id)
             dismiss()
         } label: {
-            HStack(spacing: 12) {
+            EddyRow(name) {
                 ExerciseThumbnailView(url: ExerciseThumbnail.url(for: media), size: 36)
-                Text(name).foregroundStyle(.ink)
+            } details: {
+                EmptyView()
+            } trailing: {
+                EmptyView()
             }
+            .foregroundStyle(.ink)
         }
         .accessibilityIdentifier("swap-\(id)")
     }

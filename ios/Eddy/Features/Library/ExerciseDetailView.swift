@@ -29,11 +29,7 @@ struct ExerciseDetailView: View {
             if let progress, !progress.result.bestSets.isEmpty {
                 ExerciseProgressChartSection(state: progress)
                 EddyListSection {
-                    NavigationLink {
-                        ExerciseProgressView(exerciseId: exercise.id)
-                    } label: {
-                        Label("Records", systemImage: "trophy")
-                    }
+                    NavigationLink("Records") { ExerciseProgressView(exerciseId: exercise.id) }
                 }
             }
             EddyListSection {

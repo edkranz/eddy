@@ -66,16 +66,8 @@ struct SupersetPickerSheet: View {
             List {
                 EddyListSection {
                     ForEach(candidates) { c in
-                        Button {
+                        EddySelectRow(c.name, isSelected: selected.contains(c.id)) {
                             if selected.contains(c.id) { selected.remove(c.id) } else { selected.insert(c.id) }
-                        } label: {
-                            HStack {
-                                Text(c.name).foregroundStyle(.ink)
-                                Spacer()
-                                if selected.contains(c.id) {
-                                    Image(systemName: "checkmark").foregroundStyle(.ink).fontWeight(.semibold)
-                                }
-                            }
                         }
                         .accessibilityIdentifier("supersetPick-\(c.name)")
                     }

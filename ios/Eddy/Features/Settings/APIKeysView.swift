@@ -16,7 +16,7 @@ struct APIKeysView: View {
         List {
             EddyListSection {
                 if model.activeKeys.isEmpty {
-                    Text("No active keys").foregroundStyle(.ink2)
+                    EddyEmptyRow("No active keys")
                 }
                 ForEach(model.activeKeys) { key in
                     APIKeyRow(key: key)
@@ -35,12 +35,8 @@ struct APIKeysView: View {
                 }
             }
             EddyListSection("Connect an agent") {
-                NavigationLink {
-                    AgentSetupView(model: .live(app: app))
-                } label: {
-                    Label("Setup guide", systemImage: "link")
-                }
-                .accessibilityIdentifier("agentSetupGuide")
+                NavigationLink("Setup guide") { AgentSetupView(model: .live(app: app)) }
+                    .accessibilityIdentifier("agentSetupGuide")
             }
         }
         .eddyList()
@@ -92,20 +88,16 @@ private struct APIKeyRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(key.name).font(.eddy(.headline))
-            Text("\(key.prefix)…").font(.eddy(.caption)).foregroundStyle(.ink2)
-            Group {
-                if let revoked = Self.display(key.revokedAt) {
-                    Text("Revoked \(revoked)")
-                } else if let used = Self.display(key.lastUsedAt) {
-                    Text("Last used \(used)")
-                } else {
-                    Text("Never used")
-                }
+        EddyRow(key.name, subtitle: "\(key.prefix)…") {
+            if let revoked = Self.display(key.revokedAt) {
+                Text("Revoked \(revoked)")
+            } else if let used = Self.display(key.lastUsedAt) {
+                Text("Last used \(used)")
+            } else {
+                Text("Never used")
             }
-            .font(.eddy(.caption))
-            .foregroundStyle(.ink2)
+        } trailing: {
+            EmptyView()
         }
     }
 }
@@ -135,11 +127,7 @@ private struct NewAPIKeySheet: View {
                         .font(.eddy(.caption))
                         .textSelection(.enabled)
                     Button("Copy command", systemImage: "terminal") { UIPasteboard.general.string = command }
-                    NavigationLink {
-                        AgentSetupView(model: .live(app: app, initialKey: key))
-                    } label: {
-                        Label("Other agents", systemImage: "link")
-                    }
+                    NavigationLink("Other agents") { AgentSetupView(model: .live(app: app, initialKey: key)) }
                     .accessibilityIdentifier("agentSetup")
                 } header: {
                     EddyListHeader("Connect an agent")

@@ -49,12 +49,9 @@ struct GTGProgramEditorView: View {
             EddyListSection {
                 Picker("Schedule", selection: $draft.scheduleMode) {
                     ForEach(GTGScheduleMode.allCases, id: \.self) { mode in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(GTGProgramSummary.modeTitle(mode))
-                            Text(GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay))
-                                .font(.eddy(.caption))
-                                .foregroundStyle(.ink2)
-                        }
+                        EddyRow(GTGProgramSummary.modeTitle(mode),
+                                subtitle: GTGProgramSummary.modeChoice(mode, promptsPerDay: draft.promptsPerDay),
+                                prominence: .secondary)
                         .tag(mode)
                         .accessibilityIdentifier("gtgSchedule-\(mode.rawValue)")
                     }

@@ -49,13 +49,9 @@ struct HevyImportView: View {
     private func content(_ model: HevyImportModel) -> some View {
         switch model.phase {
         case .idle:
-            VStack(spacing: 12) {
-                EddyEmptyState(title: "Import your Hevy history", systemImage: "square.and.arrow.down",
-                               message: "In Hevy: Settings › Export & Import Data › Export workouts.")
-                    .fixedSize(horizontal: false, vertical: true)
-                EddyButton("Choose CSV file") { choosingFile = true }
-            }
-            .padding(EddyLayout.gutter)
+            EddyEmptyState(title: "Import your Hevy history", systemImage: "square.and.arrow.down",
+                           message: "In Hevy: Settings › Export & Import Data › Export workouts.",
+                           action: .init("Choose CSV file") { choosingFile = true })
         case .uploading:
             ProgressView("Reading your export…")
         case .preview(let preview):
@@ -85,19 +81,11 @@ struct HevyImportView: View {
         case .committing:
             ProgressView("Importing and syncing…")
         case .done(let result):
-            VStack(spacing: 12) {
-                EddyEmptyState(title: "Import complete", systemImage: "checkmark.square", message: result.summary)
-                    .fixedSize(horizontal: false, vertical: true)
-                EddyButton("Import another file", kind: .secondary) { model.reset(); choosingFile = true }
-            }
-            .padding(EddyLayout.gutter)
+            EddyEmptyState(title: "Import complete", systemImage: "checkmark.square", message: result.summary,
+                           action: .init("Import another file", kind: .secondary) { model.reset(); choosingFile = true })
         case .failed(let message):
-            VStack(spacing: 12) {
-                EddyEmptyState(title: "Import failed", systemImage: "exclamationmark.square", message: message)
-                    .fixedSize(horizontal: false, vertical: true)
-                EddyButton("Try again") { model.reset() }
-            }
-            .padding(EddyLayout.gutter)
+            EddyEmptyState(title: "Import failed", systemImage: "exclamationmark.square", message: message,
+                           action: .init("Try again") { model.reset() })
         }
     }
 
@@ -106,8 +94,7 @@ struct HevyImportView: View {
         let selectedName = selected.flatMap { id in
             u.suggestions.first { $0.exerciseId == id }?.name ?? (try? Exercise.find(id: id, in: context))?.name
         }
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(u.hevyName).font(.eddy(.headline))
+        return EddyRow(u.hevyName) {
             Menu {
                 ForEach(u.suggestions, id: \.exerciseId) { s in
                     Button("\(s.name) (\(Int((s.score * 100).rounded()))%)") { model.map(u.hevyName, to: s.exerciseId) }
@@ -121,7 +108,10 @@ struct HevyImportView: View {
                     Text(selectedName ?? "Choose an exercise").foregroundStyle(.ink).underline()
                     Image(systemName: "chevron.up.chevron.down").font(.eddy(.caption))
                 }
+                .eddyText(.body)
             }
+        } trailing: {
+            EmptyView()
         }
     }
 }

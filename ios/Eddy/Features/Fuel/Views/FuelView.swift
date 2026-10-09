@@ -68,7 +68,7 @@ struct FuelView: View {
 
                 EddyListSection {
                     if todayLogs.isEmpty {
-                        Text("Nothing logged today.").foregroundStyle(.ink2)
+                        EddyEmptyRow("Nothing logged today")
                     }
                     ForEach(todayLogs) { log in
                         Button { sheet = .edit(log) } label: { logRow(log) }
@@ -143,11 +143,9 @@ struct FuelView: View {
             HStack(spacing: 10) {
                 ForEach(meals) { meal in
                     Button { perform { _ = try store.logMeal(meal) } } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(meal.name).font(.eddy(.body, weight: .bold)).lineLimit(1)
-                            Text("\(DecimalInput.format(meal.totalProteinG)) g").font(.eddy(.caption)).foregroundStyle(.ink2)
-                        }
-                        .padding(10)
+                        EddyRow(meal.name, subtitle: "\(DecimalInput.format(meal.totalProteinG)) g")
+                            .fixedSize()
+                            .padding(10)
                     }
                     .buttonStyle(EddyTileKeyStyle())
                     .padding(.vertical, 4)
@@ -160,17 +158,10 @@ struct FuelView: View {
     }
 
     private func logRow(_ log: FoodLog) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(log.displayTitle).lineLimit(1)
-                Text(log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? ""))
-                    .font(.eddy(.caption))
-                    .foregroundStyle(.ink2)
-            }
-            Spacer()
-            Text("\(DecimalInput.format(log.proteinG)) g").monospacedDigit().bold()
+        EddyRow(log.displayTitle,
+                subtitle: log.at.formatted(date: .omitted, time: .shortened) + (log.grams.map { " · \(DecimalInput.format($0)) g" } ?? "")) {
+            Text("\(DecimalInput.format(log.proteinG)) g").eddyText(.data)
         }
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder

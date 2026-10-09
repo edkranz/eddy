@@ -69,20 +69,19 @@ struct AcknowledgementsView: View {
         List {
             EddyListSection {
                 ForEach(Self.entries) { entry in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name).font(.eddy(.headline))
-                        Text(entry.detail).font(.eddy(.body)).foregroundStyle(.ink2)
+                    EddyRow(entry.name, subtitle: entry.detail) {
                         if let url = URL(string: entry.url) {
-                            Link(entry.url, destination: url).font(.eddy(.caption)).underline()
+                            Link(entry.url, destination: url).foregroundStyle(.ink).underline()
                         }
                         if let license = entry.license {
                             DisclosureGroup("License") {
-                                Text(license).font(.eddy(.caption)).foregroundStyle(.ink2).textSelection(.enabled)
+                                Text(license).foregroundStyle(.ink2).textSelection(.enabled)
                             }
-                            .font(.eddy(.caption))
+                            .foregroundStyle(.ink)
                         }
+                    } trailing: {
+                        EmptyView()
                     }
-                    .padding(.vertical, EddyLayout.rowPad)
                 }
             }
         }

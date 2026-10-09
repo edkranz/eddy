@@ -99,13 +99,9 @@ struct ExerciseListContent: View {
 struct ExerciseRow: View {
     let exercise: Exercise
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(exercise.name).eddyText(.body, weight: .semibold)
-                if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
-            }
-            Text("\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))")
-                .font(.eddy(.caption)).foregroundStyle(.ink2)
+        EddyRow(exercise.name,
+                subtitle: "\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))") {
+            if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
         }
     }
 }

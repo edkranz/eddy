@@ -44,16 +44,9 @@ struct GTGExercisePicker: View {
     }
 
     private func row(_ exercise: Exercise) -> some View {
-        Button {
+        EddySelectRow(exercise.name, isSelected: selection == exercise.id) {
             selection = exercise.id
             dismiss()
-        } label: {
-            HStack {
-                Text(exercise.name)
-                Spacer()
-                if selection == exercise.id { Image(systemName: "checkmark").foregroundStyle(.tint) }
-            }
         }
-        .foregroundStyle(.ink)
     }
 }
