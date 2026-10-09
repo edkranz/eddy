@@ -262,11 +262,12 @@ struct EddyButton: View {
                 }
         }
         .buttonStyle(EddyButtonStyle(kind: kind, size: size, fullWidth: fullWidth))
-        .disabled(isWorking)
         // Its own element, so the label isn't resolved under the style's uppercase text case ("ADD" read as letters).
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
+        // After the element is made, so VoiceOver reads it dimmed while it works (before, the new element dropped it).
+        .disabled(isWorking)
     }
 
     static func bracketed(_ title: String, size: EddyButtonSize = .regular) -> String {

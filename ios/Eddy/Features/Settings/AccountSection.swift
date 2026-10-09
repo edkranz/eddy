@@ -7,10 +7,11 @@ import UniformTypeIdentifiers
 /// a sheet attached to a section of a lazy list is attached per row and dismissed Settings itself.
 struct AccountSection: View {
     let model: AccountDataModel
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         EddyListSection("Account") {
-            Button { Task { await model.export() } } label: {
+            Button { Task { await model.export(timeZone: app.timeZone) } } label: {
                 row("Export data", working: model.activity == .exporting)
             }
             .accessibilityIdentifier("exportData")

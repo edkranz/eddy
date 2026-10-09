@@ -51,7 +51,7 @@ final class AccountDataModel {
 
     /// `eddy-export-YYYY-MM-DD.json`, in the user's time zone.
     static func exportFilename(now: Date, timeZone: TimeZone) -> String {
-        "eddy-export-\(TodayPlanner.localDateString(now, timeZone: timeZone)).json"
+        "eddy-export-\(DayKey.string(now, timeZone: timeZone)).json"
     }
 
     func export(now: Date = .now, timeZone: TimeZone = .current) async {
