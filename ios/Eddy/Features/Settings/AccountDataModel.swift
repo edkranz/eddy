@@ -71,7 +71,7 @@ final class AccountDataModel {
             try data.write(to: url, options: [.atomic, .completeFileProtection])
             exportedFile = ExportedFile(url: url)
         } catch {
-            errorMessage = "Couldn't export your data. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn’t export your data. \(APIKeysViewModel.describe(error))"
         }
     }
 
@@ -86,7 +86,7 @@ final class AccountDataModel {
             errorMessage = error.message
             return
         } catch {
-            errorMessage = "Couldn't read that file."
+            errorMessage = "Couldn’t read that file."
             return
         }
         activity = .importing(part: 1, of: parts.count)

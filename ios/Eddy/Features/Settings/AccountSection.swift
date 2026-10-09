@@ -9,13 +9,13 @@ struct AccountSection: View {
     let model: AccountDataModel
 
     var body: some View {
-        EddyListSection {
+        EddyListSection("Account") {
             Button { Task { await model.export() } } label: {
-                row("Export data", systemImage: "square.and.arrow.up", working: model.activity == .exporting)
+                row("Export data", working: model.activity == .exporting)
             }
             .accessibilityIdentifier("exportData")
             Button { model.choosingFile = true } label: {
-                row("Import data", systemImage: "square.and.arrow.down", working: isImporting)
+                row("Import data", working: isImporting)
             }
             .accessibilityIdentifier("importData")
             if case .importing(let part, let of) = model.activity, of > 1 {
@@ -31,8 +31,6 @@ struct AccountSection: View {
             Button("Delete account", role: .destructive) { model.confirmingDelete = true }
                 .foregroundStyle(.ink)
                 .accessibilityIdentifier("deleteAccount")
-        } header: {
-            EddyListHeader("Account")
         } footer: {
             Text("Export saves everything in your account as a JSON file. Import adds a file's data to this account.")
         }
@@ -44,10 +42,9 @@ struct AccountSection: View {
         return false
     }
 
-    private func row(_ title: String, systemImage: String, working: Bool) -> some View {
-        HStack {
-            Label(title, systemImage: systemImage)
-            Spacer()
+    /// A plain settings row, like the rest of Settings, with a spinner while its action runs.
+    private func row(_ title: String, working: Bool) -> some View {
+        EddyRow(title, prominence: .secondary) {
             if working { ProgressView() }
         }
         .foregroundStyle(.ink)
@@ -72,7 +69,7 @@ private struct AccountDataPresentations: ViewModifier {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 guard let data = try? Data(contentsOf: url) else {
-                    model.errorMessage = "Couldn't read that file."
+                    model.errorMessage = "Couldn’t read that file."
                     return
                 }
                 Task { await model.importFile(data) }
@@ -113,14 +110,12 @@ struct DeleteAccountSheet: View {
                         .eddyText(.caption)
                         .foregroundStyle(.ink2)
                 }
-                EddyListSection {
+                EddyListSection("Type \(Self.confirmWord) to confirm") {
                     TextField(Self.confirmWord, text: $typed)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .disabled(model.isWorking)
                         .accessibilityIdentifier("deleteConfirmField")
-                } header: {
-                    EddyListHeader("Type \(Self.confirmWord) to confirm")
                 }
                 if let error = model.deleteError {
                     EddyListSection {
