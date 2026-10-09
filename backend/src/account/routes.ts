@@ -4,22 +4,30 @@ import { z } from 'zod';
 import { requireUser } from '../auth/middleware';
 import type { AppEnv } from '../env';
 import { ApiError, badRequest } from '../lib/errors';
-import { readJson } from '../lib/http';
-import { nowIso } from '../lib/time';
+import { readJson, readJsonWith } from '../lib/http';
 import { deleteAccount } from './delete';
-import { exportDocument, loadExportUser, streamOf } from './export';
-import { importDocument, MAX_IMPORT_BYTES, parseImportDocument } from './import';
+import { decodeCursor, exportHead, exportPage } from './export';
+import { runImportFollowups } from './followups';
+import { MAX_IMPORT_BYTES } from './format';
+import { importDocument, parseImportDocument } from './import';
 
 /**
- * The signed-in user's account (Settings › Account in the app). Not exposed as MCP tools: deleting, exporting and
- * importing everything are app-only actions.
+ * The signed-in user's account (Settings › Account in the app; docs/export-format.md). Not exposed as MCP tools:
+ * deleting, exporting and importing everything are app-only actions.
  *
- *   DELETE /v1/account         { "confirm": "DELETE" } → 200 AccountDeletion. Permanent.
- *   GET    /v1/account/export  → the export document (docs/export-format.md), streamed, as an attachment
- *   POST   /v1/account/import  an export document (≤ MAX_IMPORT_ROWS rows, ≤ 8 MB) → 200 ImportSummary
+ *   DELETE /v1/account                 { "confirm": "DELETE" } → 200 AccountDeletion. Permanent.
+ *   GET    /v1/account/export          → the document header and the first page cursor (account/export.ts)
+ *   GET    /v1/account/export?cursor=… → one page of rows and the next cursor
+ *   POST   /v1/account/import          one part of an export document (format.ts limits) → 200 ImportSummary
+ *   POST   /v1/account/import/finish   → 200 { done }: works through what the import left for later; call until done
  */
 export const accountRoutes = new Hono<AppEnv>();
 accountRoutes.use('*', requireUser);
+// The account's data and the deletion's answer: never stored by a cache on the way.
+accountRoutes.use('*', async (c, next) => {
+  await next();
+  c.res.headers.set('Cache-Control', 'no-store');
+});
 
 const DeleteBody = z.object({ confirm: z.literal('DELETE') });
 
@@ -27,22 +35,18 @@ accountRoutes.delete('/', async (c) => {
   await readJson(c, DeleteBody).catch(() => {
     throw badRequest('To delete the account, send {"confirm":"DELETE"}');
   });
-  const userId = c.get('userId');
-  c.header('Cache-Control', 'no-store');
-  return c.json(await deleteAccount(c.env, userId));
+  return c.json(await deleteAccount(c.env, c.get('userId')));
 });
 
 accountRoutes.get('/export', async (c) => {
-  const user = await loadExportUser(c.env.DB, c.get('userId'));
-  const exportedAt = nowIso();
-  const filename = `eddy-export-${exportedAt.slice(0, 10)}.json`;
-  return new Response(streamOf(exportDocument(c.env.DB, user, exportedAt)), {
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'content-disposition': `attachment; filename="${filename}"`,
-      'cache-control': 'no-store',
-    },
-  });
+  const cursor = c.req.query('cursor');
+  const userId = c.get('userId');
+  // Built as text so the payload is the last key: the app copies `document` and `rows` into its file as sent.
+  const body = cursor === undefined
+    ? await exportHead(c.env.DB, userId).then((h) => `{"document":${JSON.stringify(h.document)},"next":${JSON.stringify(h.next)}}`)
+    : await exportPage(c.env.DB, userId, decodeCursor(cursor))
+      .then((p) => `{"section":${JSON.stringify(p.section)},"rows":${JSON.stringify(p.rows)},"next":${JSON.stringify(p.next)}}`);
+  return c.body(body, 200, { 'content-type': 'application/json; charset=utf-8' });
 });
 
 accountRoutes.post(
@@ -50,18 +54,16 @@ accountRoutes.post(
   bodyLimit({
     maxSize: MAX_IMPORT_BYTES,
     onError: () => {
-      throw new ApiError(413, 'too_large', `The import file is over ${MAX_IMPORT_BYTES / 1024 / 1024} MB; send it in parts`);
+      throw new ApiError(413, 'too_large', `The import part is over ${MAX_IMPORT_BYTES / 1024 / 1024} MB; send the file in smaller parts`);
     },
   }),
   async (c) => {
-    let raw: unknown;
-    try {
-      raw = await c.req.json();
-    } catch {
-      throw badRequest('Body must be valid JSON');
-    }
-    const doc = parseImportDocument(raw);
-    c.header('Cache-Control', 'no-store');
+    const doc = await readJsonWith(c, parseImportDocument);
     return c.json(await importDocument(c.env.DB, c.get('userId'), doc));
   },
 );
+
+accountRoutes.post('/import/finish', async (c) => {
+  const { done } = await runImportFollowups(c.env.DB, c.get('userId'));
+  return c.json({ done });
+});
