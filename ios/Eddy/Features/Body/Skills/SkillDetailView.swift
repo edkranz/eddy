@@ -62,7 +62,7 @@ struct SkillDetailView: View {
         }
         .confirmationDialog(
             "Change current step?",
-            isPresented: Binding(get: { pendingStep != nil }, set: { if !$0 { pendingStep = nil } }),
+            isPresented: $pendingStep.isPresent,
             titleVisibility: .visible,
             presenting: pendingStep
         ) { step in

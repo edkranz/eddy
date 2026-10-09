@@ -52,7 +52,7 @@ struct APIKeysView: View {
         }
         .confirmationDialog(
             "Revoke this key?",
-            isPresented: Binding(get: { pendingRevoke != nil }, set: { if !$0 { pendingRevoke = nil } }),
+            isPresented: $pendingRevoke.isPresent,
             presenting: pendingRevoke
         ) { key in
             Button("Revoke \(key.name)", role: .destructive) { Task { await model.revoke(key) } }

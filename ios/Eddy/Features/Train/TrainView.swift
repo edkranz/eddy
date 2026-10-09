@@ -96,7 +96,7 @@ struct TrainView: View {
                 NavigationStack { GTGProgramEditorView(program: nil, defaultWindow: app.notificationPrefs.gtgDefaultWindow) }
             }
             .alert(folderPrompt?.folder == nil ? "New folder" : "Rename folder",
-                   isPresented: Binding(get: { folderPrompt != nil }, set: { if !$0 { folderPrompt = nil } })) {
+                   isPresented: $folderPrompt.isPresent) {
                 TextField("Name", text: $folderName)
                 Button("Save") {
                     let name = folderName.trimmingCharacters(in: .whitespaces)

@@ -165,8 +165,7 @@ struct EddyCodeBlock: View {
 extension View {
     /// The one error alert: `title` ("Couldn’t save"), the message, and OK. Shown while `message` is set; OK clears it.
     func eddyErrorAlert(_ title: String, message: Binding<String?>) -> some View {
-        alert(title, isPresented: Binding(get: { message.wrappedValue != nil },
-                                          set: { if !$0 { message.wrappedValue = nil } })) {
+        alert(title, isPresented: message.isPresent) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(message.wrappedValue ?? "")

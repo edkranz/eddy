@@ -155,7 +155,7 @@ struct LiveWorkoutView: View {
             } message: {
                 Text("Nothing from this workout is saved.")
             }
-            .alert("Notes", isPresented: Binding(get: { notesTarget != nil }, set: { if !$0 { notesTarget = nil } })) {
+            .alert("Notes", isPresented: $notesTarget.isPresent) {
                 TextField("Notes", text: $notesText)
                 Button("Save") { if let t = notesTarget { try? session.setNotes(notesText, for: t) } }
                 Button("Cancel", role: .cancel) {}
