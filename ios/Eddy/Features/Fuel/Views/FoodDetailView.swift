@@ -15,10 +15,10 @@ struct FoodDetailView: View {
     var body: some View {
         List {
             EddyListSection {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(.eddy(.headline))
-                    if let brand = item.brand { Text(brand).foregroundStyle(.ink2) }
-                    Text("\(item.proteinLabel) · \(item.sourceLabel)").font(.eddy(.caption)).foregroundStyle(.ink2)
+                EddyRow(item.name, subtitle: item.brand) {
+                    Text("\(item.proteinLabel) · \(item.sourceLabel)")
+                } trailing: {
+                    EmptyView()
                 }
             }
             EddyListSection("Amount") {

@@ -131,7 +131,9 @@ struct NotificationSettingsView: View {
             if prefs.gtgEnabled {
                 let names = programNames
                 ForEach(programs, id: \.id) { program in
-                    GTGProgramSettingsRow(program: program, name: names[program.exerciseId] ?? program.exerciseId)
+                    GTGProgramRow(program: program, name: names[program.exerciseId] ?? program.exerciseId) {
+                        GTGProgramEditorView(program: program)
+                    }
                 }
                 Toggle("Show today's progress", isOn: bind(store, prefs, \.gtgShowProgress))
                 Toggle("Lock-screen summary (Live Activity)", isOn: bind(store, prefs, \.gtgLiveActivity))
@@ -245,37 +247,6 @@ private struct PermissionBanner: View {
                     Button("Open Settings", action: openSettings)
                 }
             }
-        }
-    }
-}
-
-/// One GTG program on the Notifications screen: its schedule, prompts a day and an active switch; opens the editor.
-private struct GTGProgramSettingsRow: View {
-    let program: GTGProgram
-    /// The exercise's name (the screen looks every program's up in one fetch).
-    let name: String
-    @Environment(AppModel.self) private var app
-    @Environment(\.modelContext) private var context
-
-    var body: some View {
-        let draft = GTGProgramDraft(program: program)
-        HStack {
-            NavigationLink {
-                GTGProgramEditorView(program: program)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                    Text("\(program.windowStart)–\(program.windowEnd) · every \(program.intervalMin) min · \(draft.promptsPerDay)/day")
-                        .font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-            }
-            Toggle("Active", isOn: Binding(get: { program.active }, set: { on in
-                program.active = on
-                program.touch()
-                try? context.save()
-                app.requestSync()
-            }))
-            .labelsHidden()
         }
     }
 }

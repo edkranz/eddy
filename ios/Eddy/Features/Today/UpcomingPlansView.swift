@@ -12,7 +12,7 @@ struct UpcomingPlansView: View {
             ForEach(days) { day in
                 EddyListSection(day.date == today ? "Today" : TodayPlanner.displayTitle(for: day.date)) {
                     if day.groups.isEmpty {
-                        Text("Nothing planned").foregroundStyle(.ink2)
+                        EddyEmptyRow("Nothing planned")
                     }
                     ForEach(day.groups) { group in
                         ForEach(group.variants) { plan in
@@ -24,20 +24,19 @@ struct UpcomingPlansView: View {
                                     PlanKindDetailView(plan: plan, units: formatter.system)
                                 }
                             } label: {
-                                HStack(alignment: .firstTextBaseline) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                            // ● a run, – a rest day (the History calendar's markers).
-                                            if let glyph = PlanKindMarker.glyph(plan.kindValue) {
-                                                Text(glyph).eddyText(.body, weight: .semibold).accessibilityHidden(true)
-                                            }
-                                            Text(PlanKindMarker.title(plan)).eddyText(.body, weight: .semibold)
-                                        }
-                                        if let profile = plan.equipmentProfileId.flatMap({ profileNames[$0] }) {
-                                            Text(profile).eddyText(.caption).foregroundStyle(.ink2)
-                                        }
+                                EddyRow(PlanKindMarker.title(plan),
+                                        subtitle: plan.equipmentProfileId.flatMap { profileNames[$0] }) {
+                                    // ● a run, – a rest day (the History calendar's markers), beside the title.
+                                    if let glyph = PlanKindMarker.glyph(plan.kindValue) {
+                                        Text(glyph)
+                                            .eddyText(.headline)
+                                            .frame(maxHeight: .infinity, alignment: .top)
+                                            .padding(.trailing, -6)
+                                            .accessibilityHidden(true)
                                     }
-                                    Spacer()
+                                } details: {
+                                    EmptyView()
+                                } trailing: {
                                     if !plan.warnings.isEmpty {
                                         EddyBang()
                                             // EddyBang hides itself from VoiceOver: a new element carries the count.
@@ -50,7 +49,6 @@ struct UpcomingPlansView: View {
                                         StatusBadge(status: plan.statusValue)
                                     }
                                 }
-                                .padding(.vertical, 4)
                             }
                         }
                     }

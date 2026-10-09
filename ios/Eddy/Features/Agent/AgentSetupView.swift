@@ -25,13 +25,9 @@ struct AgentSetupView: View {
             }
             if model.content != nil || model.isUnavailable {
                 EddyListSection {
+                    // Drawn like the List's own NavigationLink rows (its chevron matches theirs).
                     AgentSetupLink {
-                        HStack {
-                            Text("Full guide").eddyText(.body).foregroundStyle(.ink)
-                            Spacer(minLength: 8)
-                            Text("›").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-                        }
-                        .contentShape(Rectangle())
+                        EddyLinkLabel("Full guide")
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("agentSetupFullGuide")
@@ -182,20 +178,11 @@ private struct AgentClientRow: View {
 
     var body: some View {
         Button(action: toggle) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(client.name).eddyText(.headline).foregroundStyle(.ink)
-                    Text(subtitle).eddyText(.caption).foregroundStyle(.ink2)
-                }
-                Spacer(minLength: 8)
-                Text("›")
-                    .eddyText(.body, weight: .bold)
-                    .foregroundStyle(.ink2)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .accessibilityHidden(true)
+            EddyRow(client.name, subtitle: subtitle) {
+                EddyChevron(isExpanded: isExpanded)
             }
+            .foregroundStyle(.ink)
             .frame(minHeight: EddyLayout.minTap)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

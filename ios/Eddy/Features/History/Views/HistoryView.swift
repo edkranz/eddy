@@ -37,11 +37,7 @@ struct HistoryView: View {
         EddyTabStack {
             List {
                 EddyListSection {
-                    NavigationLink {
-                        ActivitiesListView()
-                    } label: {
-                        Label("Runs & activities", systemImage: "figure.run")
-                    }
+                    NavigationLink("Runs & activities") { ActivitiesListView() }
                 }
                 EddyListSection {
                     MonthCalendarView(month: $month, selectedDay: $selectedDay,
@@ -52,7 +48,7 @@ struct HistoryView: View {
                 }
                 EddyListSection(sectionTitle(calendar)) {
                     if shown.isEmpty {
-                        Text("No workouts logged.").foregroundStyle(.ink2)
+                        EddyEmptyRow("No workouts logged")
                     }
                     ForEach(shown) { workout in
                         NavigationLink(value: workout.id) {

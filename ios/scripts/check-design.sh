@@ -99,6 +99,12 @@ report < <(awk '
     prevFile = file; prevCode = code
   }' "$listing")
 
+# Rows (Core/Design/EddyRows.swift): rows in a card are divided by EddyRowStack's row separator, the hairline a List
+# draws between its rows, never by a dotted rule (dotted rules divide summary grids only)…
+report < <(grep -E 'EddyRule\(\.dotted\)' "$listing")
+# …and a link row ends in EddyChevron, not a hand-drawn "›" (PlanRationale's "›" is a bullet, not a link).
+report < <(grep -E 'Text\("›"\)' "$listing" | grep -v '/PlanRationale\.swift:')
+
 # Font.custom must scale with a text style (relativeTo:) or say that it doesn't (fixedSize:).
 report < <(grep -E '(Font)?\.custom\(' "$listing" | grep -vE 'relativeTo:|fixedSize:')
 

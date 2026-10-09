@@ -67,13 +67,7 @@ struct CoachNotesView: View {
                     .foregroundStyle(.ink2)
                     .accessibilityIdentifier("coachNotesEmpty")
                 AgentSetupLink {
-                    HStack {
-                        Text("Set up your agent").eddyText(.body).foregroundStyle(.ink)
-                        Spacer(minLength: 8)
-                        Text("›").eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-                    }
-                    .frame(minHeight: EddyLayout.minTap)
-                    .contentShape(Rectangle())
+                    EddyLinkLabel("Set up your agent")
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("coachNotesAgentSetup")

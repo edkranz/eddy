@@ -14,11 +14,9 @@ struct MobilityLibraryView: View {
         List {
             EddyListSection {
                 ForEach(templates) { template in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(template.name).font(.eddy(.headline))
+                    VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
                         // Two lines of the description; VoiceOver reads all of it.
-                        Text(template.description).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                            .accessibilityLabel(template.description)
+                        EddyRow(template.name, subtitle: template.description, subtitleLines: 2)
                         HStack(spacing: 6) {
                             EddyButton("Start") { start(template) }
                             let isInstalled = installed.contains(template.id)
@@ -27,7 +25,6 @@ struct MobilityLibraryView: View {
                                 .disabled(isInstalled)
                         }
                     }
-                    .padding(.vertical, EddyLayout.rowPad)
                 }
             }
         }

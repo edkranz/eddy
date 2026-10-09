@@ -159,22 +159,15 @@ struct SettingsView: View {
                 }
             }
             EddyListSection("Agent") {
-                NavigationLink {
-                    AgentSetupView(model: .live(app: app))
-                } label: {
-                    Label("Connect an agent", systemImage: "link")
-                }
-                .accessibilityIdentifier("connectAgent")
-                NavigationLink {
+                // Titles only, as every other Settings row (no icons in settings-style rows).
+                NavigationLink("Connect an agent") { AgentSetupView(model: .live(app: app)) }
+                    .accessibilityIdentifier("connectAgent")
+                NavigationLink("API keys") {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
-                } label: {
-                    Label("API keys", systemImage: "key")
                 }
                 .accessibilityIdentifier("apiKeys")
-                NavigationLink { CoachNotesView(store: store, settings: s) } label: {
-                    Label("Coach notes", systemImage: "note.text")
-                }
-                .accessibilityIdentifier("coachNotes")
+                NavigationLink("Coach notes") { CoachNotesView(store: store, settings: s) }
+                    .accessibilityIdentifier("coachNotes")
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
             EddyListSection("About") {
@@ -219,29 +212,11 @@ struct SettingsView: View {
     private var appearanceSection: some View {
         EddyListSection("Appearance") {
             ForEach(EddyAppearance.allCases) { choice in
-                Button {
+                EddySelectRow(choice.title,
+                              subtitle: choice.detail + (choice == EddyAppearance.defaultValue ? " · default" : ""),
+                              isSelected: choice == appearance) {
                     appearance = choice
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(choice.title).eddyText(.body, weight: .semibold)
-                            Text(choice.detail + (choice == EddyAppearance.defaultValue ? " · default" : ""))
-                                .eddyText(.caption)
-                                .foregroundStyle(.ink2)
-                        }
-                        Spacer(minLength: 8)
-                        Image(systemName: "checkmark")
-                            .font(.eddy(.body, weight: .bold))
-                            .opacity(choice == appearance ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    .foregroundStyle(.ink)
-                    .frame(minHeight: EddyLayout.minTap)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(choice == appearance ? [.isSelected, .isButton] : .isButton)
                 .accessibilityIdentifier("appearance-\(choice.rawValue)")
             }
         } footer: {
@@ -317,11 +292,9 @@ struct TimeZonePicker: View {
             if !ids.isEmpty {
                 EddyListSection {
                     ForEach(ids, id: \.self) { id in
-                        Button {
+                        EddySelectRow(id, isSelected: id == selection) {
                             selection = id
                             dismiss()
-                        } label: {
-                            HStack { Text(id).foregroundStyle(.ink); Spacer(); if id == selection { Image(systemName: "checkmark") } }
                         }
                     }
                 }
@@ -430,22 +403,21 @@ struct EquipmentProfilesView: View {
                         Button {
                             editing = p
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(.eddy(.headline)).foregroundStyle(.ink)
-                                Text(EquipmentCatalog.describe(p.equipment)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                            }
-                            .padding(.vertical, EddyLayout.rowPad)
+                            EddyRow(p.name, subtitle: EquipmentCatalog.describe(p.equipment), subtitleLines: 2)
+                                .foregroundStyle(.ink)
                         }
                     }
                     .onDelete { idx in for i in idx { try? store.deleteProfile(profiles[i]) } }
                 }
             }
-            if profiles.isEmpty {
-                EddyButton("Add Gym, Home and Nothing", fullWidth: false) { try? store.addDefaultProfilesIfNone() }
-                    .listRowBackground(Color.clear)
-            }
         }
         .eddyList()
+        .overlay {
+            if profiles.isEmpty {
+                EddyEmptyState(title: "No equipment profiles", message: "Plans can differ by where you train.",
+                               action: .init("Add Gym, Home and Nothing") { try? store.addDefaultProfilesIfNone() })
+            }
+        }
         .navigationTitle("Equipment profiles")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

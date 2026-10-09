@@ -102,8 +102,8 @@ struct SkillDetailView: View {
                         Text("Best recent: \(best.summary)").font(.eddy(.caption))
                     }
                     HStack(spacing: 6) {
-                        if progress?.readyToAdvance == true { SkillChip(text: "Ready to advance") }
-                        if progress?.stalled == true { SkillChip(text: "Stalled 3+ weeks", outlined: true) }
+                        if progress?.readyToAdvance == true { EddyStatusTag(text: "Ready to advance") }
+                        if progress?.stalled == true { EddyStatusTag(text: "Stalled 3+ weeks", outlined: true) }
                     }
                     if let asOf = progress.flatMap({ ISO8601.date(from: $0.asOf) }) {
                         Text("as of \(asOf.formatted(date: .abbreviated, time: .shortened))")

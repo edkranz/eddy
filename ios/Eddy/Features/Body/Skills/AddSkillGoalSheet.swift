@@ -33,10 +33,8 @@ struct AddSkillGoalSheet: View {
         return EddyListSection(title) {
             ForEach(skills.filter { $0.kind == kind && !taken.contains($0.id) }) { skill in
                 Button { add(skill) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(skill.name).foregroundStyle(.ink)
-                        Text(skill.skillDescription).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(2)
-                    }
+                    EddyRow(skill.name, subtitle: skill.skillDescription, prominence: .secondary, subtitleLines: 2)
+                        .foregroundStyle(.ink)
                 }
                 .accessibilityIdentifier("add-skill-\(skill.id)")
             }

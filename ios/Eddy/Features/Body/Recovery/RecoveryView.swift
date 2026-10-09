@@ -56,16 +56,11 @@ struct RecoveryView: View {
                 }
 
                 EddySection(RecoverySummary.listTitle(bands), content: {
-                    VStack(spacing: 0) {
+                    EddyRowStack {
                         if shown.isEmpty && !sorted.isEmpty {
-                            Text(RecoverySummary.emptyText(bands))
-                                .eddyText(.body)
-                                .foregroundStyle(.ink2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, EddyLayout.rowPad)
+                            EddyEmptyRow(RecoverySummary.emptyText(bands))
                         }
-                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, s in
-                            if index > 0 { EddyRule(.dotted) }
+                        ForEach(shown) { s in
                             Button { selection = MuscleSelection(ids: [s.id]) } label: {
                                 RecoveryTableRow(name: names[s.id] ?? s.id, state: s)
                             }
@@ -162,7 +157,6 @@ struct RecoveryTableRow: View {
             Text(RecoverySummary.weeklyText(state)).eddyText(.caption).foregroundStyle(.ink2)
         }
         .foregroundStyle(.ink)
-        .padding(.vertical, EddyLayout.rowPad)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)

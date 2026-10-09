@@ -86,7 +86,7 @@ struct FoodSearchView: View {
                 Text("Searching online…").foregroundStyle(.ink2)
             }
         case .done:
-            if online.isEmpty { Text("No online results.").foregroundStyle(.ink2) }
+            if online.isEmpty { EddyEmptyRow("No online results") }
         case .failed(let message):
             Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(.ink2)
         }

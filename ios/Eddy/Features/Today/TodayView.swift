@@ -118,39 +118,23 @@ struct TodayView: View {
                     EddySection("Recovery") { MiniHeatmapCard() }
                     EddySection("Protein") { ProteinRingCard(size: 110) }
                     EddySection("Training") {
-                        VStack(spacing: 0) {
-                            NavigationLink {
+                        EddyRowStack {
+                            EddyLinkRow("This week") {
                                 UpcomingPlansView(days: week, today: today, exerciseNames: names,
                                                   profileNames: profileNames, formatter: formatter)
-                            } label: {
-                                linkRow("This week")
                             }
-                            .buttonStyle(.plain)
-                            EddyRule(.dotted)
-                            Button {
-                                app.startEmptyWorkout()
-                            } label: {
-                                linkRow("Start empty workout", glyph: "+")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("startEmptyWorkout")
+                            EddyLinkRow("Start empty workout", glyph: .add) { app.startEmptyWorkout() }
+                                .accessibilityIdentifier("startEmptyWorkout")
                         }
                     }
                     EddySection("Recent workouts") {
-                        VStack(alignment: .leading, spacing: 0) {
+                        EddyRowStack {
                             if recent.isEmpty {
-                                Text("No workouts yet").eddyText(.body).foregroundStyle(.ink2)
+                                EddyEmptyRow("No workouts yet")
                             }
-                            ForEach(Array(recent.enumerated()), id: \.element.id) { index, w in
-                                if index > 0 { EddyRule(.dotted) }
+                            ForEach(recent) { w in
                                 NavigationLink(value: w.id) {
-                                    HStack {
-                                        WorkoutRow(workout: w, timeZone: timeZone)
-                                        Spacer(minLength: 8)
-                                        Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
-                                    }
-                                    .padding(.vertical, EddyLayout.rowPad)
-                                    .contentShape(Rectangle())
+                                    WorkoutRow(workout: w, timeZone: timeZone) { EddyChevron() }
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -184,17 +168,6 @@ struct TodayView: View {
                 Text(errorMessage ?? "")
             }
         }
-    }
-
-    /// A link row: `body` text and a trailing glyph, 44 pt tall.
-    private func linkRow(_ title: String, glyph: String = "›") -> some View {
-        HStack {
-            Text(title).eddyText(.body).foregroundStyle(.ink)
-            Spacer()
-            Text(glyph).eddyText(.body, weight: .bold).foregroundStyle(.ink2).accessibilityHidden(true)
-        }
-        .frame(minHeight: EddyLayout.minTap)
-        .contentShape(Rectangle())
     }
 
     private func start(_ plan: PlannedWorkout) throws {

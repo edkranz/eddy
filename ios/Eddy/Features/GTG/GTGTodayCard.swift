@@ -68,16 +68,18 @@ struct GTGTodayCard: View {
                     if model.permissions.snapshot.status == .denied {
                         Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
                     }
-                    ForEach(Array(programs.filter { dueIds.contains($0.id) }.enumerated()), id: \.element.id) { index, program in
+                    EddyRowStack(programs.filter { dueIds.contains($0.id) }) { program in
                         let name = names[program.id] ?? program.exerciseId
-                        if index > 0 { EddyRule(.dotted) }
-                        row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
-                            holds: holds, next: lookups.nextByProgram[program.id], target: lookups.targets[program.id] ?? 0,
-                            restDay: lookups.restDay)
-                        if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
-                                                     repsPerSet: program.repsPerSet,
-                                                     handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
-                            GTGMaxSuggestionRow(program: program, exerciseName: name)
+                        // The program and its max-test suggestion are one row.
+                        VStack(alignment: .leading, spacing: 0) {
+                            row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
+                                holds: holds, next: lookups.nextByProgram[program.id],
+                                target: lookups.targets[program.id] ?? 0, restDay: lookups.restDay)
+                            if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
+                                                         repsPerSet: program.repsPerSet,
+                                                         handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
+                                GTGMaxSuggestionRow(program: program, exerciseName: name)
+                            }
                         }
                     }
                 }, trailing: {
@@ -146,11 +148,8 @@ struct GTGTodayCard: View {
             NavigationLink {
                 GTGProgramDetailView(program: program)
             } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(name).eddyText(.headline).foregroundStyle(.ink)
+                EddyRow(name) {
                     Text(Self.shortProgress(today, target: target))
-                        .eddyText(.caption)
-                        .foregroundStyle(.ink2)
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         // The full counts stay with VoiceOver.
                         .accessibilityLabel(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
@@ -162,29 +161,27 @@ struct GTGTodayCard: View {
                             .accessibilityValue("\(today.sets) of \(target)")
                     }
                     if let until = program.activePause() {
-                        Text("Paused until \(until.formatted(style))").eddyText(.caption).foregroundStyle(.ink2)
+                        Text("Paused until \(until.formatted(style))")
                     } else if restDay {
-                        Text("Paused today: rest day").eddyText(.caption).foregroundStyle(.ink2)
+                        Text("Paused today: rest day")
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
                         Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
-                            .eddyText(.caption).foregroundStyle(.ink2)
                     } else if let next {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
-                            .eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if let note = shortNote(snapshot, sets: sets) {
-                        Text(note).eddyText(.caption).foregroundStyle(.ink2)
+                        Text(note)
                     }
                     if let warning = warnings[program.id.wireString] {
                         EddyWarning(warning, style: .caption)
                     }
+                } trailing: {
+                    EmptyView()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
             tick(program, name: name)
         }
-        .padding(.vertical, EddyLayout.rowPad)
     }
 
     /// Fit the window (§9.8): while today's window is open, how many of the day's sets no longer fit at the minimum

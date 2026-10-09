@@ -30,7 +30,7 @@ struct MiniHeatmapCard: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityHint(Self.fatiguedHint(RecoverySummary.mostFatigued(store.state?.muscles ?? [], names: names)))
                 Spacer(minLength: 0)
-                Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                EddyChevron()
             }
             .contentShape(Rectangle())
         }

@@ -12,12 +12,14 @@ struct ExerciseProgressView: View {
             if let state {
                 ExerciseProgressChartSection(state: state)
                 recordsSection(state)
-            } else if loaded {
-                EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
-                    .listRowBackground(Color.clear)
             }
         }
         .eddyList()
+        .overlay {
+            if state == nil && loaded {
+                EddyEmptyState(title: "Exercise not found", systemImage: "questionmark.circle")
+            }
+        }
         .navigationTitle(state?.exerciseName ?? "Progress")
         .task {
             state = try? ExerciseProgressLoader.load(exerciseId: exerciseId, store: HistoryStore(context: context))
@@ -28,7 +30,7 @@ struct ExerciseProgressView: View {
     private func recordsSection(_ state: ExerciseProgressState) -> some View {
         EddyListSection("Personal records") {
             if state.result.prs.isEmpty {
-                Text("No records yet.").foregroundStyle(.ink2)
+                EddyEmptyRow("No records yet")
             }
             ForEach(state.result.prs) { record in
                 LabeledContent {

@@ -55,9 +55,9 @@ struct PlanSummaryRow: View {
                         NavigationLink {
                             detail
                         } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            HStack(alignment: .center, spacing: 8) {
                                 Text(plan.name).eddyText(.title).multilineTextAlignment(.leading)
-                                Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                                EddyChevron()
                             }
                             .contentShape(Rectangle())
                         }
@@ -163,14 +163,14 @@ struct PlanExerciseSections: View {
             }
         } else {
             EddyListSection {
-                Text("This plan's exercises couldn't be read.").foregroundStyle(.ink2)
+                EddyEmptyRow("This plan's exercises couldn't be read")
             }
         }
     }
 }
 
-/// The plan's exercises inside Today's plan card: rows divided by dotted rules, a `micro` title per block when there
-/// is more than one (Grey Ledger §7.7).
+/// The plan's exercises inside Today's plan card: rows divided by the row separator, a `micro` title per block when
+/// there is more than one (Grey Ledger §7.7).
 struct PlanExerciseList: View {
     let plan: PlannedWorkout
     let exerciseNames: [String: String]
@@ -185,16 +185,14 @@ struct PlanExerciseList: View {
                         Text(block.kind.title).eddyText(.micro).foregroundStyle(.ink2).padding(.top, 8)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
-                        EddyRule(.dotted)
+                    EddyRowStack(Array(block.items.enumerated()), id: \.offset) { index, item in
                         PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
                                         formatter: formatter, index: index + 1, showsThumbnail: false)
                     }
                 }
-                EddyRule(.dotted)
             }
         } else {
-            Text("This plan's exercises couldn't be read.").eddyText(.caption).foregroundStyle(.ink2)
+            EddyEmptyRow("This plan's exercises couldn't be read")
         }
     }
 }
@@ -218,39 +216,33 @@ struct PlanExerciseRow: View {
         NavigationLink {
             ExercisePageView(exerciseId: item.exerciseId)
         } label: {
-            HStack(alignment: .top, spacing: 0) {
+            EddyRow(name) {
                 if let index {
+                    // The index column stays beside the name, however many set lines follow.
                     Text("\(index)")
                         .eddyText(.caption)
                         .foregroundStyle(.ink2)
+                        .padding(.top, 3)
                         .frame(width: 18, alignment: .leading)
-                        .padding(.top, 2)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.trailing, -12)
                 }
                 if showsThumbnail {
                     ExerciseThumbnailView(url: thumbnail, size: 32)
-                        .padding(.trailing, 10)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .eddyText(.body, weight: .semibold)
-                        .foregroundStyle(.ink)
-                        .multilineTextAlignment(.leading)
-                    ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()),
-                            id: \.offset) { _, line in
-                        Text(line).eddyText(.caption).foregroundStyle(.ink2)
-                    }
-                    if let notes = item.notes, !notes.isEmpty {
-                        // No italic: JetBrains Mono ships upright faces only (spec §5); the note is caption ink2.
-                        Text(notes).eddyText(.caption).foregroundStyle(.ink2)
-                    }
+            } details: {
+                ForEach(Array((lines ?? item.setLines(formatter: formatter, showRIR: app.tracksRIR)).enumerated()),
+                        id: \.offset) { _, line in
+                    Text(line)
                 }
-                Spacer(minLength: 8)
-                if showsChevron {
-                    Text("›").eddyText(.body).foregroundStyle(.ink2).accessibilityHidden(true)
+                if let notes = item.notes, !notes.isEmpty {
+                    // No italic: JetBrains Mono ships upright faces only (spec §5); the note is caption ink2.
+                    Text(notes)
                 }
+            } trailing: {
+                if showsChevron { EddyChevron() }
             }
-            .padding(.vertical, EddyLayout.rowPad)
-            .contentShape(Rectangle())
+            .foregroundStyle(.ink)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("planExercise-\(item.exerciseId)")

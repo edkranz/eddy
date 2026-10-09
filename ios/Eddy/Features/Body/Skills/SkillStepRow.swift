@@ -8,27 +8,22 @@ struct SkillStepRow: View {
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        // The current step's name stands out (`primary`); the others read as the ladder around it.
+        EddyRow(step.name, subtitle: step.criterion?.displayText, prominence: status == .current ? .primary : .secondary) {
             Image(systemName: icon)
                 .font(.eddy(.title))
                 .foregroundStyle(color)
                 .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.name).font(.eddy(status == .current ? .headline : .body))
-                if let criterion = step.criterion {
-                    Text(criterion.displayText).font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-                if let branchFrom {
-                    Text("Branches from \(branchFrom)").font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
-                if !externalRequirements.isEmpty {
-                    Text("Requires: \(externalRequirements.joined(separator: ", "))").font(.eddy(.caption)).foregroundStyle(.ink2)
-                }
+        } details: {
+            if let branchFrom {
+                Text("Branches from \(branchFrom)")
             }
-            Spacer(minLength: 0)
+            if !externalRequirements.isEmpty {
+                Text("Requires: \(externalRequirements.joined(separator: ", "))")
+            }
+        } trailing: {
+            EmptyView()
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
         // A row of the ladder's card; the current step is highlighted.
         .listRowBackground(EddyCardRowFill(fill: status == .current ? palette.cell : nil))
         .accessibilityElement(children: .combine)

@@ -30,21 +30,19 @@ struct WorkoutDetailView: View {
                         if let notes = block.notes, !notes.isEmpty {
                             Text(notes).font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
-                        NavigationLink {
-                            ExerciseProgressView(exerciseId: block.exerciseId)
-                        } label: {
-                            Label("View progress", systemImage: "chart.line.uptrend.xyaxis")
-                        }
+                        NavigationLink("View progress") { ExerciseProgressView(exerciseId: block.exerciseId) }
                     } header: {
                         EddyListHeader(block.exerciseName)
                     }
                 }
-            } else if loaded {
-                EddyEmptyState(title: "Workout not found", systemImage: "questionmark.circle")
-                    .listRowBackground(Color.clear)
             }
         }
         .eddyList()
+        .overlay {
+            if detail == nil && loaded {
+                EddyEmptyState(title: "Workout not found", systemImage: "questionmark.circle")
+            }
+        }
         .navigationTitle(detail?.name ?? "Workout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

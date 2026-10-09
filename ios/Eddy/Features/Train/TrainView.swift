@@ -152,11 +152,7 @@ struct TrainView: View {
         EddyListSection {
             ForEach(items) { r in
                 NavigationLink(value: r.id) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(r.name).font(.eddy(.headline))
-                        Text(Self.summary(of: r, names: names)).font(.eddy(.caption)).foregroundStyle(.ink2).lineLimit(1)
-                    }
-                    .padding(.vertical, 4)
+                    EddyRow(r.name, subtitle: Self.summary(of: r, names: names), subtitleLines: 1)
                 }
                 .accessibilityIdentifier("routine-\(r.name)")
                 .contextMenu {

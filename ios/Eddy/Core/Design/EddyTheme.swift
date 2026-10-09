@@ -120,9 +120,9 @@ struct EddyRowsModifier: ViewModifier {
             // Content `cardPad` inside the card's edges, as on `EddyCard`; the system's vertical insets.
             .listRowInsets(EdgeInsets(top: EddyListMetrics.rowInset, leading: EddyLayout.cardPad,
                                       bottom: EddyListMetrics.rowInset, trailing: EddyLayout.cardPad))
-            // Row hairlines between rows, inside the card's padding on both sides; none above the first row or under
-            // the last (the card's own edges close it).
-            .listRowSeparatorTint(palette.hairline)
+            // Row hairlines between rows (the row separator `EddyRowStack` draws in cards), inside the card's padding
+            // on both sides; none above the first row or under the last (the card's own edges close it).
+            .listRowSeparatorTint(palette.rowSeparator)
             .listSectionSeparator(.hidden)
             // The guides read the row's width, not its content's: a row narrower than the card (a short caption, a
             // label that hugs its text) drew a hairline only as long as its text. A List places a row's content at
@@ -154,10 +154,12 @@ struct EddyCardRowFill: View {
     }
 }
 
-/// `LabeledContent`: the label in ink, the value in `ink2` (system grey would be off-palette).
+/// `LabeledContent`: the label in ink, the value in `ink2` (system grey would be off-palette). iOS lays Toggle, Stepper,
+/// Picker and DatePicker rows out through this style too, so the value is centred on the row: on the first text
+/// baseline, a switch or a stepper (which have no baseline) sat with its bottom on the label's baseline, below the label.
 struct EddyLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
             configuration.label
             Spacer(minLength: 8)
             configuration.content
