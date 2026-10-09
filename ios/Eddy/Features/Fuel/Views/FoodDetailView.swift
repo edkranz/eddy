@@ -20,7 +20,7 @@ struct FoodDetailView: View {
             EddyListSection("Amount") {
                 Picker("Portion", selection: $portion.unit) {
                     ForEach(item.servings.indices, id: \.self) { index in
-                        Text("\(item.servings[index].label) (\(DecimalInput.format(item.servings[index].grams)) g)")
+                        Text("\(item.servings[index].label) (\(NumberText.short(item.servings[index].grams, maxFractionDigits: 1)) g)")
                             .tag(FoodPortion.Unit.serving(index))
                     }
                     Text("Grams").tag(FoodPortion.Unit.grams)
@@ -28,7 +28,7 @@ struct FoodDetailView: View {
                 switch portion.unit {
                 case .serving:
                     Stepper(value: $portion.count, in: 0.5...20, step: 0.5) {
-                        Text("\(DecimalInput.format(portion.count)) × serving")
+                        Text("\(NumberText.short(portion.count, maxFractionDigits: 1)) × serving")
                     }
                 case .grams:
                     HStack {
@@ -40,7 +40,7 @@ struct FoodDetailView: View {
                 }
             }
             EddyListSection {
-                LabeledContent("Protein", value: portion.protein(for: item).map { "\(DecimalInput.format($0)) g" } ?? "–")
+                LabeledContent("Protein", value: portion.protein(for: item).map { "\(NumberText.short($0, maxFractionDigits: 1)) g" } ?? "–")
                     .font(.eddy(.title, weight: .bold))
             }
             if let errorText {

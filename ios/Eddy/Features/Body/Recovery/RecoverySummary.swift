@@ -67,12 +67,7 @@ enum RecoverySummary {
     /// "Ready now" when readyAt is nil, otherwise e.g. "Ready Thu 2:50 AM" in `timeZone` (Settings → time zone).
     static func readyText(_ readyAt: Date?, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
         guard let readyAt else { return "Ready now" }
-        return "Ready \(dayTimeText(readyAt, timeZone: timeZone, locale: locale))"
-    }
-
-    /// "Thu 2:50 AM" in `timeZone`.
-    static func dayTimeText(_ date: Date, timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
-        date.eddyWeekdayTime(in: timeZone, locale: locale)
+        return "Ready \(readyAt.eddyWeekdayTime(in: timeZone, locale: locale))"
     }
 
     /// "Ready" once `readyAt` has passed (or is nil), else "Ready in 20 min", "Ready in 6 h" (< 48 h) or "Ready in 3 d".
@@ -92,14 +87,19 @@ enum RecoverySummary {
         return "+\(max(1, Int(hours.rounded(.up))))h"
     }
 
+    /// A count of weekly sets: one decimal (fractional sets count halves and quarters), as Weekly stats prints them.
+    static func sets(_ v: Double) -> String {
+        NumberText.short(v, maxFractionDigits: 1)
+    }
+
     /// "7 / 10–20 sets"
     static func weeklySetsText(_ m: TrainingState.MuscleState) -> String {
-        "\(NumberText.short(m.weeklyHardSets)) / \(NumberText.short(m.targetMin))–\(NumberText.short(m.targetMax)) sets"
+        "\(sets(m.weeklyHardSets)) / \(sets(m.targetMin))–\(sets(m.targetMax)) sets"
     }
 
     /// "3 of 10–20 hard sets"
     static func weeklyText(_ m: TrainingState.MuscleState) -> String {
-        "\(NumberText.short(m.weeklyHardSets)) of \(NumberText.short(m.targetMin))–\(NumberText.short(m.targetMax)) hard sets"
+        "\(sets(m.weeklyHardSets)) of \(sets(m.targetMin))–\(sets(m.targetMax)) hard sets"
     }
 
     /// "As of 7:02 AM" (today in `timeZone`) or "As of Thu, Oct 1, 7:02 AM" (another day),

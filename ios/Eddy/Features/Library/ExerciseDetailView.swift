@@ -37,7 +37,7 @@ struct ExerciseDetailView: View {
                 LabeledContent("Equipment", value: EquipmentCatalog.describe(exercise.equipment))
                 LabeledContent("Tracking", value: exercise.tracking.title)
                 if let level = exercise.level { LabeledContent("Level", value: level.capitalized) }
-                if let bw = exercise.bwFactor { LabeledContent("Bodyweight factor", value: UnitFormatter.trim(bw, maxFractionDigits: 2)) }
+                if let bw = exercise.bwFactor { LabeledContent("Bodyweight factor", value: NumberText.short(bw, maxFractionDigits: 2)) }
             }
             EddyListSection("Muscles") {
                 ForEach(exercise.muscles, id: \.muscleId) { m in

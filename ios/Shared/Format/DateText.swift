@@ -35,4 +35,34 @@ extension Date {
     func eddyWeekdayDateTime(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
         formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday().day().month().hour().minute())
     }
+
+    /// A day in the coming week: "Fri 9 Oct" (en_AU). "This week"'s day titles.
+    func eddyWeekdayDate(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.abbreviated).day().month(.abbreviated))
+    }
+
+    /// Today in words, without the year: "Friday 9 October" (en_AU). Today's subtitle.
+    func eddyLongWeekdayDate(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).weekday(.wide).day().month(.wide))
+    }
+
+    /// A day of a week's range: "9 Oct" (en_AU).
+    func eddyDayMonth(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated))
+    }
+
+    /// A week: "5 Oct – 11 Oct" (en_AU), from this day to `end`. Weekly stats' title.
+    func eddyDayMonthRange(to end: Date, in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        "\(eddyDayMonth(in: timeZone, locale: locale)) – \(end.eddyDayMonth(in: timeZone, locale: locale))"
+    }
+
+    /// A month: "October 2026" (en_AU). The History calendar's title.
+    func eddyMonthYear(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).month(.wide).year())
+    }
+
+    /// The month alone: "October" (en_AU), under a calendar that already names the year.
+    func eddyMonth(in timeZone: TimeZone, locale: Locale = .autoupdatingCurrent) -> String {
+        formatted(Date.FormatStyle(locale: locale, timeZone: timeZone).month(.wide))
+    }
 }

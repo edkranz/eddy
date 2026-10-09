@@ -73,12 +73,10 @@ enum TodayPlanner {
         }
     }
 
-    /// "Thu, 1 Oct" in the device locale.
+    /// "Thu 1 Oct" in the device locale: the day key's noon in UTC, read in UTC, so it is that day in every zone.
     static func displayTitle(for date: String) -> String {
         guard let instant = try? Date("\(date)T12:00:00Z", strategy: .iso8601) else { return date }
-        var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
-        style.timeZone = utc
-        return instant.formatted(style)
+        return instant.eddyWeekdayDate(in: utc)
     }
 }
 

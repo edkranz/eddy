@@ -154,8 +154,7 @@ struct TodayView: View {
             .eddyScreen()
             // The system title, as on the other tabs: it collapses into the bar as Today scrolls. The date sits under it.
             .navigationTitle("Today")
-            .navigationSubtitle(Date.now.formatted(Date.FormatStyle(timeZone: app.timeZone).weekday(.wide).day().month(.wide))
-                .uppercased())
+            .navigationSubtitle(Date.now.eddyLongWeekdayDate(in: app.timeZone).uppercased())
             .settingsToolbar()
             .navigationDestination(for: UUID.self) { id in WorkoutDetailView(workoutId: id) }
             .refreshable { await app.syncNow() }

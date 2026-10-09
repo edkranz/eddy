@@ -21,7 +21,8 @@ enum PRFormatter {
         case .heaviestWeight, .bestE1RM, .bestVolumeSet:
             return MeasureUnits.format(record.value, .mass, imperial: imperial)
         case .longestHold:
-            return "\(MeasureUnits.number(record.value)) s"
+            // As the set itself reads (`SetFormatter`, the live workout): "45 s", "12.5 s", "1:30".
+            return TimeText.short(record.value)
         case .mostRepsAtWeight:
             return "\(Int(record.value)) reps"
         }

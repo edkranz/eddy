@@ -479,7 +479,7 @@ struct WorkoutStatsBar: View {
         HStack(spacing: 0) {
             stat("Time", leading: true) { Text(startedAt, style: .timer) }
             EddyRule(.dotted, axis: .vertical)
-            stat("Vol \(formatter.weightUnit)") { Text(UnitFormatter.trim(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
+            stat("Vol \(formatter.weightUnit)") { Text(NumberText.short(formatter.displayWeight(volumeKg), maxFractionDigits: 0)) }
             EddyRule(.dotted, axis: .vertical)
             stat("Sets") { Text("\(completed)") }
             EddyRule(.dotted, axis: .vertical)

@@ -25,7 +25,7 @@ struct UnitFormatter: Sendable, Equatable {
 
     /// "62.5 kg", "137.8 lb". Trailing zeros are dropped.
     func format(kg: Double) -> String {
-        "\(Self.trim(displayWeight(kg))) \(weightUnit)"
+        "\(NumberText.short(displayWeight(kg), maxFractionDigits: 1)) \(weightUnit)"
     }
 
     /// Pound steps for loads the engine suggests (the engine works in kg).
@@ -39,18 +39,13 @@ struct UnitFormatter: Sendable, Equatable {
         let lb = displayWeight(kg)
         let step = Self.targetStepLb
         let steps = roundUp ? ((lb - 0.01) / step).rounded(.up) : (lb / step).rounded()
-        return "\(Self.trim(steps * step)) \(weightUnit)"
+        return "\(NumberText.short(steps * step, maxFractionDigits: 1)) \(weightUnit)"
     }
 
     /// Number only, for text fields: "62.5".
     func inputString(kg: Double?) -> String {
         guard let kg else { return "" }
-        return Self.trim(displayWeight(kg))
-    }
-
-    /// A weight or a count for display: `NumberText.short` with one decimal unless the caller asks for more.
-    static func trim(_ v: Double, maxFractionDigits: Int = 1) -> String {
-        NumberText.short(v, maxFractionDigits: maxFractionDigits)
+        return NumberText.short(displayWeight(kg), maxFractionDigits: 1)
     }
 
     static let metersPerMile = 1609.344
@@ -63,8 +58,8 @@ struct UnitFormatter: Sendable, Equatable {
 
     func distance(meters: Double, maxFractionDigits: Int) -> String {
         system == .metric
-            ? "\(Self.trim(meters / 1000, maxFractionDigits: maxFractionDigits)) km"
-            : "\(Self.trim(meters / Self.metersPerMile, maxFractionDigits: maxFractionDigits)) mi"
+            ? "\(NumberText.short(meters / 1000, maxFractionDigits: maxFractionDigits)) km"
+            : "\(NumberText.short(meters / Self.metersPerMile, maxFractionDigits: maxFractionDigits)) mi"
     }
 
     /// "5:08/km" or "8:16/mi" from a pace in seconds per km. Whole seconds, rounded down (308.5 s/km is 5:08), as a

@@ -26,7 +26,7 @@ struct HistoryView: View {
         if let selectedDay {
             return selectedDay.eddyFullDate(in: calendar.timeZone)
         }
-        return month.formatted(Date.FormatStyle(timeZone: calendar.timeZone).month(.wide))
+        return month.eddyMonth(in: calendar.timeZone)
     }
 
     var body: some View {

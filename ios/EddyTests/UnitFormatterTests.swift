@@ -56,9 +56,9 @@ struct UnitFormatterTests {
     }
 
     @Test func trimIsPOSIXWithOneDecimal() {
-        #expect(UnitFormatter.trim(62.5) == "62.5")
-        #expect(UnitFormatter.trim(62.46) == "62.5")
-        #expect(UnitFormatter.trim(12_345.67) == "12345.7")
-        #expect(UnitFormatter.trim(0.125, maxFractionDigits: 2) == "0.13")
+        #expect(NumberText.short(62.5, maxFractionDigits: 1) == "62.5")
+        #expect(NumberText.short(62.46, maxFractionDigits: 1) == "62.5")
+        #expect(NumberText.short(12_345.67, maxFractionDigits: 1) == "12345.7")
+        #expect(NumberText.short(0.125, maxFractionDigits: 2) == "0.13")
     }
 }

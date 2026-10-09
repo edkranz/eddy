@@ -31,7 +31,7 @@ struct PlateCalculatorView: View {
                         if load.perSide.isEmpty {
                             Text("Empty bar").foregroundStyle(.ink2)
                         } else {
-                            Text(load.perSide.map { UnitFormatter.trim(formatter.displayWeight($0), maxFractionDigits: 2) }
+                            Text(load.perSide.map { NumberText.short(formatter.displayWeight($0), maxFractionDigits: 2) }
                                 .joined(separator: " + "))
                                 .eddyText(.data)
                                 .accessibilityIdentifier("platesPerSide")

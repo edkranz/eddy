@@ -9,7 +9,7 @@ struct ProteinSettingsSection: View {
     var body: some View {
         EddyListSection("Protein") {
             Stepper(value: Binding(get: { gPerKg }, set: onChange), in: ProteinMath.gPerKgRange, step: 0.1) {
-                LabeledContent("Protein target", value: "\(DecimalInput.format(gPerKg)) g/kg")
+                LabeledContent("Protein target", value: "\(NumberText.short(gPerKg, maxFractionDigits: 1)) g/kg")
             }
             .accessibilityIdentifier("protein-g-per-kg")
             if let target = ProteinMath.target(gPerKg: gPerKg, bodyweightKg: bodyweightKg) {

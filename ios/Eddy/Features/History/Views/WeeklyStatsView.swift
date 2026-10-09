@@ -38,9 +38,8 @@ struct WeeklyStatsView: View {
 
     private var weekTitle: String {
         guard let start = result?.weekStart else { return "" }
-        let style = Date.FormatStyle(timeZone: calendar.timeZone).day().month(.abbreviated)
         let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
-        return "\(start.formatted(style)) – \(end.formatted(style))"
+        return start.eddyDayMonthRange(to: end, in: calendar.timeZone)
     }
 
     private func muscleRow(_ muscle: Muscle, sets: Double) -> some View {
@@ -48,7 +47,8 @@ struct WeeklyStatsView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(muscle.name).eddyText(.body)
                 Spacer()
-                Text("\(MeasureUnits.number(sets)) / \(MeasureUnits.number(muscle.weeklyTargetMin))–\(MeasureUnits.number(muscle.weeklyTargetMax))")
+                Text("\(RecoverySummary.sets(sets)) / \(RecoverySummary.sets(muscle.weeklyTargetMin))–"
+                     + RecoverySummary.sets(muscle.weeklyTargetMax))
                     .eddyText(.caption, weight: sets >= muscle.weeklyTargetMin ? .bold : .regular)
                     .foregroundStyle(sets >= muscle.weeklyTargetMin ? EddyToken.ink : EddyToken.ink2)
                 if sets > muscle.weeklyTargetMax { EddyBang().accessibilityLabel("Above target") }
