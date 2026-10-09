@@ -12,8 +12,8 @@ extension EnvironmentValues {
 
 // MARK: - Rules
 
-/// A line: `rule` (section hairline), `hairline` (row hairline), `dotted` (summary grid dividers) or `frame` (1 pt ink,
-/// above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules solid.
+/// A line: `rule` (section hairline), `hairline` (row hairline; between rows use `EddyRowSeparator`), `dotted` (summary
+/// grid dividers, never between rows) or `frame` (1 pt ink, above the rest panel). Hairlines are one device pixel; Increase Contrast makes them 1 pt and dotted rules solid.
 struct EddyRule: View {
     enum Kind: Sendable {
         case rule, hairline, dotted, frame
@@ -41,7 +41,7 @@ struct EddyRule: View {
     private var color: Color {
         switch kind {
         case .rule: palette.rule
-        case .hairline: palette.hairline
+        case .hairline: palette.rowSeparator
         case .dotted: palette.increasedContrast ? palette.ink2 : palette.dotted
         case .frame: palette.ink
         }
@@ -849,7 +849,7 @@ struct EddyTile: View {
                 Text(item.key).eddyText(.micro).lineLimit(1).minimumScaleFactor(0.8)
                 if item.action != nil && item.isSelected == nil {
                     Spacer(minLength: 0)
-                    Text("›").eddyText(.caption, weight: .bold).accessibilityHidden(true)
+                    EddyChevron(size: 9)
                 }
             }
             .foregroundStyle(on ? palette.inverseFg : palette.ink2)
@@ -1151,20 +1151,40 @@ extension View {
 
 // MARK: - Empty state
 
-/// "No GTG programs" and the like: a quiet headline, a line of `ink2` and an optional symbol.
+/// "No GTG programs" and the like: a quiet headline, a line of `ink2`, an optional symbol and an optional action key
+/// under them. A whole screen's empty state goes in an `.overlay` on the screen (centred, whatever the List draws);
+/// an empty card or card group shows an `EddyEmptyRow` instead.
 struct EddyEmptyState: View {
+    /// The key under the message ("Add a skill goal").
+    struct Action {
+        let title: String
+        var kind: EddyButtonKind = .primary
+        let perform: () -> Void
+
+        init(_ title: String, kind: EddyButtonKind = .primary, perform: @escaping () -> Void) {
+            self.title = title
+            self.kind = kind
+            self.perform = perform
+        }
+    }
+
     let title: String
     var systemImage: String?
     var message: String?
+    var action: Action?
 
     var body: some View {
         VStack(spacing: 8) {
             if let systemImage {
                 Image(systemName: systemImage).font(.eddyIcon(size: 28, weight: .light)).foregroundStyle(.ink2)
             }
-            Text(title).eddyText(.headline).foregroundStyle(.ink)
+            Text(title).eddyText(.headline).foregroundStyle(.ink).multilineTextAlignment(.center)
             if let message {
                 Text(message).eddyText(.body).foregroundStyle(.ink2).multilineTextAlignment(.center)
+            }
+            if let action {
+                EddyButton(action.title, kind: action.kind, fullWidth: false, action: action.perform)
+                    .padding(.top, 4)
             }
         }
         .padding(EddyLayout.gutter)
