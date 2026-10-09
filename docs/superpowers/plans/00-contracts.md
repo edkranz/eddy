@@ -594,7 +594,10 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
 
 ## 15. M8 additions (grease the groove)
 
-- **Engine:** `engine/gtg.ts` — `gtgEvents` (done sets, `role × 0.15` into pool A, `hardSets: 0`) is appended to
+- **Engine:** `engine/gtg.ts` — `gtgEvents` (done sets; above `GTG_EASY_FRACTION` (0.6) of the estimated max,
+  `role × E(estimated max − reps)` into pool A and `hardSets = role` when that RIR ≤ 4; at or below 0.6 of the max, or
+  when no max is known, `role × GTG_FALLBACK_EFFORT` (0.15) and `hardSets: 0`;
+  pool B 0; see spec §7.1 and `gtgEstimatedMax`, which reads `EngineGtgProgram.currentMax`/`maxTestedAt`) is appended to
   `allEvents`; `gtgPromptTimes` (wall-clock grid in the user's zone, nonexistent DST times skipped, repeated ones once;
   adaptive to the day's logged sets since the notifications §9.8 change, see §18);
   `gtgSessionWarnings`/`gtgState` (`TrainingState.gtg`, one entry per active program); `suggestRepsPerSet = max(1,

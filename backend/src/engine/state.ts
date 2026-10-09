@@ -9,6 +9,7 @@ import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
 import { readyAt, recoveryAt } from './recovery';
 import { exerciseSessions } from './sessions';
+import { setEvents } from './set-events';
 import { evaluateSkills, toSkillSummary } from './skills';
 import { withStretchMinutes } from './stretch';
 import type { EngineInput } from './types';
@@ -43,7 +44,9 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       .filter((m) => recoveryNotRebounding(events, input.sets, input.exercises, m, status, now))
       .map((m) => m.id),
   );
-  const noDeload = noDeloadIn8Weeks(events, now);
+  // Rule 4 reads workout volume only: hard GTG sets count toward weekly volume, but GTG sets are loaded for 22 days,
+  // not the 8 weeks this rule compares, so they would inflate only the recent blocks. Activities add no hard sets.
+  const noDeload = noDeloadIn8Weeks(setEvents(input), now);
 
   const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
   const exercisesNext: ExerciseNext[] = [];

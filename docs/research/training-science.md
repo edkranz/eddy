@@ -60,9 +60,11 @@ recovery_m(t) = 100 × max(0, 1 − F_m(t)/C_m)
   - never near failure;
   - several sets a day, most days;
   - retest max every 1–2 weeks.
-- **How we count it:**
-  - excluded from weekly hypertrophy volume;
-  - counted as fatigue at E = 0.15 per set.
+- **How we count it (heuristic):**
+  - each set's RIR is estimated as `estimated max − reps`. The estimated max is the higher of the latest max test and the most reps in one set in the last 14 days (workout sets at body weight and GTG sets). Early in a GTG block the real max climbs faster than the last test, so the test alone overstates effort;
+  - a set at or below 60% of the estimated max is in the protocol band: E = 0.15 and never a hard set, whatever its RIR. With a low max the absolute RIR overstates these sets (4 of 8 is RIR 4), yet they are spread hours apart and stop far from failure;
+  - above 60%, fatigue uses the same E(RIR) table as any other set, and a set at RIR ≤ 4 counts as a hard set in weekly volume (primary 1, synergist 0.5). Sets at RIR 5 or more do not;
+  - with no max test and no comparable set, every GTG set counts as fatigue at E = 0.15 and never as volume.
 
 ## Protein (strong evidence)
 
