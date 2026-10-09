@@ -186,13 +186,14 @@ function writeStatement(db: D1Database, c: Candidate, exists: boolean, userId: s
 /**
  * Applies pushed rows with last-writer-wins on updated_at (contracts §5 rules 1–5).
  * Rows that lose LWW are skipped silently; rows that break a rule are returned in `rejected`.
- * `contract` is the client's sync contract version (SyncRequest.contract, absent = 3).
+ * `contract` is the client's sync contract version (SyncRequest.contract, absent = 3). `skipNotNewer` (the account
+ * import) also skips a row whose updated_at equals the stored one, so importing the same file again writes nothing.
  */
 export async function applyChanges(
   db: D1Database,
   userId: string,
   changes: SyncChange[],
-  opts: { contract?: number } = {},
+  opts: { contract?: number; skipNotNewer?: boolean } = {},
 ): Promise<{ applied: number; rejected: Rejection[] }> {
   const rejected: Rejection[] = [];
   // Last occurrence of the same (table, id) in one request wins, unless an earlier one is newer.
@@ -259,7 +260,8 @@ export async function applyChanges(
           continue;
         }
       }
-      if (cur && c.updatedAt < cur.updated_at) continue; // older than the server copy: the pull returns the newer row
+      // Older than the server copy: the pull returns the newer row.
+      if (cur && (c.updatedAt < cur.updated_at || (opts.skipNotNewer === true && c.updatedAt === cur.updated_at))) continue;
       const planIssue = planIssues.get(c.id);
       if (planIssue) {
         rejected.push({ table, id: c.id, reason: planIssue });

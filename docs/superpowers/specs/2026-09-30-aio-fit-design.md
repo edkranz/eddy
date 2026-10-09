@@ -361,6 +361,9 @@ REST endpoints are under `/v1`. They use a bearer session token issued after Sig
 | `GET /photos/:id` | Fetch a progress photo |
 | `POST /api-keys` | Create an API key; the plaintext is shown once |
 | `DELETE /api-keys/:id` | Revoke an API key |
+| `DELETE /account` | Delete the account and all its data; body `{"confirm":"DELETE"}` |
+| `GET /account/export` | Every row of the account as one JSON document ([docs/export-format.md](../../export-format.md)) |
+| `POST /account/import` | Merge an export document into the account |
 
 **Errors:**
 - All errors use the shape `{ error: { code, message, details? } }`.
@@ -490,6 +493,7 @@ Used when `doc.guided` is set or when the user taps "Follow along". It runs a ti
 - OAuth tokens are handled by `workers-oauth-provider`, with its storage in Workers KV.
 - Every query is scoped by `user_id` at the data-access layer.
 - R2 is private. Photos are only served through an authenticated endpoint.
+- Settings › Account deletes the account in the app (App Store guideline 5.1.1(v)): every user-owned row, the R2 photos, the MCP OAuth grants and the Strava link, at once. Sessions, API keys and OAuth tokens stop working immediately.
 - Nothing is sent to third parties except OFF and USDA lookups, which carry only the barcode or query and no user identifiers.
 
 ## 12. Testing

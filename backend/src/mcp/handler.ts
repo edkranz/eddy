@@ -13,12 +13,19 @@ export function serveMcp(request: Request, env: Env, ctx: ExecutionContext, prop
   return createMcpHandler(() => createEddyMcpServer(toolCtx), { route: MCP_ROUTE })(request, env, ctx);
 }
 
-/** The OAuthProvider apiHandler. The provider has already verified the token and set ctx.props. */
+/**
+ * The OAuthProvider apiHandler. The provider has already verified the token and set ctx.props. An OAuth token lives in
+ * KV, apart from D1, so its user is checked here: a token left over from a deleted account is refused. (API keys are
+ * looked up in D1 on every request and are deleted with the account.)
+ */
 export const mcpApiHandler = {
-  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const props = (ctx as ExecutionContext & { props?: Partial<EddyAuthProps> }).props;
     if (!props?.userId || (props.via !== 'oauth' && props.via !== 'api_key')) {
-      return Promise.resolve(new Response('Unauthorized', { status: 401 }));
+      return new Response('Unauthorized', { status: 401 });
+    }
+    if (props.via === 'oauth' && !(await env.DB.prepare('SELECT 1 AS live FROM users WHERE id = ?').bind(props.userId).first())) {
+      return new Response('Unauthorized', { status: 401 });
     }
     return serveMcp(request, env, ctx, { userId: props.userId, via: props.via });
   },
