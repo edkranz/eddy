@@ -73,13 +73,14 @@ final class TabBarUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
         app.launch()
-        let title = app.staticTexts["Today"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertTrue(title.isHittable)
+        // The first card under the title (the title itself stays on screen, collapsed into the bar).
+        let top = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'ready'")).firstMatch
+        XCTAssertTrue(top.waitForExistence(timeout: 10))
+        XCTAssertTrue(top.isHittable)
         for _ in 0..<4 { app.swipeUp() }
-        XCTAssertFalse(title.isHittable)
+        XCTAssertFalse(top.isHittable)
         app.buttons["tab-today"].tap()
-        let back = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: title)
+        let back = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: top)
         wait(for: [back], timeout: 5)
     }
 }
