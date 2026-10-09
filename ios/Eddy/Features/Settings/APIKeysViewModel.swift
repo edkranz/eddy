@@ -56,10 +56,4 @@ final class APIKeysViewModel {
     func dismissNewKey() {
         newKey = nil
     }
-
-    /// Moved to `APIError.message(for:)`; kept only until AccountDataModel's two calls move over.
-    @available(*, deprecated, renamed: "APIError.message(for:)")
-    static func describe(_ error: Error) -> String {
-        APIError.message(for: error)
-    }
 }

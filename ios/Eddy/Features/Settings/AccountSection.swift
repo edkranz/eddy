@@ -49,7 +49,6 @@ struct AccountSection: View {
         EddyRow(title, prominence: .secondary) {
             if working { ProgressView() }
         }
-        .foregroundStyle(.ink)
     }
 
     private func row(_ title: String, working: Bool) -> some View {
@@ -81,9 +80,9 @@ private struct AccountDataPresentations: ViewModifier {
                 Task { await model.importFile(data) }
             }
             .sheet(item: binding(\.exportedFile, nil)) { ActivityView(items: [$0.url]) }
-            .sheet(isPresented: binding(\.confirmingDelete, false)) {
+            .eddySheet(isPresented: binding(\.confirmingDelete, false)) {
                 if let model {
-                    DeleteAccountSheet(model: model, onDeleted: onDeleted).presentationBackground(.paper)
+                    DeleteAccountSheet(model: model, onDeleted: onDeleted)
                 }
             }
     }

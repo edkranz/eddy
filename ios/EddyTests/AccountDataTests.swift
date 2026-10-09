@@ -278,7 +278,7 @@ struct AccountDataTests {
         let api = FakeAccountAPI(), dir = try scratch()
         api.pages["c3"] = #"{"section":"sets","rows":[{"id":"s3""#
         let m = model(api, events: Locked([]), directory: dir)
-        await m.export()
+        await m.export(timeZone: TimeZone(identifier: "Australia/Sydney")!)
         #expect(m.exportedFile == nil)
         #expect(m.errorMessage == "The export was incomplete. Try again.")
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path(percentEncoded: false)).isEmpty)
@@ -296,7 +296,7 @@ struct AccountDataTests {
         let api = FakeAccountAPI()
         api.failWith = .transport("offline")
         let m = model(api, events: Locked([]), directory: try scratch())
-        await m.export()
+        await m.export(timeZone: TimeZone(identifier: "Australia/Sydney")!)
         #expect(m.exportedFile == nil)
         #expect(m.errorMessage == "Couldn’t export your data. Check your connection and try again.")
     }

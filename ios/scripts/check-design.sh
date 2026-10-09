@@ -134,7 +134,7 @@ report < <(awk '
 bare_presentations=(
   'Eddy/Features/History/Views/ExportCSVButton.swift'   # the share sheet (ActivityView)
   'Eddy/Features/Agent/AgentSetupLink.swift'            # SafariView
-  'Eddy/Features/Settings/AccountSection.swift'         # its share sheet, and its delete sheet until it moves over
+  'Eddy/Features/Settings/AccountSection.swift'         # its export share sheet (ActivityView)
 )
 report < <(grep -E '\.(sheet|fullScreenCover|popover)\(' "$listing" | grep -vF -f <(printf '%s:\n' "${bare_presentations[@]}"))
 

@@ -71,7 +71,7 @@ final class AccountDataModel {
         "\(AccountDefaults.exportFilePrefix)\(DayKey.string(now, timeZone: timeZone)).json"
     }
 
-    func export(now: Date = .now, timeZone: TimeZone = .current) async {
+    func export(now: Date = .now, timeZone: TimeZone) async {
         guard !isWorking else { return }
         activity = .exporting
         defer { activity = .idle }
@@ -86,7 +86,7 @@ final class AccountDataModel {
             // A body cut off or not as the server writes it: never hand the user a file that silently misses rows.
             errorMessage = "The export was incomplete. Try again."
         } catch {
-            errorMessage = "Couldn’t export your data. \(APIKeysViewModel.describe(error))"
+            errorMessage = "Couldn’t export your data. \(APIError.message(for: error))"
         }
     }
 
@@ -117,7 +117,7 @@ final class AccountDataModel {
             } catch {
                 // Parts already sent stay imported; importing the file again skips them.
                 let done = i == 0 ? "" : " \(summary.totals.applied) rows were imported; importing the file again finishes it."
-                errorMessage = "Import stopped. \(APIKeysViewModel.describe(error))\(done)"
+                errorMessage = "Import stopped. \(APIError.message(for: error))\(done)"
                 if i > 0 {
                     await finishImport(summary)
                     await syncAfterImport()
