@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var showTrainingStatusInfo = false
     @State private var appleLink: AppleLinkModel?
     @State private var strava: StravaSettingsModel?
+    @State private var account: AccountDataModel?
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
@@ -180,12 +181,16 @@ struct SettingsView: View {
             EddyListSection("About") {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
+            if let account {
+                AccountSection(model: account)
+            }
             EddyListSection {
                 Button("Sign out", role: .destructive) { confirmSignOut = true }
                     .foregroundStyle(.ink)
             }
         }
         .eddyForm()
+        .accountDataPresentations(account, onDeleted: { dismiss() })
         .navigationTitle("Settings")
         .toolbar {
             EddyConfirmItem("Done") { dismiss() }
@@ -196,6 +201,15 @@ struct SettingsView: View {
             let model = StravaSettingsModel(api: app.isUITesting ? UITestStravaService() : app.api)
             strava = model
             await model.load()
+        }
+        .task {
+            guard account == nil else { return }
+            let app = app
+            account = AccountDataModel(
+                api: app.isUITesting ? UITestAccountService() : app.api,
+                syncFirst: { await app.refresh(afterLocalChange: true) },
+                syncAfterImport: { await app.syncNow() },
+                onDeleted: { await app.finishAccountDeletion() })
         }
         .task {
             guard AppConfig.supportsSignInWithApple, !AppConfig.isUITesting, appleLink == nil else { return }

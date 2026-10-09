@@ -82,3 +82,36 @@ actor UITestStravaService: StravaAPI {
         connected = false
     }
 }
+
+/// Settings › Account for UI-test runs (no network): deletion succeeds after a short pause, unless launched with
+/// `-eddy-ui-account-offline`, which fails every call as if offline. Export returns a minimal document and import
+/// reports one imported row.
+struct UITestAccountService: AccountDataAPI {
+    static let offlineArgument = "-eddy-ui-account-offline"
+
+    private let offline: Bool
+
+    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        offline = arguments.contains(Self.offlineArgument)
+    }
+
+    private func checkOnline() throws {
+        if offline { throw APIError.transport("The Internet connection appears to be offline.") }
+    }
+
+    func deleteAccount() async throws {
+        try checkOnline()
+        try await Task.sleep(for: .milliseconds(300))
+    }
+
+    func exportAccount() async throws -> Data {
+        try checkOnline()
+        return Data(#"{"format":"eddy-export","version":1,"exported_at":"2026-10-09T08:00:00.000Z","settings":null,"workouts":[]}"#.utf8)
+    }
+
+    func importAccount(part: Data) async throws -> AccountImportSummary {
+        try checkOnline()
+        let counts = AccountImportSummary.Counts(received: 1, applied: 1, skipped: 0, rejected: 0)
+        return AccountImportSummary(sections: ["workouts": counts], totals: counts)
+    }
+}

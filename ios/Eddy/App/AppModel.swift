@@ -476,6 +476,23 @@ final class AppModel {
             await PhotoUploader(api: PhotoAPI(transport: api)).uploadPending(in: context)
             _ = try? await syncEngine.sync()
         }
+        await clearAccountFromDevice()
+    }
+
+    /// Settings › Account › Delete account, once the server has deleted the account: sign-out's wipe without its last
+    /// sync (unsynced changes are discarded; the account is gone), plus the account's UserDefaults state and exported
+    /// files. Returns to the sign-in screen.
+    func finishAccountDeletion() async {
+        cancelNetworkWork()
+        await clearAccountFromDevice()
+        AccountDefaults.forgetAccount(in: defaults)
+        AccountDefaults.removeExportedFiles()
+        auth.clearError()   // a sync cut off by the deletion must not say "Session expired"
+    }
+
+    /// Everything of the signed-in account on this iPhone: rows, photos, sync cursor, Health import state, the live
+    /// workout, notifications, Live Activities, cached server state and the Keychain tokens.
+    private func clearAccountFromDevice() async {
         // No reschedule may add this account's notifications back between their removal and the wipe.
         notifications.holdsReschedules = true
         defer { notifications.holdsReschedules = false }
