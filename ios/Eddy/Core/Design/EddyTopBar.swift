@@ -73,8 +73,9 @@ struct EddyConfirmItem: ToolbarContent {
 // MARK: - Screen top-bar keys
 
 /// A screen's top-bar key. With a title and an action it is a button that does one thing: a symbol ("plus") named by
-/// its title for VoiceOver, or a short word ("Edit"). Around content of its own (a NavigationLink, a PhotosPicker, a
-/// button that presents something, such as the Settings key), every button inside draws as the key. On the right by
+/// its title for VoiceOver, or a short word ("Edit"). Around content of its own (a NavigationLink, a PhotosPicker, the
+/// Settings key), every button inside draws as the key; so a sheet the key opens hangs off the screen, not the item,
+/// or its buttons would draw as keys too. On the right by
 /// default; a tab root's Settings key (`settingsToolbar()`) still comes last. `kind: .primary` for a confirming action
 /// outside a sheet's bar (Photos' Compare).
 struct EddyBarItem<Content: View>: ToolbarContent {

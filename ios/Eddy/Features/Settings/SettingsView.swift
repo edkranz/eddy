@@ -484,16 +484,23 @@ struct EquipmentProfileEditor: View {
     }
 }
 
-/// The key that opens Settings, on every tab's root through `settingsToolbar()`.
-struct SettingsToolbarButton: View {
+/// A tab root's Settings key and the Settings sheet it opens. The sheet hangs off the screen, not the key: inside the
+/// bar item every button inherits the key's style, and Settings' own buttons would have drawn as bar keys.
+private struct SettingsToolbar: ViewModifier {
     @State private var showing = false
-    var body: some View {
-        Button { showing = true } label: {
-            Image(systemName: "gearshape")
-        }
-        .accessibilityLabel("Settings")
-        .accessibilityIdentifier("openSettings")
-        .eddySheet(isPresented: $showing) { SettingsView() }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                EddyBarItem(placement: .primaryAction) {
+                    Button { showing = true } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("openSettings")
+                }
+            }
+            .eddySheet(isPresented: $showing) { SettingsView() }
     }
 }
 
@@ -502,8 +509,6 @@ extension View {
     /// puts it after every `.topBarTrailing` key, the screen's own and its segments' (a separate `.topBarTrailing`
     /// toolbar would sit left of the keys of views nested inside it).
     func settingsToolbar() -> some View {
-        toolbar {
-            EddyBarItem(placement: .primaryAction) { SettingsToolbarButton() }
-        }
+        modifier(SettingsToolbar())
     }
 }
