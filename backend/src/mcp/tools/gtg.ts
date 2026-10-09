@@ -79,9 +79,9 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         '(window_start..window_end, same day) on the given ISO weekdays, and the user logs each set from the notification. ' +
         'schedule_mode decides how prompts follow the sets actually logged: "rest" (default) prompts interval_min after the last set; ' +
         '"fit_window" re-spaces the rest of the day so the day\'s target still fits (min_spacing_min apart at the closest). ' +
-        'Keep reps at about 50% of max and never near failure. Each GTG set is scored at RIR = estimated max - reps (estimated max = ' +
-        'the higher of the latest max test and the best single set in the last 14 days): RIR 5+ adds light fatigue (role x 0.15) and ' +
-        'no weekly volume; RIR 4 or less adds role x E(RIR) and counts as a hard set. With no max known: role x 0.15, no volume. ' +
+        'Keep reps at about 50% of max and never near failure. Estimated max = the higher of the latest max test and the best single ' +
+        'set in the last 14 days. A GTG set at or below 60% of it adds light fatigue (role x 0.15) and no weekly volume; above 60% it ' +
+        'adds role x E(RIR) with RIR = estimated max - reps, and counts as a hard set at RIR 4 or less. With no max known: role x 0.15, no volume. ' +
         'Provide reps_per_set, or current_max to use 50% of it. An omitted window uses the user\'s new-program defaults ' +
         '(get_settings.notifications.gtg.default_window, 09:00-17:00 every 60 min unless changed). The app schedules prompts on its next open or background refresh.',
       inputSchema: z.object({

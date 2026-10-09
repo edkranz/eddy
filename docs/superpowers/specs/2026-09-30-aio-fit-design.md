@@ -255,7 +255,8 @@ The engine is pure TypeScript in `backend/src/engine/`. Formulas and evidence ar
   - `f` goes into pool A.
   - For `eccentric_heavy` exercises, negative sets, or exercises new to the user (no sets in the last 28 days), an extra `0.3 × f` goes into pool B.
 - **Holds:** hold RIR means "could have held about N more seconds", mapped onto the same E scale.
-- **GTG set:** `f = role × E(RIR_est)` with the same `E` table, where `RIR_est = estimated_max − reps`.
+- **GTG set:** `f = role × 0.15` when `reps ≤ 0.6 × estimated_max` (`GTG_EASY_FRACTION`), whatever the RIR; above that, `f = role × E(RIR_est)` with the same `E` table, where `RIR_est = estimated_max − reps`.
+  - Why 60%: 40–60% of max is the GTG protocol band (Tsatsouline). Those sets are spread hours apart and stop far from failure, but with a low max the absolute RIR reads as hard (4 of 8 is RIR 4), which would count every easy prompt as a hard set.
   - `estimated_max` is the higher of (a) the latest max test at or before the set (the program's `current_max`, or a workout set logged as a max test) and (b) the most reps in one set in the 14 days up to the set: workout normal/failure sets of the same exercise at body weight (no added, assisting or bar load) and done GTG sets.
   - The window is 14 days so every GTG set in the 7-day volume window sees its whole look-back in the data the engine already loads (22 days of GTG sets, 56 of workout sets).
   - GTG sets alone never set a max: without a max test or a comparable workout set, `f = role × 0.15` (also for exercises that are not rep-tracked, since GTG logs reps only).
@@ -278,7 +279,7 @@ The engine is pure TypeScript in `backend/src/engine/`. Formulas and evidence ar
 
 - **Weekly hard sets per muscle** over a rolling 7 days: fractional counting (primary 1, secondary 0.5), and only sets with RIR ≤ 4 and type ≠ warm-up.
 - **Holds** count as sets.
-- **GTG sets** count (fractionally by role, like other sets) only when their estimated RIR (§7.1) is ≤ 4. Without an estimate they are excluded.
+- **GTG sets** count (fractionally by role, like other sets) only when they are above 60% of the estimated max and their estimated RIR (§7.1) is ≤ 4. Sets at or below 60%, or without an estimate, are excluded.
 - **Stretch and warm-up sets** are excluded.
 - The 8-week no-deload fallback rule reads workout sets only: GTG sets are loaded for 22 days, not 8 weeks.
 - Each muscle's total is compared with its weekly target range.

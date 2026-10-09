@@ -74,29 +74,44 @@ export function gtgEstimatedMax(input: EngineInput, exerciseId: string, at: numb
   return best;
 }
 
+/**
+ * A GTG set at or below this fraction of the estimated max stays at the fallback (0.15, never a hard set), whatever its
+ * absolute RIR. 40–60% of max is the GTG protocol band (Tsatsouline): those sets are spread hours apart and stop far
+ * from failure, but with a low max the absolute RIR reads as hard (4 of 8 is RIR 4), which would turn a day of easy
+ * prompts into a day of hard sets.
+ */
+export const GTG_EASY_FRACTION = 0.6;
+const EASY_EPS = 1e-9; // 0.6 × max is not exact in floating point (0.6 × 6 = 3.5999…)
+
 export interface GtgSetEffort {
   effort: number;
-  /** Counts toward weekly hard sets (estimated RIR ≤ 4). */
+  /** Counts toward weekly hard sets (above GTG_EASY_FRACTION of the max and estimated RIR ≤ 4). */
   hard: boolean;
   estimatedMax: number | null;
-  /** Estimated RIR (estimatedMax − reps, clamped 0..5), or null on the fallback. */
+  /** Estimated RIR (estimatedMax − reps, clamped 0..5), or null when no max is known. */
   rir: number | null;
 }
 
-/** One GTG set's effort: E(estimated RIR), the same table as workout sets; else the 0.15 fallback, never a hard set. */
+/**
+ * One GTG set's effort. Above GTG_EASY_FRACTION of the estimated max: E(estimated RIR), the same table as workout sets,
+ * and a hard set when that RIR is ≤ 4. At or below it, or with no max known: the 0.15 fallback, never a hard set.
+ */
 export function gtgSetEffort(input: EngineInput, exerciseId: string, at: number, reps: number): GtgSetEffort {
   const estimatedMax = gtgEstimatedMax(input, exerciseId, at);
   if (estimatedMax === null || !Number.isFinite(reps)) {
     return { effort: GTG_FALLBACK_EFFORT, hard: false, estimatedMax, rir: null };
   }
   const rir = effectiveRir(estimatedMax - reps);
+  if (reps <= GTG_EASY_FRACTION * estimatedMax + EASY_EPS) {
+    return { effort: GTG_FALLBACK_EFFORT, hard: false, estimatedMax, rir };
+  }
   return { effort: effortFactor(rir), hard: rir <= HARD_SET_MAX_RIR, estimatedMax, rir };
 }
 
 /**
- * Fatigue events for one GTG set of `reps` reps of `exerciseId` at `at` (spec §7.1, §7.2): pool A gets
- * role × E(estimated RIR); weekly hard sets get role (1 | 0.5) only when the estimated RIR is ≤ 4; pool B stays 0
- * (sub-maximal, no eccentric overload). Without an estimate: role × 0.15 and no volume.
+ * Fatigue events for one GTG set of `reps` reps of `exerciseId` at `at` (spec §7.1, §7.2): above 60% of the estimated
+ * max, pool A gets role × E(estimated RIR) and weekly hard sets get role (1 | 0.5) when that RIR is ≤ 4; at or below
+ * 60%, or without an estimate, role × 0.15 and no volume. Pool B stays 0 (sub-maximal, no eccentric overload).
  */
 export function gtgEventsAt(input: EngineInput, exerciseId: string, at: number, reps: number): FatigueEvent[] {
   const exercise = input.exercises.get(exerciseId);

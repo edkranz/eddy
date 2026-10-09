@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allEvents } from '../src/engine/events';
 import {
-  GTG_FALLBACK_EFFORT, GTG_MAX_WINDOW_MS, gtgEstimatedMax, gtgEvents, gtgSessionWarnings, gtgSetEffort, suggestRepsPerSet,
+  GTG_EASY_FRACTION, GTG_FALLBACK_EFFORT, GTG_MAX_WINDOW_MS, gtgEstimatedMax, gtgEvents, gtgSessionWarnings, gtgSetEffort, suggestRepsPerSet,
 } from '../src/engine/gtg';
 import { computeTrainingState } from '../src/engine/state';
 import { toEngineProgram } from '../src/gtg/repo';
@@ -50,17 +50,38 @@ describe('gtgEvents', () => {
     ]);
   });
 
-  it('uses the effort table at every RIR and counts RIR 4 but not RIR 5 as hard', () => {
+  it('above 60% of a max of 10 uses the effort table; 60% and below is the 0.15 fallback', () => {
+    expect(GTG_EASY_FRACTION).toBe(0.6);
     const input = withMax();
     expect([10, 9, 8, 7, 6, 5, 2].map((reps) => effortOf(input, reps))).toEqual([
       { effort: 1.0, hard: true, estimatedMax: 10, rir: 0 },
       { effort: 0.9, hard: true, estimatedMax: 10, rir: 1 },
       { effort: 0.8, hard: true, estimatedMax: 10, rir: 2 },
       { effort: 0.65, hard: true, estimatedMax: 10, rir: 3 },
-      { effort: 0.5, hard: true, estimatedMax: 10, rir: 4 },
+      { effort: 0.15, hard: false, estimatedMax: 10, rir: 4 }, // exactly 60%: easy despite RIR 4
       { effort: 0.15, hard: false, estimatedMax: 10, rir: 5 },
       { effort: 0.15, hard: false, estimatedMax: 10, rir: 5 },
     ]);
+  });
+
+  it.each([
+    // [reps, max, effort, hard, rir]
+    [4, 8, 0.15, false, 4],  // 50%: the GTG band, easy whatever the RIR
+    [5, 8, 0.65, true, 3],   // 62.5%
+    [3, 6, 0.15, false, 3],  // 50% (0.6 × 6 is 3.5999… in floating point)
+    [4, 6, 0.8, true, 2],    // 66.7%
+    [7, 11, 0.5, true, 4],   // 63.6%: RIR 4 is still a hard set above the band
+    [8, 13, 0.15, false, 5], // 61.5% but RIR 5: E(5) and not hard
+  ])('%i of a max of %i -> E %s, hard %s (RIR %i)', (reps, max, effort, hard, rir) => {
+    const input = withMax({ gtgPrograms: [program({ currentMax: max })] });
+    expect(effortOf(input, reps)).toEqual({ effort, hard, estimatedMax: max, rir });
+  });
+
+  it("the user's case: 9 sets of 4 at a max of 8 add 0.15 each and no weekly volume", () => {
+    const gtgSets = Array.from({ length: 9 }, (_, i) => set({ at: T0 - (i + 1) * HOUR, reps: 4 }));
+    const events = gtgEvents(withMax({ gtgPrograms: [program({ currentMax: 8 })], gtgSets }));
+    expect(events.filter((e) => e.muscleId === 'lats').map((e) => [e.poolA, e.hardSets]))
+      .toEqual(Array.from({ length: 9 }, () => [0.15, 0]));
   });
 
   it('ignores skipped, future, older-than-21-day and unknown-exercise sets', () => {
@@ -151,10 +172,16 @@ describe('GTG projection (gtgSessionWarnings)', () => {
   const pullSession: EnginePlannedSession = { id: 'plan-1', at: T0 + 22 * HOUR, mainExerciseIds: ['pullups'] };
 
   it('projects each remaining prompt at the prescribed reps with the same RIR estimate', () => {
-    // 8 of a max of 10 (E 0.8) on 8 prompts pushes lats under 85%; 5 of 10 (E 0.15) does not.
-    const hard = gtgSessionWarnings(withMax({ gtgPrograms: [program({ repsPerSet: 8 })] }), [], pullSession);
-    expect(hard).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 8 })]);
-    expect(gtgSessionWarnings(withMax({ gtgPrograms: [program({ repsPerSet: 5 })] }), [], pullSession)).toEqual([]);
+    // On 8 prompts, 8 or 7 of a max of 10 (E 0.8 / 0.65) push lats under 85%; 6 of 10 (60%, E 0.15) does not.
+    const warns = (repsPerSet: number, currentMax = 10) =>
+      gtgSessionWarnings(withMax({ gtgPrograms: [program({ repsPerSet, currentMax })] }), [], pullSession);
+    expect(warns(8)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 8 })]);
+    expect(warns(7)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 8 })]);
+    expect(warns(6)).toEqual([]);
+    expect(warns(5)).toEqual([]);
+    // A low max: 4 of 8 (50%) stays easy; 5 of 8 (62.5%, E 0.65) warns.
+    expect(warns(4, 8)).toEqual([]);
+    expect(warns(5, 8)).toEqual([expect.objectContaining({ muscleId: 'lats' })]);
   });
 
   it('falls back to 0.15 per prompt when no max is known', () => {
