@@ -42,7 +42,7 @@
   },
   "expected": {
     "as_of": "2026-09-30T08:00:00.000Z",
-    "params_version": 1,
+    "params_version": 2,
     "muscles": [
       { "id": "chest", "recovery_pct": 82.3, "ready_at": "2026-10-01T02:50:03.732Z", "weekly_hard_sets": 3, "target_min": 10, "target_max": 20 },
       { "id": "lats", "recovery_pct": 98.1, "ready_at": null, "weekly_hard_sets": 3, "target_min": 10, "target_max": 20 },

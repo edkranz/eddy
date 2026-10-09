@@ -1,30 +1,113 @@
-// M8 grease the groove: pure engine helpers (spec §7.1, §10).
+// M8 grease the groove: pure engine helpers (spec §7.1, §7.2, §10).
 import { addDays, localDateOf } from '../lib/zoned';
 import type { GtgStateEntry } from '../shared/training-state';
-import { RECOVERY_WINDOW_MS, ROLE_WEIGHT } from './params';
+import { HARD_SET_MAX_RIR, RECOVERY_WINDOW_MS, ROLE_WEIGHT, effectiveRir, effortFactor } from './params';
 import { recoveryAt } from './recovery';
+import { isWorkingSet } from './sessions';
 import { gtgDaySchedule, type GtgAnswer } from './gtg-schedule';
-import type { EngineGtgProgram, EngineGtgSet, EngineInput, EnginePlannedSession, FatigueEvent } from './types';
+import type {
+  EngineExercise, EngineGtgProgram, EngineGtgSet, EngineInput, EnginePlannedSession, EngineSet, FatigueEvent,
+  TrackingType,
+} from './types';
 
-/** Effort factor for a GTG set, regardless of RIR (spec §7.1). */
-export const GTG_EFFORT = 0.15;
+/** Effort factor for a GTG set whose RIR cannot be estimated: no max known, or not rep-tracked (spec §7.1). */
+export const GTG_FALLBACK_EFFORT = 0.15;
 const DAY_MS = 86_400_000;
+/**
+ * Logged sets up to 14 days before a GTG set (inclusive) can raise its estimated max. Two weeks keeps the estimate
+ * current while the max climbs, and every GTG set inside the 7-day volume window then has its whole look-back in the
+ * data engine/load.ts already reads (22 days of GTG sets, 56 days of workout sets).
+ */
+export const GTG_MAX_WINDOW_MS = 14 * DAY_MS;
+
+/** GTG sets log reps only, so the RIR estimate needs a rep-tracked exercise; holds and timed work use the fallback. */
+const REP_TRACKING = new Set<TrackingType>(['bodyweight_reps', 'reps_per_side', 'weight_reps']);
+/** Workout sets compare with GTG reps only at body weight: GTG sets carry no load, so weight_reps sets never match. */
+const BODYWEIGHT_TRACKING = new Set<TrackingType>(['bodyweight_reps', 'reps_per_side']);
 
 /** Suggested reps per GTG set from a max test: max(1, round(0.5 × max)). */
 export function suggestRepsPerSet(maxReps: number): number {
   return Math.max(1, Math.round(0.5 * maxReps));
 }
 
-/** Fatigue events for one GTG set of `exerciseId` at `at`. Never counts as volume. */
-export function gtgEventsAt(input: EngineInput, exerciseId: string, at: number): FatigueEvent[] {
+const unloaded = (kg: number | null) => kg === null || kg === 0;
+
+/** A workout set comparable with GTG reps: same exercise, normal/failure, reps logged, no added, assisting or bar load. */
+function comparableWorkoutSet(s: EngineSet, exercise: EngineExercise): boolean {
+  return s.exerciseId === exercise.id && BODYWEIGHT_TRACKING.has(exercise.trackingType) && isWorkingSet(s)
+    && s.reps !== null && s.reps > 0 && unloaded(s.weightKg) && unloaded(s.addedKg) && unloaded(s.assistKg);
+}
+
+/**
+ * Estimated max reps for `exerciseId` at `at`, or null when none is known (spec §7.1): the HIGHER of
+ * (a) the latest max test at or before `at` (a GTG program's current_max, or a comparable workout set logged as a max
+ *     test), and
+ * (b) the most reps in one set in the GTG_MAX_WINDOW_MS up to `at` (comparable workout sets and done GTG sets).
+ * GTG sets alone never establish a max (they are sub-maximal by design): without a max test or a comparable workout
+ * set the result is null. Always null for exercises that are not rep-tracked.
+ */
+export function gtgEstimatedMax(input: EngineInput, exerciseId: string, at: number): number | null {
+  const exercise = input.exercises.get(exerciseId);
+  if (!exercise || !REP_TRACKING.has(exercise.trackingType)) return null;
+  const from = at - GTG_MAX_WINDOW_MS;
+
+  let testAt = Number.NEGATIVE_INFINITY;
+  let testReps: number | null = null;
+  for (const p of input.gtgPrograms ?? []) {
+    if (p.exerciseId !== exerciseId || p.currentMax == null || !(p.currentMax > 0)) continue;
+    const t = p.maxTestedAt ?? Number.NEGATIVE_INFINITY; // a max without a date is the oldest test
+    if (t <= at && (testReps === null || t > testAt)) [testAt, testReps] = [t, p.currentMax];
+  }
+  let workoutBest: number | null = null;
+  for (const s of input.sets) {
+    if (s.at > at || !comparableWorkoutSet(s, exercise)) continue;
+    const reps = s.reps as number;
+    if (s.isMaxTest && (testReps === null || s.at > testAt)) [testAt, testReps] = [s.at, reps];
+    if (s.at >= from) workoutBest = Math.max(workoutBest ?? 0, reps);
+  }
+  if (testReps === null && workoutBest === null) return null;
+
+  let best = Math.max(testReps ?? 0, workoutBest ?? 0);
+  for (const g of input.gtgSets) {
+    if (g.exerciseId === exerciseId && g.status === 'done' && g.at <= at && g.at >= from) best = Math.max(best, g.reps);
+  }
+  return best;
+}
+
+export interface GtgSetEffort {
+  effort: number;
+  /** Counts toward weekly hard sets (estimated RIR ≤ 4). */
+  hard: boolean;
+  estimatedMax: number | null;
+  /** Estimated RIR (estimatedMax − reps, clamped 0..5), or null on the fallback. */
+  rir: number | null;
+}
+
+/** One GTG set's effort: E(estimated RIR), the same table as workout sets; else the 0.15 fallback, never a hard set. */
+export function gtgSetEffort(input: EngineInput, exerciseId: string, at: number, reps: number): GtgSetEffort {
+  const estimatedMax = gtgEstimatedMax(input, exerciseId, at);
+  if (estimatedMax === null || !Number.isFinite(reps)) {
+    return { effort: GTG_FALLBACK_EFFORT, hard: false, estimatedMax, rir: null };
+  }
+  const rir = effectiveRir(estimatedMax - reps);
+  return { effort: effortFactor(rir), hard: rir <= HARD_SET_MAX_RIR, estimatedMax, rir };
+}
+
+/**
+ * Fatigue events for one GTG set of `reps` reps of `exerciseId` at `at` (spec §7.1, §7.2): pool A gets
+ * role × E(estimated RIR); weekly hard sets get role (1 | 0.5) only when the estimated RIR is ≤ 4; pool B stays 0
+ * (sub-maximal, no eccentric overload). Without an estimate: role × 0.15 and no volume.
+ */
+export function gtgEventsAt(input: EngineInput, exerciseId: string, at: number, reps: number): FatigueEvent[] {
   const exercise = input.exercises.get(exerciseId);
   if (!exercise) return [];
+  const { effort, hard } = gtgSetEffort(input, exerciseId, at, reps);
   return exercise.muscles.map((m) => ({
     at,
     muscleId: m.muscleId,
-    poolA: ROLE_WEIGHT[m.role] * GTG_EFFORT,
+    poolA: ROLE_WEIGHT[m.role] * effort,
     poolB: 0,
-    hardSets: 0,
+    hardSets: hard ? ROLE_WEIGHT[m.role] : 0,
   }));
 }
 
@@ -34,7 +117,7 @@ export function gtgEvents(input: EngineInput): FatigueEvent[] {
   for (const s of input.gtgSets) {
     if (s.status !== 'done') continue;
     if (s.at > input.now || s.at < input.now - RECOVERY_WINDOW_MS) continue;
-    out.push(...gtgEventsAt(input, s.exerciseId, s.at));
+    out.push(...gtgEventsAt(input, s.exerciseId, s.at, s.reps));
   }
   return out;
 }
@@ -111,7 +194,8 @@ export function gtgSessionWarnings(
   for (const p of programs) {
     const times = gtgPromptTimes(p, input.now, session.at, input.timezone, input.gtgSets);
     projectedCount.set(p.id, times.length);
-    for (const t of times) projected.push(...gtgEventsAt(input, p.exerciseId, t));
+    // Each remaining prompt is projected as done at the prescribed reps, with the same RIR estimate as a logged set.
+    for (const t of times) projected.push(...gtgEventsAt(input, p.exerciseId, t, p.repsPerSet));
   }
   const all = [...events, ...projected];
   const params = new Map(input.muscles.map((m) => [m.id, m]));

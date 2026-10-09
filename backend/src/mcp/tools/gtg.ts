@@ -79,7 +79,9 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         '(window_start..window_end, same day) on the given ISO weekdays, and the user logs each set from the notification. ' +
         'schedule_mode decides how prompts follow the sets actually logged: "rest" (default) prompts interval_min after the last set; ' +
         '"fit_window" re-spaces the rest of the day so the day\'s target still fits (min_spacing_min apart at the closest). ' +
-        'Keep reps at about 50% of max and never near failure. Each GTG set adds light fatigue (role x 0.15) but no weekly volume. ' +
+        'Keep reps at about 50% of max and never near failure. Each GTG set is scored at RIR = estimated max - reps (estimated max = ' +
+        'the higher of the latest max test and the best single set in the last 14 days): RIR 5+ adds light fatigue (role x 0.15) and ' +
+        'no weekly volume; RIR 4 or less adds role x E(RIR) and counts as a hard set. With no max known: role x 0.15, no volume. ' +
         'Provide reps_per_set, or current_max to use 50% of it. An omitted window uses the user\'s new-program defaults ' +
         '(get_settings.notifications.gtg.default_window, 09:00-17:00 every 60 min unless changed). The app schedules prompts on its next open or background refresh.',
       inputSchema: z.object({
@@ -133,6 +135,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
       description:
         'Change a GTG program. Setting current_max records a max test (max_tested_at = now) and returns suggested_reps_per_set ' +
         '(50% of max) WITHOUT changing reps_per_set; confirm with the user, then call again with reps_per_set. ' +
+        'current_max also feeds the engine\'s RIR estimate for GTG sets (a higher set logged in the last 14 days overrides it). ' +
         'Set paused_until to skip prompts for a while (an ISO instant, or "tomorrow" for the next local midnight; null resumes), ' +
         'schedule_mode ("rest" or "fit_window") and min_spacing_min to change how prompts follow logged sets, ' +
         'active=false to stop the program until it is turned back on, deleted=true to remove.',

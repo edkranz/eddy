@@ -91,6 +91,10 @@ export interface EngineGtgProgram {
   scheduleMode?: 'rest' | 'fit_window';
   /** fit_window's minimum spacing in minutes (default 30 when absent). */
   minSpacingMin?: number;
+  /** gtg_programs.current_max: the latest max test in reps (absent or null = none). Feeds the GTG RIR estimate. */
+  currentMax?: number | null;
+  /** gtg_programs.max_tested_at as epoch ms; null with a current_max reads as the oldest possible test. */
+  maxTestedAt?: number | null;
 }
 
 export interface EnginePlannedSession {
