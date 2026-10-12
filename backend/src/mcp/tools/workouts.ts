@@ -20,7 +20,7 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
       title: 'Log workout',
       description:
         'Records a finished training session with its exercises and sets; it appears in the app history and counts in recovery, volume and progression. ' +
-        'When the athlete has connected Strava in Eddy with automatic upload on, a session that ended after they connected is also posted to Strava. ' +
+        'When the athlete has connected Strava in Eddy with automatic upload on, a session that ended after they connected is also posted to Strava, with its sets. ' +
         'Pass started_at/ended_at (ISO-8601) when known; otherwise the session ends now (or at ended_at) and lasts 3 min per set (at least 10). ' +
         'Pass planned_workout_id when the session fulfils a plan: the plan is marked done and its name and equipment profile are the defaults. ' +
         `Returns the workout with workout_exercise_id and set ids for later edits.\n\n${SET_HELP}`,

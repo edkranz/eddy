@@ -1,8 +1,10 @@
 import type { Env } from '../env';
 import { uuidv7 } from '../lib/ids';
 import { nowIso } from '../lib/time';
-import { buildWorkoutActivity, UPLOAD_SOURCES } from './activity';
-import { createActivity, findActivity, READ_SCOPES, StravaHttpError } from './api';
+import { buildWorkoutActivity, type PreparedWorkout, type StrengthFile, UPLOAD_SOURCES } from './activity';
+import {
+  createActivity, findActivity, getUpload, isProcessing, READ_SCOPES, StravaHttpError, uploadActivity, type UploadStatus,
+} from './api';
 import { autoUploadEnabled, loadConnection, markNeedsReconnect } from './connection';
 import { accessToken, clearTokenCache, gatewayConfig, GatewayError, type GatewayConfig, type GatewayToken } from './gateway';
 
@@ -11,15 +13,33 @@ import { accessToken, clearTokenCache, gatewayConfig, GatewayError, type Gateway
  * row (workout_id is unique, so a workout is queued once); the row is sent right after the response (waitUntil), and
  * the 15-minute cron retries whatever is still pending, with backoff.
  *
- * Claims are leases: a worker moves next_attempt_at forward and stamps claim_id. The write just before each create is
- * conditional on that claim_id (and refreshes the lease), so a worker whose lease ran out never sends a row another
- * worker has since claimed.
+ * A workout goes as a JSON strength file (POST /uploads), so Strava shows each set and its muscle map. Strava
+ * processes a file asynchronously: the row stores the upload id as soon as the POST answers, then polls GET
+ * /uploads/:id a couple of times. A file still processing leaves the row pending for the next run (soon, and not
+ * counted as a failed attempt), which polls the stored id instead of uploading again. A processing error that names an
+ * activity ("duplicate of activity N") means the workout is already on Strava: done, with that activity. When Strava
+ * refuses the file itself (a 4xx on the POST, or another processing error, such as an exercise_type it does not know)
+ * the row falls back, once and for good, to a manual activity (POST /activities, the description only): sent_as
+ * becomes 'manual' and file_error says why. A 401, a 429, a 5xx or an ambiguous POST never falls back.
  *
- * Strava's createActivity takes no idempotency key. That same write sets sent_at; it is cleared only when Strava
- * definitely refused the create. A row that comes back with sent_at set (a network error, a timeout, a 5xx, a 2xx
- * without an id, or a worker cut off mid-send) first looks for the activity on Strava (GET /athlete/activities, which
- * needs activity:read) and is marked done with the activity it finds. Without that scope it is sent again, as before,
- * and dedupe_check records 'no_read_scope'.
+ * A pending row is in one of these states:
+ *   - nothing sent (sent_at NULL): the next attempt sends, as a file or (sent_as 'manual') as a manual activity;
+ *   - sent, outcome unknown (sent_at set, no upload id): the next attempt looks for the activity first (below);
+ *   - processing (strava_upload_id set; a done row keeps it): the next attempt polls the upload, and only that.
+ * It ends 'done' (strava_activity_id, sent_as 'file' or 'manual'), 'failed' or 'skipped'.
+ *
+ * Claims are leases: a worker moves next_attempt_at forward and stamps claim_id. Every write before a send, and every
+ * write of intermediate state (the upload id, the switch to a manual activity), is conditional on that claim_id (the
+ * one before a send also refreshes the lease), so a worker whose lease ran out never sends a row another worker has
+ * since claimed. 'done' always lands: it is the truth, whoever holds the lease.
+ *
+ * Neither send has an idempotency key Eddy can rely on (createActivity takes none; an upload's external_id helps only
+ * when Strava's duplicate check catches it). The write before each send sets sent_at; it is cleared only when Strava
+ * definitely refused the send. A row that comes back with sent_at set and no upload id (a network error, a timeout, a
+ * 5xx, a 2xx without an id, or a worker cut off mid-send) first looks for the activity on Strava (GET
+ * /athlete/activities, which needs activity:read) and is marked done with the activity it finds. Without that scope
+ * it is sent again, as before, and dedupe_check records 'no_read_scope'; a re-sent file then usually comes back as
+ * Strava's duplicate of the first.
  */
 
 export const LEASE_MS = 2 * 60_000;
@@ -32,17 +52,57 @@ const EMPTY_RETRY_MS = 5 * 60_000;
 const EMPTY_MAX_ATTEMPTS = 3;
 const MAX_BACKOFF_MS = 6 * 3_600_000;
 const DEFAULT_RETRY_AFTER_S = 60;
-/** Calls that leave the Worker for one row, at most: the gateway token, the duplicate check and the create. */
-const EXTERNAL_CALLS_PER_ROW = 3;
-/** External subrequests one invocation may spend: the Workers free plan allows 50, and D1 calls have their own 1,000. */
-export const SUBREQUEST_BUDGET = 45;
-/** Rows one cron sweep sends: every row may cost EXTERNAL_CALLS_PER_ROW calls (a token per user, a check, a create). */
-export const CRON_BATCH = Math.floor(SUBREQUEST_BUDGET / EXTERNAL_CALLS_PER_ROW);
+/** A file still processing after the polls is polled again this soon (in practice, by the next cron sweep). */
+export const PROCESSING_RETRY_MS = 60_000;
 /**
- * Rows the send right after a sync push or log_workout handles. waitUntil gets 30 s after the response, so this stays
- * small; the cron sends the rest (they are due at once).
+ * Status polls right after an upload. Strava processes a file in under 2 s on average and asks for at most one poll a
+ * second: the polls wait POLL_INTERVAL_MS, then twice that, about 3 s per row in all. A row resumed by a later run
+ * polls once, without waiting.
  */
-export const HOOK_BATCH = 3;
+export const POLLS_AFTER_UPLOAD = 2;
+export const POLL_INTERVAL_MS = 1_000;
+/**
+ * Calls that leave the Worker for one row, at most: the gateway token, the duplicate check, the upload, its polls and
+ * the manual activity a refused file falls back to.
+ */
+export const EXTERNAL_CALLS_PER_ROW = 4 + POLLS_AFTER_UPLOAD;
+/**
+ * External subrequests (fetch) one invocation may spend: the Workers free plan allows 50. D1 queries have a limit of
+ * their own (also 50 per invocation on Free), budgeted below.
+ */
+export const SUBREQUEST_BUDGET = 45;
+/**
+ * D1 queries one row may make, at most, as src/lib/query-count.ts counts them. The costliest path (a file Strava
+ * refuses after the polls, then the manual activity) reads four times (the connection, the preferences, the workout's
+ * batch and its PR history) and writes five (the mark before the upload, the upload id, the switch to a manual
+ * activity, the mark before the create, the outcome). test/strava-uploads.test.ts measures every path against it.
+ */
+export const D1_QUERIES_PER_ROW = 9;
+/**
+ * D1 queries one cron sweep may make: the 15-minute run (src/cron.ts) has QUARTER_HOUR_QUERY_BUDGET = 48 for all its
+ * jobs, and the deletion purges that run after the sweep need 1 + PURGES_PER_CRON = 4 (test/strava-uploads.test.ts
+ * checks the sum; importing either constant here would make an import cycle).
+ */
+export const CRON_QUERY_BUDGET = 44;
+/**
+ * Rows one cron sweep claims and sends: every row may cost EXTERNAL_CALLS_PER_ROW calls (a token per user, a check, …)
+ * and D1_QUERIES_PER_ROW queries, after the one claim query. The claim's LIMIT is this, so no claimed row waits unsent.
+ */
+export const CRON_BATCH = Math.min(
+  Math.floor(SUBREQUEST_BUDGET / EXTERNAL_CALLS_PER_ROW), Math.floor((CRON_QUERY_BUDGET - 1) / D1_QUERIES_PER_ROW),
+);
+/**
+ * D1 queries the send right after a sync push may make. It runs in the push's invocation (50 queries on Free), after
+ * the push itself (26 for a one-batch push) and the enqueue (4); test/strava-uploads.test.ts measures the whole request.
+ */
+export const HOOK_QUERY_BUDGET = 20;
+/**
+ * Rows the send right after a sync push or log_workout handles: what HOOK_QUERY_BUDGET allows after the claim, and at
+ * most 3 because waitUntil gets 30 s after the response and a row takes a few seconds (four calls and the poll waits).
+ * The cron sends the rest (they are due at once). A row cut off mid-send keeps its sent_at or upload id, and the next
+ * run resumes it.
+ */
+export const HOOK_BATCH = Math.min(3, Math.floor((HOOK_QUERY_BUDGET - 1) / D1_QUERIES_PER_ROW));
 
 /** 1 min, 2, 4, … capped at 6 h. */
 export function backoffMs(attempts: number): number {
@@ -51,8 +111,11 @@ export function backoffMs(attempts: number): number {
 
 /** Strava's limits are per app, so a Strava 429 pauses every send in this isolate until its window resets. */
 let rateLimitedUntil = 0;
-export function resetUploadStateForTests(): void {
+/** The wait before the first poll after an upload (then twice that). Tests set it to 0. */
+let pollIntervalMs = POLL_INTERVAL_MS;
+export function resetUploadStateForTests(pollInterval = 0): void {
   rateLimitedUntil = 0;
+  pollIntervalMs = pollInterval;
   clearTokenCache();
 }
 
@@ -97,8 +160,9 @@ export async function enqueueFinishedWorkouts(
 
 interface Claimed {
   id: string; user_id: string; workout_id: string; attempts: number; created_at: string; sent_at: number | null; claim_id: string;
+  strava_upload_id: string | null; sent_as: 'file' | 'manual' | null;
 }
-const CLAIM_COLUMNS = 'id, user_id, workout_id, attempts, created_at, sent_at, claim_id';
+const CLAIM_COLUMNS = 'id, user_id, workout_id, attempts, created_at, sent_at, claim_id, strava_upload_id, sent_as';
 
 type Scope = { userId: string; workoutIds: string[]; limit?: number } | { limit?: number };
 
@@ -132,23 +196,29 @@ async function claim(db: D1Database, now: number, claimId: string, scope: Scope)
  * only while this worker still holds the row.
  */
 async function finish(
-  db: D1Database, row: Claimed, status: 'done' | 'failed' | 'skipped', fields: { activityId?: string; error?: string; dedupe?: string | null },
+  db: D1Database, row: Claimed, status: 'done' | 'failed' | 'skipped',
+  fields: { activityId?: string | null; error?: string; dedupe?: string | null; sentAs?: 'file' | 'manual' },
 ): Promise<void> {
   await db.prepare(
     `UPDATE strava_uploads SET status = ?, strava_activity_id = COALESCE(?, strava_activity_id), last_error = ?,
-       dedupe_check = COALESCE(?, dedupe_check), next_attempt_at = NULL, updated_at = ?
+       dedupe_check = COALESCE(?, dedupe_check), sent_as = COALESCE(?, sent_as), next_attempt_at = NULL, updated_at = ?
      WHERE id = ? AND (? = 'done' OR (status = 'pending' AND claim_id = ?))`,
-  ).bind(status, fields.activityId ?? null, fields.error?.slice(0, 300) ?? null, fields.dedupe ?? null, nowIso(), row.id, status, row.claim_id)
-    .run();
+  ).bind(
+    status, fields.activityId ?? null, fields.error?.slice(0, 300) ?? null, fields.dedupe ?? null, fields.sentAs ?? null, nowIso(),
+    row.id, status, row.claim_id,
+  ).run();
 }
 
 /**
  * Puts a row back in the queue, if this worker still holds it. `counted: false` (Strava or the gateway asked us to
- * wait) gives the attempt back, so a long outage does not exhaust MAX_ATTEMPTS; MAX_AGE_MS still ends it.
- * `refused: true` means Strava definitely did not create the activity, so the next attempt needs no duplicate check.
+ * wait, or Strava is still processing the file) gives the attempt back, so a long outage does not exhaust
+ * MAX_ATTEMPTS; MAX_AGE_MS still ends it. `refused` means Strava definitely did not take the send, so the next attempt
+ * needs no duplicate check. `forgetUpload` drops an upload id Strava no longer knows: the next attempt looks for the
+ * activity (sent_at stays), then sends again.
  */
 async function retryLater(
-  db: D1Database, row: Claimed, next: number, error: string, counted: boolean, now: number, refused = false,
+  db: D1Database, row: Claimed, next: number, error: string, counted: boolean, now: number,
+  opts: { refused?: boolean; forgetUpload?: boolean } = {},
 ): Promise<'retry' | 'failed'> {
   const attempts = counted ? row.attempts : row.attempts - 1;
   if ((counted && attempts >= MAX_ATTEMPTS) || now - Date.parse(row.created_at) > MAX_AGE_MS) {
@@ -157,15 +227,16 @@ async function retryLater(
   }
   await db.prepare(
     `UPDATE strava_uploads SET next_attempt_at = ?, attempts = ?, last_error = ?, sent_at = CASE WHEN ? THEN NULL ELSE sent_at END,
-       updated_at = ?
+       strava_upload_id = CASE WHEN ? THEN NULL ELSE strava_upload_id END, updated_at = ?
      WHERE id = ? AND status = 'pending' AND claim_id = ?`,
-  ).bind(next, attempts, error.slice(0, 300), refused ? 1 : 0, nowIso(), row.id, row.claim_id).run();
+  ).bind(next, attempts, error.slice(0, 300), opts.refused ? 1 : 0, opts.forgetUpload ? 1 : 0, nowIso(), row.id, row.claim_id).run();
   return 'retry';
 }
 
 /**
- * The write before a create: fenced on this worker's claim, it refreshes the lease and records that a create may now
- * reach Strava. False when another worker has taken the row (or it is no longer pending): do not send.
+ * The write before a send (an upload or a create): fenced on this worker's claim, it refreshes the lease and records
+ * that the send may now reach Strava. False when another worker has taken the row (or it is no longer pending): do
+ * not send.
  */
 async function markSent(db: D1Database, row: Claimed, at: number, dedupe: string | null): Promise<boolean> {
   const res = await db.prepare(
@@ -186,32 +257,18 @@ function rateLimited(err: StravaHttpError, now: number): number {
   return rateLimitedUntil;
 }
 
-/** Sends one claimed row. Returns what happened; 'stop' means Strava rate-limited the app (the caller defers the rest). */
-async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: number, clock: () => number): Promise<Outcome> {
-  const db = env.DB;
-  const conn = await loadConnection(db, row.user_id);
-  if (!conn) {
-    await finish(db, row, 'skipped', { error: 'not_connected' });
-    return 'skipped';
-  }
-  if (!(await autoUploadEnabled(db, row.user_id))) {
-    await finish(db, row, 'skipped', { error: 'auto_upload_off' });
-    return 'skipped';
-  }
-  const prepared = await buildWorkoutActivity(db, row.user_id, row.workout_id);
-  if (!prepared) {
-    if (row.attempts >= EMPTY_MAX_ATTEMPTS) {
-      await finish(db, row, 'skipped', { error: 'nothing_to_upload' });
-      return 'skipped';
-    }
-    await retryLater(db, row, now + EMPTY_RETRY_MS, 'no working sets yet', true, now);
-    return 'deferred';
-  }
-  const { activity, startedAtMs } = prepared;
+/** The upload's external_id (and file name): one per workout, so Strava's duplicate check sees a file sent again. */
+export const externalId = (workoutId: string): string => `eddy-${workoutId}`;
 
-  let token: GatewayToken;
+const pause = (ms: number): Promise<void> => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
+
+/** One claimed row on its way, with the token for it. */
+interface Send { db: D1Database; row: Claimed; token: GatewayToken; now: number; clock: () => number }
+
+/** The user's token, or the outcome when the gateway gives none (the row is already recorded). */
+async function tokenFor(db: D1Database, config: GatewayConfig, row: Claimed, now: number): Promise<GatewayToken | Outcome> {
   try {
-    token = await accessToken(config, row.user_id, now);
+    return await accessToken(config, row.user_id, now);
   } catch (err) {
     if (!(err instanceof GatewayError)) throw err;
     switch (err.code) {
@@ -229,17 +286,177 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
         return deferredOr(await retryLater(db, row, now + backoffMs(row.attempts), err.code, true, now));
     }
   }
+}
 
-  // An earlier create may have reached Strava: look for it before sending again.
+/**
+ * A send (upload or create) that failed: records the retry and returns the outcome, or null for a plain refusal (any
+ * other 4xx: Strava did not take it and will not), which the caller handles.
+ */
+async function sendFailure(s: Send, err: unknown): Promise<Outcome | null> {
+  if (!(err instanceof StravaHttpError)) throw err;
+  if (err.status === 429) {
+    await retryLater(s.db, s.row, rateLimited(err, s.now), 'strava_rate_limited', false, s.now, { refused: true });
+    return 'stop';
+  }
+  // Strava may have taken it: keep sent_at, so the next attempt looks first.
+  if (err.ambiguous) return deferredOr(await retryLater(s.db, s.row, s.now + backoffMs(s.row.attempts), err.message, true, s.now));
+  if (err.status === 401) {
+    clearTokenCache(s.row.user_id); // revoked since the gateway handed it out: ask again next time
+    return deferredOr(await retryLater(s.db, s.row, s.now + backoffMs(s.row.attempts), err.message, true, s.now, { refused: true }));
+  }
+  return null;
+}
+
+/** A failed status poll. The upload id stays (Strava has the file) unless Strava says it does not know it. */
+async function pollFailure(s: Send, err: unknown): Promise<Outcome> {
+  if (!(err instanceof StravaHttpError)) throw err;
+  if (err.status === 429) {
+    await retryLater(s.db, s.row, rateLimited(err, s.now), 'strava_rate_limited', false, s.now);
+    return 'stop';
+  }
+  if (err.status === 401) clearTokenCache(s.row.user_id);
+  const unknown = err.status >= 400 && err.status < 500 && err.status !== 401; // a 404, say
+  return deferredOr(await retryLater(s.db, s.row, s.now + backoffMs(s.row.attempts), err.message, true, s.now, { forgetUpload: unknown }));
+}
+
+/** Creates the manual activity (fenced by markSent). A plain refusal fails the row: there is nothing left to try. */
+async function sendManual(s: Send, p: PreparedWorkout, dedupe: string | null): Promise<Outcome> {
+  if (!(await markSent(s.db, s.row, s.clock(), dedupe))) return 'deferred'; // another worker holds the row now
+  try {
+    const activityId = await createActivity(s.token.access_token, p.activity, s.now);
+    await finish(s.db, s.row, 'done', { activityId, dedupe, sentAs: 'manual' });
+    return 'uploaded';
+  } catch (err) {
+    const handled = await sendFailure(s, err);
+    if (handled) return handled;
+    await finish(s.db, s.row, 'failed', { error: (err as StravaHttpError).message });
+    return 'failed';
+  }
+}
+
+/**
+ * Strava refused the file (or the workout has no set a file can hold): the row switches to a manual activity, for
+ * good, and sends it now. Strava made nothing from the file, so sent_at is cleared. Fenced on the claim.
+ */
+async function fallBack(s: Send, p: PreparedWorkout, reason: string, dedupe: string | null): Promise<Outcome> {
+  const res = await s.db.prepare(
+    `UPDATE strava_uploads SET sent_as = 'manual', file_error = ?, strava_upload_id = NULL, sent_at = NULL, updated_at = ?
+     WHERE id = ? AND status = 'pending' AND claim_id = ?`,
+  ).bind(reason.slice(0, 300), nowIso(), s.row.id, s.row.claim_id).run();
+  if ((res.meta.changes ?? 0) === 0) return 'deferred';
+  console.warn(JSON.stringify({ msg: 'strava refused the strength file', workout_id: s.row.workout_id, error: reason.slice(0, 200) }));
+  return sendManual(s, p, dedupe);
+}
+
+/**
+ * Records what Strava made of the file: still processing (pending, polled again soon, not counted), ready or a
+ * duplicate of an activity Strava has (done), or a processing error (the manual fallback; `p` null loads the workout).
+ */
+async function settle(s: Send, status: UploadStatus, p: PreparedWorkout | null): Promise<Outcome> {
+  if (isProcessing(status)) {
+    return deferredOr(await retryLater(s.db, s.row, s.clock() + PROCESSING_RETRY_MS, 'strava_processing', false, s.now));
+  }
+  if (status.error === null || status.duplicate) {
+    // Ready, a duplicate, or made and since deleted on Strava: nothing to send again either way.
+    const deleted = status.error === null && status.activityId === null;
+    await finish(s.db, s.row, 'done', {
+      activityId: status.activityId, sentAs: 'file', dedupe: status.duplicate ? 'strava_duplicate' : null,
+      error: deleted ? 'deleted_on_strava' : undefined,
+    });
+    return 'uploaded';
+  }
+  const prepared = p ?? (await buildWorkoutActivity(s.db, s.row.user_id, s.row.workout_id));
+  if (!prepared) {
+    await finish(s.db, s.row, 'skipped', { error: 'nothing_to_upload' });
+    return 'skipped';
+  }
+  return fallBack(s, prepared, status.error, null);
+}
+
+/**
+ * Uploads the strength file (fenced by markSent), stores the upload id while Strava processes it, and polls a couple
+ * of times. A plain refusal of the POST falls back to the manual activity.
+ */
+async function sendFile(s: Send, p: PreparedWorkout, file: StrengthFile, dedupe: string | null): Promise<Outcome> {
+  if (!(await markSent(s.db, s.row, s.clock(), dedupe))) return 'deferred'; // another worker holds the row now
+  let status: UploadStatus;
+  try {
+    status = await uploadActivity(s.token.access_token, {
+      file: JSON.stringify(file), name: p.activity.name, sport_type: p.activity.sport_type, description: p.activity.description,
+      trainer: p.activity.trainer, external_id: externalId(s.row.workout_id),
+    }, s.now);
+  } catch (err) {
+    const handled = await sendFailure(s, err);
+    if (handled) return handled;
+    return fallBack(s, p, (err as StravaHttpError).message, dedupe);
+  }
+  const uploadId = status.id;
+  if (uploadId === null || !isProcessing(status)) return settle(s, status, p);
+  // From here on the row polls this upload instead of sending again, whoever runs it next.
+  await s.db.prepare(
+    `UPDATE strava_uploads SET strava_upload_id = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND claim_id = ?`,
+  ).bind(uploadId, nowIso(), s.row.id, s.row.claim_id).run();
+  for (let i = 1; i <= POLLS_AFTER_UPLOAD && isProcessing(status); i++) {
+    await pause(i * pollIntervalMs);
+    try {
+      status = await getUpload(s.token.access_token, uploadId, s.now);
+    } catch (err) {
+      return pollFailure(s, err);
+    }
+  }
+  return settle(s, status, p);
+}
+
+/** Sends one claimed row. Returns what happened; 'stop' means Strava rate-limited the app (the caller defers the rest). */
+async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: number, clock: () => number): Promise<Outcome> {
+  const db = env.DB;
+  const conn = await loadConnection(db, row.user_id);
+  if (!conn) {
+    await finish(db, row, 'skipped', { error: 'not_connected' });
+    return 'skipped';
+  }
+  // Strava has the file and makes the activity whatever happens here (auto-upload turned off since, the workout
+  // edited): only the outcome is left to learn.
+  if (row.strava_upload_id !== null) {
+    const token = await tokenFor(db, config, row, now);
+    if (typeof token === 'string') return token;
+    const s: Send = { db, row, token, now, clock };
+    let status: UploadStatus;
+    try {
+      status = await getUpload(token.access_token, row.strava_upload_id, now);
+    } catch (err) {
+      return pollFailure(s, err);
+    }
+    return settle(s, status, null);
+  }
+  if (!(await autoUploadEnabled(db, row.user_id))) {
+    await finish(db, row, 'skipped', { error: 'auto_upload_off' });
+    return 'skipped';
+  }
+  const prepared = await buildWorkoutActivity(db, row.user_id, row.workout_id);
+  if (!prepared) {
+    if (row.attempts >= EMPTY_MAX_ATTEMPTS) {
+      await finish(db, row, 'skipped', { error: 'nothing_to_upload' });
+      return 'skipped';
+    }
+    await retryLater(db, row, now + EMPTY_RETRY_MS, 'no working sets yet', true, now);
+    return 'deferred';
+  }
+  const { activity, startedAtMs } = prepared;
+  const token = await tokenFor(db, config, row, now);
+  if (typeof token === 'string') return token;
+  const s: Send = { db, row, token, now, clock };
+
+  // An earlier send may have reached Strava: look for it before sending again.
   let dedupe: string | null = null;
   if (row.sent_at !== null) {
-    if (!token.scopes.some((s) => READ_SCOPES.includes(s))) {
+    if (!token.scopes.some((x) => READ_SCOPES.includes(x))) {
       dedupe = 'no_read_scope';
     } else {
       try {
         const existing = await findActivity(token.access_token, activity, startedAtMs, now);
         if (existing !== null) {
-          await finish(db, row, 'done', { activityId: existing, dedupe: 'matched' });
+          await finish(db, row, 'done', { activityId: existing, dedupe: 'matched', sentAs: row.sent_as ?? 'file' });
           return 'uploaded';
         }
         dedupe = 'not_found';
@@ -262,27 +479,9 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
     }
   }
 
-  if (!(await markSent(db, row, clock(), dedupe))) return 'deferred'; // another worker holds the row now
-  try {
-    const activityId = await createActivity(token.access_token, activity, now);
-    await finish(db, row, 'done', { activityId, dedupe });
-    return 'uploaded';
-  } catch (err) {
-    if (!(err instanceof StravaHttpError)) throw err;
-    if (err.status === 429) {
-      await retryLater(db, row, rateLimited(err, now), 'strava_rate_limited', false, now, true);
-      return 'stop';
-    }
-    // Strava may have created it: keep sent_at, so the next attempt looks first.
-    if (err.ambiguous) return deferredOr(await retryLater(db, row, now + backoffMs(row.attempts), err.message, true, now));
-    if (err.status === 401) {
-      clearTokenCache(row.user_id); // revoked since the gateway handed it out: ask again next time
-      return deferredOr(await retryLater(db, row, now + backoffMs(row.attempts), err.message, true, now, true));
-    }
-    // Any other 4xx will not fix itself (Strava refused the activity).
-    await finish(db, row, 'failed', { error: err.message });
-    return 'failed';
-  }
+  if (row.sent_as === 'manual') return sendManual(s, prepared, dedupe);
+  if (prepared.file === null) return fallBack(s, prepared, 'no set the strength file can hold', dedupe);
+  return sendFile(s, prepared, prepared.file, dedupe);
 }
 
 /**

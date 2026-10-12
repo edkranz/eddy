@@ -6,6 +6,7 @@
 export const STRAVA_API_URL = 'https://www.strava.com/api/v3';
 const CREATE_TIMEOUT_MS = 20_000;
 const LIST_TIMEOUT_MS = 10_000;
+const POLL_TIMEOUT_MS = 5_000;
 
 export class StravaHttpError extends Error {
   constructor(
@@ -15,7 +16,7 @@ export class StravaHttpError extends Error {
     readonly retryAt?: number,
     /**
      * The request may have been carried out even though Eddy saw no success: a network error or timeout after
-     * sending, a 5xx, or a 2xx without an activity id. Only a create can be ambiguous.
+     * sending, a 5xx, or a 2xx without an activity or upload id. Only a create or an upload can be ambiguous.
      */
     readonly ambiguous = false,
   ) {
@@ -29,6 +30,7 @@ export class StravaHttpError extends Error {
  * reference lists name, sport_type, start_date_local and elapsed_time as required, plus optional type, description,
  * distance, trainer and commute. There is no external_id or idempotency key here (Strava only takes an external_id on
  * POST /uploads, a file upload), so a create whose answer was lost is checked with findActivity before it is re-sent.
+ * Eddy sends a manual activity only when Strava refuses the workout's strength file (uploadActivity).
  */
 export interface CreateActivity {
   name: string;
@@ -64,15 +66,22 @@ export function rateLimitRetryAt(headers: Headers, now: number): number {
   return Math.floor(now / FIFTEEN_MIN_MS) * FIFTEEN_MIN_MS + FIFTEEN_MIN_MS + 5_000;
 }
 
-async function failure(res: Response, what: string, now: number, ambiguous: boolean): Promise<StravaHttpError> {
-  let detail = '';
+async function body(res: Response): Promise<string> {
   try {
-    detail = (await res.text()).slice(0, 200);
+    return await res.text();
   } catch {
-    // body unreadable: the status says enough
+    return ''; // body unreadable: the status says enough
   }
+}
+
+function failed(res: Response, text: string, what: string, now: number, ambiguous: boolean): StravaHttpError {
+  const detail = text.slice(0, 200);
   const retryAt = res.status === 429 ? rateLimitRetryAt(res.headers, now) : undefined;
   return new StravaHttpError(res.status, `Strava ${what} failed: HTTP ${res.status}${detail ? ` ${detail}` : ''}`, retryAt, ambiguous);
+}
+
+async function failure(res: Response, what: string, now: number, ambiguous: boolean): Promise<StravaHttpError> {
+  return failed(res, await body(res), what, now, ambiguous);
 }
 
 /** Creates the activity and returns its Strava id. Throws StravaHttpError (status 0 for a network failure). */
@@ -100,6 +109,129 @@ export async function createActivity(accessToken: string, a: CreateActivity, now
     throw new StravaHttpError(502, 'Strava create activity returned no id', undefined, true);
   }
   return String(json.id);
+}
+
+/**
+ * POST /uploads (createUpload; scope activity:write; multipart/form-data; 201 on success) with data_type json: the
+ * workout's strength file, plus the name, description, sport_type and trainer flag that override what Strava would
+ * take from the file. external_id is Eddy's own, stable per workout, so Strava's duplicate check sees a re-sent file.
+ */
+export interface UploadActivity {
+  /** The StrengthFile as JSON. */
+  file: string;
+  name: string;
+  sport_type: string;
+  description: string;
+  trainer: boolean;
+  external_id: string;
+}
+
+/**
+ * Strava's upload status (POST /uploads answer, GET /uploads/:id). Ids are strings: Strava warns they will outgrow 32
+ * bits and a JavaScript number, so the upload id comes from id_str and the activity id from the raw digits.
+ */
+export interface UploadStatus {
+  /** Null only for an upload Strava refused at once without giving it an id. */
+  id: string | null;
+  /** The activity Strava made from the file, or the one the file duplicates (when the error names it). */
+  activityId: string | null;
+  /** Strava's processing error (English, may hold HTML), or null. */
+  error: string | null;
+  /** "Your activity is still being processed.", "Your activity is ready.", "The created activity has been deleted.", … */
+  status: string;
+  /** Strava already has this activity: the error says "… duplicate of activity N". */
+  duplicate: boolean;
+}
+
+/** Still processing: no activity, no error, and not deleted on Strava since. */
+export function isProcessing(u: UploadStatus): boolean {
+  return u.activityId === null && u.error === null && !u.duplicate && !/deleted/i.test(u.status);
+}
+
+const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&amp;': '&' };
+
+/**
+ * Whether Strava's error says the file duplicates an activity it already has ("eddy-….json duplicate of activity
+ * 21234316"; the activity may come as an HTML link, escaped or not), and that activity's id when it gives one.
+ */
+export function duplicateOf(error: string): { activityId: string | null } | null {
+  const text = error.replace(/&(?:lt|gt|quot|#39|#x27|amp);/g, (e) => ENTITIES[e] ?? e);
+  const plain = text.replace(/<[^>]*>/g, '');
+  if (!/duplicate of/i.test(plain)) return null;
+  const m = /duplicate of\s+activity\s+(\d+)/i.exec(plain) ?? /\/activities\/(\d+)/.exec(text);
+  return { activityId: m?.[1] ?? null };
+}
+
+/** The digits of a top-level integer field, read from the raw body so a 64-bit id keeps every digit. */
+function rawId(text: string, key: string): string | null {
+  return new RegExp(`"${key}"\\s*:\\s*"?(\\d+)`).exec(text)?.[1] ?? null;
+}
+
+/** An upload status from a response body, or null when the body is not one (no id and no error). */
+function parseUpload(text: string): UploadStatus | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return null;
+  const o = json as { id_str?: unknown; id?: unknown; error?: unknown; status?: unknown; activity_id?: unknown };
+  const id = typeof o.id_str === 'string' && /^\d+$/.test(o.id_str) ? o.id_str : o.id === null || o.id === undefined ? null : rawId(text, 'id');
+  const error = typeof o.error === 'string' && o.error.trim() !== '' ? o.error : null;
+  if (id === null && error === null) return null;
+  const dup = error === null ? null : duplicateOf(error);
+  const made = o.activity_id === null || o.activity_id === undefined ? null : rawId(text, 'activity_id');
+  return { id, activityId: made ?? dup?.activityId ?? null, error, status: typeof o.status === 'string' ? o.status : '', duplicate: dup !== null };
+}
+
+/**
+ * Uploads the strength file and returns Strava's first status (usually still processing; poll with getUpload). A
+ * refusal Strava reports as an upload status (a 4xx with an error, e.g. a duplicate) is returned, not thrown. Throws
+ * StravaHttpError like createActivity: 429 with retryAt; ambiguous for a network error, a timeout, a 5xx or a 2xx
+ * without an upload id; any other 4xx means Strava did not take the file.
+ */
+export async function uploadActivity(accessToken: string, u: UploadActivity, now = Date.now()): Promise<UploadStatus> {
+  const form = new FormData();
+  form.append('data_type', 'json');
+  form.append('name', u.name);
+  form.append('sport_type', u.sport_type);
+  form.append('description', u.description);
+  form.append('trainer', u.trainer ? '1' : '0');
+  form.append('external_id', u.external_id);
+  form.append('file', new Blob([u.file], { type: 'application/json' }), `${u.external_id}.json`);
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/uploads`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: form, signal: AbortSignal.timeout(CREATE_TIMEOUT_MS),
+    });
+  } catch (err) {
+    // The file may have reached Strava before the connection dropped or the timeout fired.
+    throw new StravaHttpError(0, `Strava upload failed: ${err instanceof Error ? err.name : 'network error'}`, undefined, true);
+  }
+  const text = await body(res);
+  if (res.status === 401 || res.status === 429 || res.status >= 500) throw failed(res, text, 'upload', now, res.status >= 500);
+  const status = parseUpload(text);
+  if (status?.error) return status; // refused at once, or a duplicate: whatever the HTTP status, Strava made nothing new
+  if (!res.ok) throw failed(res, text, 'upload', now, false);
+  if (status === null || status.id === null) throw new StravaHttpError(502, 'Strava upload returned no upload id', undefined, true);
+  return status;
+}
+
+/** GET /uploads/:id: the upload's status now. Throws StravaHttpError (never ambiguous: it only reads). */
+export async function getUpload(accessToken: string, uploadId: string, now = Date.now()): Promise<UploadStatus> {
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/uploads/${encodeURIComponent(uploadId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new StravaHttpError(0, `Strava upload status failed: ${err instanceof Error ? err.name : 'network error'}`);
+  }
+  if (!res.ok) throw await failure(res, 'upload status', now, false);
+  const status = parseUpload(await body(res));
+  if (status === null) throw new StravaHttpError(502, 'Strava upload status returned no upload');
+  return status;
 }
 
 /** Scopes that let a token list the athlete's activities (activity:read_all also sees "Only Me" ones). */

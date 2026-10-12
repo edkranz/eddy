@@ -6,6 +6,7 @@ import { buildApp } from '../src/app';
 import type { Env } from '../src/env';
 import { uuidv7 } from '../src/lib/ids';
 import { localToUtcIso } from '../src/lib/time';
+import { startDateLocal, type StrengthFile } from '../src/strava/activity';
 import { applyChanges } from '../src/sync/service';
 
 export const GATEWAY = 'https://gateway.test';
@@ -24,14 +25,35 @@ export interface Call {
   userAgent: string | null;
   json: Record<string, unknown> | null;
   form: URLSearchParams | null;
+  /** A multipart POST /uploads: its text fields, the file's name and the parsed file. */
+  upload: { fields: Record<string, string>; filename: string; file: StrengthFile } | null;
 }
 
 export interface FakeLink { athlete_id: number; name: string | null; scopes: string[]; connected_at: number }
 
-/** An activity on the fake Strava account. start_date is start_date_local read in the athlete's Strava time zone. */
+/**
+ * An activity on the fake Strava account. A manual one's start_date is start_date_local read in the athlete's Strava
+ * time zone; an uploaded one's comes from the file (external_id is the upload's).
+ */
 export interface FakeActivity {
   id: number; name: string; sport_type: string; start_date: string; start_date_local: string; elapsed_time: number; manual: boolean;
+  external_id?: string;
 }
+
+/** A file Strava took: it answers "still processing" `pollsLeft` more times, then ends with `error` or an activity. */
+export interface FakeUpload { id: string; external_id: string; call: Call; pollsLeft: number; error: string | null; activityId: number | null }
+
+const PROCESSING = 'Your activity is still being processed.';
+
+/** Strava's upload status body, with the ids as bare JSON integers (64-bit ones too) the way Strava writes them. */
+export function uploadBody(u: { id: string | null; external_id?: string | null; error?: string | null; status: string; activity_id?: string | number | null }): string {
+  const id = u.id ?? 'null';
+  return `{"id": ${id}, "id_str": ${u.id === null ? 'null' : `"${u.id}"`}, "external_id": ${JSON.stringify(u.external_id ?? null)}, ` +
+    `"error": ${JSON.stringify(u.error ?? null)}, "status": ${JSON.stringify(u.status)}, "activity_id": ${u.activity_id ?? 'null'}}`;
+}
+
+export const uploadResponse = (u: Parameters<typeof uploadBody>[0], status = 200): Response =>
+  new Response(uploadBody(u), { status, headers: { 'Content-Type': 'application/json' } });
 
 type Answer = (call: Call) => Response | Promise<Response>;
 
@@ -42,6 +64,17 @@ export class FakeServices {
   tokenOverrides: Answer[] = [];
   /** One-off answers for Strava's POST /activities. */
   stravaOverrides: Answer[] = [];
+  /** One-off answers for Strava's POST /uploads. */
+  uploadOverrides: Answer[] = [];
+  /** One-off answers for Strava's GET /uploads/:id. */
+  pollOverrides: Answer[] = [];
+  /** How many polls a new upload answers "still processing" before it is ready. */
+  processingPolls = 0;
+  /** Processing errors the next uploads end with (Strava refusing the file), first in, first out. */
+  fileErrors: string[] = [];
+  /** Files Strava took, by upload id. Upload ids start past 2^53, as Strava warns they will. */
+  stravaUploads = new Map<string, FakeUpload>();
+  nextUploadId = 9_007_199_254_740_993n;
   /** One-off answers for Strava's GET /athlete/activities (the duplicate check). */
   listOverrides: Answer[] = [];
   /** One-off answers for any other gateway route. */
@@ -62,6 +95,10 @@ export class FakeServices {
   get tokenCalls(): Call[] { return this.calls.filter((c) => c.host === 'gateway.test' && c.path === '/v1/token'); }
   get creates(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/activities'); }
   get lookups(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path === '/api/v3/athlete/activities'); }
+  get uploads(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/uploads'); }
+  get polls(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path.startsWith('/api/v3/uploads/')); }
+  /** Both kinds of send: uploads and manual creates. */
+  get sends(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST'); }
   /** Calls that leave the Worker (gateway and Strava): each one is a subrequest. */
   get external(): Call[] { return this.calls; }
 
@@ -74,6 +111,59 @@ export class FakeServices {
       if (how === 'no_id') return new Response('', { status: 201 });
       return Response.json({ message: 'Bad Gateway' }, { status: how });
     });
+  }
+
+  /** Strava takes the next file and makes its activity at once, but Eddy never sees the answer. */
+  loseNextUpload(how: 'network' | 'timeout' | 502 | 'no_id'): void {
+    this.uploadOverrides.push((call) => {
+      const u = this.take(call);
+      u.pollsLeft = 0;
+      this.ready(u);
+      if (how === 'network') throw new TypeError('Network connection lost');
+      if (how === 'timeout') throw new DOMException('The operation timed out', 'TimeoutError');
+      if (how === 'no_id') return new Response('', { status: 201 });
+      return Response.json({ message: 'Bad Gateway' }, { status: how });
+    });
+  }
+
+  /** Records a file Strava took. */
+  take(call: Call): FakeUpload {
+    const u: FakeUpload = {
+      id: String(this.nextUploadId++), external_id: call.upload!.fields.external_id!, call, pollsLeft: this.processingPolls,
+      error: this.fileErrors.shift() ?? null, activityId: null,
+    };
+    this.stravaUploads.set(u.id, u);
+    return u;
+  }
+
+  /** Processes a file: Strava's duplicate check on external_id, else a new activity from the file. */
+  private ready(u: FakeUpload): void {
+    if (u.error !== null || u.activityId !== null) return;
+    const twin = this.activities.find((a) => a.external_id === u.external_id);
+    if (twin) {
+      u.error = `${u.call.upload!.filename} duplicate of activity ${twin.id}`;
+      return;
+    }
+    const { fields, file } = u.call.upload!;
+    const activity: FakeActivity = {
+      id: this.nextActivityId++, name: fields.name!, sport_type: fields.sport_type!, start_date: file.start_time,
+      start_date_local: startDateLocal(file.start_time, this.athleteTimeZone), elapsed_time: file.elapsed_time, manual: false,
+      external_id: u.external_id,
+    };
+    this.activities.push(activity);
+    u.activityId = activity.id;
+  }
+
+  private status(u: FakeUpload): Response {
+    if (u.pollsLeft > 0) {
+      u.pollsLeft -= 1;
+      return uploadResponse({ id: u.id, external_id: `${u.external_id}.json`, status: PROCESSING });
+    }
+    this.ready(u);
+    if (u.error !== null) {
+      return uploadResponse({ id: u.id, external_id: `${u.external_id}.json`, error: u.error, status: 'There was an error processing your activity.' });
+    }
+    return uploadResponse({ id: u.id, external_id: `${u.external_id}.json`, status: 'Your activity is ready.', activity_id: u.activityId });
   }
 
   private record(call: Call): FakeActivity {
@@ -98,12 +188,26 @@ export class FakeServices {
 
   private async handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    const text = req.method === 'GET' ? '' : new TextDecoder().decode(await req.arrayBuffer());
+    const isMultipart = req.headers.get('content-type')?.includes('multipart/form-data') ?? false;
+    let upload: Call['upload'] = null;
+    let text = '';
+    if (isMultipart) {
+      const data = await req.formData();
+      const fields: Record<string, string> = {};
+      let file: File | null = null;
+      for (const [k, v] of data) {
+        if (typeof v === 'string') fields[k] = v;
+        else file = v;
+      }
+      upload = { fields, filename: file?.name ?? '', file: JSON.parse(file ? await file.text() : 'null') as StrengthFile };
+    } else if (req.method !== 'GET') {
+      text = new TextDecoder().decode(await req.arrayBuffer());
+    }
     const isJson = req.headers.get('content-type')?.includes('application/json') ?? false;
     const call: Call = {
       host: url.hostname, method: req.method, path: url.pathname, query: url.searchParams,
       auth: req.headers.get('authorization'), userAgent: req.headers.get('user-agent'),
-      json: isJson && text ? JSON.parse(text) : null, form: !isJson && text ? new URLSearchParams(text) : null,
+      json: isJson && text ? JSON.parse(text) : null, form: !isJson && text ? new URLSearchParams(text) : null, upload,
     };
     this.calls.push(call);
     if (url.hostname === 'gateway.test') return this.gateway(call);
@@ -156,6 +260,18 @@ export class FakeServices {
         .filter((a) => Date.parse(a.start_date) / 1000 > after && Date.parse(a.start_date) / 1000 < before)
         .slice(0, perPage));
     }
+    if (call.method === 'POST' && call.path === '/api/v3/uploads') {
+      const override = this.uploadOverrides.shift();
+      if (override) return override(call);
+      const u = this.take(call);
+      return uploadResponse({ id: u.id, external_id: `${u.external_id}.json`, status: PROCESSING }, 201);
+    }
+    if (call.method === 'GET' && call.path.startsWith('/api/v3/uploads/')) {
+      const override = this.pollOverrides.shift();
+      if (override) return override(call);
+      const u = this.stravaUploads.get(call.path.slice('/api/v3/uploads/'.length));
+      return u ? this.status(u) : Response.json({ message: 'Record Not Found' }, { status: 404 });
+    }
     const override = this.stravaOverrides.shift();
     if (override) return override(call);
     if (call.method === 'POST' && call.path === '/api/v3/activities') {
@@ -190,38 +306,49 @@ export async function connect(token: string, userId: string, fake: FakeServices,
   if (res.status !== 200) throw new Error(`status ${res.status}`);
 }
 
-export async function insertExercise(userId: string, id: string, p: { name?: string; category?: string; tracking?: string } = {}): Promise<void> {
+export async function insertExercise(
+  userId: string, id: string,
+  p: { name?: string; category?: string; tracking?: string; muscles?: { muscle_id: string; role: string }[]; equipment?: string[] } = {},
+): Promise<void> {
   const now = new Date().toISOString();
   await env.DB.prepare(
     `INSERT INTO exercises (id, user_id, name, source, category, equipment, mechanic, instructions, tracking_type,
        bw_factor, eccentric_heavy, straight_arm, muscles, media, aliases, created_at, updated_at, server_seq)
-     VALUES (?, ?, ?, 'custom', ?, '[]', NULL, '[]', ?, NULL, 0, 0, '[]', '[]', '[]', ?, ?, 1)`,
-  ).bind(id, userId, p.name ?? id, p.category ?? 'strength', p.tracking ?? 'weight_reps', now, now).run();
+     VALUES (?, ?, ?, 'custom', ?, ?, NULL, '[]', ?, NULL, 0, 0, ?, '[]', '[]', ?, ?, 1)`,
+  ).bind(id, userId, p.name ?? id, p.category ?? 'strength', JSON.stringify(p.equipment ?? []), p.tracking ?? 'weight_reps',
+    JSON.stringify(p.muscles ?? []), now, now).run();
 }
 
 export type Change = { table: string; row: Record<string, unknown> };
 export interface PushedWorkout { workoutId: string; changes: Change[] }
 
-/** Sync rows for a workout with one exercise. `endedAt` null leaves it live. */
+export type SetInput = Partial<Record<'weight_kg' | 'reps' | 'hold_s' | 'duration_s' | 'distance_m' | 'added_kg' | 'assist_kg', number>>
+  & { type?: string; side?: string; completed_at?: string };
+
+/** Sync rows for a workout with one exercise (and any `more`, in order). `endedAt` null leaves it live. */
 export function workoutRows(p: {
   exerciseId: string; name?: string; startedAt?: string; endedAt?: string | null; source?: string;
-  sets: { weight_kg?: number; reps?: number; type?: string }[];
+  sets: SetInput[]; more?: { exerciseId: string; sets: SetInput[] }[];
 }): PushedWorkout {
   const workoutId = uuidv7();
-  const wexId = uuidv7();
   const startedAt = p.startedAt ?? new Date(Date.now() - 3_600_000).toISOString();
   const updated_at = new Date().toISOString();
+  const entries = [{ exerciseId: p.exerciseId, sets: p.sets }, ...(p.more ?? [])];
   return {
     workoutId,
     changes: [
       { table: 'workouts', row: { id: workoutId, name: p.name ?? 'Push day', started_at: startedAt,
         ended_at: p.endedAt === undefined ? new Date(Date.parse(startedAt) + 3_000_000).toISOString() : p.endedAt,
         source: p.source ?? 'app', updated_at } },
-      { table: 'workout_exercises', row: { id: wexId, workout_id: workoutId, exercise_id: p.exerciseId, sort: 0, updated_at } },
-      ...p.sets.map((s, i) => ({ table: 'sets', row: {
-        id: uuidv7(), workout_exercise_id: wexId, sort: i, type: s.type ?? 'normal', weight_kg: s.weight_kg ?? null,
-        reps: s.reps ?? null, updated_at,
-      } })),
+      ...entries.flatMap((e, k) => {
+        const wexId = uuidv7();
+        return [
+          { table: 'workout_exercises', row: { id: wexId, workout_id: workoutId, exercise_id: e.exerciseId, sort: k, updated_at } },
+          ...e.sets.map((s, i) => ({ table: 'sets', row: {
+            id: uuidv7(), workout_exercise_id: wexId, sort: i, type: 'normal', weight_kg: null, reps: null, ...s, updated_at,
+          } })),
+        ];
+      }),
     ],
   };
 }
@@ -240,7 +367,8 @@ export async function setAutoUpload(userId: string, on: boolean): Promise<void> 
 
 export interface UploadRow {
   status: string; strava_activity_id: string | null; attempts: number; next_attempt_at: number | null; last_error: string | null;
-  sent_at: number | null; dedupe_check: string | null; claim_id: string | null;
+  sent_at: number | null; dedupe_check: string | null; claim_id: string | null; strava_upload_id: string | null;
+  sent_as: 'file' | 'manual' | null; file_error: string | null;
 }
 
 export function uploadRow(workoutId: string): Promise<UploadRow | null> {
