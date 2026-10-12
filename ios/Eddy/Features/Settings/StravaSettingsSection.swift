@@ -44,7 +44,7 @@ struct StravaSettingsSection: View {
             }
         } footer: {
             if model.phase == .disconnected || (model.phase == .connected && autoUpload) {
-                Text("Finished workouts logged in Eddy go to Strava.")
+                Text("Finished workouts logged in Eddy go to Strava with their sets.")
             }
         }
         .confirmationDialog("Disconnect Strava?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
