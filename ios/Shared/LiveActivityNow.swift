@@ -11,12 +11,13 @@ import Foundation
 /// | Rest over (stale) | GO · SET 3/4 · Pull-up · … | log the set as prescribed | Skip set |
 /// | Holding | HOLD · SET 1/2 · LEFT · countdown (or count-up) · Plank | stop the hold, logging the time so far | none |
 /// | Switching sides | SWITCH SIDES · SET 1/2 · RIGHT · the right side's countdown (still until the switch ends) | end the hold (the other side is dropped) | none |
+/// | Getting ready | GET READY · SET 1/2 · LEFT · the side's countdown (still until the countdown ends) | end the hold (nothing is logged) | none |
 /// | Hold over (stale) | TIME · SET 1/2 · LEFT · Plank | wake the app, which logs it | none |
 /// | Every set ticked | ALL SETS DONE · Finish in Eddy | none | none |
 /// | Finished | DONE · Workout done · 52 min · 18 sets | none (a static check) | none |
 struct WorkoutActivityNow: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
-        case set, rest, restPaused, go, allDone, finished, hold, switchSides, holdOver
+        case set, rest, restPaused, go, allDone, finished, hold, switchSides, getReady, holdOver
     }
 
     enum Tick: Equatable, Sendable {
@@ -25,7 +26,7 @@ struct WorkoutActivityNow: Equatable, Sendable {
         /// The rest is over early: go to the next set (`SkipIntent` without a set).
         case endRest
         /// Stop the hold on this set (`StopHoldIntent`): the time so far is logged. `switching`: tapped while switching
-        /// sides, so it never stops the side that may have started since.
+        /// sides or counting down, so it never stops the side that may have started since.
         case stopHold(setId: String, switching: Bool)
     }
 
@@ -49,14 +50,19 @@ struct WorkoutActivityNow: Equatable, Sendable {
     var restEndsAt: Date?
     /// The frozen remaining time (`.restPaused`).
     var restRemainingS: Int?
-    /// `.hold`: the side's start and end (nil: counting up). `.switchSides`: the next side's start (the switch's end)
-    /// and end, so the clock stands at its full time until the switch ends and then counts down by itself.
+    /// `.hold`: the side's start and end (nil: counting up). `.switchSides` / `.getReady`: the next side's start (the
+    /// switch's or countdown's end) and end, so the clock stands at its full time until then and counts down by itself.
     var holdStartedAt: Date? = nil
     var holdEndsAt: Date? = nil
     /// Dynamic Island compact text: "3/4", "W1/2", "3/4 L".
     var compact: String
     var tick: Tick?
     var secondary: [Secondary]
+
+    /// A hold is on: holding, switching sides or getting ready.
+    var isHold: Bool { kind == .hold || waitsForSide }
+    /// Switching sides or getting ready: the clock shows the next side's full time until it starts.
+    var waitsForSide: Bool { kind == .switchSides || kind == .getReady }
 
     /// The tick's accessibility label.
     var tickLabel: String {
@@ -73,8 +79,8 @@ struct WorkoutActivityNow: Equatable, Sendable {
             ? nil
             : "Next: " + [state.exerciseName, state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
         switch state.phase {
-        case .holding, .switchingSides:
-            let switching = state.phase == .switchingSides
+        case .holding, .switchingSides, .gettingReady:
+            let switching = state.phase != .holding
             let tick = Tick.stopHold(setId: state.holdSetId ?? "", switching: switching)
             let label = state.setLabel.uppercased()
             if isStale {
@@ -85,7 +91,9 @@ struct WorkoutActivityNow: Equatable, Sendable {
             // The lock screen shows the clock in place of the title: the detail names the exercise.
             let detail = [state.exerciseName, state.target].compactMap { $0 }.joined(separator: " · ")
             if switching {
-                return WorkoutActivityNow(kind: .switchSides, eyebrow: "SWITCH SIDES · " + label, title: state.exerciseName,
+                let ready = state.phase == .gettingReady
+                return WorkoutActivityNow(kind: ready ? .getReady : .switchSides,
+                                          eyebrow: (ready ? "GET READY · " : "SWITCH SIDES · ") + label, title: state.exerciseName,
                                           detail: detail, footnote: nil, restEndsAt: nil, restRemainingS: nil,
                                           holdStartedAt: state.holdEndsAt, holdEndsAt: state.holdNextEndsAt, compact: "",
                                           tick: tick, secondary: [])

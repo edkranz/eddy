@@ -34,6 +34,11 @@ struct SettingsStore {
         try updatePreferences { $0[UserSettings.stravaAutoUploadKey] = .bool(on) }
     }
 
+    /// Settings › Workout "Hold countdown" (seconds, clamped; 0: off): synced with the other preferences.
+    func setHoldCountdownS(_ seconds: Int) throws {
+        try updatePreferences { $0[UserSettings.holdCountdownKey] = .number(Double(UserSettings.clampHoldCountdown(Double(seconds)))) }
+    }
+
     /// Settings › Agent › Coach notes: replaces `preferences.coach_notes` (blank removes it), keeping every other key.
     /// Throws `CoachNotesError.tooLong` past the server's 20,000 characters. The caller then syncs.
     func setCoachNotes(_ notes: String) throws {

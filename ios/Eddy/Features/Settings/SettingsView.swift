@@ -85,6 +85,13 @@ struct SettingsView: View {
                 Stepper(value: bind(store, s, \.defaultRestS), in: 0...600, step: 15) {
                     LabeledContent("Default rest", value: TimeText.short(Double(s.defaultRestS)))
                 }
+                Stepper(value: Binding(get: { s.holdCountdownS }, set: { seconds in
+                    try? store.setHoldCountdownS(seconds)
+                    app.requestSync()
+                }), in: UserSettings.holdCountdownRange) {
+                    LabeledContent("Hold countdown", value: s.holdCountdownS == 0 ? "Off" : TimeText.short(Double(s.holdCountdownS)))
+                }
+                .accessibilityIdentifier("holdCountdown")
                 Toggle("Log effort (RIR)", isOn: Binding(get: { s.tracksRIR }, set: { on in
                     try? store.setTracksRIR(on)
                     app.requestSync()

@@ -175,6 +175,7 @@ final class ScreenshotTour: XCTestCase {
         if open(app.buttons["Start"].firstMatch) {
             snap("mobility-workout")
             if open(app.buttons["hold-0-0"].firstMatch) {
+                open(app.buttons["startHoldNow"].firstMatch)   // past the countdown
                 Thread.sleep(forTimeInterval: 2)
                 snap("hold-timer")
             }

@@ -210,8 +210,8 @@ extension AppModel: LiveWorkoutCommandHandling {
             let sets = session.sets(for: wex)
             guard let set = sets.first(where: { $0.id == id }) else { continue }
             guard !set.isCompleted else { refreshWorkoutActivity(); return }
-            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold). Switching
-            // sides to it, the hold goes and the set is ticked as usual.
+            // The set's hold is running: Done stops it, logging the time so far (its rest follows the hold). Counting
+            // down or switching sides to it, the hold goes and the set is ticked as usual.
             if holdTimer.setTicked(id) { return }
             let previous = activityPrevious[wex.exerciseId]
                 ?? ((try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: session.workout.id,
@@ -250,15 +250,15 @@ extension AppModel: LiveWorkoutCommandHandling {
         await settleIntent()
     }
 
-    /// The lock screen's tick while holding or switching sides. A hold that ran out while the app slept is caught up
-    /// first; the stop then only applies if the hold is still on that set in the phase it was tapped in, so a tap
-    /// made while switching never stops the side that has since started.
+    /// The lock screen's tick while holding, counting down or switching sides. A hold that ran out while the app slept
+    /// is caught up first; the stop then only applies if the hold is still on that set in the phase it was tapped in,
+    /// so a tap made while counting down or switching (`switching`) never stops the side that has since started.
     func stopHold(workoutId: String, setId: String, switching: Bool) async {
         if await sessionForIntent(workoutId) != nil {
             holdTimer.checkBoundary()
             if holdTimer.state.currentSetId?.wireString == setId, let phase = holdTimer.state.phase {
-                let isSwitching = if case .switching = phase { true } else { false }
-                if isSwitching == switching { holdTimer.stop() }
+                let isHolding = if case .holding = phase { true } else { false }
+                if isHolding != switching { holdTimer.stop() }
             }
             refreshWorkoutActivity()
         }

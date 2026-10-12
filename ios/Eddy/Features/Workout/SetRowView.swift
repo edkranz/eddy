@@ -296,7 +296,7 @@ struct SetRowView: View {
         return isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2
     }
 
-    /// This set's hold runs (or the hold is switching to it).
+    /// This set's hold runs (or the hold is counting down or switching to it).
     private var isHolding: Bool { holdTimer?.state.currentSetId == set.id }
 
     /// Timed sets: ▶ starts the hold (`HoldTimerPanel` counts it down under the row), ■ stops it. Another set's
@@ -308,12 +308,14 @@ struct SetRowView: View {
                 if set.isCompleted && !isHolding {
                     Color.clear
                 } else {
-                    // Switching sides to this set: ▶ starts it now.
-                    let switching = if case .switching = holdTimer.state.phase { isHolding } else { false }
+                    // Counting down or switching sides to this set: ▶ starts it now.
+                    let phase = isHolding ? holdTimer.state.phase : nil
+                    let counting = if case .countdown = phase { true } else { false }
+                    let switching = if case .switching = phase { true } else { false }
                     Button {
-                        if switching { holdTimer.startNext() } else if isHolding { holdTimer.stop() } else { onStartHold?() }
+                        if counting || switching { holdTimer.startNext() } else if isHolding { holdTimer.stop() } else { onStartHold?() }
                     } label: {
-                        Image(systemName: isHolding && !switching ? "stop.fill" : "play.fill")
+                        Image(systemName: isHolding && !counting && !switching ? "stop.fill" : "play.fill")
                             .font(.eddy(.caption))
                             .frame(width: SetTable.timer, height: EddyLayout.minTap)
                             .contentShape(Rectangle())
@@ -322,7 +324,8 @@ struct SetRowView: View {
                     .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
                     .disabled(!isHolding && holdTimer.isActive)
                     .opacity(!isHolding && holdTimer.isActive ? 0.3 : 1)
-                    .accessibilityLabel(switching ? "Start the other side" : isHolding ? "Stop hold" : "Start hold")
+                    .accessibilityLabel(counting ? "Start hold now" : switching ? "Start the other side"
+                                        : isHolding ? "Stop hold" : "Start hold")
                     .accessibilityIdentifier("hold-\(idSuffix)")
                 }
             }
@@ -332,7 +335,7 @@ struct SetRowView: View {
 
     /// The green checkbox (Grey Ledger §7.3): ticking logs the set with the sound and haptic; unticking is silent.
     /// While the set's hold runs, the tick stops it (the hold logs the time so far and starts the rest); while the
-    /// hold switches sides to it, the tick is the set's own.
+    /// hold counts down or switches sides to it, the tick is the set's own.
     private var doneButton: some View {
         EddyCheckbox(isOn: set.isCompleted, onInverse: isCurrent, label: "Set \(label)") {
             if let holdTimer, holdTimer.setTicked(set.id) {

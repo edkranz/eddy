@@ -145,6 +145,96 @@ struct HoldTimerStateTests {
         up.start([HoldSegment(setId: left, side: nil, targetSeconds: nil)], now: t0)
         #expect(up.plannedAlerts.isEmpty)
     }
+
+    // MARK: Countdown
+
+    /// Start, then time to get into position: the side's clock starts when the countdown is over.
+    @Test func theCountdownComesBeforeTheFirstSide() {
+        var s = HoldTimerState.idle
+        let l = HoldSegment(setId: left, side: .left, targetSeconds: 30)
+        s.start([l], countdown: 5, now: t0)
+        #expect(s.phase == .countdown(to: l, endsAt: t0.addingTimeInterval(5), seconds: 5))
+        #expect(s.currentSetId == left)
+        #expect(s.nextBoundary == t0.addingTimeInterval(5))
+        #expect(s.advance(to: t0.addingTimeInterval(4.9)).isEmpty)
+        #expect(s.advance(to: t0.addingTimeInterval(5)).isEmpty)
+        #expect(s.phase == .holding(l, startedAt: t0.addingTimeInterval(5), endsAt: t0.addingTimeInterval(35)))
+        // 0 s: no countdown, the side starts at once.
+        s.start([l], countdown: 0, now: t0)
+        #expect(s.phase == .holding(l, startedAt: t0, endsAt: t0.addingTimeInterval(30)))
+    }
+
+    /// Back from the background: the countdown, both sides and the switch are caught up in one advance.
+    @Test func catchesUpAcrossTheCountdown() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 20),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 20)], countdown: 5, now: t0)
+        let events = s.advance(to: t0.addingTimeInterval(600))
+        let leftEnd = t0.addingTimeInterval(5 + 20)
+        let rightEnd = leftEnd.addingTimeInterval(HoldTimerState.switchSeconds + 20)
+        #expect(events == [.recorded(setId: left, seconds: 20, atZero: true, at: leftEnd),
+                           .recorded(setId: right, seconds: 20, atZero: true, at: rightEnd),
+                           .finished(setId: right, at: rightEnd)])
+        #expect(s == .idle)
+    }
+
+    @Test func stopOrCancelDuringTheCountdownRecordsNothing() {
+        var s = HoldTimerState.idle
+        let segments = [HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                        HoldSegment(setId: right, side: .right, targetSeconds: 30)]
+        s.start(segments, countdown: 5, now: t0)
+        #expect(s.stop(now: t0.addingTimeInterval(2)).isEmpty)
+        #expect(s == .idle)
+        s.start(segments, countdown: 5, now: t0)
+        #expect(s.cancel(now: t0.addingTimeInterval(2)).isEmpty)
+        #expect(s == .idle)
+    }
+
+    @Test func startNowSkipsTheRestOfTheCountdown() {
+        var s = HoldTimerState.idle
+        let l = HoldSegment(setId: left, side: nil, targetSeconds: 30)
+        s.start([l], countdown: 10, now: t0)
+        s.startNext(now: t0.addingTimeInterval(2))
+        #expect(s.phase == .holding(l, startedAt: t0.addingTimeInterval(2), endsAt: t0.addingTimeInterval(32)))
+        #expect(s.countdownEndsAt == nil)
+    }
+
+    /// The background alerts and the rest after the hold move back by the countdown.
+    @Test func plannedAlertsAndRestFollowTheCountdown() {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: .left, targetSeconds: 30),
+                 HoldSegment(setId: right, side: .right, targetSeconds: 40)], countdown: 5, restAfter: 60, now: t0)
+        let done = t0.addingTimeInterval(5 + 30 + HoldTimerState.switchSeconds + 40)
+        #expect(s.plannedAlerts == [HoldAlert(at: t0.addingTimeInterval(35), kind: .switchSides(.right)),
+                                    HoldAlert(at: done, kind: .done)])
+        #expect(s.plannedRestEnd == done.addingTimeInterval(60))
+
+        var up = HoldTimerState.idle
+        up.start([HoldSegment(setId: left, side: nil, targetSeconds: nil)], countdown: 5, now: t0)
+        #expect(up.plannedAlerts.isEmpty)
+        #expect(up.nextBoundary == t0.addingTimeInterval(5))   // the countdown still ends by itself
+    }
+
+    @Test func aCountdownSurvivesEncoding() throws {
+        var s = HoldTimerState.idle
+        s.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], countdown: 5, restAfter: 45, now: t0)
+        let again = try JSONDecoder().decode(HoldTimerState.self, from: JSONEncoder().encode(s))
+        #expect(again == s)
+        #expect(again.phase == .countdown(to: HoldSegment(setId: left, side: nil, targetSeconds: 30),
+                                          endsAt: t0.addingTimeInterval(5), seconds: 5))
+    }
+
+    /// A hold saved by a build without the countdown (no countdown keys) comes back holding.
+    @Test func aHoldSavedBeforeTheCountdownDecodes() throws {
+        let json = """
+        {"segments":[{"setId":"\(left.uuidString)","side":"left","targetSeconds":30}],"index":0,\
+        "startedAt":\(t0.timeIntervalSinceReferenceDate),"restAfter":45}
+        """
+        let s = try JSONDecoder().decode(HoldTimerState.self, from: Data(json.utf8))
+        #expect(s.phase == .holding(HoldSegment(setId: left, side: .left, targetSeconds: 30), startedAt: t0,
+                                    endsAt: t0.addingTimeInterval(30)))
+        #expect(s.restAfter == 45)
+    }
 }
 
 /// Which sets a Start covers, and their targets (`HoldPlan`).
@@ -213,6 +303,8 @@ struct HoldRecordingTests {
         #expect(!app.restTimer.isActive)
         #expect(app.holdTimer.state.segments.map(\.setId) == [sets[0].id, sets[1].id])
         #expect(app.holdTimer.state.currentSetId == sets[0].id)
+        // Settings › Hold countdown, 5 s by default.
+        #expect(app.holdTimer.state.countdownSeconds == TimeInterval(UserSettings.defaultHoldCountdownS))
         app.holdTimer.discard()
     }
 
@@ -262,6 +354,7 @@ struct HoldRecordingTests {
         let wex = session.exercises[0]
         let sets = session.sets(for: wex)
         app.startHold(sets[0], of: wex, in: session, previous: nil)
+        app.holdTimer.startNext()   // past the countdown: the left side runs
         app.holdTimer.stop()        // left logged: switching to the right
         app.holdTimer.startNext()   // the right side runs
         let workoutId = session.workout.id.wireString
@@ -271,6 +364,21 @@ struct HoldRecordingTests {
         #expect(!app.holdTimer.isActive)
         #expect(sets[1].isCompleted)
         app.restTimer.skip()
+    }
+
+    /// The lock screen's tick during the countdown: the hold goes and nothing is logged.
+    @Test func aStopTappedDuringTheCountdownLogsNothing() async throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        app.startHold(sets[0], of: wex, in: session, previous: nil)
+        let workoutId = session.workout.id.wireString
+        await app.stopHold(workoutId: workoutId, setId: sets[0].id.wireString, switching: false)
+        #expect(app.holdTimer.isActive)   // tapped while holding: the countdown is not that phase
+        await app.stopHold(workoutId: workoutId, setId: sets[0].id.wireString, switching: true)
+        #expect(!app.holdTimer.isActive)
+        #expect(!sets[0].isCompleted)
+        #expect(!app.restTimer.isActive)
     }
 
     @Test func aRecordedSideFillsInItsSetAndTicksItThenTheRestFollows() throws {
@@ -390,6 +498,43 @@ struct HoldTimerControllerTests {
         #expect(!timer.isActive)
         #expect(received.count == 1)
         #expect(!timer.setTicked(left))   // no hold: an ordinary tick
+    }
+
+    /// Go: the countdown ending in the app plays the rest-over sound and haptic (the user is in position, not looking).
+    /// Noticed late, it is quiet.
+    @Test func theCountdownEndsWithTheInAppAlert() {
+        let presenter = RecordingHoldPresenter()
+        let alert = RecordingEndAlert()
+        var now = t0
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: presenter, endAlert: alert, clock: { now })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], countdown: 5, exerciseName: "L-sit")
+        #expect(presenter.shown == [[HoldAlert(at: t0.addingTimeInterval(35), kind: .done)]])
+        now = t0.addingTimeInterval(5.2)
+        timer.checkBoundary()
+        #expect(alert.count == 1)
+        #expect(received.isEmpty)
+        #expect(timer.state.phase == .holding(HoldSegment(setId: left, side: nil, targetSeconds: 30),
+                                              startedAt: t0.addingTimeInterval(5), endsAt: t0.addingTimeInterval(35)))
+
+        now = t0
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], countdown: 5, exerciseName: "L-sit")
+        now = t0.addingTimeInterval(20)
+        timer.checkBoundary()
+        #expect(alert.count == 1)
+        #expect(timer.isActive)
+    }
+
+    /// Done during the countdown is the set's own, as while switching: the hold goes unrecorded.
+    @Test func aTickDuringTheCountdownIsTheSetsOwn() {
+        var received: [HoldTimerState.Event] = []
+        let timer = HoldTimerController(presenter: RecordingHoldPresenter(), clock: { t0.addingTimeInterval(2) })
+        timer.onEvents = { received += $0 }
+        timer.start([HoldSegment(setId: left, side: nil, targetSeconds: 30)], countdown: 5, exerciseName: "L-sit")
+        #expect(!timer.setTicked(left))
+        #expect(!timer.isActive)
+        #expect(received.isEmpty)
     }
 
     @Test func stopAndCancelRemoveThePendingAlert() {

@@ -13,8 +13,8 @@ struct WorkoutActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         enum Phase: String, Codable {
             case ready, resting, restPaused, finished
-            /// A timed set's hold is running, or switching to its other side.
-            case holding, switchingSides
+            /// A timed set's hold is running, switching to its other side, or counting down to its first.
+            case holding, switchingSides, gettingReady
         }
 
         var phase: Phase
@@ -36,12 +36,14 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var summary: String?
         /// The next set is the first of its exercise to be done, so the lock screen says "Next exercise".
         var startsExercise: Bool? = nil
-        /// .holding / .switchingSides: the set the hold is on (`exerciseName`, `setLabel` and `target` describe it),
-        /// when its side started, and when the side or the switch ends (nil while a hold without a target counts up).
+        /// .holding / .switchingSides / .gettingReady: the set the hold is on (`exerciseName`, `setLabel` and `target`
+        /// describe it), when its side started, and when the side, the switch or the countdown ends (nil while a hold
+        /// without a target counts up).
         var holdSetId: String? = nil
         var holdStartedAt: Date? = nil
         var holdEndsAt: Date? = nil
-        /// .switchingSides: when the next side ends (nil: it counts up), so the widget counts it down unaided.
+        /// .switchingSides / .gettingReady: when the next side ends (nil: it counts up), so the widget counts it down
+        /// unaided.
         var holdNextEndsAt: Date? = nil
     }
 }

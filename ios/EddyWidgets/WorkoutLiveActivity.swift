@@ -54,7 +54,7 @@ struct WorkoutLiveActivity: Widget {
                 WorkoutCompactText(now: now, state: context.state).islandStyle()
             } minimal: {
                 Group {
-                    if now.kind == .rest || now.kind == .hold || now.kind == .switchSides {
+                    if now.kind == .rest || now.isHold {
                         WorkoutClock(now: now, state: context.state).font(.eddy(.caption)).frame(maxWidth: 36)
                     } else {
                         Image(systemName: WorkoutLiveActivity.symbol(now.kind))
@@ -73,6 +73,7 @@ struct WorkoutLiveActivity: Widget {
         case .go: "play"
         case .hold, .holdOver: "stopwatch"
         case .switchSides: "arrow.left.arrow.right"
+        case .getReady: "hourglass"
         case .allDone, .finished: "checkmark"
         }
     }
@@ -84,7 +85,7 @@ private struct WorkoutCompactText: View {
     let state: WorkoutActivityAttributes.ContentState
 
     var body: some View {
-        if now.kind == .rest || now.kind == .hold || now.kind == .switchSides {
+        if now.kind == .rest || now.isHold {
             WorkoutClock(now: now, state: state).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
         } else if now.kind == .finished {
             Image(systemName: "checkmark")
@@ -106,10 +107,10 @@ private struct WorkoutClock: View {
         } else if now.kind == .hold, let end = now.holdEndsAt {
             let start = Date.now
             Text(timerInterval: start...max(start, end), countsDown: true)
-        } else if now.kind == .switchSides, let next = now.holdStartedAt, let end = now.holdEndsAt {
-            // The next side's: its full time until the switch ends, then counting down.
+        } else if now.waitsForSide, let next = now.holdStartedAt, let end = now.holdEndsAt {
+            // The next side's: its full time until the switch or the countdown ends, then counting down.
             Text(timerInterval: next...max(next, end), countsDown: true)
-        } else if now.kind == .hold || now.kind == .switchSides, let started = now.holdStartedAt {
+        } else if now.isHold, let started = now.holdStartedAt {
             Text(timerInterval: started...Date.distantFuture, countsDown: false)
         } else if now.kind == .restPaused {
             Text(TimeText.clock(now.restRemainingS ?? 0))
@@ -143,7 +144,7 @@ private struct WorkoutLockScreenView: View {
     var body: some View {
         let now = WorkoutActivityNow.make(state, isStale: isStale)
         let workoutId = attributes.workoutId
-        let resting = now.kind == .rest || now.kind == .restPaused || now.kind == .hold || now.kind == .switchSides
+        let resting = now.kind == .rest || now.kind == .restPaused || now.isHold
         VStack(alignment: .leading, spacing: 8) {
             // The workout line; while resting the timer, its bar and the rest buttons take the room.
             if !resting {
@@ -189,7 +190,7 @@ private struct WorkoutLockScreenView: View {
                 HStack(alignment: .center, spacing: 8) {
                     if now.kind == .rest, let end = now.restEndsAt, let total = state.restTotalS, total > 0 {
                         RestProgressBar(range: end.addingTimeInterval(-Double(total))...end)
-                    } else if now.kind == .hold || now.kind == .switchSides, let start = now.holdStartedAt,
+                    } else if now.isHold, let start = now.holdStartedAt,
                               let end = now.holdEndsAt, end > start {
                         RestProgressBar(range: start...end)
                     } else {

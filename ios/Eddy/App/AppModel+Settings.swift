@@ -12,6 +12,7 @@ struct SettingsSnapshot: Equatable {
     var tracksRIR = false
     var notificationPrefs = NotificationPrefs()
     var defaultRestS = 120
+    var holdCountdownS = UserSettings.defaultHoldCountdownS
     var bands: [BandSpec] = UserSettings.defaultBands
     var todayProfileDate: String?
     var todayProfileId: String?
@@ -25,6 +26,7 @@ struct SettingsSnapshot: Equatable {
         tracksRIR = row.tracksRIR
         notificationPrefs = row.notificationPrefs
         defaultRestS = row.defaultRestS
+        holdCountdownS = row.holdCountdownS
         bands = row.bands
         todayProfileDate = row.todayProfileDate
         todayProfileId = row.todayProfileId
@@ -60,6 +62,9 @@ extension AppModel {
 
     /// Settings → Workout → Default rest.
     var defaultRestS: Int { settingsSnapshot.defaultRestS }
+
+    /// Settings → Workout → Hold countdown (seconds; 0: off).
+    var holdCountdownS: Int { settingsSnapshot.holdCountdownS }
 
     /// Rebuilds the snapshot from the row. Assigns only when something changed, so views that read it redraw only then.
     func reloadSettings() {

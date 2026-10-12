@@ -15,7 +15,7 @@ struct HoldSegment: Equatable, Codable, Sendable {
 }
 
 /// A notification the hold schedules for while the app is in the background: the end of a side ("Switch sides") or
-/// of the hold.
+/// of the hold. The end of the countdown has none: the side's clock starts by itself.
 struct HoldAlert: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case switchSides(SetSide?)
@@ -28,9 +28,12 @@ struct HoldAlert: Equatable, Sendable {
 
 /// Pure hold-timer state for timed sets (holds and durations). Time is passed in so tests are deterministic; like the
 /// rest timer everything is kept as dates, so a hold that ran on while the app was in the background is caught up in
-/// one `advance`. A single-side set holds its side, switches sides for `switchSeconds`, then holds the other side.
+/// one `advance`. A Start counts down to get ready (Settings › Hold countdown), then holds. A single-side set holds its
+/// side, switches sides for `switchSeconds`, then holds the other side.
 struct HoldTimerState: Equatable, Codable, Sendable {
     enum Phase: Equatable, Sendable {
+        /// Getting ready: the first side starts at `endsAt`, `seconds` after the Start.
+        case countdown(to: HoldSegment, endsAt: Date, seconds: TimeInterval)
         /// `endsAt` is nil when the hold has no target and counts up.
         case holding(HoldSegment, startedAt: Date, endsAt: Date?)
         case switching(to: HoldSegment, endsAt: Date)
@@ -50,20 +53,30 @@ struct HoldTimerState: Equatable, Codable, Sendable {
 
     private(set) var segments: [HoldSegment] = []
     private(set) var index = 0
-    /// The current side's start; nil while switching.
+    /// The current side's start; nil while counting down or switching.
     private(set) var startedAt: Date?
     private(set) var switchEndsAt: Date?
+    /// The countdown before the first side: its end and length. Nil without one, and in a hold saved before there was
+    /// one (an absent key decodes as nil).
+    private(set) var countdownEndsAt: Date?
+    private(set) var countdownSeconds: TimeInterval?
     /// The last set this hold logged (`.finished` names it).
     private(set) var lastRecorded: UUID?
     /// The rest that follows the hold (seconds; nil: none), for the background "Rest over" alert.
     private(set) var restAfter: TimeInterval?
 
-    mutating func start(_ segments: [HoldSegment], restAfter: TimeInterval? = nil, now: Date) {
+    /// `countdown`: the seconds to get ready before the first side starts (0: it starts at once).
+    mutating func start(_ segments: [HoldSegment], countdown: TimeInterval = 0, restAfter: TimeInterval? = nil, now: Date) {
         self = .idle
         guard !segments.isEmpty else { return }
         self.segments = segments
         self.restAfter = restAfter
-        startedAt = now
+        if countdown > 0 {
+            countdownEndsAt = now.addingTimeInterval(countdown)
+            countdownSeconds = countdown
+        } else {
+            startedAt = now
+        }
     }
 
     var isActive: Bool { index < segments.count }
@@ -71,33 +84,35 @@ struct HoldTimerState: Equatable, Codable, Sendable {
     var phase: Phase? {
         guard isActive else { return nil }
         let segment = segments[index]
+        if let countdownEndsAt { return .countdown(to: segment, endsAt: countdownEndsAt, seconds: countdownSeconds ?? 0) }
         if let switchEndsAt { return .switching(to: segment, endsAt: switchEndsAt) }
         guard let startedAt else { return nil }
         return .holding(segment, startedAt: startedAt, endsAt: segment.targetSeconds.map { startedAt.addingTimeInterval($0) })
     }
 
-    /// The set the hold is on (or switching to).
+    /// The set the hold is on (or counting down or switching to).
     var currentSetId: UUID? { isActive ? segments[index].setId : nil }
 
     /// When `advance` next has something to do; nil while idle or counting up.
     var nextBoundary: Date? {
         switch phase {
+        case .countdown(_, let endsAt, _): endsAt
         case .holding(_, _, let endsAt): endsAt
         case .switching(_, let endsAt): endsAt
         case nil: nil
         }
     }
 
-    /// Every boundary passed by `now`, in order: sides that reached zero are recorded, switches start the next side.
+    /// Every boundary passed by `now`, in order: sides that reached zero are recorded, the countdown and switches start
+    /// the next side.
     mutating func advance(to now: Date) -> [Event] {
         var events: [Event] = []
         while let boundary = nextBoundary, boundary <= now {
             switch phase {
             case .holding(let segment, _, _):
                 events += record(segment, seconds: segment.targetSeconds ?? 0, atZero: true, at: boundary)
-            case .switching:
-                switchEndsAt = nil
-                startedAt = boundary
+            case .countdown, .switching:
+                begin(at: boundary)
             case nil:
                 break
             }
@@ -105,24 +120,25 @@ struct HoldTimerState: Equatable, Codable, Sendable {
         return events
     }
 
-    /// Stop: the side so far is recorded and the hold moves on (to the other side, or done). While switching, the
-    /// other side is dropped.
+    /// Stop: the side so far is recorded and the hold moves on (to the other side, or done). While counting down the
+    /// hold goes unrecorded; while switching, the other side is dropped.
     mutating func stop(now: Date) -> [Event] {
         switch phase {
         case .holding(let segment, let startedAt, _):
             return record(segment, seconds: max(0, now.timeIntervalSince(startedAt)), atZero: false, at: now)
-        case .switching:
+        case .countdown, .switching:
             return cancel(now: now)
         case nil:
             return []
         }
     }
 
-    /// "Start now" while switching sides.
+    /// "Start now" while counting down or switching sides.
     mutating func startNext(now: Date) {
-        guard case .switching = phase else { return }
-        switchEndsAt = nil
-        startedAt = now
+        switch phase {
+        case .countdown, .switching: begin(at: now)
+        case .holding, nil: break
+        }
     }
 
     /// Drops what is left without recording it. A side already logged still gets its rest.
@@ -140,7 +156,7 @@ struct HoldTimerState: Equatable, Codable, Sendable {
         var end: Date
         switch phase {
         case .holding(_, _, let endsAt?): end = endsAt
-        case .switching(let segment, let endsAt):
+        case .countdown(let segment, let endsAt, _), .switching(let segment, let endsAt):
             guard let target = segment.targetSeconds else { return [] }
             end = endsAt.addingTimeInterval(target)
         default: return []
@@ -162,6 +178,14 @@ struct HoldTimerState: Equatable, Codable, Sendable {
     var plannedRestEnd: Date? {
         guard let restAfter, restAfter > 0, let last = plannedAlerts.last, last.kind == .done else { return nil }
         return last.at.addingTimeInterval(restAfter)
+    }
+
+    /// The current side starts.
+    private mutating func begin(at date: Date) {
+        countdownEndsAt = nil
+        countdownSeconds = nil
+        switchEndsAt = nil
+        startedAt = date
     }
 
     private mutating func record(_ segment: HoldSegment, seconds: TimeInterval, atZero: Bool, at: Date) -> [Event] {

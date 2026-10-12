@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// A timed set's running hold, as an inverse block on the exercise's card under the set (Grey Ledger §7.10's rest card,
-/// set into the card): "Hold · left", the `timer` with its target, a thin progress bar, then [STOP]. Between the sides
-/// of a single-side hold it says "Switch sides" and counts the switch down, with [START NOW]. × drops the hold
-/// without logging it.
+/// set into the card): "Hold · left", the `timer` with its target, a thin progress bar, then [STOP]. Before the first
+/// side it says "Get ready" and counts the countdown down, and between the sides of a single-side hold "Switch sides"
+/// and the switch, each with [START NOW]. × drops the hold without logging it.
 ///
 /// Like the rest card the clock and the bar are drawn by the system from the hold's dates (`Text(timerInterval:)`,
 /// `ProgressView(timerInterval:)`); the body runs when the hold starts, switches, stops or ends.
@@ -35,6 +35,9 @@ struct HoldTimerPanel: View {
             case .holding:
                 EddyButton("Stop") { timer.stop() }
                     .accessibilityIdentifier("stopHold")
+            case .countdown:
+                EddyButton("Start now") { timer.startNext() }
+                    .accessibilityIdentifier("startHoldNow")
             case .switching:
                 EddyButton("Start now") { timer.startNext() }
                     .accessibilityIdentifier("startNextSide")
@@ -64,6 +67,8 @@ struct HoldTimerPanel: View {
                 .accessibilityLabel("Hold time")
                 .accessibilityValue(up)
                 .accessibilityIdentifier("holdElapsed")
+        case .countdown(_, let endsAt, let seconds):
+            countdown(RestTimerBar.Clock(end: endsAt, total: seconds, now: now), total: nil)
         case .switching(_, let endsAt):
             countdown(RestTimerBar.Clock(end: endsAt, total: HoldTimerState.switchSeconds, now: now), total: nil)
         }
@@ -88,9 +93,11 @@ struct HoldTimerPanel: View {
         }
     }
 
-    /// "Hold", "Hold · left", "Switch sides · right next".
+    /// "Get ready", "Get ready · left", "Hold", "Hold · left", "Switch sides · right next".
     static func title(_ phase: HoldTimerState.Phase) -> String {
         switch phase {
+        case .countdown(let segment, _, _):
+            return segment.side.map { "Get ready · \($0 == .left ? "left" : "right")" } ?? "Get ready"
         case .holding(let segment, _, _):
             return segment.side.map { "Hold · \($0 == .left ? "left" : "right")" } ?? "Hold"
         case .switching(let segment, _):

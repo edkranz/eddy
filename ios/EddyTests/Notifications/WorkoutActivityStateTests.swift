@@ -186,4 +186,19 @@ import Testing
         #expect(WorkoutActivityController.content(state).staleDate == state.holdNextEndsAt)
     }
 
+    @Test func theCountdownShowsTheFirstSideToCome() throws {
+        let s = try session()
+        let row = s.sets(for: s.exercises[1])[0]
+        var hold = HoldTimerState.idle
+        hold.start([HoldSegment(setId: row.id, side: nil, targetSeconds: 30)], countdown: 5, now: t0)
+        let state = WorkoutActivityState.make(session: s, timer: .idle, hold: hold, now: t0.addingTimeInterval(1),
+                                              formatter: UnitFormatter(system: .metric), restAdjustS: 15)
+        #expect(state.phase == .gettingReady)
+        #expect(state.holdSetId == row.id.wireString)
+        #expect(state.holdStartedAt == nil)
+        #expect(state.holdEndsAt == t0.addingTimeInterval(5))
+        #expect(state.holdNextEndsAt == t0.addingTimeInterval(35))
+        #expect(WorkoutActivityController.content(state).staleDate == state.holdNextEndsAt)
+    }
+
 }

@@ -41,10 +41,11 @@ final class HoldTimerController {
         self.clock = clock
     }
 
-    /// `restAfter`: the rest that follows the hold, for the background "Rest over" alert (`AppModel+Hold`).
-    func start(_ segments: [HoldSegment], restAfter: Int? = nil, exerciseName: String) {
+    /// `countdown`: the seconds to get ready first (Settings › Hold countdown). `restAfter`: the rest that follows the
+    /// hold, for the background "Rest over" alert (`AppModel+Hold`).
+    func start(_ segments: [HoldSegment], countdown: Int = 0, restAfter: Int? = nil, exerciseName: String) {
         self.exerciseName = exerciseName
-        state.start(segments, restAfter: restAfter.map(TimeInterval.init), now: clock())
+        state.start(segments, countdown: TimeInterval(countdown), restAfter: restAfter.map(TimeInterval.init), now: clock())
         changed([])
     }
 
@@ -58,12 +59,12 @@ final class HoldTimerController {
         if let boundary = state.nextBoundary, boundary <= clock() { checkBoundary() } else { changed([]) }
     }
 
-    /// Stop: records the side so far (then the other side, if any, comes after the switch).
+    /// Stop: records the side so far (then the other side, if any, comes after the switch). Counting down, nothing.
     func stop() {
         changed(state.stop(now: clock()))
     }
 
-    /// "Start now" while switching sides.
+    /// "Start now" while counting down or switching sides.
     func startNext() {
         state.startNext(now: clock())
         changed([])
@@ -87,11 +88,11 @@ final class HoldTimerController {
     }
 
     /// A set's Done (in the app or on the lock screen). On the side being held it stops the hold, which logs the time
-    /// so far: returns true, the tick is consumed. On the side the hold is switching to, the hold goes and the tick is
-    /// the set's own: false, as without a hold.
+    /// so far: returns true, the tick is consumed. On the side the hold is counting down or switching to, the hold goes
+    /// and the tick is the set's own: false, as without a hold.
     func setTicked(_ setId: UUID) -> Bool {
         guard state.currentSetId == setId, let phase = state.phase else { return false }
-        if case .switching = phase {
+        guard case .holding = phase else {
             discard()
             return false
         }
@@ -105,15 +106,18 @@ final class HoldTimerController {
         if alerts.isEmpty { presenter.cancel() } else { presenter.show(alerts, exerciseName: exerciseName) }
     }
 
-    /// Called when a side or a switch should be over: records what passed, with the rest-over sound and haptic for a
-    /// side that just reached zero (one noticed later played its notification instead).
+    /// Called when the countdown, a side or a switch should be over: records what passed, with the rest-over sound and
+    /// haptic for a countdown that just ended (go: the user is in position, not looking at the screen) or a side that
+    /// just reached zero. An end noticed later gets none (a side's played its notification).
     func checkBoundary() {
         let now = clock()
         guard let boundary = state.nextBoundary, boundary <= now else { return }
         if let id = state.currentSetId, setExists?(id) == false { discard(); return }
+        let isFresh = { (at: Date) in now.timeIntervalSince(at) <= RestTimerController.alertGrace }
+        let go = if case .countdown(_, let endsAt, _) = state.phase { isFresh(endsAt) } else { false }
         let events = state.advance(to: now)
-        let fresh = events.contains {
-            if case .recorded(_, _, true, let at) = $0 { return now.timeIntervalSince(at) <= RestTimerController.alertGrace }
+        let fresh = go || events.contains {
+            if case .recorded(_, _, true, let at) = $0 { return isFresh(at) }
             return false
         }
         if fresh { endAlert?.restEnded() }

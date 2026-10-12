@@ -2,15 +2,16 @@ import Foundation
 
 /// The hold timer of the live workout's timed sets: Start on a hold or duration set, and what the hold records.
 extension AppModel {
-    /// Start on a timed set: its hold (and, for a left-side row, the right side after a switch). A running rest ends:
-    /// the set is under way, and its rest follows the hold.
+    /// Start on a timed set: the countdown to get ready (Settings › Hold countdown), then its hold (and, for a left-side
+    /// row, the right side after a switch). A running rest ends: the set is under way, and its rest follows the hold.
     func startHold(_ set: WorkoutSet, of wex: WorkoutExercise, in session: WorkoutSession, previous: SetSnapshot?) {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
         guard HoldPlan.isTimed(tracking), !set.isCompleted else { return }
         let segments = HoldPlan.segments(for: set, in: session.sets(for: wex), tracking: tracking, previous: previous)
         restTimer.skip()
-        holdTimer.start(segments, restAfter: session.restSeconds(after: wex, defaultRestS: defaultRestS),
+        holdTimer.start(segments, countdown: holdCountdownS,
+                        restAfter: session.restSeconds(after: wex, defaultRestS: defaultRestS),
                         exerciseName: exercise?.name ?? wex.exerciseId)
     }
 

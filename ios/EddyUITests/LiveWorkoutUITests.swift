@@ -135,6 +135,65 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed)
     }
 
+    /// Start on a timed set counts down to get ready first (Settings › Hold countdown, 5 s by default); Start now
+    /// begins the hold.
+    func testAHoldCountsDownBeforeItStarts() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let mobility = app.buttons["Mobility"].firstMatch
+        XCTAssertTrue(mobility.waitForExistence(timeout: 10))
+        mobility.tap()
+        let start = app.buttons["Start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let hold = app.buttons["hold-0-0"]
+        XCTAssertTrue(hold.waitForExistence(timeout: 10))
+        hold.tap()
+        let startNow = app.buttons["startHoldNow"]
+        XCTAssertTrue(startNow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Get ready'")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["stopHold"].exists)
+        startNow.tap()
+        XCTAssertTrue(app.buttons["stopHold"].waitForExistence(timeout: 5))
+        XCTAssertFalse(startNow.exists)
+        app.buttons["cancelHold"].tap()
+        XCTAssertTrue(waitUntilGone(app.buttons["stopHold"]))
+    }
+
+    /// Settings › Hold countdown stepped down to Off: Start begins the hold at once.
+    func testHoldCountdownOffStartsTheHoldAtOnce() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        let settings = app.buttons["openSettings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let stepper = app.steppers["holdCountdown"].firstMatch
+        XCTAssertTrue(stepper.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !stepper.isHittable { app.swipeUp() }
+        XCTAssertEqual(stepper.label, "Hold countdown, 5 s")
+        let decrement = stepper.buttons["holdCountdown-Decrement"]
+        for _ in 0..<5 { decrement.tap() }
+        XCTAssertEqual(stepper.label, "Hold countdown, Off")
+        app.buttons["Done"].firstMatch.tap()
+
+        app.buttons["tab-train"].tap()
+        let mobility = app.buttons["Mobility"].firstMatch
+        XCTAssertTrue(mobility.waitForExistence(timeout: 10))
+        mobility.tap()
+        let start = app.buttons["Start"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        let hold = app.buttons["hold-0-0"]
+        XCTAssertTrue(hold.waitForExistence(timeout: 10))
+        hold.tap()
+        XCTAssertTrue(app.buttons["stopHold"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["startHoldNow"].exists)
+        app.buttons["cancelHold"].tap()
+    }
+
     /// ⌄ minimises the workout: the resume bar shows above the tab bar on another tab, with the rest still counting
     /// down, and tapping it brings back the same workout with its sets as they were.
     func testMinimiseAndResumeKeepsTheWorkout() {

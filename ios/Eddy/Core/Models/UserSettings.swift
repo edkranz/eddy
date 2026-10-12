@@ -85,6 +85,25 @@ final class UserSettings {
 
     static let stravaAutoUploadKey = "strava_auto_upload"
 
+    /// Settings › Workout "Hold countdown": `preferences.hold_countdown_s`, the seconds to get ready after Start on a
+    /// timed set before its hold starts (0: off). 5 unless set; clamped to `holdCountdownRange`.
+    var holdCountdownS: Int {
+        guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: preferences),
+              case .number(let seconds)? = prefs[Self.holdCountdownKey] else { return Self.defaultHoldCountdownS }
+        return Self.clampHoldCountdown(seconds)
+    }
+
+    static let holdCountdownKey = "hold_countdown_s"
+    static let defaultHoldCountdownS = 5
+    static let holdCountdownRange = 0...30
+
+    /// Whole seconds within `holdCountdownRange`.
+    static func clampHoldCountdown(_ seconds: Double) -> Int {
+        guard seconds.isFinite else { return defaultHoldCountdownS }
+        let range = holdCountdownRange
+        return Int(min(max(seconds.rounded(), Double(range.lowerBound)), Double(range.upperBound)))
+    }
+
     /// The profile picked for `localDate` (YYYY-MM-DD), if the pick is for that date.
     func pickedProfileId(on localDate: String) -> UUID? {
         guard todayProfileDate == localDate else { return nil }

@@ -126,6 +126,23 @@ import Testing
         #expect(now.tick == .stopHold(setId: "set-hold", switching: true))
     }
 
+    /// Getting ready, the clock is the first side's, as while switching: still until the countdown ends, then counting
+    /// down unaided. The tick, tapped in the countdown, ends the hold without logging it.
+    @Test func theCountdownShowsGetReady() {
+        var s = holdState(.gettingReady, endsAt: t0.addingTimeInterval(5))
+        s.holdStartedAt = nil
+        s.holdNextEndsAt = t0.addingTimeInterval(35)
+        let now = WorkoutActivityNow.make(s, isStale: false)
+        #expect(now.kind == .getReady)
+        #expect(now.eyebrow == "GET READY · SET 1/2 · LEFT")
+        #expect(now.detail == "Pull-up · Hold 30s")
+        #expect(now.holdStartedAt == t0.addingTimeInterval(5))
+        #expect(now.holdEndsAt == t0.addingTimeInterval(35))
+        #expect(now.isHold && now.waitsForSide)
+        #expect(now.tick == .stopHold(setId: "set-hold", switching: true))
+        #expect(WorkoutActivityNow.make(s, isStale: true).kind == .holdOver)
+    }
+
     /// The hold ran out while the app was asleep: no countdown; the tick wakes the app, which logs it.
     @Test func aHoldThatRanOutWhileTheAppSleptSaysSo() {
         let now = WorkoutActivityNow.make(holdState(.holding, endsAt: t0), isStale: true)

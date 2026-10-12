@@ -121,7 +121,7 @@ struct StopHoldIntent: LiveActivityIntent {
 
     @Parameter(title: "Workout") var workoutId: String
     @Parameter(title: "Set") var setId: String
-    /// Tapped while switching sides (the activity may be behind: the other side may have started since).
+    /// Tapped while switching sides or counting down (the activity may be behind: the side may have started since).
     @Parameter(title: "Switching", default: false) var switching: Bool
 
     init() {}
