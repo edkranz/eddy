@@ -405,7 +405,8 @@ struct LiveWorkoutView: View {
             Button("Swap exercise", systemImage: "arrow.triangle.2.circlepath") { swapTarget = wex }
             if tracking == .weightReps {
                 Button("Plate calculator", systemImage: "circle.grid.2x1") {
-                    plateTarget = PlateTarget(kg: sets.last(where: { $0.weightKg != nil })?.weightKg ?? prev.last?.weightKg)
+                    let kg = sets.reversed().lazy.compactMap { $0.weightKg ?? $0.targetWeightKg }.first
+                    plateTarget = PlateTarget(kg: kg ?? prev.last?.weightKg)
                 }
                 Button("Warm-up sets", systemImage: "flame") { warmupTarget = wex }
             }

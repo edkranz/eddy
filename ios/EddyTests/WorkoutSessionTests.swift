@@ -60,11 +60,72 @@ struct WorkoutSessionTests {
         #expect(exercises[0].notes == "pause")
         let bench = session.sets(for: exercises[0])
         #expect(bench.map(\.setType) == [.warmup, .normal])
-        #expect(bench[1].weightKg == 80)
-        #expect(bench[1].reps == nil)                     // targets are hints, not logged values
+        #expect(bench[1].weightKg == nil)                 // targets are hints, not logged values
+        #expect(bench[1].reps == nil)
+        #expect(bench[1].targetWeightKg == 80)
         #expect(bench[1].targetRepsMax == 8)
         #expect(bench[1].targetRir == 2)
         #expect(session.sets(for: exercises[1]).map(\.setSide) == [.left, .right])
+    }
+
+    /// The tick logs what the plan aims for (the top of its rep range, its load), not last time's.
+    @Test func theTickLogsThePlansTargetsBeforeLastTimes() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80),
+                                                     TemplateSet(repsMin: 6, repsMax: 8)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Push", defaultRestS: 120, in: context, clock: clock)
+        let sets = session.sets(for: session.exercises[0])
+        let lastTime = SetSnapshot(weightKg: 70, reps: 9)
+        try session.complete(sets[0], fallback: lastTime)
+        #expect(sets[0].weightKg == 80)
+        #expect(sets[0].reps == 8)
+        // No load in the plan: last time's.
+        try session.complete(sets[1], fallback: lastTime)
+        #expect(sets[1].weightKg == 70)
+        #expect(sets[1].reps == 8)
+    }
+
+    @Test func anAddedSetAimsLikeTheLastSetOfItsType() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80, rirTarget: 2),
+                                                     TemplateSet(type: .warmup, repsMax: 5, weightKg: 40)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Push", defaultRestS: 120, in: context, clock: clock)
+        let added = try session.addSet(to: session.exercises[0])
+        #expect(added.targets == SetTargets(repsMin: 6, repsMax: 8, weightKg: 80, rir: 2))
+        #expect(added.weightKg == nil)
+    }
+
+    @Test func aSwapDropsTheLoadTargetsOfSetsStillToDo() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80),
+                                                     TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Push", defaultRestS: 120, in: context, clock: clock)
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        try session.complete(sets[0])
+        try session.swapExercise(wex, to: "pullups")
+        #expect(sets[0].weightKg == 80)
+        #expect(sets[1].targetWeightKg == nil)
+        #expect(sets[1].targets.reps == 8)
+    }
+
+    @Test func generatedWarmupsAreTargets() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        let wex = try session.addExercise("bench", restS: 120)
+        try session.insertWarmups([WarmupSet(weightKg: 40, reps: 5)], into: wex)
+        let warmup = try #require(session.sets(for: wex).first)
+        #expect(warmup.weightKg == nil)
+        #expect(warmup.targetWeightKg == 40)
+        try session.complete(warmup)
+        #expect(warmup.weightKg == 40)
+        #expect(warmup.reps == 5)
     }
 
     @Test func mutationsAreSavedImmediately() throws {

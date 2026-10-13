@@ -109,8 +109,8 @@ enum WorkoutActivityState {
         }
     }
 
-    /// "80 kg × 6–8", "8–12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else last time's. With
-    /// `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
+    /// "80 kg × 6–8", "8–12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else the plan's, else last
+    /// time's (`SetAim`). With `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
     static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter,
                        showRIR: Bool = false) -> String? {
         let rir = showRIR && set.setType != .warmup ? set.targetRir.map { " @ RIR \($0)" } ?? "" : ""
@@ -120,22 +120,23 @@ enum WorkoutActivityState {
         case (nil, let high?): "\(high)"
         default: (set.reps ?? previous?.reps).map(String.init)
         }
+        let aim = set.aim(previous: previous)
         switch tracking {
         case .weightReps:
-            let weight = (set.weightKg ?? previous?.weightKg).map(formatter.format(kg:))
+            let weight = aim.weightKg.map(formatter.format(kg:))
             if weight == nil && reps == nil { return nil }
             return "\(weight ?? "–") × \(reps ?? "–")" + rir
         case .bodyweightReps, .repsPerSide:
             guard let reps else { return nil }
-            if let added = set.addedKg ?? previous?.addedKg, added > 0 { return "+\(formatter.format(kg: added)) × \(reps)" + rir }
-            if let assist = set.assistKg ?? previous?.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
+            if let added = aim.addedKg, added > 0 { return "+\(formatter.format(kg: added)) × \(reps)" + rir }
+            if let assist = aim.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
             return "\(reps) \(reps == "1" ? "rep" : "reps")" + rir
         case .hold, .holdPerSide:
-            return (set.holdS ?? previous?.holdS).map { "Hold \(TimeText.short($0))" }
+            return aim.holdS.map { "Hold \(TimeText.short($0))" }
         case .duration:
-            return (set.durationS ?? previous?.durationS).map(TimeText.short)
+            return aim.durationS.map(TimeText.short)
         case .distanceDuration:
-            return (set.distanceM ?? previous?.distanceM).map(formatter.distance(meters:))
+            return aim.distanceM.map(formatter.distance(meters:))
         }
     }
 
