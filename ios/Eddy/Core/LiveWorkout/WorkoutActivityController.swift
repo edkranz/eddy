@@ -321,14 +321,8 @@ final class WorkoutActivityController {
     static func content(_ state: WorkoutActivityAttributes.ContentState) -> ActivityContent<WorkoutActivityAttributes.ContentState> {
         // While resting the content goes stale when the rest ends, and the widget shows "Go"; a hold's when its side
         // ends. Counting down or switching, the widget counts the next side down itself: stale only once that side is
-        // over.
-        let staleDate: Date? = switch state.phase {
-        case .resting: state.restEndsAt
-        case .holding: state.holdEndsAt
-        case .switchingSides, .gettingReady: state.holdNextEndsAt
-        default: nil
-        }
-        return ActivityContent(state: state, staleDate: staleDate)
+        // over. iOS applies it late, so the widget also goes by the same date (`WorkoutActivityNow.make`).
+        ActivityContent(state: state, staleDate: WorkoutActivityNow.staleDate(of: state))
     }
 
     private nonisolated static func endLegacyRestActivities() async {
