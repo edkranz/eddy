@@ -93,6 +93,10 @@ struct EddyPalette: Equatable, Sendable {
     struct Depth: Equatable, Sendable {
         /// The card and tile surface; also the tab bar's sheet.
         var card: EddyRGB
+        /// A tray: a card that holds cards (a superset holding its exercises' cards). A step deeper than the paper on
+        /// Book and Light; on Dark a step lighter than the card (a deeper tray would vanish into the near-black paper).
+        /// Either way the tray stands off the paper and the cards on it stand off the tray.
+        var tray: EddyRGB
         /// The card's 1 pt edge.
         var cardEdge: EddyRGB
         /// The 1 pt print edge under a card (its bottom, offset 1 pt).
@@ -161,6 +165,8 @@ struct EddyPalette: Equatable, Sendable {
     var recoveryHigh: Color { tokens.recovery.high.color }
     /// The card and tile sheet.
     var card: Color { tokens.depth.card.color }
+    /// A tray: a card that holds cards (a superset holding its exercises' cards).
+    var tray: Color { tokens.depth.tray.color }
     /// The card's edge; `ink2` under Increase Contrast.
     var cardEdge: Color { resolved(.cardEdge).color }
     /// The print edge under a card; `ink2` under Increase Contrast.
@@ -194,6 +200,7 @@ struct EddyPalette: Equatable, Sendable {
         case .recoveryMid: tokens.recovery.mid
         case .recoveryHigh: tokens.recovery.high
         case .card: tokens.depth.card
+        case .tray: tokens.depth.tray
         case .cardEdge: increasedContrast ? tokens.ink2 : tokens.depth.cardEdge
         case .cardPrint: increasedContrast ? tokens.ink2 : tokens.depth.cardPrint
         case .keyShadow: tokens.depth.keyShadow
@@ -224,7 +231,8 @@ struct EddyPalette: Equatable, Sendable {
         dotted: EddyRGB(hex: 0x8F806D), cell: EddyRGB(hex: 0xE4D9C5),
         check: EddyRGB(hex: 0x357A42), checkMark: EddyRGB(hex: 0xFFFDF7),
         recovery: RecoveryStops(low: EddyRGB(hex: 0xA9452F), mid: EddyRGB(hex: 0x8F650D), high: EddyRGB(hex: 0x3F7444)),
-        depth: Depth(card: EddyRGB(hex: 0xF8F3E7), cardEdge: EddyRGB(hex: 0xDCD0BA), cardPrint: EddyRGB(hex: 0xCDBFA6),
+        depth: Depth(card: EddyRGB(hex: 0xF8F3E7), tray: EddyRGB(hex: 0xDCD2BD),
+                     cardEdge: EddyRGB(hex: 0xDCD0BA), cardPrint: EddyRGB(hex: 0xCDBFA6),
                      shadow: EddyRGB(hex: 0x2A2018), shadowOpacity: 0.09, keyShadow: EddyRGB(hex: 0x8F806D),
                      keyEdge: EddyRGB(hex: 0x2A2018), field: EddyRGB(hex: 0xEFE6D4), inverseText: EddyRGB(hex: 0xF8F3E7),
                      inverseRaised: EddyRGB(hex: 0x3A2F25), inverseKeyShadow: EddyRGB(hex: 0x000000),
@@ -237,7 +245,8 @@ struct EddyPalette: Equatable, Sendable {
         dotted: EddyRGB(hex: 0x7C8083), cell: EddyRGB(hex: 0xD6D8D9),
         check: EddyRGB(hex: 0x2A7D4B), checkMark: EddyRGB(hex: 0xFFFFFF),
         recovery: RecoveryStops(low: EddyRGB(hex: 0xB03F35), mid: EddyRGB(hex: 0x946A0B), high: EddyRGB(hex: 0x2F7650)),
-        depth: Depth(card: EddyRGB(hex: 0xF6F7F7), cardEdge: EddyRGB(hex: 0xD3D6D7), cardPrint: EddyRGB(hex: 0xC3C7C9),
+        depth: Depth(card: EddyRGB(hex: 0xF6F7F7), tray: EddyRGB(hex: 0xD3D6D7),
+                     cardEdge: EddyRGB(hex: 0xD3D6D7), cardPrint: EddyRGB(hex: 0xC3C7C9),
                      shadow: EddyRGB(hex: 0x111213), shadowOpacity: 0.08, keyShadow: EddyRGB(hex: 0x7C8083),
                      keyEdge: EddyRGB(hex: 0x111213), field: EddyRGB(hex: 0xECEDEE), inverseText: EddyRGB(hex: 0xF6F7F7),
                      inverseRaised: EddyRGB(hex: 0x2A2C2E), inverseKeyShadow: EddyRGB(hex: 0x000000),
@@ -251,7 +260,8 @@ struct EddyPalette: Equatable, Sendable {
         dotted: EddyRGB(hex: 0x6B7074), cell: EddyRGB(hex: 0x26292C),
         check: EddyRGB(hex: 0x288853), checkMark: EddyRGB(hex: 0xFFFFFF),
         recovery: RecoveryStops(low: EddyRGB(hex: 0xE0715F), mid: EddyRGB(hex: 0xD6A548), high: EddyRGB(hex: 0x5DB386)),
-        depth: Depth(card: EddyRGB(hex: 0x18191B), cardEdge: EddyRGB(hex: 0x2E3134), cardPrint: EddyRGB(hex: 0x000000),
+        depth: Depth(card: EddyRGB(hex: 0x18191B), tray: EddyRGB(hex: 0x222427),
+                     cardEdge: EddyRGB(hex: 0x2E3134), cardPrint: EddyRGB(hex: 0x000000),
                      shadow: EddyRGB(hex: 0x000000), shadowOpacity: 0.45, keyShadow: EddyRGB(hex: 0x6B7074),
                      keyEdge: EddyRGB(hex: 0x9DA2A5), field: EddyRGB(hex: 0x202225), inverseText: EddyRGB(hex: 0x0C0D0E),
                      inverseRaised: EddyRGB(hex: 0xC9CCCD), inverseKeyShadow: EddyRGB(hex: 0x6B7074),
@@ -374,7 +384,7 @@ struct EddyToken: ShapeStyle {
     enum Role: Hashable, Sendable {
         case paper, ink, ink2, muted, rule, hairline, dotted, cell, inverseBg, inverseFg, check, checkMark
         case recoveryLow, recoveryMid, recoveryHigh
-        case card, cardEdge, cardPrint, keyShadow, keyEdge, field, inverseRaised
+        case card, tray, cardEdge, cardPrint, keyShadow, keyEdge, field, inverseRaised
     }
 
     let role: Role
@@ -398,5 +408,6 @@ extension ShapeStyle where Self == EddyToken {
     static var check: EddyToken { EddyToken(role: .check) }
     static var checkMark: EddyToken { EddyToken(role: .checkMark) }
     static var card: EddyToken { EddyToken(role: .card) }
+    static var tray: EddyToken { EddyToken(role: .tray) }
     static var cardEdge: EddyToken { EddyToken(role: .cardEdge) }
 }

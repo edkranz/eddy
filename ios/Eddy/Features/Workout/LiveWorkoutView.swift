@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 
 /// Full-screen live workout (Grey Ledger §9): a top bar ([⌄] to minimise, ··· with Discard, the name, [FINISH]), the
-/// telemetry strip, a card per exercise with its set table and the current set inverse (supersets carry an ink rule), and
-/// the floating rest card.
+/// telemetry strip, a card per exercise with its set table and the current set inverse (a superset's cards sit on one
+/// tray under its title), and the floating rest card.
 struct LiveWorkoutView: View {
     let session: WorkoutSession
     @Environment(AppModel.self) private var app
@@ -66,6 +66,7 @@ struct LiveWorkoutView: View {
     private var workoutBody: some View {
         let exercises = session.exercises
         let current = currentSetId(exercises)
+        let runs = SupersetGrouping.runs(exercises.map(\.superset))
         // Read once per body, not once per row.
         let rows = RowSettings(formatter: app.formatter, showRIR: app.tracksRIR, bands: app.settingsSnapshot.bands,
                                skillBadges: skillBadges.byExercise)
@@ -73,8 +74,7 @@ struct LiveWorkoutView: View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(Array(exercises.enumerated()), id: \.element.id) { exIndex, wex in
-                        exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows,
-                                        continuesSuperset: wex.superset != nil && exIndex > 0 && exercises[exIndex - 1].superset == wex.superset)
+                        exerciseSection(wex, exIndex: exIndex, currentSetId: current, rows: rows, run: runs[exIndex])
                     }
                     Section {
                         EddyAddButton("Add exercise") { addingExercise = true }
@@ -312,14 +312,23 @@ struct LiveWorkoutView: View {
     }
 
     @ViewBuilder
-    /// `continuesSuperset`: the exercise before is in the same superset, so this block sits tight under it, unlabelled.
+    /// `run`: the exercise's place in its superset. A superset is one tray (`EddyTrayPiece`) holding its exercises'
+    /// cards: the first opens it with the superset's title, each card leaves `trayGap` of tray under itself, and the
+    /// last closes it. The cards keep the card column, so they line up with the cards off the tray.
     private func exerciseSection(_ wex: WorkoutExercise, exIndex: Int, currentSetId: UUID?, rows: RowSettings,
-                                 continuesSuperset: Bool) -> some View {
+                                 run: SupersetRun?) -> some View {
         let exercise = session.exercise(for: wex)
         let tracking = exercise?.tracking ?? .weightReps
         let sets = session.sets(for: wex)
         let prev = previous[wex.exerciseId] ?? []
+        let gap = Self.cardGap(exIndex: exIndex, onTray: run != nil)
+        let gapBelow = run == nil ? 0 : EddyDepthMetrics.trayGap
         Section {
+            if let run, run.isFirst {
+                EddyTrayTopRow(gapAbove: Self.cardGap(exIndex: exIndex, onTray: false)) {
+                    SupersetTitle(label: run.label, count: run.count)
+                }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .center) {
                     Button { pageTarget = ExercisePageTarget(id: wex.exerciseId) } label: {
@@ -341,12 +350,8 @@ struct LiveWorkoutView: View {
                 SetTableHeader(tracking: tracking, formatter: rows.formatter, showRIR: rows.showRIR)
                     .padding(.top, 8)
             }
-            .padding(.top, 8 + Self.cardGap(exIndex: exIndex, continuesSuperset: continuesSuperset,
-                                                   startsSuperset: wex.superset != nil && !continuesSuperset))
-            .listRowBackground(EddyCardPiece(position: .top,
-                                             gapAbove: Self.cardGap(exIndex: exIndex, continuesSuperset: continuesSuperset,
-                                                   startsSuperset: wex.superset != nil && !continuesSuperset),
-                                             accent: wex.superset != nil))
+            .padding(.top, 8 + gap)
+            .listRowBackground(EddyCardPiece(position: .top, gapAbove: gap, tray: run == nil ? nil : .middle))
             .listRowSeparator(.hidden)
             ForEach(Array(sets.enumerated()), id: \.element.id) { setIndex, set in
                 let typeIndex = Self.typeIndex(of: set, in: sets)
@@ -375,28 +380,29 @@ struct LiveWorkoutView: View {
                 .id(set.id)   // the scroll target after a tick
                 // The running hold counts down under its set (and moves to the right side's row for the switch).
                 if app.holdTimer.state.currentSetId == set.id {
-                    HoldTimerPanel(timer: app.holdTimer, accent: wex.superset != nil)
+                    HoldTimerPanel(timer: app.holdTimer, onTray: run != nil)
                         .listRowSeparator(.hidden)
                 }
             }
             EddyAddButton("Add set") { _ = try? session.addSet(to: wex) }
             .padding(.top, 4)
-            .padding(.bottom, 8)
+            .padding(.bottom, 8 + gapBelow)
             .accessibilityIdentifier("addSet-\(exIndex)")
-            .listRowBackground(EddyCardPiece(position: .bottom, accent: wex.superset != nil))
+            .listRowBackground(EddyCardPiece(position: .bottom, tray: run.map { $0.isLast ? .bottom : .middle },
+                                             gapBelow: gapBelow))
             .listRowSeparator(.hidden, edges: .bottom)
-        } header: {
-            if let s = wex.superset, !continuesSuperset { SupersetLabel(label: s) }
         }
         .listRowSeparatorTint(palette.hairline)
         .listSectionSeparator(.hidden)
-        // The set table needs the width: 10 pt inside the card (the card column is 12 pt from the screen edges).
+        // The set table needs the width: 10 pt inside the card (the card column is 12 pt from the screen edges; a
+        // superset's tray reaches past the column, so its cards are as wide as any other).
         .listRowInsets(.horizontal, 10)
     }
 
-    /// The clear space above an exercise's card: a little under the top bar, tight under the superset partner before.
-    static func cardGap(exIndex: Int, continuesSuperset: Bool, startsSuperset: Bool = false) -> CGFloat {
-        exIndex == 0 || startsSuperset ? 4 : continuesSuperset ? 6 : EddyLayout.cardGap + 4
+    /// The clear space above an exercise's card (or a superset's tray): a little under the top bar, a card gap under
+    /// the card before. On a tray none: the title row or the card before leaves the tray's gap.
+    static func cardGap(exIndex: Int, onTray: Bool) -> CGFloat {
+        onTray ? 0 : exIndex == 0 ? 4 : EddyLayout.cardGap + 4
     }
 
     private func exerciseMenu(_ wex: WorkoutExercise, exIndex: Int, tracking: TrackingType, sets: [WorkoutSet],

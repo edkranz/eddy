@@ -9,8 +9,8 @@ import SwiftUI
 /// `ProgressView(timerInterval:)`); the body runs when the hold starts, switches, stops or ends.
 struct HoldTimerPanel: View {
     let timer: HoldTimerController
-    /// The exercise is in a superset: the card's ink rule runs past the panel too.
-    var accent = false
+    /// The exercise is in a superset: the panel's piece of the card sits on the superset's tray too.
+    var onTray = false
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
@@ -47,7 +47,7 @@ struct HoldTimerPanel: View {
         .environment(\.eddyOnInverse, true)
         .padding(.horizontal, 6)
         .padding(.vertical, 10)
-        .listRowBackground(EddyCardPiece(position: .middle, accent: accent, fill: palette.inverseBg))
+        .listRowBackground(EddyCardPiece(position: .middle, tray: onTray ? .middle : nil, fill: palette.inverseBg))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("holdTimer")
     }

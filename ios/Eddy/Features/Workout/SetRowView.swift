@@ -74,7 +74,7 @@ struct SetRowView: View {
     let session: WorkoutSession
     /// Dumbbell exercises are logged as the total of both dumbbells; the empty weight field says "kg total".
     var dumbbellTotal: Bool = false
-    /// The exercise's superset, drawn as a side bracket.
+    /// The exercise's superset: the row's card sits on the superset's tray.
     var supersetLabel: String?
     /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
     var showRIR = false
@@ -130,8 +130,9 @@ struct SetRowView: View {
         .eddyText(.data)
         .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
         .environment(\.eddyOnInverse, isCurrent)
-        // The row is a middle piece of the exercise's card; the current set is an inset inverse block.
-        .listRowBackground(EddyCardPiece(position: .middle, accent: supersetLabel != nil,
+        // The row is a middle piece of the exercise's card (on its superset's tray); the current set is an inset
+        // inverse block.
+        .listRowBackground(EddyCardPiece(position: .middle, tray: supersetLabel == nil ? nil : .middle,
                                          fill: isCurrent ? palette.inverseBg : nil))
         // Separators stop inside the card on both sides.
         .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
