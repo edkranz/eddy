@@ -40,11 +40,11 @@ import Testing
 
     @Test func restingTheTickEndsTheRestAndAddAndPauseAreSecondary() {
         let end = t0.addingTimeInterval(90)
-        let now = WorkoutActivityNow.make(state(.resting, restEndsAt: end), isStale: false)
+        let now = WorkoutActivityNow.make(state(.resting, restEndsAt: end), isStale: false, now: t0)
         #expect(now.kind == .rest)
         #expect(now.restEndsAt == end)
         #expect(now.detail == "Next: Pull-up · Set 3/4 · 8 reps @ RIR 2")
-        #expect(now.tick == .endRest)
+        #expect(now.tick == .endRest(nextSetId: "set-3", restEndsAt: end))
         #expect(now.tickLabel == "End rest")
         #expect(now.secondary == [.addRest(seconds: 15), .pauseRest])
     }
@@ -54,7 +54,7 @@ import Testing
         #expect(now.kind == .restPaused)
         #expect(now.restRemainingS == 102)
         #expect(now.compact == "1:42")
-        #expect(now.tick == .endRest)
+        #expect(now.tick == .endRest(nextSetId: "set-3", restEndsAt: nil))
         #expect(now.secondary == [.resumeRest])
     }
 
@@ -64,6 +64,21 @@ import Testing
         #expect(now.kind == .go)
         #expect(now.eyebrow == "GO · SET 3/4")
         #expect(now.tick == .completeSet(setId: "set-3"))
+    }
+
+    /// Bug (13 Oct): a superset's rest hit 0:00 on the lock screen and stayed there instead of moving on to the next
+    /// set. Go waited for iOS to mark the activity stale at the rest's end, and iOS does that well after it (about
+    /// 1.5 min on the iOS 26 simulator), while the app, asleep, cannot update it. A render past the end shows Go
+    /// without waiting for the flag, like the GTG activity's "due".
+    @Test func aRestPastItsEndShowsGoWithoutWaitingForIOSToMarkItStale() {
+        let s = state(.resting, restEndsAt: t0)
+        #expect(WorkoutActivityNow.make(s, isStale: false, now: t0.addingTimeInterval(-1)).kind == .rest)
+        let go = WorkoutActivityNow.make(s, isStale: false, now: t0)
+        #expect(go.kind == .go)
+        #expect(go.eyebrow == "GO · SET 3/4")
+        #expect(go.tick == .completeSet(setId: "set-3"))
+        // The flag and the content agree on when that is.
+        #expect(WorkoutActivityNow.staleDate(of: s) == t0)
     }
 
     @Test func everySetTickedHasNoTickAndFinishedShowsTheSummary() {
@@ -91,7 +106,7 @@ import Testing
 
     @Test func holdingTheClockCountsTheHoldDownAndTheTickStopsIt() {
         let end = t0.addingTimeInterval(30)
-        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: end), isStale: false)
+        let now = WorkoutActivityNow.make(holdState(.holding, endsAt: end), isStale: false, now: t0)
         #expect(now.kind == .hold)
         #expect(now.eyebrow == "HOLD · SET 1/2 · LEFT")
         #expect(now.title == "Pull-up")
@@ -117,7 +132,7 @@ import Testing
         var s = holdState(.switchingSides, endsAt: t0.addingTimeInterval(35))
         s.setLabel = "Set 1/2 · Right"
         s.holdNextEndsAt = t0.addingTimeInterval(65)
-        let now = WorkoutActivityNow.make(s, isStale: false)
+        let now = WorkoutActivityNow.make(s, isStale: false, now: t0)
         #expect(now.kind == .switchSides)
         #expect(now.eyebrow == "SWITCH SIDES · SET 1/2 · RIGHT")
         #expect(now.detail == "Pull-up · Hold 30s")
@@ -132,7 +147,7 @@ import Testing
         var s = holdState(.gettingReady, endsAt: t0.addingTimeInterval(5))
         s.holdStartedAt = nil
         s.holdNextEndsAt = t0.addingTimeInterval(35)
-        let now = WorkoutActivityNow.make(s, isStale: false)
+        let now = WorkoutActivityNow.make(s, isStale: false, now: t0)
         #expect(now.kind == .getReady)
         #expect(now.eyebrow == "GET READY · SET 1/2 · LEFT")
         #expect(now.detail == "Pull-up · Hold 30s")
@@ -150,6 +165,18 @@ import Testing
         #expect(now.eyebrow == "TIME · SET 1/2 · LEFT")
         #expect(now.holdEndsAt == nil)
         #expect(now.tick == .stopHold(setId: "set-hold", switching: false))
+    }
+
+    /// Like a rest: a render past the hold's end (or, switching sides, past the next side's) says TIME without
+    /// waiting for iOS to mark the activity stale.
+    @Test func aHoldPastItsEndSaysTimeWithoutWaitingForIOSToMarkItStale() {
+        #expect(WorkoutActivityNow.make(holdState(.holding, endsAt: t0), isStale: false, now: t0).kind == .holdOver)
+        var switching = holdState(.switchingSides, endsAt: t0)
+        switching.holdNextEndsAt = t0.addingTimeInterval(30)
+        #expect(WorkoutActivityNow.make(switching, isStale: false, now: t0.addingTimeInterval(1)).kind == .switchSides)
+        #expect(WorkoutActivityNow.make(switching, isStale: false, now: t0.addingTimeInterval(30)).kind == .holdOver)
+        // Counting up, a hold has no end.
+        #expect(WorkoutActivityNow.make(holdState(.holding, endsAt: nil), isStale: false, now: .distantFuture).kind == .hold)
     }
 
     // MARK: GTG day

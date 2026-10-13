@@ -208,7 +208,7 @@ extension WorkoutLockScreen {
     static let timerSize: CGFloat = 34
 }
 
-/// The one big tick: `CompleteSetIntent` for the set the activity shows, `SkipIntent` (no set) to end the rest, or
+/// The one big tick: `CompleteSetIntent` for the set the activity shows, `EndRestIntent` to end the rest, or
 /// `StopHoldIntent` to stop a hold.
 /// Finished shows the green checked box, which does nothing; with every set ticked there is none (finish in the app).
 private struct WorkoutTickButton: View {
@@ -222,8 +222,10 @@ private struct WorkoutTickButton: View {
             Button(intent: CompleteSetIntent(workoutId: workoutId, setId: setId)) { TickBlock(side: side) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(now.tickLabel)
-        case .endRest?:
-            Button(intent: SkipIntent(workoutId: workoutId, setId: nil)) { TickBlock(side: side) }
+        case .endRest(let nextSetId, let restEndsAt)?:
+            Button(intent: EndRestIntent(workoutId: workoutId, nextSetId: nextSetId, restEndsAt: restEndsAt)) {
+                TickBlock(side: side)
+            }
                 .buttonStyle(.plain)
                 .accessibilityLabel(now.tickLabel)
         case .stopHold(let setId, let switching)?:
