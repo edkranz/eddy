@@ -12,8 +12,11 @@ const LOG_FOOD_DESCRIPTION = [
   'If the user states the protein directly ("a 30 g protein shake"), pass `protein_g` instead: that is a quick add.',
   'Pass `food_id` from an earlier result to reuse the exact food. Foods are matched against Eddy\'s food database',
   '(Australian Food Composition Database when installed, the user\'s custom foods), then Open Food Facts, then USDA;',
-  'the response echoes the matched `food_name`: tell the user what was matched. Use `dry_run: true` to preview',
-  'matches when unsure. If any item cannot be resolved, nothing is saved and the error says how to fix it.',
+  'the response echoes the matched `food_name` and `food_source`: tell the user what was matched. Only confident',
+  'matches are logged (every word of the name found, not a mixed dish, plausible nutrients); otherwise the error',
+  'lists candidates with food_id and why each is doubtful, so pick one, rephrase, or use create_custom_food.',
+  'Use `dry_run: true` to preview matches when unsure. If any item cannot be resolved, nothing is saved and the',
+  'error says how to fix it.',
   '`at` defaults to now. Eddy tracks protein only, never calories.',
 ].join(' ');
 

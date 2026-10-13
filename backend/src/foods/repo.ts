@@ -1,6 +1,6 @@
 import { nowIso } from '../lib/time';
 import { barcodeVariants } from './barcode';
-import { rankFoods, tokenize } from './rank';
+import { maxMissing, rankFoods, SYNONYMS, tokenize, type RankedFood } from './rank';
 import { FoodServing, type Food, type FoodSource } from './types';
 
 interface FoodRow {
@@ -45,17 +45,26 @@ export function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
-export async function searchLocalFoods(db: D1Database, userId: string, q: string, limit = 25): Promise<Food[]> {
+/**
+ * Candidates are rows with enough query tokens (or their synonyms) somewhere in the name or brand; rankFoods then
+ * scores them properly. Allowing a missing token keeps "jasmine rice, cooked" from falling through to Open Food Facts.
+ */
+export async function searchLocalFoods(db: D1Database, userId: string, q: string, limit = 25): Promise<RankedFood[]> {
   const tokens = tokenize(q);
   if (tokens.length === 0) return [];
-  const clause = tokens.map(() => "(name LIKE ? ESCAPE '\\' OR IFNULL(brand, '') LIKE ? ESCAPE '\\')").join(' AND ');
-  const binds = tokens.flatMap((t) => {
-    const p = `%${escapeLike(t)}%`;
-    return [p, p];
+  const like = "LIKE ? ESCAPE '\\'";
+  const binds: string[] = [];
+  const hits = tokens.map((t) => {
+    const alts = [t, ...(SYNONYMS[t] ?? [])];
+    binds.push(...alts.map((a) => `%${escapeLike(a)}%`), `%${escapeLike(t)}%`);
+    return `(CASE WHEN ${alts.map(() => `name ${like}`).join(' OR ')} OR IFNULL(brand, '') ${like} THEN 1 ELSE 0 END)`;
   });
   const { results } = await db
-    .prepare(`SELECT ${COLS} FROM foods WHERE ${VISIBLE} AND ${clause} LIMIT 300`)
-    .bind(userId, ...binds)
+    .prepare(
+      `SELECT ${COLS} FROM (SELECT ${COLS}, ${hits.join(' + ')} AS hits FROM foods WHERE ${VISIBLE})
+       WHERE hits >= ? ORDER BY hits DESC LIMIT 300`,
+    )
+    .bind(...binds, userId, tokens.length - maxMissing(tokens.length))
     .all<FoodRow>();
   return rankFoods(q, results.map(rowToFood), limit);
 }

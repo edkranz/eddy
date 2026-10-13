@@ -26,7 +26,7 @@ describe('/v1/foods', () => {
     });
     const res = await api(accessToken, 'GET', '/v1/foods/search?q=snorkelwhey');
     expect(res.status).toBe(200);
-    expect(res.body.foods.map((f: any) => f.id)).toEqual(['off-9300000000109']);
+    expect(res.body.foods.map((f: any) => [f.id, f.confidence])).toEqual([['off-9300000000109', 'high']]);
     expect(spy).toHaveBeenCalled();
   });
 
