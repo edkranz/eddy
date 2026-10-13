@@ -31,6 +31,8 @@ final class WorkoutSet {
     var targetWeightKg: Double?
     var targetAddedKg: Double?
     var targetAssistKg: Double?
+    /// "Bodyweight" picked from the load menu: no added or assisted load, not even last time's.
+    var targetBodyweightOnly: Bool?
     var targetHoldS: Double?
     var targetDurationS: Double?
     var targetDistanceM: Double?
@@ -50,7 +52,7 @@ final class WorkoutSet {
         self.reps = reps; self.holdS = holdS; self.durationS = durationS; self.distanceM = distanceM
         self.rir = rir; self.rirEstimated = false; self.completedAt = completedAt; self.isMaxTest = false
         self.targetRepsMin = nil; self.targetRepsMax = nil; self.targetReps = nil; self.targetRir = nil
-        self.targetWeightKg = nil; self.targetAddedKg = nil; self.targetAssistKg = nil
+        self.targetWeightKg = nil; self.targetAddedKg = nil; self.targetAssistKg = nil; self.targetBodyweightOnly = nil
         self.targetHoldS = nil; self.targetDurationS = nil; self.targetDistanceM = nil
         self.createdAt = createdAt; self.updatedAt = updatedAt; self.deletedAt = nil; self.serverSeq = 0
         self.needsSync = needsSync

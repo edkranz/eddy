@@ -247,7 +247,7 @@ final class WorkoutSession {
     func swapExercise(_ wex: WorkoutExercise, to exerciseId: String) throws {
         Breadcrumbs.add(.workout, "Exercise swapped: \(wex.exerciseId) → \(exerciseId)")
         for s in sets(for: wex) where !s.isCompleted {
-            s.targetWeightKg = nil; s.targetAddedKg = nil; s.targetAssistKg = nil
+            s.targetWeightKg = nil; s.targetAddedKg = nil; s.targetAssistKg = nil; s.targetBodyweightOnly = nil
         }
         wex.exerciseId = exerciseId
         wex.touch(at: clock())
