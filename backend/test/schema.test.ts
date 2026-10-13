@@ -37,6 +37,8 @@ describe('0001_core migration', () => {
         'strava_connections', 'strava_uploads',
         // Account deletion and import upkeep (0018_account_jobs)
         'account_purges', 'import_followups',
+        // Bug reports (0020_bug_reports)
+        'bug_reports',
       ].sort(),
     );
   });

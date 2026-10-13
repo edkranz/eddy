@@ -10,6 +10,7 @@ export const MCP_ROUTE = '/mcp';
 export function serveMcp(request: Request, env: Env, ctx: ExecutionContext, props: EddyAuthProps): Promise<Response> {
   const toolCtx: ToolContext = {
     env, db: env.DB, userId: props.userId, now: () => Date.now(), waitUntil: (promise) => ctx.waitUntil(promise),
+    via: props.via, userAgent: request.headers.get('User-Agent') ?? undefined,
   };
   return createMcpHandler(() => createEddyMcpServer(toolCtx), { route: MCP_ROUTE })(request, env, ctx);
 }

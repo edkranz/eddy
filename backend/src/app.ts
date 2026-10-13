@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { accountRoutes } from './account/routes';
 import { agentSetupRoutes } from './agent-setup/routes';
 import { apiKeyRoutes } from './apikeys/routes';
+import { bugReportRoutes } from './bug-reports/routes';
 import { authRoutes, meRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { exerciseRoutes } from './exercises/routes';
@@ -40,6 +41,7 @@ export function buildApp(): Hono<AppEnv> {
   app.route('/v1/skills', skillRoutes);
   app.route('/v1/foods', foodsRoutes);
   app.route('/v1/strava', stravaRoutes);
+  app.route('/v1/bug-reports', bugReportRoutes);
   app.route('/oauth', oauthRoutes);
   app.route('/', webRoutes);
   return app;
