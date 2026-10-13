@@ -1,3 +1,4 @@
+import { nutrientProblem, servingProblem } from './plausibility';
 import { UpstreamError, type Fetcher, type Food, type FoodServing } from './types';
 
 /** OFF asks for an identifying `AppName/Version (contact)` User-Agent. No personal address (contracts §0 item 13). */
@@ -97,5 +98,26 @@ export async function offSearch(q: string, fetcher: Fetcher, limit = 20): Promis
   const { status, body } = await getJson(fetcher, url);
   if (status === 404) return [];
   const hits = (body as { hits?: OffProduct[] } | null)?.hits ?? [];
-  return hits.map(offProductToFood).filter((f): f is Food => f !== null);
+  return hits.flatMap((p) => {
+    const food = offProductToFood(p);
+    return food && !offProblem(p, food) ? [food] : [];
+  });
+}
+
+/**
+ * Why a search hit's label data is unusable, or null. Search drops these; a barcode scan still returns the product
+ * (the user is holding it and can check the label).
+ */
+export function offProblem(p: OffProduct, food: Food): string | null {
+  const n = p.nutriments ?? {};
+  const grams = (p.serving_quantity_unit ?? 'g').toLowerCase() === 'g' ? num(p.serving_quantity) : null;
+  return nutrientProblem({
+    protein: food.protein_per_100g,
+    carbs: num(n['carbohydrates_100g']),
+    fat: num(n['fat_100g']),
+    kcal: food.kcal_per_100g,
+    alcohol: (num(n['alcohol_100g']) ?? 0) > 0,
+  })
+    ?? servingProblem(num(n['proteins_100g']), num(n['proteins_serving']), grams)
+    ?? servingProblem(num(n['energy-kcal_100g']), num(n['energy-kcal_serving']), grams);
 }

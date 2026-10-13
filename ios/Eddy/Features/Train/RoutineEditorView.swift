@@ -37,6 +37,7 @@ struct RoutineEditorView: View {
 
     var body: some View {
         let cards = self.cards
+        let runs = SupersetGrouping.runs(draft.entries.map(\.item.superset))
         NavigationStack {
             List {
                 EddyListSection {
@@ -55,7 +56,7 @@ struct RoutineEditorView: View {
                     .accessibilityIdentifier("routineDefaultRest")
                 }
                 ForEach(Array(draft.entries.enumerated()), id: \.element.id) { index, entry in
-                    entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId])
+                    entrySection(index: index, entry: entry, exercise: cards[entry.item.exerciseId], run: runs[index])
                 }
                 EddyListSection {
                     EddyAddButton("Add exercise") { picking = true }
@@ -67,6 +68,7 @@ struct RoutineEditorView: View {
             // The set fields use the number pad, which has no return key: a scroll puts the keyboard away.
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle(routine == nil ? "New routine" : "Edit routine")
+            .diagnosticsScreen("Routine editor")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }
@@ -95,11 +97,18 @@ struct RoutineEditorView: View {
         }
     }
 
+    /// An exercise's card. A superset's cards sit on one tray under its title, as in the live workout.
     @ViewBuilder
-    private func entrySection(index: Int, entry: RoutineDraft.Entry, exercise: ExerciseCard?) -> some View {
+    private func entrySection(index: Int, entry: RoutineDraft.Entry, exercise: ExerciseCard?,
+                              run: SupersetRun?) -> some View {
         let tracking = exercise?.tracking ?? .weightReps
         let label = entry.item.superset
-        let continuesSuperset = label != nil && index > 0 && draft.entries[index - 1].item.superset == label
+        if let run, run.isFirst {
+            Section {
+                EddyTrayTopRow { SupersetTitle(label: run.label, count: run.count) }
+            }
+            .listSectionSeparator(.hidden)
+        }
         EddyListSection {
             HStack {
                 ExerciseCardHeader(name: exercise?.name ?? entry.item.exerciseId,
@@ -124,14 +133,12 @@ struct RoutineEditorView: View {
                 }
                 .accessibilityIdentifier("routineExerciseMenu-\(index)")
             }
-            .listRowBackground(SupersetRowBackground(label: label))
             ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
                 TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
                                   formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
                     .swipeActions {
                         Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }.eddySwipeTint()
                     }
-                    .listRowBackground(SupersetRowBackground(label: label))
             }
             Group {
                 EddyAddButton("Add set") { draft.addSet(to: index) }
@@ -146,11 +153,8 @@ struct RoutineEditorView: View {
                 TextField("Notes", text: Binding(get: { draft.entries[index].item.notes ?? "" },
                                                  set: { draft.entries[index].item.notes = $0.isEmpty ? nil : $0 }))
             }
-            .listRowBackground(SupersetRowBackground(label: label))
-        } header: {
-            if let label, !continuesSuperset { SupersetLabel(label: label) }
         }
-        .listSectionSpacing(label == nil ? .default : .compact)
+        .environment(\.eddyOnTray, run.map { $0.isLast ? .last : .member })
     }
 
     /// The default rest's choices, with a value set elsewhere (by Claude) kept selectable.

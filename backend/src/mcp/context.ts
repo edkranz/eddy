@@ -11,6 +11,9 @@ export interface ToolContext {
   now: () => number;
   /** Work to finish after the response (the request's ExecutionContext). Absent in tests that build a context by hand. */
   waitUntil?: (promise: Promise<unknown>) => void;
+  /** How the caller signed in, and its User-Agent header: telemetry for report_bug only. */
+  via?: EddyAuthProps['via'];
+  userAgent?: string;
 }
 
 /** Registers a group of tools, resources or prompts. One file per group under mcp/tools/. */

@@ -39,6 +39,7 @@ struct CoachNotesView: View {
         .eddyScreen()
         .accessibilityIdentifier("coachNotesScreen")
         .navigationTitle("Coach notes")
+        .diagnosticsScreen("Coach notes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             EddyBarItem("Edit", identifier: "editCoachNotes") { isEditing = true }

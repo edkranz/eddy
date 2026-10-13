@@ -81,6 +81,7 @@ struct PlanTimeSheet: View {
             }
             .eddyForm()
             .navigationTitle("Time and reminder")
+            .diagnosticsScreen("Plan time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }

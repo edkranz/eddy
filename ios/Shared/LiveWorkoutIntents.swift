@@ -9,6 +9,9 @@ protocol LiveWorkoutCommandHandling: AnyObject {
     func completeSet(workoutId: String, setId: String) async
     /// While resting: skip the rest. Otherwise skip the set (`setId`).
     func skip(workoutId: String, setId: String?) async
+    /// The rest's tick: ends the rest; when the rest the activity showed (ending `restEndsAt`) is already over, logs
+    /// `nextSetId` instead, as the Go tick would (iOS shows Go late, so the rest's tick is the one tapped).
+    func endRest(workoutId: String, nextSetId: String?, restEndsAt: Date?) async
     func adjustRest(workoutId: String, seconds: Int) async
     func toggleRestPause(workoutId: String) async
     /// Stops the hold if it is still on `setId` in the phase tapped (`switching`), logging the time so far.
@@ -66,6 +69,35 @@ struct SkipIntent: LiveActivityIntent {
 
     @MainActor private static func run(workoutId: String, setId: String?) async {
         await LiveWorkoutCommandRouter.handler?.skip(workoutId: workoutId, setId: setId)
+    }
+}
+
+/// The tick while resting. Carries the set shown as next and the shown rest's end, so a tap on a rest that has run
+/// out (still drawn at 0:00 until iOS marks the activity stale) logs that set. A rest-only `SkipIntent` from an
+/// activity drawn by an earlier build still just ends the rest.
+struct EndRestIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "End rest"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Workout") var workoutId: String
+    @Parameter(title: "Next set") var nextSetId: String?
+    @Parameter(title: "Rest ends") var restEndsAt: Date?
+
+    init() {}
+
+    init(workoutId: String, nextSetId: String?, restEndsAt: Date?) {
+        self.workoutId = workoutId
+        self.nextSetId = nextSetId
+        self.restEndsAt = restEndsAt
+    }
+
+    func perform() async throws -> some IntentResult {
+        await Self.run(workoutId: workoutId, nextSetId: nextSetId, restEndsAt: restEndsAt)
+        return .result()
+    }
+
+    @MainActor private static func run(workoutId: String, nextSetId: String?, restEndsAt: Date?) async {
+        await LiveWorkoutCommandRouter.handler?.endRest(workoutId: workoutId, nextSetId: nextSetId, restEndsAt: restEndsAt)
     }
 }
 

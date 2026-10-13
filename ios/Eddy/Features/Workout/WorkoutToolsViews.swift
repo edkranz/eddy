@@ -50,6 +50,7 @@ struct PlateCalculatorView: View {
             }
             .eddyForm()
             .navigationTitle("Plate calculator")
+            .diagnosticsScreen("Plate calculator")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -71,7 +72,9 @@ struct WarmupSheet: View {
         self.previous = previous
         self.settings = settings
         self.formatter = formatter
-        let firstWorking = session.sets(for: wex).first { $0.setType != .warmup && $0.weightKg != nil }?.weightKg
+        // The first working set's load: typed in, else the plan's.
+        let firstWorking = session.sets(for: wex).lazy.filter { $0.setType != .warmup }
+            .compactMap { $0.weightKg ?? $0.targetWeightKg }.first
         _workingKg = State(initialValue: firstWorking ?? previous.first { $0.type != .warmup }?.weightKg)
     }
 
@@ -104,6 +107,7 @@ struct WarmupSheet: View {
             }
             .eddyForm()
             .navigationTitle("Warm-up sets")
+            .diagnosticsScreen("Warm-up sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }
@@ -189,6 +193,7 @@ struct SwapExerciseView: View {
                 }
             }
             .navigationTitle("Swap exercise")
+            .diagnosticsScreen("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { EddyCancelItem { dismiss() } }
             .task {
@@ -238,6 +243,7 @@ struct WorkoutSummaryView: View {
             }
             .eddyList()
             .navigationTitle("Workout complete")
+            .diagnosticsScreen("Workout complete")
             .toolbar {
                 EddyConfirmItem("Done", identifier: "summaryDone", action: onDone)
             }

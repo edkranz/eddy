@@ -74,12 +74,14 @@ final class AuthManager {
     func clearError() { lastError = nil }
 
     func signOut() {
+        Breadcrumbs.add(.account, "Signed out")
         tokens.clear()
         state = .signedOut
     }
 
     /// Called by APIClient when a refresh fails: the session is gone.
     func sessionExpired() {
+        Breadcrumbs.add(.account, "Session expired")
         tokens.clear()
         state = .signedOut
         lastError = "Session expired. Sign in again."
@@ -96,6 +98,7 @@ final class AuthManager {
             tokens.save(t)
             lastError = nil
             state = .signedIn(userId: id)
+            Breadcrumbs.add(.account, "Signed in")
         } catch let APIError.server(status, _, _) where status == 401 && rejected != nil {
             lastError = rejected
         } catch {

@@ -18,6 +18,7 @@ struct HevyImportView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .eddyScreen()
         .navigationTitle("Import from Hevy")
+        .diagnosticsScreen("Import from Hevy")
         .task {
             if model == nil {
                 let app = app

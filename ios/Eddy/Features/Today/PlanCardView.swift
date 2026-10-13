@@ -46,6 +46,8 @@ struct PlanSummaryRow: View {
     var detail: AnyView?
     /// Shown between the name and the actions (Today: the exercises).
     var exercises: AnyView?
+    /// Today: Start under the name as well, so a long plan starts without scrolling to its end.
+    var startsAtTop = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
@@ -85,6 +87,9 @@ struct PlanSummaryRow: View {
                     }
                     .accessibilityIdentifier("planMenu")
                 }
+            }
+            if startsAtTop, plan.statusValue == .planned, let onStart {
+                EddyButton("Start", action: onStart).accessibilityIdentifier("planStartTop")
             }
             if showsRationale, let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
                 PlanRationaleView(text: rationale)
@@ -133,24 +138,33 @@ struct PlanSummaryRow: View {
     }
 }
 
-/// The plan's exercises as List sections (a plan from "This week"): one row each, a section per block.
+/// The plan's exercises as List sections (a plan from "This week"): one row each, a section per block. A superset's
+/// rows lie on a band of tray in the card, under a row with the superset's title.
 struct PlanExerciseSections: View {
     let plan: PlannedWorkout
     let exerciseNames: [String: String]
     var formatter = UnitFormatter(system: .metric)
 
     @Environment(\.modelContext) private var context
+    @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         if let doc = plan.templateDoc {   // memoised per docData
             let blocks = doc.blocks.filter { !$0.items.isEmpty }
             let cards = Exercise.cards(for: doc.allItems.map(\.exerciseId), in: context)   // one fetch, not one per row
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                let runs = SupersetGrouping.runs(block.items.map(\.superset))
                 EddyListSection(blocks.count > 1 ? block.kind.title : "Exercises") {
                     ForEach(Array(block.items.enumerated()), id: \.offset) { index, item in
+                        if let run = runs[index], run.isFirst {
+                            SupersetTitle(label: run.label, count: run.count)
+                                .accessibilityAddTraits(.isHeader)
+                                .listRowBackground(EddyCardRowFill(fill: palette.tray))
+                        }
                         PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
                                         formatter: formatter, index: index + 1,
                                         thumbnail: cards[item.exerciseId]?.thumbnail, showsChevron: false)
+                            .listRowBackground(EddyCardRowFill(fill: runs[index] == nil ? nil : palette.tray))
                     }
                 }
             }
@@ -163,7 +177,8 @@ struct PlanExerciseSections: View {
 }
 
 /// The plan's exercises inside Today's plan card: rows divided by the row separator, a `micro` title per block when
-/// there is more than one (Grey Ledger §7.7).
+/// there is more than one (Grey Ledger §7.7). A superset's exercises are one row of the card: a tray in the card under
+/// the superset's title, holding their rows.
 struct PlanExerciseList: View {
     let plan: PlannedWorkout
     let exerciseNames: [String: String]
@@ -178,15 +193,33 @@ struct PlanExerciseList: View {
                         Text(block.kind.title).eddyText(.micro).foregroundStyle(.ink2).padding(.top, 8)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    EddyRowStack(Array(block.items.enumerated()), id: \.offset) { index, item in
-                        PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
-                                        formatter: formatter, index: index + 1, showsThumbnail: false)
+                    let labels = block.items.map(\.superset)
+                    EddyRowStack(SupersetGrouping.segments(labels), id: \.lowerBound) { range in
+                        if let label = labels[range.lowerBound] {
+                            VStack(alignment: .leading, spacing: 0) {
+                                SupersetTitle(label: label, count: range.count, showsRest: false)
+                                    .accessibilityAddTraits(.isHeader)
+                                EddyRowStack(Array(range), id: \.self) { row($0, of: block) }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.top, 10)
+                            .eddyInsetTray()
+                            .accessibilityElement(children: .contain)
+                        } else {
+                            row(range.lowerBound, of: block)
+                        }
                     }
                 }
             }
         } else {
             EddyEmptyRow("This plan's exercises couldn't be read")
         }
+    }
+
+    private func row(_ index: Int, of block: TemplateBlock) -> some View {
+        let item = block.items[index]
+        return PlanExerciseRow(item: item, name: exerciseNames[item.exerciseId] ?? item.exerciseId,
+                               formatter: formatter, index: index + 1, showsThumbnail: false)
     }
 }
 
@@ -301,7 +334,8 @@ struct PlanGroupSections: View {
                 showsRationale: false,
                 detail: AnyView(PlanDetailView(plan: plan, exerciseNames: exerciseNames, profileName: profileName,
                                                formatter: formatter)),
-                exercises: AnyView(PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter))
+                exercises: AnyView(PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter)),
+                startsAtTop: true
             )
         }, trailing: {
             StatusBadge(status: plan.statusValue)
@@ -325,6 +359,7 @@ struct PlanDetailView: View {
         }
         .eddyList()
         .navigationTitle(plan.name)
+        .diagnosticsScreen("Plan")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

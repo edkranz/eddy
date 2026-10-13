@@ -14,6 +14,8 @@ struct SettingsView: View {
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
+    /// Shake to report a bug (`BugReporter`): this iPhone only, on by default.
+    @AppStorage(BugReporter.shakeKey) private var shakeToReport = true
     /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Query private var rejected: [RejectedChange]
@@ -175,6 +177,11 @@ struct SettingsView: View {
             }
             if let appleLink { AppleLinkSection(model: appleLink) }
             EddyListSection("About") {
+                Button("Report a bug…") { BugReporter.shared.present(trigger: .settings) }
+                    .buttonStyle(.eddyLink())
+                    .accessibilityIdentifier("reportBug")
+                Toggle("Shake to report a bug", isOn: $shakeToReport)
+                    .accessibilityIdentifier("shakeToReport")
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
             if let account {
@@ -188,6 +195,7 @@ struct SettingsView: View {
         .eddyForm()
         .accountDataPresentations(account, onDeleted: { dismiss() })
         .navigationTitle("Settings")
+        .diagnosticsScreen("Settings")
         .toolbar {
             EddyConfirmItem("Done") { dismiss() }
         }
@@ -318,6 +326,7 @@ struct TimeZonePicker: View {
         .eddyList()
         .searchable(text: $search)
         .navigationTitle("Time zone")
+        .diagnosticsScreen("Time zone")
     }
 }
 
@@ -358,6 +367,7 @@ struct PlatesView: View {
         }
         .eddyForm()
         .navigationTitle("Bar and plates")
+        .diagnosticsScreen("Bar and plates")
         .onDisappear {
             try? store.setPlates(plates)
             if let barKg, barKg > 0 { try? store.update { $0.barKg = barKg } }
@@ -395,6 +405,7 @@ struct BandsView: View {
         }
         .eddyForm()
         .navigationTitle("Bands")
+        .diagnosticsScreen("Bands")
         .onDisappear { try? store.setBands(bands) }
     }
 }
@@ -429,6 +440,7 @@ struct EquipmentProfilesView: View {
             }
         }
         .navigationTitle("Equipment profiles")
+        .diagnosticsScreen("Equipment profiles")
         .toolbar {
             EddyBarItem("New profile", systemImage: "plus") { creating = true }
         }

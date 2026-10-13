@@ -109,33 +109,29 @@ enum WorkoutActivityState {
         }
     }
 
-    /// "80 kg × 6–8", "8–12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else last time's. With
-    /// `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
+    /// "80 kg × 9", "12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else the plan's aim, else last
+    /// time's (`SetAim`): the reps the tick would log, not the range. With `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
     static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter,
                        showRIR: Bool = false) -> String? {
         let rir = showRIR && set.setType != .warmup ? set.targetRir.map { " @ RIR \($0)" } ?? "" : ""
-        let reps: String? = switch (set.targetRepsMin, set.targetRepsMax) {
-        case (let low?, let high?) where low != high: "\(low)–\(high)"
-        case (let low?, _): "\(low)"
-        case (nil, let high?): "\(high)"
-        default: (set.reps ?? previous?.reps).map(String.init)
-        }
+        let aim = set.aim(previous: previous)
+        let reps = aim.reps.map(String.init)
         switch tracking {
         case .weightReps:
-            let weight = (set.weightKg ?? previous?.weightKg).map(formatter.format(kg:))
+            let weight = aim.weightKg.map(formatter.format(kg:))
             if weight == nil && reps == nil { return nil }
             return "\(weight ?? "–") × \(reps ?? "–")" + rir
         case .bodyweightReps, .repsPerSide:
             guard let reps else { return nil }
-            if let added = set.addedKg ?? previous?.addedKg, added > 0 { return "+\(formatter.format(kg: added)) × \(reps)" + rir }
-            if let assist = set.assistKg ?? previous?.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
+            if let added = aim.addedKg, added > 0 { return "+\(formatter.format(kg: added)) × \(reps)" + rir }
+            if let assist = aim.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
             return "\(reps) \(reps == "1" ? "rep" : "reps")" + rir
         case .hold, .holdPerSide:
-            return (set.holdS ?? previous?.holdS).map { "Hold \(TimeText.short($0))" }
+            return aim.holdS.map { "Hold \(TimeText.short($0))" }
         case .duration:
-            return (set.durationS ?? previous?.durationS).map(TimeText.short)
+            return aim.durationS.map(TimeText.short)
         case .distanceDuration:
-            return (set.distanceM ?? previous?.distanceM).map(formatter.distance(meters:))
+            return aim.distanceM.map(formatter.distance(meters:))
         }
     }
 
@@ -321,14 +317,8 @@ final class WorkoutActivityController {
     static func content(_ state: WorkoutActivityAttributes.ContentState) -> ActivityContent<WorkoutActivityAttributes.ContentState> {
         // While resting the content goes stale when the rest ends, and the widget shows "Go"; a hold's when its side
         // ends. Counting down or switching, the widget counts the next side down itself: stale only once that side is
-        // over.
-        let staleDate: Date? = switch state.phase {
-        case .resting: state.restEndsAt
-        case .holding: state.holdEndsAt
-        case .switchingSides, .gettingReady: state.holdNextEndsAt
-        default: nil
-        }
-        return ActivityContent(state: state, staleDate: staleDate)
+        // over. iOS applies it late, so the widget also goes by the same date (`WorkoutActivityNow.make`).
+        ActivityContent(state: state, staleDate: WorkoutActivityNow.staleDate(of: state))
     }
 
     private nonisolated static func endLegacyRestActivities() async {

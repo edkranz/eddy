@@ -49,6 +49,7 @@ struct FoodDetailView: View {
         }
         .eddyForm()
         .navigationTitle("Log food")
+        .diagnosticsScreen("Log food")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             EddyConfirmItem("Log", identifier: "food-log-confirm", isEnabled: portion.grams(for: item) != nil) {

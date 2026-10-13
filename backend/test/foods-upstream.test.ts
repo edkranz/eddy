@@ -134,3 +134,36 @@ describe('USDA FoodData Central', () => {
     await expect(usdaSearch('x y', 'BAD', fakeFetch(() => json({ error: 'API_KEY_INVALID' }, 403)).fetcher)).rejects.toMatchObject({ upstream: 'usda' });
   });
 });
+
+describe('nutrient plausibility (search results)', () => {
+  const product = (nutriments: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ code: '9300000000505', product_name: 'Plausi bar', nutriments, ...extra });
+
+  it('reads per-100 g values, not per-serving ones (OFF jasmine rice: 225 kcal per 100 g, 360 per 160 g cup)', () => {
+    const jasmine = product({ proteins_100g: 3.75, proteins_serving: 6, 'energy-kcal_100g': 225, 'energy-kcal_serving': 360 },
+      { serving_size: '1 cup (160 g)', serving_quantity: 160 });
+    expect(offProductToFood(jasmine)).toMatchObject({ protein_per_100g: 3.75, kcal_per_100g: 225, servings: [{ label: '1 cup (160 g)', grams: 160 }] });
+  });
+
+  it('drops impossible or inconsistent products from search but still returns them for a barcode scan', async () => {
+    const bad = [
+      product({ proteins_100g: 30, 'energy-kcal_100g': 1200 }), // > 900 kcal per 100 g
+      product({ proteins_100g: 40, carbohydrates_100g: 60, fat_100g: 20, 'energy-kcal_100g': 580 }), // 120 g of macros in 100 g
+      product({ proteins_100g: 25, carbohydrates_100g: 5, fat_100g: 2, 'energy-kcal_100g': 400 }), // Atwater says ~138 kcal
+      product({ proteins_100g: 12, proteins_serving: 12, 'energy-kcal_100g': 300 }, { serving_quantity: 40 }), // per-serving value in the 100 g field
+    ];
+    const good = product({ proteins_100g: 3.75, carbohydrates_100g: 48.12, fat_100g: 0.62, 'energy-kcal_100g': 225, proteins_serving: 6 },
+      { code: '0085239301821', serving_quantity: 160 });
+    const foods = await offSearch('plausi', fakeFetch(() => json({ hits: [...bad.map((b, i) => ({ ...b, code: `930000000051${i}` })), good] })).fetcher);
+    expect(foods.map((f) => f.id)).toEqual(['off-0085239301821']);
+    expect(await offLookupBarcode('9300000000505', fakeFetch(() => json({ status: 1, product: bad[0] })).fetcher)).not.toBeNull();
+  });
+
+  it('applies the same checks to USDA search results', async () => {
+    const nutrient = (nutrientId: number, unitName: string, value: number) => ({ nutrientId, unitName, value });
+    const usda = (fdcId: number, kcal: number) => ({ fdcId, description: 'Rice, white, cooked',
+      foodNutrients: [nutrient(1003, 'G', 2.7), nutrient(1005, 'G', 28), nutrient(1004, 'G', 0.3), nutrient(1008, 'KCAL', kcal)] });
+    const foods = await usdaSearch('rice', 'KEY', fakeFetch(() => json({ foods: [usda(1, 130), usda(2, 900)] })).fetcher);
+    expect(foods.map((f) => f.id)).toEqual(['usda-1']);
+  });
+});

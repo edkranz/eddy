@@ -57,6 +57,7 @@ struct ExerciseDetailView: View {
         }
         .eddyList()
         .navigationTitle(exercise.name)
+        .diagnosticsScreen("Exercise")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if exercise.isCustom {

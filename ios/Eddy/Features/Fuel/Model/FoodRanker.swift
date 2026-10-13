@@ -1,6 +1,7 @@
 import Foundation
 
-/// Swift port of backend/src/foods/rank.ts – keep the two in sync.
+/// Swift port of the base scoring in backend/src/foods/rank.ts (tokens, first word, source, length) – keep the two in sync.
+/// The server also applies synonyms ("cooked" → boiled), partial matches and confidence; this offline ranker does not yet.
 enum FoodRanker {
     private static let sourceWeight: [String: Double] = ["custom": 3, "afcd": 2, "off": 1, "usda": 0]
 

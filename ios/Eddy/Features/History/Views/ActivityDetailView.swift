@@ -36,6 +36,7 @@ struct ActivityDetailView: View {
         }
         .eddyForm()
         .navigationTitle(p.title)
+        .diagnosticsScreen("Activity detail")
     }
 
     private var intensity: Binding<ActivityIntensity?> {

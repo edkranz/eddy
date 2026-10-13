@@ -240,6 +240,21 @@ extension AppModel: LiveWorkoutCommandHandling {
         await settleIntent()
     }
 
+    func endRest(workoutId: String, nextSetId: String?, restEndsAt: Date?) async {
+        if let session = await sessionForIntent(workoutId) {
+            if restTimer.isActive {
+                restTimer.skip()
+            } else if let end = restEndsAt, Date.now.timeIntervalSince(end) >= RestTimerController.alertGrace,
+                      let id = nextSetId.flatMap(UUID.init(uuidString:)) {
+                // The rest ran out while the app slept and iOS still drew it at 0:00: the tap is for the set after it,
+                // as on Go. Within a moment of the end the tap was meant for the running rest, so it only ends it.
+                complete(id, in: session)
+            }
+            refreshWorkoutActivity()
+        }
+        await settleIntent()
+    }
+
     func adjustRest(workoutId: String, seconds: Int) async {
         if await sessionForIntent(workoutId) != nil { restTimer.adjust(by: seconds) }
         await settleIntent()

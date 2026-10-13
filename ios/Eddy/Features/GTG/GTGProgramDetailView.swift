@@ -99,6 +99,7 @@ struct GTGProgramDetailView: View {
         }
         .eddyList()
         .navigationTitle(name)
+        .diagnosticsScreen("GTG program")
         .eddySheet(isPresented: $editing) {
             NavigationStack { GTGProgramEditorView(program: program) }
         }

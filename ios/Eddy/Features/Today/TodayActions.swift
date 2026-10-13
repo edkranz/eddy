@@ -59,6 +59,7 @@ struct TodayActions {
 
     func skip(_ plan: PlannedWorkout) throws {
         guard plan.statusValue == .planned else { throw TodayActionError.notStartable(plan.statusValue) }
+        Breadcrumbs.add(.action, "Plan skipped")
         plan.statusValue = .skipped
         plan.touch()
         host.syncSoon()

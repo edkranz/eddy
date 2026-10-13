@@ -302,7 +302,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 | M4 | POST `/plans/validate` | `{ date, doc, equipment_profile_id? }` | `{ warnings: Warning[] }` |
 | M4 | GET/POST `/api-keys`, DELETE `/api-keys/:id` | | |
 | M5 | GET `/skills/:id/progress` | | `SkillProgress` (zod in `backend/src/shared/skills.ts`); 404 `not_found` with `details.suggestions` for unknown skills |
-| M9 | GET `/foods/search?q=`, GET `/foods/barcode/:code` | | `{ foods: Food[] }` / `{ food: Food \| null }` |
+| M9 | GET `/foods/search?q=`, GET `/foods/barcode/:code` | | `{ foods: (Food & { confidence: 'high' \| 'low', warning? })[] }` (confident custom/AFCD first, low last) / `{ food: Food \| null }` |
 
 **Import preview state:** the parsed import is held in D1 table `import_jobs (id, user_id, payload TEXT, created_at)`, which is part of the M1 migration and not synced. It is deleted on commit, or when older than 24h.
 

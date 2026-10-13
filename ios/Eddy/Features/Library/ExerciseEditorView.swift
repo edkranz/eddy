@@ -63,6 +63,7 @@ struct ExerciseEditorView: View {
             }
             .eddyForm()
             .navigationTitle(exercise == nil ? "New exercise" : "Edit exercise")
+            .diagnosticsScreen("Exercise editor")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }

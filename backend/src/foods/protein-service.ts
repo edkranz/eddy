@@ -6,9 +6,10 @@ import { ApiError } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
 import { localDate, nowIso } from '../lib/time';
 import type { ProteinState } from '../shared/training-state';
+import type { Confidence, RankedFood } from './rank';
 import { getFoodById } from './repo';
 import { searchFoods, type FoodsDeps } from './service';
-import type { Food } from './types';
+import type { Food, FoodSource } from './types';
 
 export const LogFoodItem = z.object({
   name: z.string().trim().min(1).max(200)
@@ -40,10 +41,14 @@ export interface LoggedItem {
   name: string;
   food_id: string | null;
   food_name: string | null;
+  /** afcd = Australian Food Composition Database, off = Open Food Facts, usda, custom; null for a quick add. */
+  food_source: FoodSource | null;
   grams: number | null;
   protein_g: number;
   kcal: number | null;
   method: 'quick_add' | 'food_id' | 'search';
+  /** How well a searched name matched; only 'high' is logged. null for quick add and food_id. */
+  confidence: Confidence | null;
 }
 export interface LogFoodResult {
   dry_run: boolean;
@@ -67,19 +72,21 @@ const MAX_RANGE_DAYS = 92;
 
 async function resolveItem(deps: FoodsDeps, item: LogFoodItem): Promise<LoggedItem | string> {
   if (item.protein_g !== undefined && item.food_id === undefined) {
-    return { id: null, name: item.name, food_id: null, food_name: null, grams: item.grams ?? null,
-      protein_g: r1(item.protein_g), kcal: item.kcal ?? null, method: 'quick_add' };
+    return { id: null, name: item.name, food_id: null, food_name: null, food_source: null, grams: item.grams ?? null,
+      protein_g: r1(item.protein_g), kcal: item.kcal ?? null, method: 'quick_add', confidence: null };
   }
   let food: Food | null;
   let method: LoggedItem['method'];
+  let confidence: Confidence | null = null;
   if (item.food_id !== undefined) {
     food = await getFoodById(deps.db, deps.userId, item.food_id);
     if (!food) return `food_id '${item.food_id}' not found; log it by name + grams instead, or pass protein_g for a quick add`;
     method = 'food_id';
   } else {
     if (item.grams === undefined) return `item '${item.name}': pass grams (to look the food up) or protein_g (quick add)`;
+    let found: RankedFood[];
     try {
-      food = (await searchFoods(deps, item.name, 3))[0] ?? null;
+      found = await searchFoods(deps, item.name, 3);
     } catch (err) {
       if (err instanceof ApiError && err.status === 502) {
         return `item '${item.name}': food lookup is temporarily unavailable; pass protein_g for a quick add`;
@@ -87,15 +94,29 @@ async function resolveItem(deps: FoodsDeps, item: LogFoodItem): Promise<LoggedIt
       if (err instanceof ApiError && err.status === 400) return `item '${item.name}': name needs a word of at least 2 letters`;
       throw err;
     }
-    if (!food) return `no food matches '${item.name}'; rephrase it (e.g. "chicken breast, grilled") or pass protein_g for a quick add`;
+    const best = found[0];
+    if (!best) return `no food matches '${item.name}'; rephrase it (e.g. "chicken breast, grilled") or pass protein_g for a quick add`;
+    // Never log a doubtful match silently: list the candidates and let the caller choose.
+    if (best.confidence !== 'high') return lowConfidenceError(item.name, found);
+    food = best;
+    confidence = best.confidence;
     method = 'search';
   }
   const grams = item.grams ?? food.servings[0]?.grams;
   if (grams === undefined) return `item '${item.name}': grams required for ${food.name} (it has no default serving)`;
   const protein = item.protein_g ?? (food.protein_per_100g * grams) / 100;
   const kcal = item.kcal ?? (food.kcal_per_100g === null ? null : (food.kcal_per_100g * grams) / 100);
-  return { id: null, name: item.name, food_id: food.id, food_name: food.name, grams,
-    protein_g: r1(protein), kcal: kcal === null ? null : Math.round(kcal), method };
+  return { id: null, name: item.name, food_id: food.id, food_name: food.name, food_source: food.source, grams,
+    protein_g: r1(protein), kcal: kcal === null ? null : Math.round(kcal), method, confidence };
+}
+
+function lowConfidenceError(name: string, candidates: readonly RankedFood[]): string {
+  const list = candidates.map((f) => {
+    const kcal = f.kcal_per_100g === null ? '' : `, ${f.kcal_per_100g} kcal`;
+    return `"${f.name}" (food_id ${f.id}, ${f.source}, per 100 g ${f.protein_per_100g} g protein${kcal}${f.warning ? `; ${f.warning}` : ''})`;
+  });
+  return `item '${name}': no confident match. Candidates: ${list.join('; ')}. ` +
+    'Pass the right food_id with grams, rephrase the name, add it with create_custom_food, or pass protein_g for a quick add';
 }
 
 export async function logFood(deps: FoodsDeps, rawInput: unknown): Promise<LogFoodResult> {

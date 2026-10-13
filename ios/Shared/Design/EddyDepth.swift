@@ -57,6 +57,11 @@ enum EddyDepthMetrics {
     static let keyBorder: CGFloat = 1.5
     /// How much narrower a note under a card (`EddyNoteSurface`) is than the card, on each side.
     static let noteInset: CGFloat = 6
+    /// How far a tray (`EddyTrayPiece`, a card holding cards) reaches past the card column on each side. The cards on
+    /// it keep the column, so they line up with every other card and the tray shows as a wider sheet around them.
+    static let trayOutset: CGFloat = 6
+    /// The tray between two cards on it, and under the last.
+    static let trayGap: CGFloat = 10
 }
 
 /// How a key reacts to a press: the face drops onto its shadow (the shadow collapses). Under Reduce Motion nothing
@@ -164,35 +169,57 @@ struct EddyNoteSurface: View {
 }
 
 /// A card drawn across List rows, one piece per row (List card groups, the live workout's exercise cards): the card
-/// surface's piece, with clear space above a top piece, an optional superset rule and an optional inset block. Rows
-/// sit in the list's card column (`eddyCardColumn`), so a piece fills its row.
+/// surface's piece, with clear space above a top piece and an optional inset block. Rows sit in the list's card column
+/// (`eddyCardColumn`), so a piece fills its row. On a tray (`tray`: a superset holding its exercises) the row draws the
+/// tray's piece behind the card's, and the space above or below the card's piece is tray instead of paper.
 struct EddyCardPiece: View {
     var position: EddyCardPosition
-    /// Clear space above the card (top and single pieces): the gap to the card before.
+    /// Clear space above the card (top and single pieces): the gap to the card before. On a tray, tray.
     var gapAbove: CGFloat = 0
-    /// The superset's 3 pt ink rule down the leading edge.
-    var accent = false
+    /// The tray's piece this row draws under the card's, or nil when the card sits on the paper.
+    var tray: EddyCardPosition?
+    /// Tray under the card (bottom and single pieces on a tray): the gap to the next card on it, or the tray's margin
+    /// under its last card. The card's print and shadow fall on it.
+    var gapBelow: CGFloat = 0
     /// Paints an inset block (the current set's inverse row).
     var fill: Color?
     /// Overrides the whole piece's `card` fill (the current skill step).
     var face: Color?
+
+    var body: some View {
+        ZStack {
+            if let tray { EddyTrayPiece(position: tray) }
+            VStack(spacing: 0) {
+                if position.closesTop && gapAbove > 0 { Color.clear.frame(height: gapAbove) }
+                ZStack {
+                    EddyCardSurface(position: position, fill: face)
+                    if let fill {
+                        EddyShape.key.fill(fill).padding(.horizontal, 4).padding(.vertical, 1)
+                    }
+                }
+                if tray != nil && position.closesBottom && gapBelow > 0 { Color.clear.frame(height: gapBelow) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A tray drawn across List rows: a card that holds cards (a superset holding its exercises' cards). The card surface
+/// in the `tray` sheet, edged in the print colour (the tray is close to the card's edge), with the card's print and
+/// shadow, reaching `trayOutset` past the row on each side so the cards on it keep the card column. A row of nothing but tray (its title) draws it
+/// alone; a row of a card on the tray draws it through `EddyCardPiece(tray:)`.
+struct EddyTrayPiece: View {
+    var position: EddyCardPosition
+    /// Clear space above the tray (top and single pieces): the gap to the card before.
+    var gapAbove: CGFloat = 0
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         VStack(spacing: 0) {
             if position.closesTop && gapAbove > 0 { Color.clear.frame(height: gapAbove) }
-            ZStack {
-                EddyCardSurface(position: position, fill: face)
-                if let fill {
-                    EddyShape.key.fill(fill).padding(.horizontal, 4).padding(.vertical, 1)
-                }
-                if accent {
-                    palette.ink.frame(width: 3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .clipShape(EddyShape.cardPiece(position))
-                }
-            }
+            EddyCardSurface(position: position, fill: palette.tray, edge: palette.cardPrint)
         }
+        .padding(.horizontal, -EddyDepthMetrics.trayOutset)
         .accessibilityHidden(true)
     }
 }
@@ -263,10 +290,30 @@ struct EddyFloatingSurface: View {
     }
 }
 
+/// A tray's sheet inside a card (a superset's rows on Today's plan card): the `tray` fill with the card's edge, flat. It
+/// lies in the card, so it has no print and no shadow (only what sits on the paper casts one).
+struct EddyInsetTraySurface: View {
+    @Environment(\.eddyPalette) private var palette
+
+    var body: some View {
+        ZStack {
+            EddyShape.card.fill(palette.tray)
+            EddyShape.card.strokeBorder(palette.cardEdge, lineWidth: 1)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 extension View {
     /// Content on a card: `cardPad` inside, the card sheet behind.
     func eddyCard(padding: CGFloat = EddyLayout.cardPad, raised: Bool = true) -> some View {
         self.padding(padding)
             .background { EddyCardSurface(raised: raised) }
+    }
+
+    /// Rows that belong together inside a card (a superset on Today's plan card), on the tray sheet
+    /// (`EddyInsetTraySurface`). The caller pads them: rows bring their own padding above and below.
+    func eddyInsetTray() -> some View {
+        background { EddyInsetTraySurface() }
     }
 }

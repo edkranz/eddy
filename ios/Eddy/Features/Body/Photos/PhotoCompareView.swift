@@ -62,6 +62,7 @@ struct PhotoCompareView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .eddyScreen()
         .navigationTitle("Compare")
+        .diagnosticsScreen("Photo compare")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             // Both at once, each decoded off the main actor.

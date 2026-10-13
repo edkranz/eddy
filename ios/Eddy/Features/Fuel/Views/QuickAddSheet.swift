@@ -30,6 +30,7 @@ struct QuickAddSheet: View {
             }
             .eddyForm()
             .navigationTitle("Quick add")
+            .diagnosticsScreen("Quick add")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }

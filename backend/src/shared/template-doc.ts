@@ -4,6 +4,9 @@ export const TemplateSet = z.object({
   type: z.enum(['warmup', 'normal', 'drop', 'failure', 'negative']),
   reps_min: z.number().int().optional(),
   reps_max: z.number().int().optional(),
+  // This set's aim inside the range (double progression's per-set reps, e.g. 9/9/8): the app prefills it. The range
+  // stays the exercise's progression range (template-targets.ts), so an aim never narrows it.
+  reps_target: z.number().int().min(1).max(1000).optional(),
   weight_kg: z.number().optional(),
   added_kg: z.number().optional(),
   assist_kg: z.number().optional(),

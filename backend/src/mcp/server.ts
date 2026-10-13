@@ -1,9 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import type { ToolContext } from './context';
+import { SERVER_INFO } from './info';
 import { SERVER_INSTRUCTIONS } from './instructions';
 import { MCP_REGISTRARS } from './registry';
 
-export const SERVER_INFO = { name: 'eddy', title: 'Eddy', version: '1.0.0' };
+export { SERVER_INFO };
 
 /** Builds a fresh server for one request. The stateless handler requires a new instance per request. */
 export function createEddyMcpServer(ctx: ToolContext): McpServer {

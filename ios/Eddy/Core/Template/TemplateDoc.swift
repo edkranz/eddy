@@ -108,6 +108,8 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
     var type: SetType
     var repsMin: Int?
     var repsMax: Int?
+    /// This set's aim inside the range (double progression's per-set reps, e.g. 9/9/8), written by the coach.
+    var repsTarget: Int?
     var weightKg: Double?
     var addedKg: Double?
     var assistKg: Double?
@@ -118,15 +120,16 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
 
     init(type: SetType = .normal, repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil,
          addedKg: Double? = nil, assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil,
-         distanceM: Double? = nil, rirTarget: Int? = nil) {
-        self.type = type; self.repsMin = repsMin; self.repsMax = repsMax; self.weightKg = weightKg
+         distanceM: Double? = nil, rirTarget: Int? = nil, repsTarget: Int? = nil) {
+        self.type = type; self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget
+        self.weightKg = weightKg
         self.addedKg = addedKg; self.assistKg = assistKg; self.holdS = holdS; self.durationS = durationS
         self.distanceM = distanceM; self.rirTarget = rirTarget
     }
 
     enum CodingKeys: String, CodingKey {
         case type
-        case repsMin = "reps_min", repsMax = "reps_max", weightKg = "weight_kg", addedKg = "added_kg"
+        case repsMin = "reps_min", repsMax = "reps_max", repsTarget = "reps_target", weightKg = "weight_kg", addedKg = "added_kg"
         case assistKg = "assist_kg", holdS = "hold_s", durationS = "duration_s", distanceM = "distance_m"
         case rirTarget = "rir_target"
     }

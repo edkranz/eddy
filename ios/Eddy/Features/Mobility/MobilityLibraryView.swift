@@ -30,6 +30,7 @@ struct MobilityLibraryView: View {
         }
         .eddyList()
         .navigationTitle("Train")
+        .diagnosticsScreen("Mobility")
         .task { refresh() }
         .eddyErrorAlert("Can’t start the routine", message: $errorMessage)
     }

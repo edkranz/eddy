@@ -251,6 +251,16 @@ struct HoldPlanTests {
         #expect(HoldPlan.segments(for: timed, in: [timed], tracking: .duration, previous: nil).first?.targetSeconds == 60)
     }
 
+    @Test func aTimedSetHoldsForThePlansTargetBeforeLastTimes() {
+        let set = WorkoutSet(workoutExerciseId: UUID(), sort: 0)
+        set.targetHoldS = 40
+        #expect(HoldPlan.segments(for: set, in: [set], tracking: .hold, previous: SetSnapshot(holdS: 25)).first?.targetSeconds == 40)
+        let timed = WorkoutSet(workoutExerciseId: UUID(), sort: 0)
+        timed.targetDurationS = 90
+        #expect(HoldPlan.segments(for: timed, in: [timed], tracking: .duration, previous: SetSnapshot(durationS: 60))
+                    .first?.targetSeconds == 90)
+    }
+
     @Test func aZeroSecondsTargetFallsBackToLastTimeElseCountsUp() {
         let zero = WorkoutSet(workoutExerciseId: UUID(), sort: 0, holdS: 0)
         #expect(HoldPlan.segments(for: zero, in: [zero], tracking: .hold, previous: SetSnapshot(holdS: 25)).first?.targetSeconds == 25)

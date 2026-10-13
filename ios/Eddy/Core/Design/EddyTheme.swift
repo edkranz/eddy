@@ -112,11 +112,13 @@ struct EddyCardColumnModifier: ViewModifier {
 
 struct EddyRowsModifier: ViewModifier {
     @Environment(\.eddyPalette) private var palette
+    @Environment(\.eddyOnTray) private var onTray
 
     func body(content: Content) -> some View {
         content
-            // Each row is a middle piece of the card; `EddyListSection`'s first and last rows close it.
-            .listRowBackground(EddyCardRowFill())
+            // Each row is a middle piece of the card (on its tray, if any); `EddyListSection`'s first and last rows
+            // close it.
+            .listRowBackground(EddyCardRowFill(onTray: onTray))
             // Content `cardPad` inside the card's edges, as on `EddyCard`; the system's vertical insets.
             .listRowInsets(EdgeInsets(top: EddyListMetrics.rowInset, leading: EddyLayout.cardPad,
                                       bottom: EddyListMetrics.rowInset, trailing: EddyLayout.cardPad))
@@ -145,12 +147,14 @@ enum EddyListMetrics {
 }
 
 /// A card group row's background: a middle piece of the card (`EddyCardPiece`: the card fill, or `fill`, between the
-/// card's 1 pt side edges).
+/// card's 1 pt side edges), on its tray when the card group sits on one (`onTray`). The tray is passed in, not read
+/// here: a List row background doesn't see the environment its row was given.
 struct EddyCardRowFill: View {
     var fill: Color?
+    var onTray: EddyTrayPlace?
 
     var body: some View {
-        EddyCardPiece(position: .middle, face: fill)
+        EddyCardPiece(position: .middle, tray: onTray?.trayPiece(closingRow: false), face: fill)
     }
 }
 

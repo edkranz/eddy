@@ -24,7 +24,7 @@ export function buildMorningPlanPrompt(
 4. Read the resource eddy://docs/training-science and follow it. The key rules:
    - Train a muscle only if it will be at least 85-90% recovered at my training time and is still under its weekly target_max. Prefer muscles furthest below target_min.
    - Count sets fractionally (primary 1, secondary 0.5). A hard set ends at RIR 4 or less.
-   - Use double progression. Keep each exercise's rep range and use its next_target. Add load only when next_target says so.
+   - Use double progression. Keep each exercise's rep range and use its next_target. Add load only when next_target says so. Give every working set its own reps_target from next_target.reps (e.g. 9, 9, 8); the app prefills those, not the range.
    - If an exercise has a deload_flag, cut its sets by 30-50% or choose a variation.
    - Hard runs within 24 hours affect leg training: prefer upper body or cycling on those days. Keep a hard planned run (tempo, intervals, long or race) at least 24 hours from a heavy leg session; otherwise the plan gets a run_leg_spacing warning.
 5. Call get_workout_history for the 14 days before ${date} to see which exercises, loads and rep ranges I used. Call get_exercise_progress for the main lifts you plan to include.
@@ -42,5 +42,5 @@ export function buildMorningPlanPrompt(
 
 ${TEMPLATE_DOC_HELP}
 
-Example doc: {"v":1,"blocks":[{"kind":"warmup","items":[{"exercise_id":"<squat id>","sets":[{"type":"warmup","reps_max":8,"weight_kg":40},{"type":"warmup","reps_max":5,"weight_kg":60}]}]},{"kind":"main","items":[{"exercise_id":"<squat id>","rest_s":180,"sets":[{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"weight_kg":80,"rir_target":1}]}]}]}`;
+Example doc: {"v":1,"blocks":[{"kind":"warmup","items":[{"exercise_id":"<squat id>","sets":[{"type":"warmup","reps_max":8,"weight_kg":40},{"type":"warmup","reps_max":5,"weight_kg":60}]}]},{"kind":"main","items":[{"exercise_id":"<squat id>","rest_s":180,"sets":[{"type":"normal","reps_min":5,"reps_max":8,"reps_target":7,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"reps_target":7,"weight_kg":80,"rir_target":2},{"type":"normal","reps_min":5,"reps_max":8,"reps_target":6,"weight_kg":80,"rir_target":1}]}]}]}`;
 }

@@ -22,6 +22,13 @@ export interface Env {
   STRAVA_GATEWAY_URL?: string;
   /** The gateway's `sgw_…` client key for Eddy (secret). Unset → Strava is "unavailable" and nothing is uploaded. */
   STRAVA_GATEWAY_KEY?: string;
+  /** The repo bug reports become issues in (wrangler var), "owner/name": edkranz/eddy. */
+  GITHUB_ISSUES_REPO?: string;
+  /**
+   * Fine-grained GitHub token with Issues read and write on GITHUB_ISSUES_REPO only (secret). Unset → bug reports are
+   * stored as "queued" and the cron posts them once it is set.
+   */
+  GITHUB_ISSUES_TOKEN?: string;
   /** "1" only in .dev.vars and tests. Never set in production. */
   DEV_AUTH?: string;
 }

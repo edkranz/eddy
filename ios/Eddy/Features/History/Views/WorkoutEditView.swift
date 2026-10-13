@@ -56,6 +56,7 @@ struct WorkoutEditView: View {
             }
             .eddyForm()
             .navigationTitle("Edit workout")
+            .diagnosticsScreen("Edit workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }

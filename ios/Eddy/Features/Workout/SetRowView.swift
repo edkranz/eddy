@@ -74,7 +74,7 @@ struct SetRowView: View {
     let session: WorkoutSession
     /// Dumbbell exercises are logged as the total of both dumbbells; the empty weight field says "kg total".
     var dumbbellTotal: Bool = false
-    /// The exercise's superset, drawn as a side bracket.
+    /// The exercise's superset: the row's card sits on the superset's tray.
     var supersetLabel: String?
     /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
     var showRIR = false
@@ -93,8 +93,9 @@ struct SetRowView: View {
         return equipment.contains("dumbbell") && !equipment.contains("barbell")
     }
 
-    static func weightPlaceholder(previousKg: Double?, formatter: UnitFormatter, dumbbellTotal: Bool) -> String {
-        if let previousKg { return formatter.inputString(kg: previousKg) }
+    /// An empty load field's placeholder: the set's aim (the plan's load, else last time's, `SetAim`), else the unit.
+    static func weightPlaceholder(aimKg: Double?, formatter: UnitFormatter, dumbbellTotal: Bool) -> String {
+        if let aimKg { return formatter.inputString(kg: aimKg) }
         return dumbbellTotal ? "\(formatter.weightUnit) total" : formatter.weightUnit
     }
 
@@ -129,8 +130,9 @@ struct SetRowView: View {
         .eddyText(.data)
         .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
         .environment(\.eddyOnInverse, isCurrent)
-        // The row is a middle piece of the exercise's card; the current set is an inset inverse block.
-        .listRowBackground(EddyCardPiece(position: .middle, accent: supersetLabel != nil,
+        // The row is a middle piece of the exercise's card (on its superset's tray); the current set is an inset
+        // inverse block.
+        .listRowBackground(EddyCardPiece(position: .middle, tray: supersetLabel == nil ? nil : .middle,
                                          fill: isCurrent ? palette.inverseBg : nil))
         // Separators stop inside the card on both sides.
         .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
@@ -187,31 +189,34 @@ struct SetRowView: View {
             weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
             repsInput.setColumn(SetTable.field)
         case .bodyweightReps:
-            bodyweightLoad.setColumn(set.addedKg != nil || set.assistKg != nil
-                                     ? SetTable.loadMenu + 2 + SetTable.field : SetTable.field)
+            bodyweightLoad.setColumn(isLoadedBodyweight ? SetTable.loadMenu + 2 + SetTable.field : SetTable.field)
             repsInput.setColumn(SetTable.field)
         case .repsPerSide:
             weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
             repsInput.setColumn(SetTable.field)
         case .hold, .holdPerSide:
-            secondsInput(\.holdS, id: "hold", placeholder: "sec").setColumn(SetTable.field)
+            secondsInput(\.holdS, id: "hold", aim: aim.holdS).setColumn(SetTable.field)
         case .duration:
-            secondsInput(\.durationS, id: "duration", placeholder: "sec").setColumn(SetTable.field)
+            secondsInput(\.durationS, id: "duration", aim: aim.durationS).setColumn(SetTable.field)
         case .distanceDuration:
-            NumericField(placeholder: formatter.system == .metric ? "km" : "mi",
+            NumericField(placeholder: aim.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) }
+                            ?? (formatter.system == .metric ? "km" : "mi"),
                          initial: set.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in
                 stage { $0.distanceM = NumericField.parse(text).map { $0 * distanceUnit } }
             }
             .setColumn(SetTable.field)
             .accessibilityIdentifier("distance-\(idSuffix)")
-            secondsInput(\.durationS, id: "duration", placeholder: "sec").setColumn(SetTable.field)
+            secondsInput(\.durationS, id: "duration", aim: aim.durationS).setColumn(SetTable.field)
         }
     }
+
+    /// What the set aims for (`SetAim`): an empty field's placeholder, and what the tick logs into it.
+    private var aim: SetSnapshot { self.set.aim(previous: previous) }
 
     private var distanceUnit: Double { formatter.system == .metric ? 1000 : 1609.344 }
 
     private func weightInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String) -> some View {
-        NumericField(placeholder: Self.weightPlaceholder(previousKg: previous?[keyPath: snapshotPath(kp)], formatter: formatter,
+        NumericField(placeholder: Self.weightPlaceholder(aimKg: aim[keyPath: snapshotPath(kp)], formatter: formatter,
                                                          dumbbellTotal: dumbbellTotal && kp == \WorkoutSet.weightKg),
                      initial: formatter.inputString(kg: set[keyPath: kp])) { text in
             stage { $0[keyPath: kp] = NumericField.parse(text).map(formatter.kg(fromInput:)) }
@@ -220,54 +225,70 @@ struct SetRowView: View {
     }
 
     private var repsInput: some View {
-        let placeholder = previous?.reps.map(String.init)
-            ?? set.targetRepsMax.map { max in set.targetRepsMin.map { "\($0)-\(max)" } ?? "\(max)" }
-            ?? "reps"
+        let placeholder = SetAim.repsPlaceholder(targets: set.targets, previous: previous) ?? "reps"
         return NumericField(placeholder: placeholder, initial: set.reps.map(String.init) ?? "", keyboard: .numberPad) { text in
             stage { $0.reps = NumericField.parse(text).flatMap(Int.init(safely:)) }
         }
         .accessibilityIdentifier("reps-\(idSuffix)")
     }
 
-    private func secondsInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String, placeholder: String) -> some View {
-        NumericField(placeholder: placeholder, initial: set[keyPath: kp].map { NumberText.short($0, maxFractionDigits: 1) } ?? "", keyboard: .numberPad) { text in
+    private func secondsInput(_ kp: ReferenceWritableKeyPath<WorkoutSet, Double?>, id: String, aim: Double?) -> some View {
+        NumericField(placeholder: aim.map { NumberText.short($0, maxFractionDigits: 1) } ?? "sec",
+                     initial: set[keyPath: kp].map { NumberText.short($0, maxFractionDigits: 1) } ?? "", keyboard: .numberPad) { text in
             stage { $0[keyPath: kp] = NumericField.parse(text) }
         }
         .accessibilityIdentifier("\(id)-\(idSuffix)")
     }
 
+    /// The bodyweight load: the one typed in, else the plan's (an added or assisted target shows its field, empty).
+    private var bodyweightAim: SetSnapshot { self.set.aim(previous: nil) }
+    private var isLoadedBodyweight: Bool { bodyweightAim.addedKg != nil || bodyweightAim.assistKg != nil }
+
     /// Bodyweight, +added weight, or −assist (band picker from Settings).
     private var bodyweightLoad: some View {
         HStack(spacing: 2) {
             bodyweightMenu
-            if set.addedKg != nil {
+            if bodyweightAim.addedKg != nil {
                 weightInput(\.addedKg, id: "added")
-            } else if set.assistKg != nil {
+            } else if bodyweightAim.assistKg != nil {
                 weightInput(\.assistKg, id: "assist")
             }
         }
     }
 
+    /// A choice here overrides the plan's load: the other kind's target goes, and plain bodyweight drops both.
     private var bodyweightMenu: some View {
         Menu {
-            Button("Bodyweight") { edit { $0.addedKg = nil; $0.assistKg = nil } }
-            Button("Added weight") { edit { $0.addedKg = $0.addedKg ?? 0; $0.assistKg = nil } }
+            Button("Bodyweight") {
+                edit { $0.addedKg = nil; $0.assistKg = nil; $0.targetAddedKg = nil; $0.targetAssistKg = nil }
+            }
+            Button("Added weight") {
+                edit {
+                    if $0.addedKg == nil && $0.targetAddedKg == nil { $0.addedKg = 0 }
+                    $0.assistKg = nil; $0.targetAssistKg = nil
+                }
+            }
             Section("Assist band") {
                 ForEach(bands, id: \.self) { band in
                     Button("\(band.color.capitalized) (−\(formatter.format(kg: band.kg)))") {
-                        edit { $0.assistKg = band.kg; $0.addedKg = nil }
+                        edit { $0.assistKg = band.kg; $0.addedKg = nil; $0.targetAddedKg = nil }
                     }
                 }
-                Button("Custom assist") { edit { $0.assistKg = $0.assistKg ?? 0; $0.addedKg = nil } }
+                Button("Custom assist") {
+                    edit {
+                        if $0.assistKg == nil && $0.targetAssistKg == nil { $0.assistKg = 0 }
+                        $0.addedKg = nil; $0.targetAddedKg = nil
+                    }
+                }
             }
         } label: {
-            Text(set.addedKg != nil ? "+" : set.assistKg != nil ? "−" : "BW")
+            Text(bodyweightAim.addedKg != nil ? "+" : bodyweightAim.assistKg != nil ? "−" : "BW")
                 .eddyText(.caption, weight: .bold)
                 .foregroundStyle(isCurrent ? palette.inverseFg : palette.ink)
                 .frame(minWidth: SetTable.loadMenu, minHeight: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(set.addedKg != nil ? "Added weight" : set.assistKg != nil ? "Assisted" : "Bodyweight")
+        .accessibilityLabel(bodyweightAim.addedKg != nil ? "Added weight" : bodyweightAim.assistKg != nil ? "Assisted" : "Bodyweight")
         .accessibilityIdentifier("bwLoad-\(idSuffix)")
     }
 

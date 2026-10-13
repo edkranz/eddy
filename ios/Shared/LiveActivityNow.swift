@@ -6,13 +6,13 @@ import Foundation
 /// | State | Shows | Tick | Secondary |
 /// |---|---|---|---|
 /// | A set is next | SET 3/4 · Pull-up · 8 reps @ RIR 2 | log it as prescribed, then rest (`CompleteSetIntent`) | Skip set |
-/// | Resting | REST · countdown · Next: Pull-up · Set 3/4 · … | end the rest now (`SkipIntent`, no set) | +N s · Pause |
+/// | Resting | REST · countdown · Next: Pull-up · Set 3/4 · … | end the rest now (`EndRestIntent`); once it is over, log the next set | +N s · Pause |
 /// | Rest paused | REST PAUSED · remaining · Next: … | end the rest now | Resume |
-/// | Rest over (stale) | GO · SET 3/4 · Pull-up · … | log the set as prescribed | Skip set |
+/// | Rest over (stale, or drawn past its end) | GO · SET 3/4 · Pull-up · … | log the set as prescribed | Skip set |
 /// | Holding | HOLD · SET 1/2 · LEFT · countdown (or count-up) · Plank | stop the hold, logging the time so far | none |
 /// | Switching sides | SWITCH SIDES · SET 1/2 · RIGHT · the right side's countdown (still until the switch ends) | end the hold (the other side is dropped) | none |
 /// | Getting ready | GET READY · SET 1/2 · LEFT · the side's countdown (still until the countdown ends) | end the hold (nothing is logged) | none |
-/// | Hold over (stale) | TIME · SET 1/2 · LEFT · Plank | wake the app, which logs it | none |
+/// | Hold over (stale, or drawn past its end) | TIME · SET 1/2 · LEFT · Plank | wake the app, which logs it | none |
 /// | Every set ticked | ALL SETS DONE · Finish in Eddy | none | none |
 /// | Finished | DONE · Workout done · 52 min · 18 sets | none (a static check) | none |
 struct WorkoutActivityNow: Equatable, Sendable {
@@ -23,8 +23,9 @@ struct WorkoutActivityNow: Equatable, Sendable {
     enum Tick: Equatable, Sendable {
         /// Log the set with its targets (`CompleteSetIntent`): the rest starts as after a tick in the app.
         case completeSet(setId: String)
-        /// The rest is over early: go to the next set (`SkipIntent` without a set).
-        case endRest
+        /// The rest is over early: go to the next set (`EndRestIntent`). Once the rest (ending `restEndsAt`) is over,
+        /// the activity may still show it at 0:00 (iOS marks it stale late), so the tick then logs `nextSetId`, as Go's.
+        case endRest(nextSetId: String?, restEndsAt: Date?)
         /// Stop the hold on this set (`StopHoldIntent`): the time so far is logged. `switching`: tapped while switching
         /// sides or counting down, so it never stops the side that may have started since.
         case stopHold(setId: String, switching: Bool)
@@ -74,7 +75,25 @@ struct WorkoutActivityNow: Equatable, Sendable {
         }
     }
 
-    static func make(_ state: WorkoutActivityAttributes.ContentState, isStale: Bool) -> WorkoutActivityNow {
+    /// When the content goes out of date with no update from the app (asleep, it cannot send one): while resting, at
+    /// the rest's end (then Go); holding, at the side's end; switching sides or getting ready, at the next side's end
+    /// (the widget counts it down itself). `WorkoutActivityController` sends it as the content's `staleDate`.
+    static func staleDate(of state: WorkoutActivityAttributes.ContentState) -> Date? {
+        switch state.phase {
+        case .resting: state.restEndsAt
+        case .holding: state.holdEndsAt
+        case .switchingSides, .gettingReady: state.holdNextEndsAt
+        case .ready, .restPaused, .finished: nil
+        }
+    }
+
+    /// `isStale`: iOS has marked the content stale. It does so well after the `staleDate` (about 1.5 min on the iOS 26
+    /// simulator), so a render at `now` past that date counts as stale too, like the GTG activity's "due".
+    static func make(_ state: WorkoutActivityAttributes.ContentState, isStale reported: Bool,
+                     now: Date = .now) -> WorkoutActivityNow {
+        let isStale = reported || staleDate(of: state).map { $0 <= now } == true
+        let restTick = Tick.endRest(nextSetId: state.nextSetId,
+                                    restEndsAt: state.phase == .resting ? state.restEndsAt : nil)
         let nextLine: String? = state.nextSetId == nil
             ? nil
             : "Next: " + [state.exerciseName, state.setLabel, state.target].compactMap { $0 }.joined(separator: " · ")
@@ -108,11 +127,11 @@ struct WorkoutActivityNow: Equatable, Sendable {
         case .restPaused:
             return WorkoutActivityNow(kind: .restPaused, eyebrow: "REST PAUSED", title: "Rest", detail: nextLine,
                                       footnote: nil, restEndsAt: nil, restRemainingS: state.restRemainingS,
-                                      compact: TimeText.clock(state.restRemainingS ?? 0), tick: .endRest, secondary: [.resumeRest])
+                                      compact: TimeText.clock(state.restRemainingS ?? 0), tick: restTick, secondary: [.resumeRest])
         case .resting where !isStale && state.restEndsAt != nil:
             return WorkoutActivityNow(kind: .rest, eyebrow: "REST", title: "Rest", detail: nextLine, footnote: nil,
                                       restEndsAt: state.restEndsAt, restRemainingS: nil, compact: "",
-                                      tick: .endRest, secondary: [.addRest(seconds: state.restAdjustS), .pauseRest])
+                                      tick: restTick, secondary: [.addRest(seconds: state.restAdjustS), .pauseRest])
         case .resting, .ready:
             let go = state.phase == .resting
             guard let setId = state.nextSetId else {

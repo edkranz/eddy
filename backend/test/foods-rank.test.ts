@@ -89,3 +89,61 @@ describe('rankFoods', () => {
     expect(rankFoods('  ', foods)).toEqual([]);
   });
 });
+
+describe('rankFoods match quality', () => {
+  const g = (id: string, name: string, source: Food['source'], protein: number, kcal: number | null): Food => ({
+    id, source, name, brand: null, barcode: null, protein_per_100g: protein, kcal_per_100g: kcal, servings: [],
+  });
+
+  it('reads AFCD cooking methods as "cooked", preferring boiled, but never "uncooked" or "raw"', () => {
+    const foods = [
+      g('boiled', 'Rice, white, boiled or rice cooker, no added salt', 'afcd', 3.1, 157.5),
+      g('instant', "Rice, white, purchased as 'instant', microwaved", 'afcd', 3.4, 153.7),
+      g('dry', 'Rice, white, uncooked', 'afcd', 7, 339.9),
+      g('egg', 'Egg, chicken, whole, raw', 'afcd', 12.6, 127.4),
+    ];
+    expect(rankFoods('white rice, cooked', foods).map((x) => [x.id, x.confidence])).toEqual([['boiled', 'high'], ['instant', 'high']]);
+    expect(rankFoods('rice, raw', foods).map((x) => x.id)).toEqual(['dry']);
+    expect(rankFoods('egg, whole, cooked', foods)).toEqual([]);
+  });
+
+  it('allows one missing word in 3+ word queries, ranked below full matches and marked low', () => {
+    const foods = [
+      g('wild', 'Rice, wild, boiled, no added salt', 'afcd', 4, 101.8),
+      g('white', 'Rice, white, boiled or rice cooker, no added salt', 'afcd', 3.1, 157.5),
+      g('cabbage', 'Cabbage, white, boiled, drained', 'afcd', 1.2, 25.1),
+    ];
+    const ranked = rankFoods('basmati rice, boiled', foods);
+    expect(ranked.map((x) => x.id)).toEqual(['white', 'wild']); // cabbage matches only through synonyms
+    expect(ranked[0]).toMatchObject({ confidence: 'high' });
+    expect(ranked[1]).toMatchObject({ confidence: 'low', warning: 'name lacks "basmati"' });
+    expect(rankFoods('chicken breast', [g('t', 'Chicken, thigh, lean flesh, raw', 'afcd', 20, 120)])).toEqual([]);
+  });
+
+  it('puts confident AFCD foods above confident upstream products', () => {
+    const ranked = rankFoods('chicken sausage', [
+      g('off-s', 'Chicken sausage', 'off', 12, 230),
+      g('afcd-s', 'Sausage, chicken, flavoured, fried, no added fat', 'afcd', 18.2, 201),
+    ]);
+    expect(ranked.map((x) => x.id)).toEqual(['afcd-s', 'off-s']);
+  });
+
+  it('drops upstream products that share too few words with the query', () => {
+    expect(rankFoods('egg whole cooked', [g('off-q', 'Quenelles cèpes - façon persillade', 'off', 7.1, 193)])).toEqual([]);
+  });
+
+  it('marks meal kits and mixed dishes low for a single-food query', () => {
+    const kit = g('off-kit', 'Pre-cooked pad see ew sauce, tofu and vegetables with rice noodles and sesame seeds real meal kit', 'off', 3.33, 211);
+    const plain = g('off-plain', 'Rice noodles, cooked', 'off', 2.6, 120);
+    const ranked = rankFoods('rice noodles cooked', [kit, plain]);
+    expect(ranked.map((x) => [x.id, x.confidence])).toEqual([['off-plain', 'high'], ['off-kit', 'low']]);
+    expect(rankFoods('chicken and rice meal', [g('off-m', 'Chicken and rice meal', 'off', 9, 150)])[0]?.confidence).toBe('high');
+  });
+
+  it('flags upstream values implausible for the food asked for, but trusts AFCD and custom foods', () => {
+    const ranked = rankFoods('jasmine rice cooked', [g('off-j', 'Jasmine cooked rice', 'off', 3.75, 225), g('c-j', 'Jasmine rice, cooked', 'custom', 3.75, 225)]);
+    expect(ranked.map((x) => [x.id, x.confidence])).toEqual([['c-j', 'high'], ['off-j', 'low']]);
+    expect(ranked[1]!.warning).toMatch(/225 kcal per 100 g/);
+    expect(rankFoods('egg cooked', [g('off-e', 'Egg cooked', 'off', 4, 140)])[0]).toMatchObject({ confidence: 'low', warning: expect.stringMatching(/4 g protein .* whole egg/) });
+  });
+});

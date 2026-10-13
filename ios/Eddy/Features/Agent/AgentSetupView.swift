@@ -36,6 +36,7 @@ struct AgentSetupView: View {
         }
         .eddyList()
         .navigationTitle("Connect an agent")
+        .diagnosticsScreen("Connect an agent")
         .overlay { if model.content == nil && !model.isUnavailable { ProgressView() } }
         .onAppear { model.loadCached() }
         .task { await model.refresh() }

@@ -88,5 +88,6 @@ struct AcknowledgementsView: View {
         }
         .eddyList()
         .navigationTitle("Acknowledgements")
+        .diagnosticsScreen("Acknowledgements")
     }
 }
