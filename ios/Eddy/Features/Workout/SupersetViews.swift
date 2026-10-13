@@ -1,44 +1,29 @@
 import SwiftUI
 
-/// A List row background in a card group (Grey Ledger: no hue): a superset's members carry a 2 pt ink bracket on the
-/// leading edge (`inverseFg` on a filled row); `fill` paints the row; `topRule` draws the card's edge above an exercise.
-struct SupersetRowBackground: View {
-    let label: String?
-    var fill: Color?
-    var topRule = false
-    @Environment(\.eddyPalette) private var palette
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            EddyCardRowFill()
-            if let fill { fill }
-            if label != nil { Self.bracket(palette, onInverse: fill != nil).frame(width: 2) }
-        }
-        .overlay(alignment: .top) {
-            if topRule { palette.cardEdge.frame(height: 1) }
-        }
-    }
-
-    /// Ink on paper; `inverseFg` on the current set's inverse block, where ink would vanish.
-    static func bracket(_ palette: EddyPalette, onInverse: Bool) -> Color {
-        onInverse ? palette.inverseFg : palette.ink
-    }
-}
-
-/// "SUPERSET A": the letter with a bracket glyph, for section headers.
-struct SupersetLabel: View {
+/// A superset's title, on top of the tray that holds its exercises' cards (the live workout, the routine editor) or
+/// over its group on Today's plan card: "SUPERSET A · 2 EXERCISES · REST AFTER LAST", the letter in ink and the
+/// rest in `ink2`. Says how a superset runs, so nothing else on the screen has to.
+struct SupersetTitle: View {
     let label: String
+    /// The exercises in the run (`SupersetRun.count`).
+    let count: Int
+    /// Off inside Today's plan card, where the title shares the card's narrower width and nothing is timed yet.
+    var showsRest = true
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text("┌").eddyText(.label).accessibilityHidden(true)
-            Text("Superset \(label)").eddyText(.label)
-        }
-        .foregroundStyle(.ink)
-        .textCase(nil)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .eddyHeaderBackground()
-        .accessibilityElement(children: .combine)
+        let detail = Self.detail(count: count, showsRest: showsRest)
+        let name = Text("Superset \(label)").foregroundStyle(.ink)
+        let rest = Text(verbatim: " · " + detail).foregroundStyle(.ink2)
+        Text("\(name)\(rest)")
+            .eddyText(.label)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Superset \(label), \(detail)")
+            .accessibilityIdentifier("superset-\(label)")
+    }
+
+    /// "2 exercises · rest after last"; a run of one (its partners were moved apart) just "1 exercise".
+    static func detail(count: Int, showsRest: Bool = true) -> String {
+        count == 1 ? "1 exercise" : "\(count) exercises" + (showsRest ? " · rest after last" : "")
     }
 }
 

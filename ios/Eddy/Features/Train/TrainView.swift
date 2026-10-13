@@ -164,6 +164,7 @@ struct RoutineDetailView: View {
     let routineId: UUID
     @Environment(AppModel.self) private var app
     @Environment(\.modelContext) private var context
+    @Environment(\.eddyPalette) private var palette
     @State private var editing = false
 
     var body: some View {
@@ -180,12 +181,20 @@ struct RoutineDetailView: View {
                 }
                 let cards = Exercise.cards(for: routine.doc.allItems.map(\.exerciseId), in: context)   // one fetch
                 ForEach(routine.doc.blocks, id: \.kind) { block in
+                    // A superset's rows lie on a band of tray under its title, as on a plan's page.
+                    let runs = SupersetGrouping.runs(block.items.map(\.superset))
                     EddyListSection(block.kind.title) {
-                        ForEach(block.items) { item in
+                        ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
+                            if let run = runs[index], run.isFirst {
+                                SupersetTitle(label: run.label, count: run.count)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .listRowBackground(EddyCardRowFill(fill: palette.tray))
+                            }
                             PlanExerciseRow(item: item, name: cards[item.exerciseId]?.name ?? item.exerciseId,
                                             formatter: app.formatter,
-                                            lines: [Self.describe(item, showRIR: app.tracksRIR)] + (item.superset.map { ["Superset \($0)"] } ?? []),
+                                            lines: [Self.describe(item, showRIR: app.tracksRIR)],
                                             thumbnail: cards[item.exerciseId]?.thumbnail, showsChevron: false)
+                                .listRowBackground(EddyCardRowFill(fill: runs[index] == nil ? nil : palette.tray))
                         }
                     }
                 }

@@ -6,6 +6,15 @@ struct SupersetMember<ID: Hashable>: Equatable {
     var label: String?
 }
 
+/// An exercise's place in a run of neighbours sharing a superset label (`SupersetGrouping.runs`).
+struct SupersetRun: Equatable {
+    var label: String
+    /// Exercises in the run.
+    var count: Int
+    var isFirst: Bool
+    var isLast: Bool
+}
+
 /// "Add to superset…": the user picks which exercises share a superset with one exercise. Members are kept next to
 /// each other (the rest timer runs after the group's last exercise), and a superset never has a single member.
 enum SupersetGrouping {
@@ -36,6 +45,36 @@ enum SupersetGrouping {
     static func members<ID: Hashable>(of id: ID, in list: [SupersetMember<ID>]) -> Set<ID> {
         guard let label = list.first(where: { $0.id == id })?.label else { return [] }
         return Set(list.filter { $0.label == label && $0.id != id }.map(\.id))
+    }
+
+    /// The list cut into what is drawn as one piece: each run of neighbours sharing a superset label, and every other
+    /// exercise on its own, as index ranges in order. A superset whose members were moved apart (Reorder) is two runs.
+    static func segments(_ labels: [String?]) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var start = 0
+        while start < labels.count {
+            var end = start + 1
+            if let label = labels[start] {
+                while end < labels.count, labels[end] == label { end += 1 }
+            }
+            out.append(start..<end)
+            start = end
+        }
+        return out
+    }
+
+    /// Each exercise's place in its superset's run (`segments`), or nil outside a superset: what a screen needs to
+    /// draw the run as one tray holding its exercises.
+    static func runs(_ labels: [String?]) -> [SupersetRun?] {
+        var out = [SupersetRun?](repeating: nil, count: labels.count)
+        for range in segments(labels) {
+            guard let label = labels[range.lowerBound] else { continue }
+            for i in range {
+                out[i] = SupersetRun(label: label, count: range.count, isFirst: i == range.lowerBound,
+                                     isLast: i == range.upperBound - 1)
+            }
+        }
+        return out
     }
 
     static func nextLabel(used: Set<String>) -> String {

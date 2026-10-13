@@ -660,29 +660,66 @@ struct EddyListSection<Content: View, Header: View, Footer: View>: View {
 }
 
 extension EnvironmentValues {
-    /// True in a card group's title row: a header drawn there needs no paper behind it (`eddyHeaderBackground`).
-    @Entry var eddyInCardTitle: Bool = false
+    /// A List card group's place on a tray (`EddyTrayPiece`, e.g. a superset holding its exercises' cards): its rows
+    /// draw the tray behind the card, and the last card's closing row closes the tray. Nil on the paper.
+    @Entry var eddyOnTray: EddyTrayPlace? = nil
 }
 
-/// A card group's first row: the gap to the card above, then the card's top (`EddyCardPiece.top`) with the title
-/// `cardPad` inside it, like `EddyCard`'s title row. Untitled, just the closed top edge.
-struct EddyCardTopRow<Title: View>: View {
-    var titled: Bool
+/// Which card on a tray a List card group is (`eddyOnTray`).
+enum EddyTrayPlace: Sendable {
+    /// A card with another after it on the tray.
+    case member
+    /// The tray's last card: the tray closes under it.
+    case last
+
+    /// The tray's piece behind a card row: open below until the last card's closing row.
+    func trayPiece(closingRow: Bool) -> EddyCardPosition {
+        closingRow && self == .last ? .bottom : .middle
+    }
+}
+
+/// A tray's first row (a superset: "SUPERSET A · 2 EXERCISES"): the gap to the card above, then the tray's top
+/// (`EddyTrayPiece.top`) with the title in line with the cards' content and a little tray under it before the first
+/// card. The cards that follow sit on the tray (`eddyOnTray`, or `EddyCardPiece(tray:)`).
+struct EddyTrayTopRow<Title: View>: View {
+    var gapAbove: CGFloat = EddyLayout.cardGap
     @ViewBuilder var title: Title
 
     var body: some View {
+        title
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, gapAbove + EddyLayout.rowPad)
+            .padding(.bottom, EddyLayout.rowPad)
+            .listRowInsets(EdgeInsets(top: 0, leading: EddyLayout.cardPad, bottom: 0, trailing: EddyLayout.cardPad))
+            .listRowBackground(EddyTrayPiece(position: .top, gapAbove: gapAbove))
+            .listRowSeparator(.hidden)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A card group's first row: the gap to the card above, then the card's top (`EddyCardPiece.top`) with the title
+/// `cardPad` inside it, like `EddyCard`'s title row. Untitled, just the closed top edge. On a tray the gap is tray (the
+/// card before leaves it under itself).
+struct EddyCardTopRow<Title: View>: View {
+    var titled: Bool
+    @ViewBuilder var title: Title
+    @Environment(\.eddyOnTray) private var onTray
+
+    var body: some View {
+        let gap = onTray == nil ? EddyLayout.cardGap : 0
         VStack(alignment: .leading, spacing: 0) {
             if titled {
                 // On the title, so an optional title that is absent (`if let …`) leaves no space.
                 title
                     .padding(.top, EddyLayout.cardPad - EddyRadius.card)
-                    .environment(\.eddyInCardTitle, true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, EddyLayout.cardGap + EddyRadius.card)
+        .padding(.top, gap + EddyRadius.card)
         .listRowInsets(EdgeInsets(top: 0, leading: EddyLayout.cardPad, bottom: 0, trailing: EddyLayout.cardPad))
-        .listRowBackground(EddyCardPiece(position: .top, gapAbove: EddyLayout.cardGap))
+        .listRowBackground(EddyCardPiece(position: .top, gapAbove: gap,
+                                         tray: onTray?.trayPiece(closingRow: false)))
         .listRowSeparator(.hidden)
         .accessibilityElement(children: .contain)
         .accessibilityHidden(!titled)
@@ -690,25 +727,42 @@ struct EddyCardTopRow<Title: View>: View {
 }
 
 /// A card group's last row: the card's closing edge, its print and its shadow (`EddyCardPiece.bottom`), and the
-/// section's footer, if any, as a note under the card (`EddyNoteSurface`) with its text in line with the card's.
+/// section's footer, if any, as a note under the card (`EddyNoteSurface`) with its text in line with the card's. On a
+/// tray, the tray under the card (`trayGap`): the gap to the next card on it, or the tray's own bottom.
 struct EddyCardBottomRow<Note: View>: View {
     @ViewBuilder var note: Note
+    @Environment(\.eddyOnTray) private var onTray
 
     var body: some View {
+        let trayGap = onTray == nil ? 0 : EddyDepthMetrics.trayGap
         if Note.self == EmptyView.self {
             Color.clear
-                .frame(height: EddyRadius.card)
+                .frame(height: EddyRadius.card + trayGap)
                 .listRowInsets(EdgeInsets())
-                .listRowBackground(EddyCardPiece(position: .bottom))
+                .listRowBackground(EddyCardPiece(position: .bottom, tray: onTray?.trayPiece(closingRow: true),
+                                                 gapBelow: trayGap))
                 .listRowSeparator(.hidden)
                 .accessibilityHidden(true)
+        } else if let onTray {
+            // A note under a card on a tray sits on the tray, the tray's gap under it.
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: EddyRadius.card).accessibilityHidden(true)
+                noteText
+            }
+            .padding(.bottom, trayGap)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(
+                ZStack(alignment: .top) {
+                    EddyTrayPiece(position: onTray.trayPiece(closingRow: true))
+                    EddyNoteSurface().padding(.bottom, trayGap)
+                    EddyCardPiece(position: .bottom).frame(height: EddyRadius.card)
+                }
+            )
+            .listRowSeparator(.hidden)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: EddyRadius.card).accessibilityHidden(true)
-                note
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, EddyLayout.cardPad)
-                    .padding(.vertical, 8)
+                noteText
             }
             .listRowInsets(EdgeInsets())
             .listRowBackground(
@@ -720,6 +774,13 @@ struct EddyCardBottomRow<Note: View>: View {
             )
             .listRowSeparator(.hidden)
         }
+    }
+
+    private var noteText: some View {
+        note
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, EddyLayout.cardPad)
+            .padding(.vertical, 8)
     }
 }
 
@@ -795,30 +856,6 @@ struct EddyListHeader<Trailing: View>: View {
 extension EddyListHeader where Trailing == EmptyView {
     init(_ title: String) {
         self.init(title) { EmptyView() }
-    }
-}
-
-/// Paper behind a pinned List section header (the live workout's superset labels). `.eddyList()` lists are plain, so
-/// their section headers pin to the top while rows scroll under them; without a fill the rows would show through. The
-/// fill runs past the header's insets to the List's edges (the card column; `eddyCardColumn` puts paper either side).
-/// Nothing inside a card's title row (`EddyListSection`), which is a row and doesn't pin.
-struct EddyHeaderBackground: ViewModifier {
-    @Environment(\.eddyPalette) private var palette
-    @Environment(\.eddyInCardTitle) private var inCardTitle
-
-    func body(content: Content) -> some View {
-        content.background {
-            if !inCardTitle {
-                Rectangle().fill(palette.paper).padding(.horizontal, -EddyLayout.gutter * 2)
-            }
-        }
-    }
-}
-
-extension View {
-    /// Paper behind a section header that may pin over scrolling rows.
-    func eddyHeaderBackground() -> some View {
-        modifier(EddyHeaderBackground())
     }
 }
 
