@@ -1,9 +1,13 @@
 import { barcodeKey } from './barcode';
+import { nutrientProblem } from './plausibility';
 import { UpstreamError, type Fetcher, type Food, type FoodServing } from './types';
 
 export const USDA_SEARCH_URL = 'https://api.nal.usda.gov/fdc/v1/foods/search';
 export const USDA_PROTEIN = 1003;
 export const USDA_ENERGY_KCAL = 1008;
+const USDA_CARBS = 1005;
+const USDA_FAT = 1004;
+const USDA_ALCOHOL = 1018;
 const USDA_ENERGY_ATWATER = [2047, 2048];
 const TIMEOUT_MS = 5000;
 
@@ -35,16 +39,17 @@ function tidyCaps(s: string): string {
   return t.toLowerCase().replace(/(^|[\s,&(\-/])([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
 }
 
+function nutrientValue(f: UsdaFood, id: number, unit: string): number | null {
+  const n = (f.foodNutrients ?? []).find((x) => x.nutrientId === id && x.unitName?.toUpperCase() === unit);
+  return typeof n?.value === 'number' && Number.isFinite(n.value) ? n.value : null;
+}
+
 export function usdaFoodToFood(f: UsdaFood): Food | null {
-  const nutrients = f.foodNutrients ?? [];
-  const value = (id: number, unit: string): number | null => {
-    const n = nutrients.find((x) => x.nutrientId === id && x.unitName?.toUpperCase() === unit);
-    return typeof n?.value === 'number' && Number.isFinite(n.value) ? n.value : null;
-  };
-  const protein = value(USDA_PROTEIN, 'G');
+  const protein = nutrientValue(f, USDA_PROTEIN, 'G');
   const name = tidyCaps(f.description ?? '');
   if (!f.fdcId || !name || protein === null || protein < 0 || protein > 100) return null;
-  const kcal = value(USDA_ENERGY_KCAL, 'KCAL') ?? USDA_ENERGY_ATWATER.map((id) => value(id, 'KCAL')).find((v) => v !== null) ?? null;
+  const kcal = nutrientValue(f, USDA_ENERGY_KCAL, 'KCAL')
+    ?? USDA_ENERGY_ATWATER.map((id) => nutrientValue(f, id, 'KCAL')).find((v) => v !== null) ?? null;
   const unit = f.servingSizeUnit?.toLowerCase();
   const servings: FoodServing[] = [];
   if (f.servingSize && f.servingSize > 0 && f.servingSize <= 2000 && (unit === 'g' || unit === 'grm' || unit === 'ml' || unit === 'mlt')) {
@@ -106,5 +111,15 @@ export async function usdaSearch(q: string, apiKey: string, fetcher: Fetcher, li
   const query = usdaTextQuery(q);
   if (!query) return [];
   const foods = await searchRaw({ query, dataType: 'Foundation,SR Legacy', pageSize: String(limit) }, apiKey, fetcher);
-  return foods.map(usdaFoodToFood).filter((f): f is Food => f !== null);
+  return foods.flatMap((f) => {
+    const food = usdaFoodToFood(f);
+    const problem = food && nutrientProblem({
+      protein: food.protein_per_100g,
+      carbs: nutrientValue(f, USDA_CARBS, 'G'),
+      fat: nutrientValue(f, USDA_FAT, 'G'),
+      kcal: food.kcal_per_100g,
+      alcohol: (nutrientValue(f, USDA_ALCOHOL, 'G') ?? 0) > 0,
+    });
+    return food && !problem ? [food] : [];
+  });
 }
