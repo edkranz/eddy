@@ -30,10 +30,10 @@ struct LiveWorkoutViewTests {
     /// Dumbbell weights are the total of both dumbbells, so their empty weight field says so.
     @Test func dumbbellWeightPlaceholderSaysTotal() {
         let metric = UnitFormatter(system: .metric)
-        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: metric, dumbbellTotal: true) == "kg total")
-        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: metric, dumbbellTotal: false) == "kg")
-        #expect(SetRowView.weightPlaceholder(previousKg: nil, formatter: UnitFormatter(system: .imperial), dumbbellTotal: true) == "lb total")
-        #expect(SetRowView.weightPlaceholder(previousKg: 32, formatter: metric, dumbbellTotal: true) == "32")
+        #expect(SetRowView.weightPlaceholder(aimKg: nil, formatter: metric, dumbbellTotal: true) == "kg total")
+        #expect(SetRowView.weightPlaceholder(aimKg: nil, formatter: metric, dumbbellTotal: false) == "kg")
+        #expect(SetRowView.weightPlaceholder(aimKg: nil, formatter: UnitFormatter(system: .imperial), dumbbellTotal: true) == "lb total")
+        #expect(SetRowView.weightPlaceholder(aimKg: 32, formatter: metric, dumbbellTotal: true) == "32")
     }
 
     @Test func dumbbellTotalAppliesToDumbbellExercisesOnly() {

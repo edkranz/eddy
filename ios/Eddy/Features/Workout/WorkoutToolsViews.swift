@@ -71,7 +71,9 @@ struct WarmupSheet: View {
         self.previous = previous
         self.settings = settings
         self.formatter = formatter
-        let firstWorking = session.sets(for: wex).first { $0.setType != .warmup && $0.weightKg != nil }?.weightKg
+        // The first working set's load: typed in, else the plan's.
+        let firstWorking = session.sets(for: wex).lazy.filter { $0.setType != .warmup }
+            .compactMap { $0.weightKg ?? $0.targetWeightKg }.first
         _workingKg = State(initialValue: firstWorking ?? previous.first { $0.type != .warmup }?.weightKg)
     }
 

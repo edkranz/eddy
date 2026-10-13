@@ -216,20 +216,26 @@ enum HoldPlan {
         tracking == .duration ? set.durationS : set.holdS
     }
 
+    private static func seconds(of targets: SetTargets, tracking: TrackingType) -> Double? {
+        tracking == .duration ? targets.durationS : targets.holdS
+    }
+
     /// The set's side, then (a left row followed by its unticked right row) the right side. The target is the set's
-    /// own seconds, else last time's; the right side's falls back to the left side's.
+    /// own seconds, else the plan's, else last time's (`SetAim`); the right side's falls back to the left side's.
     static func segments(for set: WorkoutSet, in sets: [WorkoutSet], tracking: TrackingType,
                          previous: SetSnapshot?) -> [HoldSegment] {
         // 0 s is no target: fall back to last time's, else count up.
         let positive: (Double?) -> Double? = { $0.flatMap { $0 > 0 ? $0 : nil } }
         let target = positive(seconds(of: set, tracking: tracking))
+            ?? positive(seconds(of: set.targets, tracking: tracking))
             ?? positive(tracking == .duration ? previous?.durationS : previous?.holdS)
         var segments = [HoldSegment(setId: set.id, side: set.setSide, targetSeconds: target)]
         if set.setSide == .left, let i = sets.firstIndex(where: { $0.id == set.id }), i + 1 < sets.count {
             let next = sets[i + 1]
             if next.setSide == .right, !next.isCompleted {
                 segments.append(HoldSegment(setId: next.id, side: .right,
-                                            targetSeconds: positive(seconds(of: next, tracking: tracking)) ?? target))
+                                            targetSeconds: positive(seconds(of: next, tracking: tracking))
+                                                ?? positive(seconds(of: next.targets, tracking: tracking)) ?? target))
             }
         }
         return segments

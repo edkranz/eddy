@@ -118,7 +118,8 @@ final class WorkoutSession {
         return WorkoutSession(workout: w, context: context, clock: clock)
     }
 
-    /// Materialises a routine's TemplateDoc into workout exercises and sets.
+    /// Materialises a routine's TemplateDoc into workout exercises and sets. Each set keeps its template set's values as
+    /// targets (`SetTargets`): placeholders until typed, logged by a tick on an empty field.
     /// Per-side exercises get a left and a right row for each template set. `defaultRestS` is Settings' default rest:
     /// rest resolves at each set (`restSeconds(after:defaultRestS:)`), so it is not copied into the exercises.
     static func start(routine: Routine, defaultRestS: Int, profileId: UUID? = nil, in context: ModelContext,
@@ -143,12 +144,8 @@ final class WorkoutSession {
             for t in item.sets {
                 for side in sides(for: tracking) {
                     let s = WorkoutSet(workoutExerciseId: wex.id, sort: sort, type: t.type, side: side,
-                                       weightKg: t.weightKg, addedKg: t.addedKg, assistKg: t.assistKg,
-                                       holdS: t.holdS, durationS: t.durationS, distanceM: t.distanceM,
                                        createdAt: session.clock(), updatedAt: session.clock())
-                    s.targetRepsMin = t.repsMin
-                    s.targetRepsMax = t.repsMax
-                    s.targetRir = t.rirTarget
+                    s.targets = SetTargets(t)
                     context.insert(s)
                     sort += 1
                 }
@@ -242,8 +239,12 @@ final class WorkoutSession {
         try commit()
     }
 
-    /// Replaces the exercise but keeps the logged sets.
+    /// Replaces the exercise but keeps the logged sets. Sets still to do drop their load targets (the plan's load was
+    /// for the old exercise), so they aim for the new exercise's last load instead; reps, times and RIR stay.
     func swapExercise(_ wex: WorkoutExercise, to exerciseId: String) throws {
+        for s in sets(for: wex) where !s.isCompleted {
+            s.targetWeightKg = nil; s.targetAddedKg = nil; s.targetAssistKg = nil
+        }
         wex.exerciseId = exerciseId
         wex.touch(at: clock())
         try commit()
@@ -298,7 +299,7 @@ final class WorkoutSession {
 
     // MARK: - Sets
 
-    /// Adds a set, copying load from the last set so the user only edits what changed.
+    /// Adds a set, copying load from the last set (and its targets) so the user only edits what changed.
     @discardableResult
     func addSet(to wex: WorkoutExercise, type: SetType = .normal) throws -> WorkoutSet {
         let existing = sets(for: wex)
@@ -307,6 +308,8 @@ final class WorkoutSession {
                            side: last?.setSide.map { $0 == .left ? .right : .left },
                            weightKg: last?.weightKg, addedKg: last?.addedKg, assistKg: last?.assistKg,
                            createdAt: clock(), updatedAt: clock())
+        // The targets of the last set of the same type: an extra working set aims like the others, not like a warm-up.
+        if let like = existing.last(where: { $0.setType == type }) { s.targets = like.targets }
         context.insert(s)
         try commit()
         return s
@@ -354,28 +357,21 @@ final class WorkoutSession {
         onChange?()
     }
 
-    /// Marks a set done. Empty inputs take the previous performance (tap-the-check-to-repeat).
+    /// Marks a set done. Empty inputs take the set's aim (`SetAim`): the plan's target (the top of a rep range), else
+    /// the previous performance (`fallback`, tap-the-check-to-repeat).
     func complete(_ set: WorkoutSet, fallback: SetSnapshot? = nil) throws {
-        if let f = fallback {
-            if set.weightKg == nil { set.weightKg = f.weightKg }
-            if set.addedKg == nil { set.addedKg = f.addedKg }
-            if set.assistKg == nil { set.assistKg = f.assistKg }
-            if set.reps == nil { set.reps = f.reps }
-            if set.holdS == nil { set.holdS = f.holdS }
-            if set.durationS == nil { set.durationS = f.durationS }
-            if set.distanceM == nil { set.distanceM = f.distanceM }
-        }
-        if set.reps == nil, let target = set.targetRepsMax ?? set.targetRepsMin { set.reps = target }
+        let aim = set.aim(previous: fallback)
+        set.weightKg = aim.weightKg; set.addedKg = aim.addedKg; set.assistKg = aim.assistKg; set.reps = aim.reps
+        set.holdS = aim.holdS; set.durationS = aim.durationS; set.distanceM = aim.distanceM
         set.completedAt = clock()
         set.touch(at: clock())
         try commit()
         onSetCompletionChanged?(set)
     }
 
-    /// The Live Activity's tick (notifications spec §8.1): the set as prescribed. The plan's reps (the top of a range,
-    /// as `complete` uses) win over last time's; a load the plan left empty takes last time's.
+    /// The Live Activity's tick (notifications spec §8.1): the set as prescribed, as the row's tick logs it. The plan's
+    /// reps (the top of a range) and load win over last time's; a value the plan left empty takes last time's.
     func completeAsPrescribed(_ set: WorkoutSet, fallback: SetSnapshot? = nil) throws {
-        if set.reps == nil, let target = set.targetRepsMax ?? set.targetRepsMin { set.reps = target }
         try complete(set, fallback: fallback)
     }
 
@@ -386,12 +382,13 @@ final class WorkoutSession {
         onSetCompletionChanged?(set)
     }
 
-    /// Inserts generated warm-up sets before the existing sets of an exercise.
+    /// Inserts generated warm-up sets before the existing sets of an exercise, their load and reps as targets.
     func insertWarmups(_ warmups: [WarmupSet], into wex: WorkoutExercise) throws {
         let existing = sets(for: wex)
         for (i, w) in warmups.enumerated() {
-            context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: i, type: .warmup, weightKg: w.weightKg,
-                                      reps: w.reps, createdAt: clock(), updatedAt: clock()))
+            let s = WorkoutSet(workoutExerciseId: wex.id, sort: i, type: .warmup, createdAt: clock(), updatedAt: clock())
+            s.targets = SetTargets(repsMin: w.reps, repsMax: w.reps, weightKg: w.weightKg)
+            context.insert(s)
         }
         for (j, s) in existing.enumerated() {
             s.sort = warmups.count + j
