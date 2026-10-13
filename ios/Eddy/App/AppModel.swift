@@ -309,6 +309,7 @@ final class AppModel {
         ensureSettingsRow()
         isSyncing = true
         defer { isSyncing = false }
+        Breadcrumbs.add(.sync, "Sync started (\(scope == .full ? "full" : "background"))")
         do {
             let report: SyncReport
             if scope.includesForegroundWork {
@@ -326,6 +327,7 @@ final class AppModel {
                 report = try await syncEngine.sync(afterLocalChange: afterLocalChange)
             }
             lastSyncError = nil
+            Breadcrumbs.add(.sync, "Sync done: pushed \(report.pushed), pulled \(report.pulled), rejected \(report.rejected.count)")
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
             // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
@@ -338,6 +340,7 @@ final class AppModel {
         } catch {
             // Cancelled (the background time ran out): not a failure to report; the next refresh picks it up.
             if !Task.isCancelled { lastSyncError = SyncStatusText.message(for: error) }
+            Breadcrumbs.add(.sync, "Sync failed: \(Task.isCancelled ? "cancelled" : lastSyncError ?? "")")
         }
     }
 
@@ -383,12 +386,14 @@ final class AppModel {
     /// ⌄ in the live workout's top bar: the cover goes, the workout, its rest and its Live Activity keep running.
     /// Typing that waits for its save is saved now (the screen that would save it on leaving the app is gone).
     func minimiseWorkout() {
+        Breadcrumbs.add(.workout, "Workout minimised")
         activeSession?.flushPendingEdits()
         minimisedWorkoutId = activeSession?.workout.id
     }
 
     /// The resume bar, a second Start, or the rest-over notification: the live workout full screen again.
     func presentWorkout() {
+        if minimisedWorkoutId != nil { Breadcrumbs.add(.workout, "Workout shown") }
         minimisedWorkoutId = nil
     }
 
@@ -420,6 +425,7 @@ final class AppModel {
     /// returned summary until `closeFinishedWorkout()`.
     func finishActiveWorkout() -> WorkoutSummary? {
         guard let session = activeSession else { return nil }
+        Breadcrumbs.add(.workout, "Workout finished")
         restTimer.skip()
         holdTimer.discard()
         achievements.end()
@@ -440,6 +446,7 @@ final class AppModel {
     }
 
     func discardActiveWorkout() {
+        Breadcrumbs.add(.workout, "Workout discarded")
         restTimer.skip()
         holdTimer.discard()
         achievements.end()
@@ -459,6 +466,7 @@ final class AppModel {
     func prepareRestTimer() {
         restTimer.workoutName = activeSession?.workout.name ?? "Workout"
         guard let session = activeSession else { return }
+        Breadcrumbs.add(.workout, "Workout started: \(session.workout.name)")
         attach(session)
         SoundEffects.shared.preload()   // the first logged set gets its sound without a load
         if !isUITesting { Task { await permissions.requestIfUndetermined(reason: .workout) } }

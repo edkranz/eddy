@@ -60,6 +60,7 @@ struct LogMeasurementSheet: View {
             }
             .eddyForm()
             .navigationTitle("Log measurement")
+            .diagnosticsScreen("Log skill measurement")
             .toolbar {
                 EddyCancelItem { dismiss() }
                 EddyConfirmItem(isEnabled: parsedValue != nil && selected != nil) { save() }

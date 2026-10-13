@@ -10,6 +10,7 @@ extension AppModel {
         guard HoldPlan.isTimed(tracking), !set.isCompleted else { return }
         let segments = HoldPlan.segments(for: set, in: session.sets(for: wex), tracking: tracking, previous: previous)
         restTimer.skip()
+        Breadcrumbs.add(.workout, "Hold started: \(session.crumbName(set))")
         holdTimer.start(segments, countdown: holdCountdownS,
                         restAfter: session.restSeconds(after: wex, defaultRestS: defaultRestS),
                         exerciseName: exercise?.name ?? wex.exerciseId)

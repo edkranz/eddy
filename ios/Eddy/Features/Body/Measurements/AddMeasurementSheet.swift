@@ -39,6 +39,7 @@ struct AddMeasurementSheet: View {
             }
             .eddyForm()
             .navigationTitle("Add measurement")
+            .diagnosticsScreen("Add measurement")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }

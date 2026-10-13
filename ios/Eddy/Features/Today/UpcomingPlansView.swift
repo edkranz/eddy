@@ -47,6 +47,7 @@ struct UpcomingPlansView: View {
         }
         .eddyList()
         .navigationTitle("This week")
+        .diagnosticsScreen("This week")
     }
 
     /// ● a run, – a rest day (the History calendar's markers), beside the title.

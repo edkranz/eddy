@@ -84,6 +84,7 @@ final class WorkoutSession {
     /// still unticked).
     func skipSet(_ id: UUID) {
         guard !skippedSetIds.contains(id) else { return }
+        Breadcrumbs.add(.workout, "Set skipped")
         skippedSetIds.insert(id)
         defaults.set(skippedSetIds.map(\.wireString), forKey: Self.skippedKey(workout.id))
         revision += 1
@@ -209,6 +210,7 @@ final class WorkoutSession {
     @discardableResult
     func addExercise(_ exerciseId: String, restS: Int? = nil) throws -> WorkoutExercise {
         let wex = try insertExercise(exerciseId, restS: restS, superset: nil, notes: nil)
+        Breadcrumbs.add(.workout, "Exercise added: \(exerciseId)")
         let tracking = exercise(for: wex)?.tracking ?? .weightReps
         for (i, side) in Self.sides(for: tracking).enumerated() {
             context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: i, side: side, createdAt: clock(), updatedAt: clock()))
@@ -218,6 +220,7 @@ final class WorkoutSession {
     }
 
     func removeExercise(_ wex: WorkoutExercise) throws {
+        Breadcrumbs.add(.workout, "Exercise removed: \(wex.exerciseId)")
         let removed = Set(sets(for: wex).map(\.id))
         for s in sets(for: wex) { context.delete(s) }
         context.delete(wex)
@@ -242,6 +245,7 @@ final class WorkoutSession {
     /// Replaces the exercise but keeps the logged sets. Sets still to do drop their load targets (the plan's load was
     /// for the old exercise), so they aim for the new exercise's last load instead; reps, times and RIR stay.
     func swapExercise(_ wex: WorkoutExercise, to exerciseId: String) throws {
+        Breadcrumbs.add(.workout, "Exercise swapped: \(wex.exerciseId) → \(exerciseId)")
         for s in sets(for: wex) where !s.isCompleted {
             s.targetWeightKg = nil; s.targetAddedKg = nil; s.targetAssistKg = nil
         }
@@ -366,6 +370,7 @@ final class WorkoutSession {
         set.completedAt = clock()
         set.touch(at: clock())
         try commit()
+        Breadcrumbs.add(.workout, "Set done: \(crumbName(set))")
         onSetCompletionChanged?(set)
     }
 
@@ -379,6 +384,7 @@ final class WorkoutSession {
         set.completedAt = nil
         set.touch(at: clock())
         try commit()
+        Breadcrumbs.add(.workout, "Set undone: \(crumbName(set))")
         onSetCompletionChanged?(set)
     }
 

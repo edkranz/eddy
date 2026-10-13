@@ -75,6 +75,7 @@ struct TrainView: View {
             .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
             .navigationTitle("Train")
+            .diagnosticsScreen("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {
                 if segment == .routines {
@@ -193,6 +194,7 @@ struct RoutineDetailView: View {
         }
         .eddyList()
         .navigationTitle(routine?.name ?? "Routine")
+        .diagnosticsScreen("Routine")
         .toolbar {
             EddyBarItem("Edit") { editing = true }
         }

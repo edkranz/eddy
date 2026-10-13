@@ -33,6 +33,7 @@ struct WeeklyStatsView: View {
         }
         .eddyList()
         .navigationTitle("Weekly stats")
+        .diagnosticsScreen("Weekly stats")
         .task(id: anchor) { load() }
     }
 

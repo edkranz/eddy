@@ -50,6 +50,7 @@ struct PlateCalculatorView: View {
             }
             .eddyForm()
             .navigationTitle("Plate calculator")
+            .diagnosticsScreen("Plate calculator")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -106,6 +107,7 @@ struct WarmupSheet: View {
             }
             .eddyForm()
             .navigationTitle("Warm-up sets")
+            .diagnosticsScreen("Warm-up sets")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 EddyCancelItem { dismiss() }
@@ -191,6 +193,7 @@ struct SwapExerciseView: View {
                 }
             }
             .navigationTitle("Swap exercise")
+            .diagnosticsScreen("Swap exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { EddyCancelItem { dismiss() } }
             .task {
@@ -240,6 +243,7 @@ struct WorkoutSummaryView: View {
             }
             .eddyList()
             .navigationTitle("Workout complete")
+            .diagnosticsScreen("Workout complete")
             .toolbar {
                 EddyConfirmItem("Done", identifier: "summaryDone", action: onDone)
             }

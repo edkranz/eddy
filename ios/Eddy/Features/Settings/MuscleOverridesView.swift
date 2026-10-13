@@ -34,6 +34,7 @@ struct MuscleOverridesView: View {
         }
         .eddyList()
         .navigationTitle("Muscle recovery")
+        .diagnosticsScreen("Muscle recovery")
     }
 }
 
@@ -70,6 +71,7 @@ struct MuscleOverrideEditor: View {
         }
         .eddyForm()
         .navigationTitle(muscle.name)
+        .diagnosticsScreen("Muscle override")
         .toolbar {
             EddyConfirmItem(isEnabled: errors.isEmpty) { save() }
         }

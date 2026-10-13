@@ -104,6 +104,7 @@ struct ExerciseLibraryView: View {
     var body: some View {
         ExerciseListContent(onSelect: nil)
             .navigationTitle("Exercises")
+            .diagnosticsScreen("Exercises")
     }
 }
 
@@ -118,6 +119,7 @@ struct ExercisePickerView: View {
                 dismiss()
             }
             .navigationTitle("Add exercise")
+            .diagnosticsScreen("Add exercise")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { EddyCancelItem { dismiss() } }
         }

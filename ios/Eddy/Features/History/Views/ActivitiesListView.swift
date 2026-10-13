@@ -39,6 +39,7 @@ struct ActivitiesListView: View {
             }
         }
         .navigationTitle("Runs & activities")
+        .diagnosticsScreen("Activities")
     }
 }
 

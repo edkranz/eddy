@@ -39,6 +39,7 @@ struct APIKeysView: View {
         }
         .eddyList()
         .navigationTitle("API keys")
+        .diagnosticsScreen("API keys")
         .toolbar {
             EddyBarItem("New key", systemImage: "plus") { isNaming = true }
         }

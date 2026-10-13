@@ -56,6 +56,7 @@ struct RootView: View {
             if app.auth.userId != nil { await app.health.importAndSync() }
         }
         .onChange(of: scenePhase) { _, phase in
+            Breadcrumbs.add(.app, "Scene \(phase)")
             switch phase {
             case .active:
                 Task {
@@ -73,6 +74,7 @@ struct RootView: View {
 
     /// A notification tap (spec §10.2). The rest-over alert brings a minimised live workout back.
     private func follow(_ route: AppRoute) {
+        Breadcrumbs.add(.notification, "Opened \(route)")
         switch route {
         case .today:
             tab = .today
@@ -142,6 +144,7 @@ struct MainTabView: View {
             }
         }
         .eddyScreen()
+        .onChange(of: selection, initial: true) { ScreenTracker.shared.selectedTab = selection.rawValue }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             keyboardShown = true
         }

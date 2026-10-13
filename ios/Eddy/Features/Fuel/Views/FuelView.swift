@@ -104,6 +104,7 @@ struct FuelView: View {
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
+            .diagnosticsScreen("Fuel")
             .settingsToolbar()
             .eddySheet(item: $sheet) { sheetContent($0) }
             .eddyErrorAlert("Couldn’t save", message: $errorMessage)

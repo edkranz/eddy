@@ -41,6 +41,7 @@ struct WorkoutDetailView: View {
             }
         }
         .navigationTitle(detail?.name ?? "Workout")
+        .diagnosticsScreen("Workout detail")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if detail != nil {

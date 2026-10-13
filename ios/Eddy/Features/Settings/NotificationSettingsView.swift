@@ -37,6 +37,7 @@ struct NotificationSettingsView: View {
             }
         }
         .navigationTitle("Notifications")
+        .diagnosticsScreen("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .task { await app.permissions.refresh() }
     }
