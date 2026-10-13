@@ -27,6 +27,7 @@ struct ScanFoodView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .eddyScreen()
                 .navigationTitle("Scan barcode")
+                .diagnosticsScreen("Scan barcode")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     EddyCancelItem("Close", action: onDone)

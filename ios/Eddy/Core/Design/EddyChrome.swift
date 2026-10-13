@@ -174,6 +174,10 @@ extension View {
         } message: {
             Text(message.wrappedValue ?? "")
         }
+        // Bug reports: the error as the user saw it.
+        .onChange(of: message.wrappedValue) { _, shown in
+            if let shown { Breadcrumbs.add(.error, "\(title): \(shown)") }
+        }
     }
 }
 

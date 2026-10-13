@@ -91,6 +91,7 @@ final class FuelStore {
         guard proteinG > 0, proteinG <= 500 else { throw FuelError.invalidProtein }
         let label = note?.trimmed
         let log = FoodLog(at: at, proteinG: ProteinMath.round1(proteinG), note: (label?.isEmpty ?? true) ? "Quick add" : label)
+        Breadcrumbs.add(.action, "Food quick-added")
         context.insert(log)
         try save()
         return log
@@ -101,6 +102,7 @@ final class FuelStore {
         guard grams > 0, grams <= 5000 else { throw FuelError.invalidGrams }
         catalog.cache(item)
         catalog.markUsed(item, at: at)
+        Breadcrumbs.add(.action, "Food logged: \(item.id)")
         let log = FoodLog(at: at, foodId: item.id, grams: grams,
                           proteinG: ProteinMath.protein(per100g: item.proteinPer100g, grams: grams),
                           kcal: item.kcalPer100g.map { ($0 * grams / 100).rounded() }, note: item.displayName)
@@ -150,6 +152,7 @@ final class FuelStore {
 
     @discardableResult
     func logMeal(_ meal: SavedMeal, at: Date = .now) throws -> [FoodLog] {
+        Breadcrumbs.add(.action, "Meal logged")
         let logs = meal.items.map {
             FoodLog(at: at, foodId: $0.foodId, grams: $0.grams, proteinG: $0.proteinG, kcal: $0.kcal, note: $0.name)
         }

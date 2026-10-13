@@ -21,6 +21,7 @@ struct HealthSettingsView: View {
         }
         .eddyForm()
         .navigationTitle("Apple Health")
+        .diagnosticsScreen("Apple Health")
     }
 
     private var connectionSection: some View {

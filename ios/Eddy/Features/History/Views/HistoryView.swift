@@ -60,6 +60,7 @@ struct HistoryView: View {
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("History")
+            .diagnosticsScreen("History")
             .toolbar {
                 EddyBarItem(placement: .topBarLeading) {
                     NavigationLink { WeeklyStatsView() } label: { Label("Weekly stats", systemImage: "chart.bar") }

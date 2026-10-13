@@ -22,6 +22,7 @@ struct ExerciseProgressView: View {
             }
         }
         .navigationTitle(state?.exerciseName ?? "Progress")
+        .diagnosticsScreen("Exercise progress")
         .task {
             state = try? ExerciseProgressLoader.load(exerciseId: exerciseId, store: HistoryStore(context: context))
             loaded = true

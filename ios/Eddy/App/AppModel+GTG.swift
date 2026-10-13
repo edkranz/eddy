@@ -82,6 +82,7 @@ extension AppModel {
         context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: program.repsPerSet,
                               status: .done, at: .now))
         try? context.save()
+        Breadcrumbs.add(.action, "GTG set logged: \(program.exerciseId)")
         if playFeedback { Feedback.gtgLogged() }
         // From Today (in front) the tick may also start the day's activity if it is not running yet.
         refreshGTGDayActivity(canStart: Feedback.appIsActive)

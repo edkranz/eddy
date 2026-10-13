@@ -108,6 +108,7 @@ struct LiveWorkoutView: View {
             // The number pad has no return key: the first scroll puts it away.
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle(session.workout.name)
+            .diagnosticsScreen("Live workout")
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {

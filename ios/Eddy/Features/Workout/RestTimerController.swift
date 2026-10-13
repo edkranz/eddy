@@ -49,6 +49,7 @@ final class RestTimerController {
     /// `from`: when the rest began, if before now (it then ends that much sooner).
     func start(seconds: Int, detail: String, from start: Date? = nil) {
         self.detail = detail
+        Breadcrumbs.add(.workout, "Rest started: \(seconds) s")
         state.start(seconds: TimeInterval(seconds), now: min(start ?? clock(), clock()))
         if let endsAt = state.endsAt {
             presenter.show(endsAt: endsAt, workoutName: workoutName, detail: detail)
@@ -60,6 +61,7 @@ final class RestTimerController {
     }
 
     func adjust(by seconds: Int) {
+        Breadcrumbs.add(.workout, "Rest adjusted: \(seconds > 0 ? "+" : "")\(seconds) s")
         state.adjust(by: TimeInterval(seconds), now: clock())
         if state.isPaused {
             // Still paused: nothing to alert until it resumes.
@@ -115,6 +117,7 @@ final class RestTimerController {
 
     func skip() {
         let wasActive = state != .idle
+        if wasActive { Breadcrumbs.add(.workout, "Rest ended") }
         state.skip()
         presenter.cancel()
         endTask?.cancel()

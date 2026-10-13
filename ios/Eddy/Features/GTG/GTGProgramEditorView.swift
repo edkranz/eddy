@@ -79,6 +79,7 @@ struct GTGProgramEditorView: View {
         }
         .eddyForm()
         .navigationTitle(program == nil ? "New GTG program" : "Edit GTG program")
+        .diagnosticsScreen("GTG program editor")
         // Save asks for permission and closes this screen: the explanation waits until it is gone.
         .notificationPrimer(presents: false)
         .toolbar {

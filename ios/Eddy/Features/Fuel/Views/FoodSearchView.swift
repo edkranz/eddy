@@ -44,6 +44,7 @@ struct FoodSearchView: View {
             }
             .eddyList()
             .navigationTitle("Add food")
+            .diagnosticsScreen("Add food")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search foods")
             .onSubmit(of: .search) { Task { await searchOnline() } }

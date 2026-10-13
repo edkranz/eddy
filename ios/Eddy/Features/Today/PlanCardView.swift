@@ -325,6 +325,7 @@ struct PlanDetailView: View {
         }
         .eddyList()
         .navigationTitle(plan.name)
+        .diagnosticsScreen("Plan")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

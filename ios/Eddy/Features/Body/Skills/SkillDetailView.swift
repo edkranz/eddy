@@ -50,6 +50,7 @@ struct SkillDetailView: View {
         }
         .eddyList()
         .navigationTitle(skill?.name ?? "Skill")
+        .diagnosticsScreen("Skill")
         .toolbar {
             EddyBarMenu {
                 Button("Pause goal", systemImage: "pause.circle") { pause() }
