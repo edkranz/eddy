@@ -12,6 +12,9 @@ struct FoodDTO: Decodable, Hashable, Sendable {
     var kcalPer100g: Double?
     var servings: [FoodServing]
     var refVersion: Int?
+    /// Search results only: "high" or "low", and why a match is low (backend rank.ts).
+    var confidence: String?
+    var warning: String?
 
     init(id: String, source: String, name: String, brand: String? = nil, barcode: String? = nil,
          proteinPer100g: Double, kcalPer100g: Double? = nil, servings: [FoodServing] = [], refVersion: Int? = nil) {
@@ -46,6 +49,8 @@ struct FoodDTO: Decodable, Hashable, Sendable {
         kcalPer100g = try c.decodeIfPresent(Double.self, forKey: key("kcal_per_100g", "kcalPer100g"))
         servings = try c.decodeIfPresent([FoodServing].self, forKey: Key("servings")) ?? []
         refVersion = try c.decodeIfPresent(Int.self, forKey: key("ref_version", "refVersion"))
+        confidence = try c.decodeIfPresent(String.self, forKey: Key("confidence"))
+        warning = try c.decodeIfPresent(String.self, forKey: Key("warning"))
     }
 }
 

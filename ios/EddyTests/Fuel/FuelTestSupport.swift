@@ -26,8 +26,9 @@ struct StubFoodsAPI: FoodsAPI {
 
 extension FoodItem {
     static func sample(_ id: String, _ name: String, source: String = "afcd", brand: String? = nil,
-                       barcode: String? = nil, protein: Double = 10, servings: [FoodServing] = []) -> FoodItem {
+                       barcode: String? = nil, protein: Double = 10, kcal: Double? = nil,
+                       servings: [FoodServing] = []) -> FoodItem {
         FoodItem(id: id, source: source, name: name, brand: brand, barcode: barcode,
-                 proteinPer100g: protein, kcalPer100g: nil, servings: servings)
+                 proteinPer100g: protein, kcalPer100g: kcal, servings: servings)
     }
 }

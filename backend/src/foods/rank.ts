@@ -93,7 +93,7 @@ interface Scored {
 
 /**
  * null when the name contradicts the query or lacks too many of its words. The base scoring (tokens, first word,
- * source, length) mirrors iOS FoodRanker.swift; synonyms, opposites, missing words and dishes are server-only.
+ * source, length), synonyms, opposites, missing words and dishes are mirrored in iOS FoodRanker.swift.
  */
 export function scoreFood(tokens: readonly string[], food: Omit<Rankable, 'id'>): Scored | null {
   const hay = fold(`${food.name} ${food.brand ?? ''}`);
