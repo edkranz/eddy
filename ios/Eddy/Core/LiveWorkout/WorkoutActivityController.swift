@@ -109,18 +109,13 @@ enum WorkoutActivityState {
         }
     }
 
-    /// "80 kg × 6–8", "8–12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else the plan's, else last
-    /// time's (`SetAim`). With `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
+    /// "80 kg × 9", "12 reps", "+10 kg × 5", "Hold 30s", "1:30"; the set's own values, else the plan's aim, else last
+    /// time's (`SetAim`): the reps the tick would log, not the range. With `showRIR`, a working set's prescribed effort follows: "80 kg × 6–8 @ RIR 2".
     static func target(_ set: WorkoutSet, tracking: TrackingType, previous: SetSnapshot?, formatter: UnitFormatter,
                        showRIR: Bool = false) -> String? {
         let rir = showRIR && set.setType != .warmup ? set.targetRir.map { " @ RIR \($0)" } ?? "" : ""
-        let reps: String? = switch (set.targetRepsMin, set.targetRepsMax) {
-        case (let low?, let high?) where low != high: "\(low)–\(high)"
-        case (let low?, _): "\(low)"
-        case (nil, let high?): "\(high)"
-        default: (set.reps ?? previous?.reps).map(String.init)
-        }
         let aim = set.aim(previous: previous)
+        let reps = aim.reps.map(String.init)
         switch tracking {
         case .weightReps:
             let weight = aim.weightKg.map(formatter.format(kg:))

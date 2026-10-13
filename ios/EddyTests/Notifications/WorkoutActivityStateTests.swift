@@ -34,7 +34,7 @@ import Testing
         #expect(state.exerciseName == "Bench Press")
         #expect(state.setLabel == "Warm-up 1/1")
         #expect(state.target == "40 kg × 5")
-        #expect(state.nextUp == "Next: Bench Press · 80 kg × 6–8")
+        #expect(state.nextUp == "Next: Bench Press · 80 kg × 8")
         #expect(state.completedSets == 0)
         #expect(state.totalSets == 6)
         #expect(state.nextSetId == s.sets(for: s.exercises[0])[0].id.wireString)
@@ -79,16 +79,16 @@ import Testing
         bench[0].targetRir = 3
         let kg = UnitFormatter(system: .metric)
         #expect(WorkoutActivityState.target(bench[1], tracking: .weightReps, previous: nil, formatter: kg, showRIR: true)
-                == "80 kg × 6–8 @ RIR 2")
-        #expect(WorkoutActivityState.target(bench[1], tracking: .weightReps, previous: nil, formatter: kg) == "80 kg × 6–8")
+                == "80 kg × 8 @ RIR 2")
+        #expect(WorkoutActivityState.target(bench[1], tracking: .weightReps, previous: nil, formatter: kg) == "80 kg × 8")
         // Warm-ups never carry an effort target.
         #expect(WorkoutActivityState.target(bench[0], tracking: .weightReps, previous: nil, formatter: kg, showRIR: true)
                 == "40 kg × 5")
         // Bodyweight reads as reps; added load keeps the load.
         let split = s.sets(for: s.exercises[2])
-        #expect(WorkoutActivityState.target(split[0], tracking: .bodyweightReps, previous: nil, formatter: kg) == "10–12 reps")
+        #expect(WorkoutActivityState.target(split[0], tracking: .bodyweightReps, previous: nil, formatter: kg) == "12 reps")
         #expect(WorkoutActivityState.target(split[0], tracking: .bodyweightReps, previous: SetSnapshot(addedKg: 10, reps: 8),
-                                            formatter: kg) == "+10 kg × 10–12")
+                                            formatter: kg) == "+10 kg × 12")
     }
 
     @Test func theFirstSetOfANewExerciseIsMarked() throws {

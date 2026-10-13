@@ -5,6 +5,8 @@ import Foundation
 struct SetTargets: Equatable, Sendable {
     var repsMin: Int?
     var repsMax: Int?
+    /// The coach's per-set aim inside the range (`reps_target`).
+    var repsTarget: Int?
     var weightKg: Double?
     var addedKg: Double?
     var assistKg: Double?
@@ -15,8 +17,8 @@ struct SetTargets: Equatable, Sendable {
 
     init(repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil, addedKg: Double? = nil,
          assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil, distanceM: Double? = nil,
-         rir: Int? = nil) {
-        self.repsMin = repsMin; self.repsMax = repsMax; self.weightKg = weightKg; self.addedKg = addedKg
+         rir: Int? = nil, repsTarget: Int? = nil) {
+        self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget; self.weightKg = weightKg; self.addedKg = addedKg
         self.assistKg = assistKg; self.holdS = holdS; self.durationS = durationS; self.distanceM = distanceM
         self.rir = rir
     }
@@ -24,13 +26,14 @@ struct SetTargets: Equatable, Sendable {
     init(_ t: TemplateSet) {
         self.init(repsMin: t.repsMin, repsMax: t.repsMax, weightKg: t.weightKg, addedKg: t.addedKg,
                   assistKg: t.assistKg, holdS: t.holdS, durationS: t.durationS, distanceM: t.distanceM,
-                  rir: t.rirTarget)
+                  rir: t.rirTarget, repsTarget: t.repsTarget)
     }
 
-    /// The reps to aim for: the top of the range. Double progression climbs to the top of the range before the load
-    /// goes up (docs/research/training-science.md, `backend/src/engine/progression.ts`), the engine projects a planned set
-    /// at `reps_max` (`plan-sets.ts`), and the Live Activity's tick logs the same (notifications spec §8.1).
-    var reps: Int? { repsMax ?? repsMin }
+    /// The reps to aim for: the coach's per-set aim (`reps_target`, from `next_target.reps`), else the top of the
+    /// range. Double progression climbs to the top of the range before the load goes up
+    /// (docs/research/training-science.md, `backend/src/engine/progression.ts`), the engine projects a planned set the
+    /// same way (`plan-sets.ts`), and the Live Activity's tick logs it (notifications spec §8.1).
+    var reps: Int? { repsTarget ?? repsMax ?? repsMin }
 
     /// "8–10" for a range, "8" for a single count.
     var repsText: String? {
@@ -67,9 +70,16 @@ enum SetAim {
         return out
     }
 
-    /// An empty reps field's placeholder: the plan's range ("8–10"), else last time's reps.
+    /// An empty reps field's placeholder: the count a tick would log (the set's aim), else last time's reps. The range
+    /// is shown under the exercise's name instead (`rangeText`).
     static func repsPlaceholder(targets: SetTargets, previous: SetSnapshot?) -> String? {
-        targets.repsText ?? previous?.reps.map(String.init)
+        (targets.reps ?? previous?.reps).map(String.init)
+    }
+
+    /// "Range 8–10 reps" under a live exercise's name: its first working set's range, when it has one.
+    static func rangeText(_ sets: [SetTargets]) -> String? {
+        guard let low = sets.first?.repsMin, let high = sets.first?.repsMax, low < high else { return nil }
+        return "Range \(low)–\(high) reps"
     }
 
     /// 0 s is no target (a hold counts up instead).
@@ -84,10 +94,11 @@ extension WorkoutSet {
         get {
             SetTargets(repsMin: targetRepsMin, repsMax: targetRepsMax, weightKg: targetWeightKg, addedKg: targetAddedKg,
                        assistKg: targetAssistKg, holdS: targetHoldS, durationS: targetDurationS,
-                       distanceM: targetDistanceM, rir: targetRir)
+                       distanceM: targetDistanceM, rir: targetRir, repsTarget: targetReps)
         }
         set {
-            targetRepsMin = newValue.repsMin; targetRepsMax = newValue.repsMax; targetWeightKg = newValue.weightKg
+            targetRepsMin = newValue.repsMin; targetRepsMax = newValue.repsMax; targetReps = newValue.repsTarget
+            targetWeightKg = newValue.weightKg
             targetAddedKg = newValue.addedKg; targetAssistKg = newValue.assistKg; targetHoldS = newValue.holdS
             targetDurationS = newValue.durationS; targetDistanceM = newValue.distanceM; targetRir = newValue.rir
         }

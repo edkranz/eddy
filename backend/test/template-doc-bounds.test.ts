@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planToEngineSets } from '../src/engine/plan-sets';
 import { TemplateDoc, TemplateSet } from '../src/shared/template-doc';
 
 // The app turns these into Ints; an unbounded value in a Claude-written plan crashed it on Today.
@@ -25,5 +26,23 @@ describe('TemplateDoc default rest', () => {
   });
   it('still accepts the deprecated guided flag', () => {
     expect(TemplateDoc.parse({ v: 1, guided: true, blocks }).guided).toBe(true);
+  });
+});
+
+// The coach's per-set aim inside the range (next_target.reps): the app prefills it, and a plan's projection uses it.
+describe('TemplateSet reps_target', () => {
+  it('keeps a whole positive count', () => {
+    expect(TemplateSet.parse({ type: 'normal', reps_min: 8, reps_max: 10, reps_target: 9 }).reps_target).toBe(9);
+    for (const bad of [0, 8.5, 1001]) expect(TemplateSet.safeParse({ type: 'normal', reps_target: bad }).success).toBe(false);
+  });
+  it('is the reps a planned set projects at, before the top of the range', () => {
+    const doc = TemplateDoc.parse({
+      v: 1,
+      blocks: [{ kind: 'main', items: [{ exercise_id: 'bench', sets: [
+        { type: 'normal', reps_min: 8, reps_max: 10, reps_target: 9 },
+        { type: 'normal', reps_min: 8, reps_max: 10 },
+      ] }] }],
+    });
+    expect(planToEngineSets(doc, 0, 'p').map((s) => s.reps)).toEqual([9, 10]);
   });
 });

@@ -56,23 +56,36 @@ struct SetAimTests {
         #expect(SetAim.resolve(SetSnapshot(), targets: SetTargets(holdS: 0), previous: lastTime).holdS == 25)
     }
 
-    @Test func theRepsPlaceholderShowsThePlansRangeElseLastTimes() {
-        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMin: 8, repsMax: 10), previous: lastTime) == "8–10")
-        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMin: 8, repsMax: 8), previous: lastTime) == "8")
-        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMax: 12), previous: lastTime) == "12")
+    @Test func theRepsPlaceholderShowsTheSetsAimElseLastTimes() {
+        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMin: 8, repsMax: 10, repsTarget: 9), previous: lastTime) == "9")
+        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMin: 8, repsMax: 10), previous: lastTime) == "10")
+        #expect(SetAim.repsPlaceholder(targets: SetTargets(repsMin: 8), previous: lastTime) == "8")
         #expect(SetAim.repsPlaceholder(targets: SetTargets(), previous: lastTime) == "9")
         #expect(SetAim.repsPlaceholder(targets: SetTargets(), previous: nil) == nil)
     }
 
+    /// A tick logs the coach's per-set aim (9/9/8), not the top of the range.
+    @Test func aTickLogsThePerSetAim() {
+        let targets = SetTargets(repsMin: 8, repsMax: 10, repsTarget: 8)
+        #expect(SetAim.resolve(SetSnapshot(), targets: targets, previous: lastTime).reps == 8)
+    }
+
+    @Test func theRangeShowsUnderTheNameOnlyForARange() {
+        #expect(SetAim.rangeText([SetTargets(repsMin: 8, repsMax: 10, repsTarget: 9)]) == "Range 8–10 reps")
+        #expect(SetAim.rangeText([SetTargets(repsMin: 8, repsMax: 8)]) == nil)
+        #expect(SetAim.rangeText([]) == nil)
+    }
+
     @Test func targetsComeFromTheTemplateSet() {
         let t = TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80, addedKg: 5, assistKg: 10, holdS: 20, durationS: 30,
-                            distanceM: 400, rirTarget: 2)
+                            distanceM: 400, rirTarget: 2, repsTarget: 7)
         #expect(SetTargets(t) == SetTargets(repsMin: 6, repsMax: 8, weightKg: 80, addedKg: 5, assistKg: 10, holdS: 20,
-                                            durationS: 30, distanceM: 400, rir: 2))
+                                            durationS: 30, distanceM: 400, rir: 2, repsTarget: 7))
         let set = WorkoutSet(workoutExerciseId: UUID(), sort: 0)
         set.targets = SetTargets(t)
         #expect(set.targets == SetTargets(t))
         #expect(set.targetRepsMax == 8)
+        #expect(set.targetReps == 7)
         #expect(set.targetRir == 2)
     }
 }

@@ -25,7 +25,7 @@ export function planToEngineSets(doc: TemplateDoc, at: number, idPrefix: string)
           sort,
           type: s.type,
           side: null,
-          reps: s.reps_max ?? s.reps_min ?? null,
+          reps: s.reps_target ?? s.reps_max ?? s.reps_min ?? null,
           holdS: s.hold_s ?? null,
           weightKg: s.weight_kg ?? null,
           addedKg: s.added_kg ?? null,

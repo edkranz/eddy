@@ -342,6 +342,10 @@ struct LiveWorkoutView: View {
                 }
                 Group {
                     NextTargetHint(exerciseId: wex.exerciseId, units: rows.formatter)
+                    // The reps boxes show each set's aim; the plan's range sits here.
+                    if let range = SetAim.rangeText(sets.filter { $0.setType != .warmup }.map(\.targets)) {
+                        Text(range).eddyText(.caption).foregroundStyle(.ink2)
+                    }
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
                     SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])
                     if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }

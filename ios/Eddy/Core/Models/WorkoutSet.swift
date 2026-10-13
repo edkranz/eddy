@@ -26,6 +26,7 @@ final class WorkoutSet {
     /// on an empty field. Never synced: `toRow` leaves them out.
     var targetRepsMin: Int?
     var targetRepsMax: Int?
+    var targetReps: Int?
     var targetRir: Int?
     var targetWeightKg: Double?
     var targetAddedKg: Double?
@@ -48,7 +49,7 @@ final class WorkoutSet {
         self.side = side?.rawValue; self.weightKg = weightKg; self.addedKg = addedKg; self.assistKg = assistKg
         self.reps = reps; self.holdS = holdS; self.durationS = durationS; self.distanceM = distanceM
         self.rir = rir; self.rirEstimated = false; self.completedAt = completedAt; self.isMaxTest = false
-        self.targetRepsMin = nil; self.targetRepsMax = nil; self.targetRir = nil
+        self.targetRepsMin = nil; self.targetRepsMax = nil; self.targetReps = nil; self.targetRir = nil
         self.targetWeightKg = nil; self.targetAddedKg = nil; self.targetAssistKg = nil
         self.targetHoldS = nil; self.targetDurationS = nil; self.targetDistanceM = nil
         self.createdAt = createdAt; self.updatedAt = updatedAt; self.deletedAt = nil; self.serverSeq = 0
