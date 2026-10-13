@@ -26,12 +26,15 @@ struct LiveFoodsAPI: FoodsAPI {
 }
 
 enum FoodSearchMerger {
-    /// Local results first (already ranked), then online; deduped by id and by barcode key.
+    /// Confident matches first (local, then online), then low-confidence ones the same way; each list keeps its own
+    /// ranking. Deduped by id and by barcode key.
     static func merge(local: [FoodItem], online: [FoodItem], limit: Int = 50) -> [FoodItem] {
         var ids = Set<String>()
         var barcodes = Set<String>()
         var out: [FoodItem] = []
-        for item in local + online {
+        let isLow = { (item: FoodItem) in item.confidence == .low }
+        let ordered = local.filter { !isLow($0) } + online.filter { !isLow($0) } + local.filter(isLow) + online.filter(isLow)
+        for item in ordered {
             if ids.contains(item.id) { continue }
             if let b = item.barcode, barcodes.contains(BarcodeNormalizer.key(b)) { continue }
             ids.insert(item.id)

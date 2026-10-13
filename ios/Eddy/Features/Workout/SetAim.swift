@@ -14,11 +14,13 @@ struct SetTargets: Equatable, Sendable {
     var durationS: Double?
     var distanceM: Double?
     var rir: Int?
+    /// Plain bodyweight was chosen for this set: no added or assisted load, whatever the plan or last time had.
+    var bodyweightOnly = false
 
     init(repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil, addedKg: Double? = nil,
          assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil, distanceM: Double? = nil,
-         rir: Int? = nil, repsTarget: Int? = nil) {
-        self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget; self.weightKg = weightKg; self.addedKg = addedKg
+         rir: Int? = nil, repsTarget: Int? = nil, bodyweightOnly: Bool = false) {
+        self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget; self.bodyweightOnly = bodyweightOnly; self.weightKg = weightKg; self.addedKg = addedKg
         self.assistKg = assistKg; self.holdS = holdS; self.durationS = durationS; self.distanceM = distanceM
         self.rir = rir
     }
@@ -55,7 +57,10 @@ enum SetAim {
         var out = logged
         out.weightKg = logged.weightKg ?? targets.weightKg ?? previous?.weightKg
         if logged.addedKg == nil && logged.assistKg == nil {
-            if targets.addedKg != nil || targets.assistKg != nil {
+            if targets.bodyweightOnly {
+                out.addedKg = nil
+                out.assistKg = nil
+            } else if targets.addedKg != nil || targets.assistKg != nil {
                 out.addedKg = targets.addedKg
                 out.assistKg = targets.assistKg
             } else {
@@ -94,10 +99,12 @@ extension WorkoutSet {
         get {
             SetTargets(repsMin: targetRepsMin, repsMax: targetRepsMax, weightKg: targetWeightKg, addedKg: targetAddedKg,
                        assistKg: targetAssistKg, holdS: targetHoldS, durationS: targetDurationS,
-                       distanceM: targetDistanceM, rir: targetRir, repsTarget: targetReps)
+                       distanceM: targetDistanceM, rir: targetRir, repsTarget: targetReps,
+                       bodyweightOnly: targetBodyweightOnly ?? false)
         }
         set {
             targetRepsMin = newValue.repsMin; targetRepsMax = newValue.repsMax; targetReps = newValue.repsTarget
+            targetBodyweightOnly = newValue.bodyweightOnly ? true : nil
             targetWeightKg = newValue.weightKg
             targetAddedKg = newValue.addedKg; targetAssistKg = newValue.assistKg; targetHoldS = newValue.holdS
             targetDurationS = newValue.durationS; targetDistanceM = newValue.distanceM; targetRir = newValue.rir

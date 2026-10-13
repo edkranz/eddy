@@ -240,8 +240,9 @@ struct SetRowView: View {
         .accessibilityIdentifier("\(id)-\(idSuffix)")
     }
 
-    /// The bodyweight load: the one typed in, else the plan's (an added or assisted target shows its field, empty).
-    private var bodyweightAim: SetSnapshot { self.set.aim(previous: nil) }
+    /// The bodyweight load the tick would log: the one typed in, else the plan's, else last time's (an added or assisted
+    /// aim shows its field with the aim as placeholder), so the menu never says BW while a tick logs a load.
+    private var bodyweightAim: SetSnapshot { aim }
     private var isLoadedBodyweight: Bool { bodyweightAim.addedKg != nil || bodyweightAim.assistKg != nil }
 
     /// Bodyweight, +added weight, or −assist (band picker from Settings).
@@ -258,26 +259,30 @@ struct SetRowView: View {
 
     /// A choice here overrides the plan's load: the other kind's target goes, and plain bodyweight drops both.
     private var bodyweightMenu: some View {
-        Menu {
+        let aim = bodyweightAim
+        return Menu {
             Button("Bodyweight") {
-                edit { $0.addedKg = nil; $0.assistKg = nil; $0.targetAddedKg = nil; $0.targetAssistKg = nil }
+                edit {
+                    $0.addedKg = nil; $0.assistKg = nil; $0.targetAddedKg = nil; $0.targetAssistKg = nil
+                    $0.targetBodyweightOnly = true
+                }
             }
             Button("Added weight") {
                 edit {
-                    if $0.addedKg == nil && $0.targetAddedKg == nil { $0.addedKg = 0 }
-                    $0.assistKg = nil; $0.targetAssistKg = nil
+                    if aim.addedKg == nil { $0.addedKg = 0 }   // opens the field; last time's assist no longer applies
+                    $0.assistKg = nil; $0.targetAssistKg = nil; $0.targetBodyweightOnly = nil
                 }
             }
             Section("Assist band") {
                 ForEach(bands, id: \.self) { band in
                     Button("\(band.color.capitalized) (−\(formatter.format(kg: band.kg)))") {
-                        edit { $0.assistKg = band.kg; $0.addedKg = nil; $0.targetAddedKg = nil }
+                        edit { $0.assistKg = band.kg; $0.addedKg = nil; $0.targetAddedKg = nil; $0.targetBodyweightOnly = nil }
                     }
                 }
                 Button("Custom assist") {
                     edit {
-                        if $0.assistKg == nil && $0.targetAssistKg == nil { $0.assistKg = 0 }
-                        $0.addedKg = nil; $0.targetAddedKg = nil
+                        if aim.assistKg == nil { $0.assistKg = 0 }
+                        $0.addedKg = nil; $0.targetAddedKg = nil; $0.targetBodyweightOnly = nil
                     }
                 }
             }

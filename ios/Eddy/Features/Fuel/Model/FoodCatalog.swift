@@ -7,13 +7,19 @@ struct FoodCatalog {
 
     func search(_ query: String, limit: Int = 25) throws -> [FoodItem] {
         let tokens = FoodRanker.tokenize(query)
-        guard let first = tokens.first else { return [] }
-        var foodQuery = FetchDescriptor<Food>(predicate: #Predicate<Food> { $0.searchKey.contains(first) })
-        foodQuery.fetchLimit = 400
-        let foods = try context.fetch(foodQuery).map(FoodItem.init(food:))
-        let customs = try context.fetch(FetchDescriptor<CustomFood>(
-            predicate: #Predicate<CustomFood> { $0.deletedAt == nil && $0.searchKey.contains(first) }
-        )).map(FoodItem.init(custom:))
+        guard !tokens.isEmpty else { return [] }
+        // Candidates hold any query word or synonym (AFCD says "boiled", never "cooked"); the ranker decides which
+        // are matches. The ranker dedupes by id.
+        var foods: [FoodItem] = []
+        var customs: [FoodItem] = []
+        for word in FoodRanker.candidateWords(tokens) {
+            var foodQuery = FetchDescriptor<Food>(predicate: #Predicate<Food> { $0.searchKey.contains(word) })
+            foodQuery.fetchLimit = 400
+            foods += try context.fetch(foodQuery).map(FoodItem.init(food:))
+            customs += try context.fetch(FetchDescriptor<CustomFood>(
+                predicate: #Predicate<CustomFood> { $0.deletedAt == nil && $0.searchKey.contains(word) }
+            )).map(FoodItem.init(custom:))
+        }
         return FoodRanker.rank(query, customs + foods, limit: limit)
     }
 

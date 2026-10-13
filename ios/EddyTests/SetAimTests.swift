@@ -51,6 +51,19 @@ struct SetAimTests {
         #expect(banded.addedKg == nil)
     }
 
+    /// "Bodyweight" from the load menu logs no load, not last time's added weight or the plan's assist.
+    @Test func choosingBodyweightLogsNoLoad() {
+        let plain = SetAim.resolve(SetSnapshot(), targets: SetTargets(bodyweightOnly: true), previous: lastTime)
+        #expect(plain.addedKg == nil)
+        #expect(plain.assistKg == nil)
+        let set = WorkoutSet(workoutExerciseId: UUID(), sort: 0)
+        set.targets = SetTargets(bodyweightOnly: true)
+        #expect(set.targetBodyweightOnly == true)
+        #expect(set.aim(previous: lastTime).addedKg == nil)
+        set.targets = SetTargets()
+        #expect(set.targetBodyweightOnly == nil)
+    }
+
     /// 0 s is no target: a hold falls back to last time's.
     @Test func aZeroSecondTargetIsNoTarget() {
         #expect(SetAim.resolve(SetSnapshot(), targets: SetTargets(holdS: 0), previous: lastTime).holdS == 25)
