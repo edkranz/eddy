@@ -9,11 +9,14 @@
   "routes": [{ "pattern": "api.eddy.au", "custom_domain": true }],
   // 17:00 UTC = 03:00 AEST (04:00 AEDT during daylight saving): the nightly recovery snapshot (src/cron/snapshots.ts).
   // Every 15 minutes: Strava upload retries (src/strava/uploads.ts), unfinished account deletion steps
-  // (src/account/purges.ts) and import followups (src/account/followups.ts); three indexed D1 reads when nothing is due.
+  // (src/account/purges.ts), bug reports waiting for GitHub (src/bug-reports/service.ts) and import followups
+  // (src/account/followups.ts); four indexed D1 reads when nothing is due (three without a GitHub token).
   "triggers": { "crons": ["0 17 * * *", "*/15 * * * *"] },
   "vars": { "APPLE_BUNDLE_ID": "au.eddy.app", "APPLE_SERVICES_ID": "au.eddy.web", "PUBLIC_BASE_URL": "https://api.eddy.au",
     // Strava gateway (repo strava-gateway). Its client key is the secret STRAVA_GATEWAY_KEY (wrangler secret put).
-    "STRAVA_GATEWAY_URL": "https://strava.eddy.au" },
+    "STRAVA_GATEWAY_URL": "https://strava.eddy.au",
+    // Bug reports become issues here (src/bug-reports/). Its token is the secret GITHUB_ISSUES_TOKEN (wrangler secret put).
+    "GITHUB_ISSUES_REPO": "edkranz/eddy" },
   "d1_databases": [
     {
       "binding": "DB",
