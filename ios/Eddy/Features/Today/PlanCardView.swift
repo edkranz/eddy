@@ -46,6 +46,8 @@ struct PlanSummaryRow: View {
     var detail: AnyView?
     /// Shown between the name and the actions (Today: the exercises).
     var exercises: AnyView?
+    /// Today: Start under the name as well, so a long plan starts without scrolling to its end.
+    var startsAtTop = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: EddyLayout.sectionGap) {
@@ -85,6 +87,9 @@ struct PlanSummaryRow: View {
                     }
                     .accessibilityIdentifier("planMenu")
                 }
+            }
+            if startsAtTop, plan.statusValue == .planned, let onStart {
+                EddyButton("Start", action: onStart).accessibilityIdentifier("planStartTop")
             }
             if showsRationale, let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
                 PlanRationaleView(text: rationale)
@@ -301,7 +306,8 @@ struct PlanGroupSections: View {
                 showsRationale: false,
                 detail: AnyView(PlanDetailView(plan: plan, exerciseNames: exerciseNames, profileName: profileName,
                                                formatter: formatter)),
-                exercises: AnyView(PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter))
+                exercises: AnyView(PlanExerciseList(plan: plan, exerciseNames: exerciseNames, formatter: formatter)),
+                startsAtTop: true
             )
         }, trailing: {
             StatusBadge(status: plan.statusValue)
