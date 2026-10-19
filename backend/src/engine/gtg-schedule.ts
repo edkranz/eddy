@@ -1,6 +1,7 @@
 // Adaptive grease-the-groove schedule (notifications spec §9.8). Pure. The iOS app runs the same algorithm in
 // `ios/Eddy/Core/GTG/GTGSchedule.swift`; both test suites run `ios/EddyTests/Fixtures/gtg-schedule-cases.json`, so the
-// app's notifications and the engine's prompt projection (gtg_fatigue) agree. Change both and the fixture together.
+// app's notifications and the engine's prompt projection (gtg_fatigue) agree. The day state (a due prompt, how many sets
+// still fit) is shared the same way. Change both and the fixture together.
 import { isoWeekday, parseHhmm, planStartEpoch, wallTimeToEpoch } from '../lib/zoned';
 
 export const GTG_SCHEDULE_MODES = ['rest', 'fit_window'] as const;
@@ -122,6 +123,48 @@ export function gtgDaySchedule(program: GtgScheduleProgram, date: string, tz: st
     for (let k = 1; from + k * gap <= close; k++) prompts.push(floorMinute(from + k * gap));
   }
   return { prompts, target, done, short: remaining - prompts.length };
+}
+
+export interface GtgDayState {
+  /** The on-time projection: `gtgDaySchedule`, unchanged. */
+  schedule: GtgDaySchedule;
+  /** The prompt waiting for an answer: the earliest delivered prompt after the latest answer, while the window is open. */
+  due: number | null;
+  /** Prompts after now; while one is due, re-anchored as if it were answered now. */
+  upcoming: number[];
+  /** The grid's count (the target). */
+  planned: number;
+  done: number;
+  /** Sets that can still happen today at the current timing (a due prompt counts as answerable now), ≤ planned − done. */
+  stillFit: number;
+  /** fit_window: sets that no longer fit, re-anchored while a prompt is due. */
+  short: number;
+}
+
+const EMPTY_STATE: GtgDayState = { schedule: EMPTY, due: null, upcoming: [], planned: 0, done: 0, stillFit: 0, short: 0 };
+
+/** The server's delivery filter: a prompt inside a manual pause is never sent. It knows no session holds. */
+export function gtgDeliveredOutsidePause(pausedUntil: number | null | undefined): (t: number) => boolean {
+  return (t) => pausedUntil == null || t >= pausedUntil;
+}
+
+/**
+ * One local day's state at `now` (spec §4 D: a due prompt holds until it is answered). `answers` are the day's answers up
+ * to now. `isDelivered` says whether a projected prompt was actually sent (holds, pauses and workouts are the caller's).
+ */
+export function gtgDayState(
+  program: GtgScheduleProgram, date: string, tz: string, answers: readonly GtgAnswer[], now: number,
+  isDelivered: (t: number) => boolean = () => true,
+): GtgDayState {
+  const schedule = gtgDaySchedule(program, date, tz, answers);
+  if (schedule.target === 0) return EMPTY_STATE;
+  const close = planStartEpoch(date, program.windowEnd, tz);
+  const latest = answers.length > 0 ? Math.max(...answers.map((a) => a.at)) : -Infinity;
+  const due = now <= close ? schedule.prompts.find((p) => p <= now && p > latest && isDelivered(p)) ?? null : null;
+  const re = due === null ? schedule : gtgDaySchedule(program, date, tz, [...answers, { at: now, status: 'done' }]);
+  const upcoming = re.prompts.filter((p) => p > now);
+  const stillFit = Math.min((due === null ? 0 : 1) + upcoming.length, Math.max(0, schedule.target - schedule.done));
+  return { schedule, due, upcoming, planned: schedule.target, done: schedule.done, stillFit, short: re.short };
 }
 
 /**

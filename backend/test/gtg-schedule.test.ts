@@ -2,7 +2,8 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import fixtures from '../../ios/EddyTests/Fixtures/gtg-schedule-cases.json';
 import { gtgPromptTimes, gtgSessionWarnings } from '../src/engine/gtg';
-import { gtgAnswersConflict, gtgDaySchedule, minSpacingOf } from '../src/engine/gtg-schedule';
+import { gtgAnswersConflict, gtgDaySchedule, gtgDayState, gtgDeliveredOutsidePause, minSpacingOf } from '../src/engine/gtg-schedule';
+import { localDateOf } from '../src/lib/zoned';
 import type { EngineGtgProgram, EngineGtgSet } from '../src/engine/types';
 import { createTestUser } from './helpers';
 import { T0, makeInput } from './engine-gtg-fixtures';
@@ -13,6 +14,7 @@ type Case = (typeof fixtures)[number] & {
   program: { paused_until?: string };
   sets: { at: string; status: string; program?: string }[];
   day?: { date: string; target: number; done: number; short: number };
+  states?: { now: string; due: string | null; upcoming: string[]; planned: number; done: number; still_fit: number; short: number }[];
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -45,11 +47,21 @@ describe('adaptive GTG schedule (shared fixtures with iOS GTGSchedule)', () => {
         answers.filter((s) => new Date(s.at).toLocaleDateString('en-CA', { timeZone: c.timezone }) === c.day!.date));
       expect({ date: c.day.date, target: day.target, done: day.done, short: day.short }).toEqual(c.day);
     }
+    for (const s of c.states ?? []) {
+      const now = Date.parse(s.now);
+      const date = localDateOf(now, c.timezone);
+      const st = gtgDayState(engineProgram(c), date, c.timezone,
+        engineSets(c).filter((x) => x.programId === 'p1' && x.at <= now && localDateOf(x.at, c.timezone) === date),
+        now, gtgDeliveredOutsidePause(engineProgram(c).pausedUntil));
+      const { now: _now, ...expected } = s;
+      expect({ due: st.due === null ? null : iso(st.due), upcoming: st.upcoming.map(iso), planned: st.planned,
+        done: st.done, still_fit: st.stillFit, short: st.short }, `${c.name} at ${s.now}`).toEqual(expected);
+    }
   });
 
   it('covers both modes, early and late sets, the window end, a pause and both DST changes', () => {
     const names = (fixtures as Case[]).map((c) => c.name).join('\n');
-    for (const word of ['rest:', 'fit_window:', 'late', 'before the 10:00', 'window end', 'do not fit', 'pause', 'spring forward', 'fall back']) {
+    for (const word of ['rest:', 'fit_window:', 'late', 'before the 10:00', 'window end', 'do not fit', 'pause', 'spring forward', 'fall back', 'due', 'still fit', '10:30']) {
       expect(names).toContain(word);
     }
   });
