@@ -178,25 +178,28 @@ import Testing
         #expect(done.next == nil)
         #expect(done.done)
         #expect(done.targetMet)
-        #expect(GTGTodayCard.dayOver(done: done.done, targetMet: done.targetMet) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: done.done, done: done.setsDone, planned: done.setsPlanned) == "Done for today")
         #expect(done.nextByProgram[id] == nil)
         var undone = input
         undone.recentSets = Array(sets(9).dropLast())
         let back = GTGTodayLookups.compute(input: undone, now: fridayTenThirty, programIds: [id], perProgram: true)
         #expect(back.next == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
         #expect(!back.done)
-        #expect(GTGTodayCard.dayOver(done: back.done, targetMet: back.targetMet) == nil)
+        #expect(GTGTodayCard.dayOver(isDone: back.done, done: back.setsDone, planned: back.setsPlanned) == nil)
     }
 
-    /// "Done for today" at 3/5 sets: once the window closes short of the target the header says so instead.
-    @MainActor @Test func theTodayCardSaysNoMorePromptsWhenTheWindowClosesShort() {
+    /// Spec §4 C: once the window closes short of the plan the header says how many were done out of how many planned.
+    @MainActor @Test func theTodayCardSaysDoneOutOfPlannedWhenTheWindowClosesShort() {
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
         let fiveThirty = GTGTestSupport.utc("2026-10-02T07:30:00Z")
         let closed = GTGTodayLookups.compute(input: input, now: fiveThirty, programIds: [id], perProgram: false)
         #expect(closed.next == nil)
         #expect(closed.done)
         #expect(!closed.targetMet)
-        #expect(GTGTodayCard.dayOver(done: closed.done, targetMet: closed.targetMet) == "No more prompts today")
+        #expect(closed.setsDone == 3)
+        #expect(closed.setsPlanned == 9)
+        #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned)
+                == "Done for today · 3 of 9 planned")
         #expect(closed.targets[id] == 9)   // the row still reads "3/9 sets"
     }
 

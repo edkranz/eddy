@@ -51,27 +51,48 @@ import UserNotifications
         }
     }
 
-    /// perf M1: once the cached prompt passes, the next one is looked up once, not on every redraw until it passes too.
-    @MainActor @Test func thePromptClockLooksUpEachNextPromptOnce() {
-        let first = now.addingTimeInterval(60)
-        var lookups = 0
-        let clock = GTGPromptClock(cached: first) { date in
-            lookups += 1
-            return Date(timeIntervalSince1970: (date.timeIntervalSince1970 / 600).rounded(.down) * 600 + 600)
-        }
-        #expect(clock.prompt(at: now) == first)
-        #expect(lookups == 0)
-        let second = clock.prompt(at: first)
-        for offset in stride(from: 1.0, to: 300, by: 1) { _ = clock.prompt(at: first.addingTimeInterval(offset)) }
-        #expect(lookups == 1)
-        let third = clock.prompt(at: second ?? first)
-        #expect(lookups == 2)
-        #expect(third.map { $0 > (second ?? first) } == true)
-        #expect(clock.schedule(from: now).entries(from: now, mode: .normal).map { $0 } == [now, first])
+    /// Spec §4 C: "3 done · 3 more fit · 9 planned" once the day can no longer reach its plan; otherwise as before.
+    @Test func progressTextShowsWhatStillFits() {
+        #expect(GTGProgressText.sets(done: 3, stillFit: 3, planned: 9) == "3 done · 3 more fit · 9 planned")
+        #expect(GTGProgressText.sets(done: 0, stillFit: 6, planned: 9) == "0 done · 6 more fit · 9 planned")
+        #expect(GTGProgressText.sets(done: 4, stillFit: 5, planned: 9) == "4/9 sets")
+        #expect(GTGProgressText.sets(done: 6, stillFit: 0, planned: 9) == "6/9 sets")
+        #expect(GTGProgressText.sets(done: 4, stillFit: nil, planned: 9) == "4/9 sets")
+        #expect(GTGProgressText.sets(done: 4, stillFit: nil, planned: nil) == "4 sets")
+        #expect(GTGProgressText.sets(done: 1, stillFit: nil, planned: nil) == "1 set")
+        #expect(GTGProgressText.sets(done: 4, stillFit: 2, planned: 0) == "4 sets")
+        #expect(GTGTodayCard.shortProgress(GTGDaySummary(date: "2026-10-02", sets: 3, reps: 15, skipped: 0), target: 9, stillFit: 3)
+                == "3 done · 3 more fit · 9 planned")
     }
 
-    /// Perf: the card's body runs on every Today redraw; its schedule lookups (each up to 8 days of simulated prompts,
-    /// one per row with several programs) run once per minute and schedule input.
+    /// Spec §4 D: a passed prompt is due (it holds), a future one counts down, and an ended day says so.
+    @Test func headerHoldsADuePrompt() {
+        let nine = GTGTestSupport.utc("2026-10-01T23:00:00Z")
+        #expect(GTGTodayCard.headerState(prompt: nine, now: now, dayOver: nil) == .due(since: nine))
+        let eleven = GTGTestSupport.utc("2026-10-02T01:00:00Z")
+        #expect(GTGTodayCard.headerState(prompt: eleven, now: now, dayOver: nil) == .countdown(to: eleven))
+        #expect(GTGTodayCard.headerState(prompt: nil, now: now, dayOver: "Done for today · 6 of 9 planned")
+                == .over("Done for today · 6 of 9 planned"))
+        #expect(GTGTodayCard.headerState(prompt: nil, now: now, dayOver: nil) == .none)
+        #expect(GTGTodayCard.dueText(since: nine, timeZone: tz) == "Due since " + nine.eddyTime(in: tz))
+    }
+
+    /// Spec §4 C: an ended day short of its plan is not a failure: "Done for today · 6 of 9 planned".
+    @Test func dayOverSaysDoneOutOfPlanned() {
+        #expect(GTGTodayCard.dayOver(isDone: true, done: 9, planned: 9) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: true, done: 6, planned: 9) == "Done for today · 6 of 9 planned")
+        #expect(GTGTodayCard.dayOver(isDone: false, done: 3, planned: 9) == nil)
+    }
+
+    @MainActor @Test func lookupsCarryDueAndStillFit() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil)
+        let values = GTGTodayLookups.compute(input: input, now: now, programIds: [id], perProgram: true)
+        #expect(values.dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
+        #expect(values.next == nil)
+        #expect(values.dayStates[id]?.stillFit == 7)
+        #expect(values.dayStates[id]?.planned == 9)
+    }
+
     @MainActor @Test func theCardLooksUpTheScheduleOncePerMinuteAndInput() {
         let other = GTGProgramSnapshot(id: UUID(), exerciseId: "dips", exerciseName: "Dips", repsPerSet: 8,
                                        windowStart: "09:00", windowEnd: "17:00", intervalMin: 30, weekdays: Set(1...7))
