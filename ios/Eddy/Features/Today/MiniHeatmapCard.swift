@@ -96,7 +96,7 @@ struct TodaySummaryGrid: View {
         let today = Int(protein.todayG.rounded())
         items.append(EddySummaryItem(key: "Protein",
                                      value: protein.targetG.map { "\(today)/\(Int($0.rounded()))" } ?? "\(today)",
-                                     unit: "g", identifier: "summaryProtein"))
+                                     unit: "g", identifier: "summaryProtein") { app.open(.fuel) })
         let week = Self.workoutsThisWeek(workouts.map(\.startedAt), now: .now, timeZone: timeZone)
         items.append(EddySummaryItem(key: "This week", value: "\(week)", unit: week == 1 ? "workout" : "workouts",
                                      identifier: "summaryWeek"))

@@ -56,4 +56,21 @@ final class FuelUITests: XCTestCase {
         XCTAssertNotEqual(app.staticTexts["fuelDayTitle"].label, "Today")
         XCTAssertTrue(app.buttons["fuelNextDay"].isEnabled)
     }
+
+    /// Spec §7 H: both protein surfaces on Home open Fuel.
+    func testHomeProteinOpensFuel() {
+        let app = launch()
+        let tile = app.buttons["summaryProtein"]
+        for _ in 0..<5 where !tile.isHittable { app.swipeUp() }
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        tile.tap()
+        XCTAssertTrue(app.buttons["fuel-quick-add"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab-fuel"].isSelected)
+
+        app.buttons["tab-today"].tap()
+        let card = app.buttons["todayProtein"]
+        for _ in 0..<5 where !card.isHittable { app.swipeUp() }
+        card.tap()
+        XCTAssertTrue(app.buttons["tab-fuel"].isSelected)
+    }
 }
