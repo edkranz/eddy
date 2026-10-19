@@ -33,8 +33,15 @@ import UserNotifications
         let sets: [Answer]
         let from: String
         let to: String
+        struct State: Decodable {
+            let now: String
+            let due: String?
+            let upcoming: [String]
+            let planned, done, still_fit, short: Int
+        }
         let prompts: [String]
         let day: Day?
+        let states: [State]?
     }
 
     static let programID = UUID(uuidString: "01928F3E-5C1A-7B2C-8D3E-4F5A6B7C8D01")!
@@ -76,7 +83,36 @@ import UserNotifications
                 let schedule = GTGStats.daySchedule(Self.snapshot(c), sets: try Self.sets(c), now: start, timeZone: tz)
                 #expect([schedule.target, schedule.done, schedule.short] as [Int] == [day.target, day.done, day.short], "\(c.name)")
             }
+            for state in c.states ?? [] {
+                let now = try #require(ISO8601.date(from: state.now))
+                let s = GTGStats.dayState(Self.snapshot(c), sets: try Self.sets(c).filter { $0.at <= now }, now: now, timeZone: tz)
+                #expect(s.due.map(ISO8601.string(from:)) == state.due, "\(c.name) at \(state.now)")
+                #expect(s.upcoming.map(ISO8601.string(from:)) == state.upcoming, "\(c.name) at \(state.now)")
+                #expect([s.planned, s.done, s.stillFit, s.short] as [Int] == [state.planned, state.done, state.still_fit, state.short],
+                        "\(c.name) at \(state.now)")
+            }
         }
+    }
+
+    /// Spec §4 D: a prompt inside a hold or a workout's suppression was never sent, so it is never due.
+    @Test func dueSkipsHeldAndSuppressedPrompts() {
+        let tz = GTGTestSupport.sydney
+        let utc = GTGTestSupport.utc
+        let program = GTGProgramSnapshot(id: Self.programID, exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 5,
+                                         windowStart: "09:00", windowEnd: "17:00", intervalMin: 60, weekdays: Set(1...7),
+                                         pausedUntil: nil, scheduleMode: .rest, minSpacingMin: 30)
+        let held = GTGStats.dayState(program, sets: [], now: utc("2026-10-01T23:45:00Z"), timeZone: tz,
+                                     holds: [Self.programID: [DateInterval(start: utc("2026-10-01T22:30:00Z"), end: utc("2026-10-01T23:30:00Z"))]])
+        #expect(held.due == nil)
+        #expect(held.upcoming.count == 8)
+        #expect(held.stillFit == 8)
+        let suppressed = GTGStats.dayState(program, sets: [], now: utc("2026-10-02T00:30:00Z"), timeZone: tz,
+                                           suppressUntil: utc("2026-10-02T14:00:00Z"))
+        #expect(suppressed.due == nil)
+        #expect(suppressed.stillFit == 7)
+        let plain = GTGStats.dayState(program, sets: [], now: utc("2026-10-02T00:30:00Z"), timeZone: tz)
+        #expect(plain.due == utc("2026-10-01T23:00:00Z"))
+        #expect(plain.stillFit == 7)
     }
 
     @Test func theNextPromptFollowsTheLastSet() {

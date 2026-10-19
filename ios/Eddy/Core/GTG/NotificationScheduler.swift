@@ -104,7 +104,7 @@ enum NotificationScheduler {
                 let schedule = GTGSchedule.day(program, day: day, calendar: calendar,
                                                answers: answers[answerKey(program.id, date)] ?? [])
                 for fire in schedule.prompts where fire > now && fire < end
-                    && (suppressUntil.map({ fire >= $0 }) ?? true) && !isHeld(program, at: fire, holds: holds) {
+                    && isDelivered(program, at: fire, holds: holds, suppressUntil: suppressUntil) {
                     byDate[fire, default: []].insert(program.id)
                 }
             }
@@ -131,6 +131,13 @@ extension NotificationScheduler {
     static func isHeld(_ program: GTGProgramSnapshot, at date: Date, holds: [UUID: [DateInterval]]) -> Bool {
         if let paused = program.pausedUntil, date < paused { return true }
         return holds[program.id]?.contains { $0.start <= date && date < $0.end } ?? false
+    }
+
+    /// Whether a projected prompt is sent: not inside a live workout's suppression, a manual pause or a hold. A prompt
+    /// that is not sent is never "due" (spec §4 D).
+    static func isDelivered(_ program: GTGProgramSnapshot, at fire: Date, holds: [UUID: [DateInterval]],
+                            suppressUntil: Date?) -> Bool {
+        (suppressUntil.map { fire >= $0 } ?? true) && !isHeld(program, at: fire, holds: holds)
     }
 
     /// Notifications §9.2: when a snooze of `programs` tapped at `now` should fire, or nil when it would add

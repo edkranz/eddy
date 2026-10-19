@@ -111,6 +111,19 @@ enum GTGStats {
         return GTGSchedule.day(program, day: calendar.startOfDay(for: now), calendar: calendar, answers: answers)
     }
 
+    /// Today's state for one program at `now` (spec §4 D): its due prompt, the prompts still to come and how many sets
+    /// still fit. Holds and `suppressUntil` decide which prompts were delivered, as in `NotificationScheduler.prompts`.
+    static func dayState(_ program: GTGProgramSnapshot, sets: [GTGSetSnapshot], now: Date, timeZone: TimeZone,
+                         holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil) -> GTGDayState {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let today = DayKey.string(now, calendar: calendar)
+        let answers = sets.filter { $0.programId == program.id && $0.at <= now && DayKey.string($0.at, calendar: calendar) == today }
+        return GTGSchedule.dayState(program, day: calendar.startOfDay(for: now), calendar: calendar, answers: answers, now: now) {
+            NotificationScheduler.isDelivered(program, at: $0, holds: holds, suppressUntil: suppressUntil)
+        }
+    }
+
     /// Notifications §9.7: the programs the Today card shows: those that run today and are not paused past the end of
     /// today's window ("Pause until tomorrow" hides a program for the rest of the day; a pause that ends sooner shows).
     static func dueToday(_ programs: [GTGProgramSnapshot], now: Date, timeZone: TimeZone) -> [GTGProgramSnapshot] {
