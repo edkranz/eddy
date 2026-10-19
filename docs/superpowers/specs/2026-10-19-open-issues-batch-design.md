@@ -89,7 +89,8 @@ Code references below come from a read of `main` at `a7f1be0`. Paths are relativ
   returning a **full on-time projection** of the day: every prompt that would happen if each were answered on time. A
   separate, also pure, step works out what's due from three inputs: the projection, the answers, and the prompts the
   caller actually delivered (after holds, pauses and workout suppression, which stay outside the schedule as now).
-  - **Due:** the latest *delivered* prompt at or before now with no answer at or after it.
+  - **Due:** the earliest *delivered* prompt after the latest answer and at or before now, while now is inside the
+    window. Under the hold, that is the only prompt that was actually notified.
   - **While a prompt is due,** the projection for the rest of the day is re-anchored as if that prompt were answered
     now. In `rest` mode that's now + interval, and so on. In `fit_window`, the remaining sets are re-spread from now.
     That projection is what `stillFit` counts and what the engine's pre-session warnings use.
@@ -174,8 +175,9 @@ Code references below come from a read of `main` at `a7f1be0`. Paths are relativ
 
 - **Interval.** `gtg_programs` gains `max_test_interval_days INTEGER NOT NULL DEFAULT 14`. It covers migration, sync
   schema (zod + Swift `GTGProgram`), export format, and MCP `create_gtg_program` / `update_gtg_program`. The valid range
-  is 7–60 (builder may adjust), and it's editable on the GTG program detail screen. This is an additive column. Old
-  clients must keep syncing; follow §19 of `00-contracts.md` on whether this needs a contract bump.
+  is 7–60 (builder may adjust), and it's editable on the GTG program detail screen. This is an additive column, and
+  old clients keep syncing. The sync contract moves to **5** so that a new build re-pulls programs whose interval the
+  coach set while an old build was in use (§18 rule).
 - **Due rule.** A test is due when `max_tested_at` is null or older than the interval, the program is active, and it
   isn't paused. Max tests logged in a workout already update `max_tested_at` (`GTGMaxTests.applyWorkoutMaxTests`), so
   they count.
@@ -200,8 +202,8 @@ Code references below come from a read of `main` at `a7f1be0`. Paths are relativ
 - **Chart** (`ProteinWeekChart.swift`): tapping a bar selects that day. The chart shows its grams (annotation or rule
   mark) and the list jumps to that day. The chart keeps showing the 7 days ending on the selected day, or the last 7;
   builder's call.
-- Check that sync pulls the full `food_logs` history, not a recent window (`Core/Sync/SyncEngine.swift`). If it
-  doesn't, say so in the PR. Changing it is out of scope.
+- Sync already pulls the full `food_logs` history: cursor pulls from `server_seq` 0 with no date filter, and iOS
+  never prunes. Paging back shows everything that has synced.
 
 ### H. Home protein → Fuel
 
@@ -239,11 +241,9 @@ Code references below come from a read of `main` at `a7f1be0`. Paths are relativ
   - Retries stay idempotent (`INSERT OR IGNORE` on `(user_id, at)`), with every user's row for a night using that
     night's slot time.
   - Every user gets that night's snapshot within a few hours for a small group (about 20 users).
-- **Mechanism (builder's call, in this order of preference):**
-  1. Cloudflare Queues, one message per user, if Queues is available on Workers Free (check current limits first).
-  2. Otherwise, a sweep that picks up users with no snapshot for the current night's slot, one user per invocation,
-     on a cron frequent enough to cover the group. Respect the account's cron-trigger limit and the existing
-     quarter-hour budget pattern (`countQueries`, `src/lib/query-count.ts`).
+- **Mechanism: Cloudflare Queues**, one message per user, consumed with `max_batch_size: 1`. Queues has been on
+  Workers Free since 2026-02-04 (10,000 operations a day, 24 h retention), checked 2026-10-19. It needs no extra cron
+  trigger (Free allows 5 per account, shared with strava-gateway).
 - **Tests.**
   - The cron path handles N users without more than one engine run per invocation.
   - The loader reads only the needed exercises.
