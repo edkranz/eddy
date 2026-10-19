@@ -95,6 +95,8 @@ export interface EngineGtgProgram {
   currentMax?: number | null;
   /** gtg_programs.max_tested_at as epoch ms; null with a current_max reads as the oldest possible test. */
   maxTestedAt?: number | null;
+  /** gtg_programs.max_test_interval_days: days between max tests (default 14 when absent). */
+  maxTestIntervalDays?: number | null;
 }
 
 export interface EnginePlannedSession {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { refreshDuplicatesFor } from '../activities/dedupe';
 import { reserveSeqStatement, SEQ_FROM_COUNTER } from '../db/seq';
 import { decodeRow, SYNC_TABLES, type SyncTableDef } from '../db/sync-tables';
+import { GTG_MAX_TEST_INTERVAL } from '../engine/gtg';
 import { GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../engine/gtg-schedule';
 import { isUuid } from '../lib/ids';
 import { toJsonColumn } from '../lib/json';
@@ -50,6 +51,13 @@ function validGtgSchedule(row: Record<string, unknown>): string | null {
   return typeof m === 'number' && Number.isInteger(m) && m >= GTG_MIN_SPACING.min && m <= GTG_MIN_SPACING.max
     ? null : 'invalid_min_spacing';
 }
+/** Max-test reminders: max_test_interval_days, when present, is a whole number of days in 7..60. */
+function validGtgMaxTestInterval(row: Record<string, unknown>): string | null {
+  if (!('max_test_interval_days' in row)) return null;
+  const d = row.max_test_interval_days;
+  return typeof d === 'number' && Number.isInteger(d) && d >= GTG_MAX_TEST_INTERVAL.min && d <= GTG_MAX_TEST_INTERVAL.max
+    ? null : 'invalid_max_test_interval';
+}
 /**
  * Rest days and planned runs §3: kind is one of PLAN_KINDS, match_locked 0/1, activity_id a string, and a doc pushed
  * with its kind must fit that kind. A doc pushed without kind (older builds) is checked against the stored kind by
@@ -70,7 +78,7 @@ const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | 
   routines: validDoc,
   planned_workouts: (row) => validPlanRow(row) ?? validPlanTime(row),
   user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
-  gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) : 'invalid_paused_until',
+  gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) ?? validGtgMaxTestInterval(row) : 'invalid_paused_until',
   gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
 };
 

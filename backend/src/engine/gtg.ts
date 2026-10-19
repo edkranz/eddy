@@ -202,6 +202,16 @@ export function gtgRemainingPromptTimes(
   return tomorrow < toMs ? [...today, ...gtgPromptTimes(program, tomorrow - 1, toMs, tz, sets)] : today;
 }
 
+/** `gtg_programs.max_test_interval_days`: days between max tests (spec §6). */
+export const GTG_MAX_TEST_INTERVAL = { min: 7, max: 60, default: 14 } as const;
+
+/** The stored max-test interval, clamped to the valid range (default when missing). */
+export function maxTestIntervalOf(p: { maxTestIntervalDays?: number | null }): number {
+  const d = p.maxTestIntervalDays;
+  if (typeof d !== 'number' || !Number.isFinite(d)) return GTG_MAX_TEST_INTERVAL.default;
+  return Math.min(GTG_MAX_TEST_INTERVAL.max, Math.max(GTG_MAX_TEST_INTERVAL.min, Math.round(d)));
+}
+
 export const GTG_WARNING_THRESHOLD = 85;
 const RECENT_MS = 2 * DAY_MS;
 const LOOKAHEAD_MS = 2 * DAY_MS;

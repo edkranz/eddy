@@ -15,6 +15,8 @@ export interface GtgProgramRow {
   schedule_mode: GtgScheduleMode;
   /** fit_window never spaces prompts closer than this many minutes (or the interval, if shorter). */
   min_spacing_min: number;
+  /** Days between max tests, 7..60 (spec §6). */
+  max_test_interval_days: number;
   created_at: string; updated_at: string; deleted_at: string | null;
 }
 export interface GtgSetRow {
@@ -25,7 +27,8 @@ export interface MaxTestRow { exercise_id: string; reps: number; at: string }
 interface RawProgram extends Omit<GtgProgramRow, 'weekdays' | 'active' | 'schedule_mode'> { weekdays: string; active: number; schedule_mode: string }
 
 const PROGRAM_COLUMNS = `id, exercise_id, reps_per_set, window_start, window_end, interval_min, weekdays, active,
-  current_max, max_tested_at, paused_until, schedule_mode, min_spacing_min, created_at, updated_at, deleted_at`;
+  current_max, max_tested_at, paused_until, schedule_mode, min_spacing_min, max_test_interval_days, created_at, updated_at,
+  deleted_at`;
 const DAY_MS = 86_400_000;
 
 /** A malformed weekdays column reads as "no days" (the program then never prompts) instead of failing the request. */
@@ -54,6 +57,7 @@ export function toEngineProgram(r: GtgProgramRow): EngineGtgProgram {
     pausedUntil: Number.isFinite(pausedUntil) ? pausedUntil : null,
     scheduleMode: r.schedule_mode, minSpacingMin: r.min_spacing_min,
     currentMax: r.current_max, maxTestedAt: Number.isFinite(maxTestedAt) ? maxTestedAt : null,
+    maxTestIntervalDays: r.max_test_interval_days,
   };
 }
 

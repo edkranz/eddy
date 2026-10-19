@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { writeSyncedRow } from '../../db/server-write';
-import { suggestRepsPerSet } from '../../engine/gtg';
+import { GTG_MAX_TEST_INTERVAL, suggestRepsPerSet } from '../../engine/gtg';
 import { DEFAULT_GTG_SCHEDULE_MODE, GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../../engine/gtg-schedule';
 import { loadCatalog } from '../../exercises/catalog';
 import { requireExercise } from '../../exercises/resolve';
@@ -119,6 +119,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           weekdays: normaliseWeekdays(args.weekdays), active: args.active,
           current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null, paused_until: null,
           schedule_mode: args.schedule_mode, min_spacing_min: args.min_spacing_min,
+          max_test_interval_days: GTG_MAX_TEST_INTERVAL.default,
           created_at: now, updated_at: now, deleted_at: null,
         });
         return {

@@ -149,7 +149,7 @@ describe('gtgEstimatedMax', () => {
     const row = {
       id: 'p1', exercise_id: 'pullups', reps_per_set: 5, window_start: '09:00', window_end: '17:00', interval_min: 60,
       weekdays: [1], active: true, current_max: 12, max_tested_at: '2026-09-30T00:00:00.000Z', paused_until: null,
-      schedule_mode: 'rest' as const, min_spacing_min: 30, created_at: '', updated_at: '', deleted_at: null,
+      schedule_mode: 'rest' as const, min_spacing_min: 30, max_test_interval_days: 14, created_at: '', updated_at: '', deleted_at: null,
     };
     expect(toEngineProgram(row)).toMatchObject({ currentMax: 12, maxTestedAt: Date.parse('2026-09-30T00:00:00.000Z') });
     expect(toEngineProgram({ ...row, current_max: null, max_tested_at: 'garbage' }))
