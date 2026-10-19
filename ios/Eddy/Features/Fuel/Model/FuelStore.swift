@@ -188,13 +188,14 @@ final class FuelStore {
         return food
     }
 
-    func todayLogs(now: Date = .now, timeZone: TimeZone) throws -> [FoodLog] {
-        let cal = ProteinMath.calendar(timeZone)
-        let start = cal.startOfDay(for: now)
-        let end = cal.date(byAdding: .day, value: 1, to: start) ?? now
+    /// The live logs of local `day` ("YYYY-MM-DD" in `timeZone`), newest first; none for a key that is not a day.
+    func logs(on day: String, timeZone: TimeZone) throws -> [FoodLog] {
+        guard let interval = FuelDay.interval(of: day, timeZone: timeZone) else { return [] }
+        let start = interval.start
+        let end = interval.end
         return try context.fetch(FetchDescriptor<FoodLog>(
             predicate: #Predicate<FoodLog> { $0.deletedAt == nil && $0.at >= start && $0.at < end },
-            sortBy: [SortDescriptor(\.at)]
+            sortBy: [SortDescriptor(\.at, order: .reverse)]
         ))
     }
 

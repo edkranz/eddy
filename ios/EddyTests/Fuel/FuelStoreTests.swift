@@ -51,6 +51,21 @@ struct FuelStoreTests {
         #expect(quick.proteinG == 25)
     }
 
+    /// Spec §7 G: any local day's logs, newest first, deleted ones left out.
+    @Test func logsOnADayAreThatLocalDayNewestFirst() throws {
+        let (container, store, _) = try makeStore()
+        _ = container
+        let sydney = TimeZone(identifier: "Australia/Sydney")!
+        let at = { (iso: String) in ISO8601DateFormatter().date(from: iso)! }
+        try store.quickAdd(proteinG: 10, note: "Late", at: at("2026-10-17T12:59:00Z"))      // 23:59 Sat 17
+        try store.quickAdd(proteinG: 20, note: "Breakfast", at: at("2026-10-17T20:00:00Z")) // 07:00 Sun 18
+        try store.quickAdd(proteinG: 30, note: "Dinner", at: at("2026-10-18T08:00:00Z"))    // 19:00 Sun 18
+        try store.quickAdd(proteinG: 40, note: "Midnight", at: at("2026-10-18T13:00:00Z"))  // 00:00 Mon 19
+        try store.delete(try store.quickAdd(proteinG: 50, note: "Deleted", at: at("2026-10-18T01:00:00Z")))
+        #expect(try store.logs(on: "2026-10-18", timeZone: sydney).map(\.note) == ["Dinner", "Breakfast"])
+        #expect(try store.logs(on: "bad", timeZone: sydney).isEmpty)
+    }
+
     @Test func deleteTombstonesAndHidesFromToday() throws {
         let (container, store, _) = try makeStore()
         _ = container
@@ -59,7 +74,7 @@ struct FuelStoreTests {
         try store.delete(log)
         #expect(log.deletedAt != nil)
         #expect(log.needsSync)
-        #expect(try store.todayLogs(now: .now, timeZone: sydney).isEmpty)
+        #expect(try store.logs(on: DayKey.string(.now, timeZone: sydney), timeZone: sydney).isEmpty)
         #expect(try store.context.fetch(FetchDescriptor<FoodLog>()).count == 1)
     }
 
