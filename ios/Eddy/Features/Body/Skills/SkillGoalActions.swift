@@ -1,17 +1,31 @@
 import Foundation
 import SwiftData
 
+/// A goal just added, and the step the history showed was already met when it did not start at the first step.
+struct SkillGoalStart {
+    let goal: SkillGoal
+    let inferredFrom: SkillInferenceEvidence?
+}
+
 /// Local mutations; each marks the row dirty with `touch()` so the next sync pushes it.
 @MainActor
 enum SkillGoalActions {
-    /// Starts a goal at the first step, or resumes the existing goal for the skill.
+    /// Starts a goal where the workout history already is (spec §13 K4: past every step a workout met), else at the first
+    /// step; or resumes the existing goal for the skill.
     @discardableResult
-    static func addGoal(skillId: String, context: ModelContext, now: Date = .now) throws -> SkillGoal {
+    static func addGoal(skillId: String, context: ModelContext, now: Date = .now) throws -> SkillGoalStart {
         let steps = try context.fetch(FetchDescriptor<SkillStep>(
             predicate: #Predicate { $0.skillId == skillId },
             sortBy: [SortDescriptor(\.sort)]
         ))
-        let first = SkillTreeLogic.firstStepId(steps.map(\.node))
+        let inference = steps.map(\.inferenceStep)
+        let exerciseIds = inference.reduce(into: Set<String>()) {
+            $0.formUnion(SkillCriterion.countingExerciseIds(exerciseId: $1.exerciseId, criterion: $1.criterion))
+        }
+        let bodyweight = (try? HistoryStore.bodyweights(in: context))?.last?.kg
+        let start = SkillHistoryInference.start(steps: inference, sets: try SkillHistoryInference.sets(for: exerciseIds, in: context),
+                                                bodyweightKg: bodyweight)
+        let first = start.stepId
         let existing = try context.fetch(FetchDescriptor<SkillGoal>(
             predicate: #Predicate { $0.skillId == skillId && $0.deletedAt == nil },
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
@@ -23,7 +37,7 @@ enum SkillGoalActions {
                 goal.stepHistory.append(SkillStepHistoryEntry(stepId: first, at: now))
             }
             goal.touch()
-            return goal
+            return SkillGoalStart(goal: goal, inferredFrom: nil)
         }
         let goal = SkillGoal(
             id: UUIDv7.make(), skillId: skillId, currentStepId: first, startedAt: now,
@@ -31,7 +45,7 @@ enum SkillGoalActions {
         )
         context.insert(goal)
         goal.touch()
-        return goal
+        return SkillGoalStart(goal: goal, inferredFrom: start.evidence)
     }
 
     static func setCurrentStep(_ goal: SkillGoal, to stepId: String, now: Date = .now) {
