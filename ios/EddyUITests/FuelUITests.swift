@@ -51,7 +51,9 @@ final class FuelUITests: XCTestCase {
         app.buttons["tab-fuel"].tap()
         let chart = app.descendants(matching: .any).matching(identifier: "protein-week-chart").firstMatch
         XCTAssertTrue(chart.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !chart.isHittable { app.swipeUp() }
+        let tabBarTop = app.buttons["tab-fuel"].frame.minY - 12
+        for _ in 0..<4 where chart.frame.maxY > tabBarTop { app.swipeUp() }   // clear of the tab bar, not just hittable
+        XCTAssertLessThan(chart.frame.maxY, tabBarTop)
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()   // two or three days back
         XCTAssertNotEqual(app.staticTexts["fuelDayTitle"].label, "Today")
         XCTAssertTrue(app.buttons["fuelNextDay"].isEnabled)

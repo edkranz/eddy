@@ -14,9 +14,10 @@ final class SkillsUITests: XCTestCase {
         let goal = app.descendants(matching: .any)["skill-goal-handstand"].firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()
-        let step = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'skill-step-'")).firstMatch
+        let step = app.buttons["skill-step-handstand-wall-plank"]
         XCTAssertTrue(step.waitForExistence(timeout: 5))
         step.tap()
-        XCTAssertTrue(app.staticTexts["Muscles"].waitForExistence(timeout: 5), "the exercise page opened")
+        XCTAssertTrue(app.navigationBars["Wall Plank"].waitForExistence(timeout: 5), "the exercise page opened")
+        XCTAssertEqual(app.navigationBars.buttons["BackButton"].label, "Handstand")
     }
 }

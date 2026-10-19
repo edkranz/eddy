@@ -53,8 +53,14 @@ struct ProteinWeekChart: View {
             }
         }
         .chartXSelection(value: $rawSelection)
+        // A tap selects too, not only a drag (the default selection gesture).
+        .chartGesture { proxy in
+            SpatialTapGesture().onEnded { tap in proxy.selectXValue(at: tap.location.x) }
+        }
         .onChange(of: rawSelection) { _, picked in
-            guard let picked, let day = Self.day(nearest: picked, in: days) else { return }
+            guard let picked else { return }
+            rawSelection = nil   // so a later tap at the same spot still selects
+            guard let day = Self.day(nearest: picked, in: days) else { return }
             onSelect?(day.day)
         }
         .frame(height: 160)
