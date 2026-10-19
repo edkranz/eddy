@@ -335,7 +335,7 @@ struct TelemetryCaptureTests {
         #expect(workout.currentExerciseIndex == 0)
         #expect(workout.rest.running == false)
         #expect(captured.sync.signedIn)
-        #expect(captured.settings.shakeToReport)
+        #expect(!captured.settings.shakeToReport)
         #expect(captured.trigger == .settings)
         #expect(try captured.encoded().count <= BugTelemetry.maxBytes)
         app.discardActiveWorkout()
@@ -345,5 +345,17 @@ struct TelemetryCaptureTests {
     @Test func dynamicTypeReadsShort() {
         #expect(TelemetryCollector.dynamicType(.large) == "L")
         #expect(TelemetryCollector.dynamicType(.accessibilityMedium) == "AccessibilityM")
+    }
+}
+
+@MainActor
+struct ShakeSettingTests {
+    @Test func shakeIsOffUntilTurnedOnAndAStoredChoiceStays() {
+        let defaults = makeDefaults()
+        #expect(BugReporter.shakeEnabled(defaults) == false)
+        defaults.set(true, forKey: BugReporter.shakeKey)
+        #expect(BugReporter.shakeEnabled(defaults) == true)
+        defaults.set(false, forKey: BugReporter.shakeKey)
+        #expect(BugReporter.shakeEnabled(defaults) == false)
     }
 }

@@ -14,8 +14,8 @@ struct SettingsView: View {
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
-    /// Shake to report a bug (`BugReporter`): this iPhone only, on by default.
-    @AppStorage(BugReporter.shakeKey) private var shakeToReport = true
+    /// Shake to report a bug (`BugReporter`): this iPhone only, off by default.
+    @AppStorage(BugReporter.shakeKey) private var shakeToReport = false
     /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
     @Query private var rejected: [RejectedChange]

@@ -19,4 +19,16 @@ final class BugReportUITests: XCTestCase {
         app.buttons["sendBugReport"].tap()
         XCTAssertTrue(app.staticTexts["Issue #43"].waitForExistence(timeout: 5))
     }
+
+    func testShakeToReportIsOffOnAFreshInstall() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+        let settings = app.buttons["openSettings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        settings.tap()
+        let toggle = app.switches["shakeToReport"].firstMatch
+        for _ in 0..<8 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
 }
