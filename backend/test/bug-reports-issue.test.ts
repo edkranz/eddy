@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BREADCRUMBS_SHOWN, code, MAX_ISSUE_BODY, quietMentions, redactTelemetry, renderIssue, type ReportForIssue } from '../src/bug-reports/issue';
+import { BREADCRUMBS_SHOWN, code, issueLabels, MAX_ISSUE_BODY, quietMentions, redactTelemetry, renderIssue, type ReportForIssue } from '../src/bug-reports/issue';
 
 const report = (over: Partial<ReportForIssue> = {}): ReportForIssue => ({
   id: '0199aaaa-0000-7000-8000-000000000001',
   user_id: '0199bbbb-0000-7000-8000-000000000002',
   source: 'app',
+  kind: 'bug',
   title: 'Rest timer stops',
   description: 'The rest timer froze after I logged a set.',
   telemetry: {},
@@ -13,6 +14,7 @@ const report = (over: Partial<ReportForIssue> = {}): ReportForIssue => ({
 });
 
 const appTelemetry = {
+  trigger: 'shake',
   screen: 'Workout › Bench Press',
   action: 'logging a set',
   app: { version: '1.4', build: '212' },
@@ -26,6 +28,21 @@ const appTelemetry = {
 };
 
 describe('renderIssue', () => {
+  it('labels a feature suggestion enhancement and names it in the footer', () => {
+    const issue = renderIssue(report({ kind: 'feature', telemetry: { trigger: 'settings' } }));
+    expect(issue.labels).toEqual(['enhancement', 'from-app']);
+    expect(issue.body).toContain('- **Source:** Eddy app (Settings › Report a bug)');
+    expect(issue.body).toContain(`<sub>Eddy feature suggestion \`${report().id}\``);
+    expect(issue.body).not.toContain('Eddy bug report');
+  });
+
+  it('says how the app report was opened', () => {
+    expect(renderIssue(report({ telemetry: { trigger: 'shake' } })).body).toContain('- **Source:** Eddy app (shake to report)');
+    expect(renderIssue(report({ telemetry: {} })).body).toContain('- **Source:** Eddy app\n');
+    expect(issueLabels('app', 'bug')).toEqual(['bug', 'from-app']);
+    expect(issueLabels('mcp', 'feature')).toEqual(['enhancement', 'from-mcp']);
+  });
+
   it('puts the description first, the key telemetry readably, then the whole JSON collapsed, then the ids', () => {
     const issue = renderIssue(report({ telemetry: appTelemetry }));
     expect(issue.title).toBe('Rest timer stops');
@@ -41,7 +58,7 @@ describe('renderIssue', () => {
     expect(b).toContain('- **Time zone:** `Australia/Sydney`');
     expect(b).toContain('- **Active workout:** `Push · started 2026-10-13T06:30:00Z · 2 exercises · 3 sets`');
     expect(b).toContain('**Recent activity** (oldest first)\n\n1. `06:58:01 Opened Workout`\n2. `Tapped Start rest`\n3. `06:59:30 set_logged {"reps":8}`');
-    expect(b).toContain('<details><summary>Full telemetry (JSON)</summary>\n\n```json\n{\n  "screen"');
+    expect(b).toContain('<details><summary>Full telemetry (JSON)</summary>\n\n```json\n{\n  "trigger"');
     expect(b).toContain(`Eddy bug report \`${report().id}\` · user \`${report().user_id}\``);
     // The order: description, summary, JSON, ids.
     expect(b.indexOf('### Telemetry')).toBeLessThan(b.indexOf('<details>'));

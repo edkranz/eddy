@@ -7,6 +7,7 @@ import type { IssueInput } from './github';
  * The app's telemetry is any JSON object. These keys (each also tried under the aliases in the code) are shown in the
  * summary, and every key is in the JSON block:
  *
+ *   trigger                    how the app's sheet was opened: "shake" or "settings"
  *   screen                     the screen the user was on ("Today", "Workout › Bench Press")
  *   action                     what they were doing ("logging a set")
  *   app { version, build }     or app_version, build
@@ -23,17 +24,33 @@ export const MAX_ISSUE_BODY = 65_536;
 export const BREADCRUMBS_SHOWN = 25;
 const INLINE_MAX = 300;
 
+export const BUG_REPORT_KINDS = ['bug', 'feature'] as const;
+/** A bug, or a suggestion for something Eddy could do but doesn't. */
+export type BugReportKind = (typeof BUG_REPORT_KINDS)[number];
+
 export interface ReportForIssue {
   id: string;
   user_id: string;
   source: 'app' | 'mcp';
+  kind: BugReportKind;
   title: string;
   description: string;
   telemetry: Record<string, unknown>;
   created_at: string;
 }
 
-export const issueLabels = (source: 'app' | 'mcp'): string[] => ['bug', source === 'app' ? 'from-app' : 'from-mcp'];
+export const issueLabels = (source: 'app' | 'mcp', kind: BugReportKind): string[] => [
+  kind === 'feature' ? 'enhancement' : 'bug',
+  source === 'app' ? 'from-app' : 'from-mcp',
+];
+
+/** How the app's report sheet was opened (`telemetry.trigger`). */
+function appSource(t: Record<string, unknown>): string {
+  const trigger = pick(t, 'trigger');
+  if (trigger === 'shake') return 'Eddy app (shake to report)';
+  if (trigger === 'settings') return 'Eddy app (Settings › Report a bug)';
+  return 'Eddy app';
+}
 
 const SECRET_KEY = /token|secret|password|passcode|authori[sz]ation|cookie|api[_-]?key|e-?mail|credential/i;
 /** Bounded, so a long run of word characters without an @ costs linear time, not quadratic. */
@@ -129,7 +146,7 @@ function breadcrumbLine(b: unknown): string {
 /** The telemetry's key fields as a bullet list, Claude's tool input as JSON, and the recent breadcrumbs as a numbered list. */
 export function telemetrySummary(source: 'app' | 'mcp', t: Record<string, unknown>): string {
   const rows: [string, string | undefined][] = [
-    ['Source', source === 'app' ? 'Eddy app (shake to report)' : 'Claude, through the Eddy MCP server'],
+    ['Source', source === 'app' ? appSource(t) : 'Claude, through the Eddy MCP server'],
     ['Screen', show(pick(t, 'screen', 'current_screen', 'route', 'page', 'view'))],
     ['Doing', show(pick(t, 'action', 'current_action', 'doing'))],
     ['App', show(joined(pick(t, 'app.version', 'app_version', 'version'), labelled('build', pick(t, 'app.build', 'build'))))],
@@ -173,7 +190,7 @@ export function renderIssue(report: ReportForIssue): IssueInput {
   const foot = [
     '',
     '---',
-    `<sub>Eddy bug report ${code(report.id)} · user ${code(report.user_id)} · received ${code(report.created_at)}</sub>`,
+    `<sub>Eddy ${report.kind === 'feature' ? 'feature suggestion' : 'bug report'} ${code(report.id)} · user ${code(report.user_id)} · received ${code(report.created_at)}</sub>`,
   ].join('\n');
   const open = '<details><summary>Full telemetry (JSON)</summary>\n\n';
   const close = '\n\n</details>\n';
@@ -188,5 +205,5 @@ export function renderIssue(report: ReportForIssue): IssueInput {
   let body = `${head}${json ? `${open}${fenced(json, 'json')}${close}` : ''}${foot}`;
   // A very long description and summary (only from a misbehaving client): cut the head, keep the ids.
   if (body.length > MAX_ISSUE_BODY) body = `${body.slice(0, MAX_ISSUE_BODY - foot.length - 2)}…\n${foot}`;
-  return { title: report.title, body, labels: issueLabels(report.source) };
+  return { title: report.title, body, labels: issueLabels(report.source, report.kind) };
 }
