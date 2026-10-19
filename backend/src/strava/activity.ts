@@ -218,7 +218,7 @@ export function strengthFile(exercises: readonly FileExercise[], startedAt: stri
   };
 }
 
-function muscleList(raw: string | null): { muscle_id: string; role: string }[] {
+export function muscleList(raw: string | null): { muscle_id: string; role: string }[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw ?? '[]');

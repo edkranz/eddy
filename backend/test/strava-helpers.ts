@@ -374,3 +374,26 @@ export interface UploadRow {
 export function uploadRow(workoutId: string): Promise<UploadRow | null> {
   return env.DB.prepare('SELECT * FROM strava_uploads WHERE workout_id = ?').bind(workoutId).first<UploadRow>();
 }
+
+/** A GTG program row, written straight to D1 (the upload tests need no sync round trip). */
+export async function insertGtgProgram(userId: string, p: {
+  id: string; exerciseId: string; windowStart?: string; windowEnd?: string; weekdays?: number[]; active?: boolean;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO gtg_programs (id, exercise_id, reps_per_set, window_start, window_end, interval_min, weekdays, active,
+       user_id, created_at, updated_at, server_seq) VALUES (?, ?, 5, ?, ?, 60, ?, ?, ?, ?, ?, 1)`,
+  ).bind(p.id, p.exerciseId, p.windowStart ?? '08:00', p.windowEnd ?? '16:00', JSON.stringify(p.weekdays ?? [1, 2, 3, 4, 5, 6, 7]),
+    p.active === false ? 0 : 1, userId, now, now).run();
+}
+
+/** GTG sets of one program, written straight to D1: done with 5 reps unless given. */
+export async function insertGtgSets(userId: string, programId: string, exerciseId: string, sets: {
+  at: string; reps?: number; status?: 'done' | 'skipped'; deleted?: boolean;
+}[]): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.batch(sets.map((s) => env.DB.prepare(
+    `INSERT INTO gtg_sets (id, program_id, exercise_id, reps, status, at, user_id, created_at, updated_at, deleted_at, server_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+  ).bind(uuidv7(), programId, exerciseId, s.reps ?? 5, s.status ?? 'done', s.at, userId, now, now, s.deleted ? now : null)));
+}
