@@ -172,11 +172,12 @@ describe('GTG projection (gtgSessionWarnings)', () => {
   const pullSession: EnginePlannedSession = { id: 'plan-1', at: T0 + 22 * HOUR, mainExerciseIds: ['pullups'] };
 
   it('projects each remaining prompt at the prescribed reps with the same RIR estimate', () => {
-    // On 8 prompts, 8 or 7 of a max of 10 (E 0.8 / 0.65) push lats under 85%; 6 of 10 (60%, E 0.15) does not.
+    // On 9 prompts (09:00 is due at T0 and counts as answerable now, spec §4 D), 8 or 7 of a max of 10 (E 0.8 / 0.65)
+    // push lats under 85%; 6 of 10 (60%, E 0.15) does not.
     const warns = (repsPerSet: number, currentMax = 10) =>
       gtgSessionWarnings(withMax({ gtgPrograms: [program({ repsPerSet, currentMax })] }), [], pullSession);
-    expect(warns(8)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 8 })]);
-    expect(warns(7)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 8 })]);
+    expect(warns(8)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 9 })]);
+    expect(warns(7)).toEqual([expect.objectContaining({ muscleId: 'lats', projectedSets: 9 })]);
     expect(warns(6)).toEqual([]);
     expect(warns(5)).toEqual([]);
     // A low max: 4 of 8 (50%) stays easy; 5 of 8 (62.5%, E 0.65) warns.
