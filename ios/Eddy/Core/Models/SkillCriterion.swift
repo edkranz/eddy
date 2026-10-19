@@ -18,6 +18,8 @@ struct SkillCriterion: Codable, Sendable, Equatable {
     var unit: String?
     var comparator: String?
     var selfDescription: String?
+    /// Other exercises whose sets also count for the step (spec §13 K2).
+    var altExerciseIds: [String]?
 
     enum CodingKeys: String, CodingKey {
         case type, sets, target, metric, unit, comparator
@@ -26,6 +28,14 @@ struct SkillCriterion: Codable, Sendable, Equatable {
         case addedLoadBwPct = "added_load_bw_pct"
         case eccentricS = "eccentric_s"
         case selfDescription = "description"
+        case altExerciseIds = "alt_exercise_ids"
+    }
+
+    /// The exercises whose sets count for a step: its own and the alternates (the backend's `stepExerciseIds`).
+    static func countingExerciseIds(exerciseId: String?, criterion: SkillCriterion?) -> Set<String> {
+        var ids = Set(criterion?.altExerciseIds ?? [])
+        if let exerciseId { ids.insert(exerciseId) }
+        return ids
     }
 
     /// Same wording as the backend `criterionLabel`, except measurement labels start with a capital.

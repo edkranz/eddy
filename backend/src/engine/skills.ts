@@ -73,6 +73,13 @@ function fmtValues(values: number[], unit: string): string {
   return `${values.map(fmtNum).join(', ')}${unit}`;
 }
 
+/** The exercises whose sets count for a step: its own and its criterion's `alt_exercise_ids`. */
+export function stepExerciseIds(step: { exerciseId: string | null; criterion: { type: string; alt_exercise_ids?: string[] } }): Set<string> {
+  const ids = new Set<string>(step.criterion.alt_exercise_ids ?? []);
+  if (step.exerciseId !== null) ids.add(step.exerciseId);
+  return ids;
+}
+
 /** Scores one session's sets of the step exercise against a set-based criterion. */
 export function scoreSession(c: SetCriterion, sets: SkillSet[], bodyweightKg: number | null): SessionResult {
   const unit = c.type === 'hold' ? ' s' : '';
@@ -257,9 +264,10 @@ export function evaluateGoal(
   }
 
   const from = o.now - SKILL_WINDOW_DAYS * DAY_MS;
+  const counts = stepExerciseIds(step);
   const byWorkout = new Map<string, SkillSet[]>();
   for (const s of sets) {
-    if (s.exerciseId !== step.exerciseId || s.at > o.now || s.at <= from) continue;
+    if (!counts.has(s.exerciseId) || s.at > o.now || s.at <= from) continue;
     const list = byWorkout.get(s.workoutId);
     if (list) list.push(s);
     else byWorkout.set(s.workoutId, [s]);

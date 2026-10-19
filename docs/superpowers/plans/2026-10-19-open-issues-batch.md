@@ -1824,3 +1824,25 @@ expect((await loadEngineInput(env.DB, empty.userId, now)).exercises.size).toBe(0
   - It states two deploy notes:
     - `scripts/deploy.sh` now creates the `eddy-snapshots` queue.
     - The app's sync contract moves to 5.
+
+---
+
+## Skills (spec §13, added mid-build)
+
+### Task K1: A ladder step opens its exercise
+**Files:** Modify `ios/Eddy/Features/Body/Skills/SkillDetailView.swift` (`ladderSection`, about :180–200) and `SkillStepRow.swift`. Test `ios/EddyUITests/SkillsUITests.swift` (new).
+**Interfaces:**
+- A step with an `exerciseId` is a `NavigationLink { ExercisePageView(exerciseId:) }`, styled like `PlanCardView`'s exercise rows (`EddyChevron`, `.eddyRowTapArea()`).
+- "Make current step" (the existing `pendingStep` confirmation) moves to `.swipeActions` and `.contextMenu` on the row.
+- [ ] Write the UI test (Train → Skills → a goal → tap a step → the exercise page appears). Compile it. Implement. Compile. Commit: `feat(ios): tapping a skill step opens its exercise (skills: step opens exercise)`.
+
+### Task K2: Variant exercises count for a step
+**Files:** `backend/src/shared/skills.ts` (`alt_exercise_ids` on reps/hold/negatives), `backend/src/engine/skills.ts` (`stepExerciseIds`, used by `evaluateGoal`), `data/src/skills.ts` (validate alternates), `data/skills/{pistol-shrimp,dips,push-up,nordic-curl}.json` (curated), regenerated `backend/seed/reference.sql`, `ios/Eddy/Resources/reference.json`, `data/version.json`; `ios/Eddy/Core/Models/SkillCriterion.swift` (`altExerciseIds`, `countingExerciseIds`). Tests: `backend/test/engine-skills-evaluate.test.ts`, `data/test/skills.test.ts`, `data/test/skills-data.test.ts`.
+
+### Task K3: The backend starts a new goal where the athlete already is
+**Files:** `backend/src/engine/skills.ts` (`stepAchieved`, `inferStartStepId`), `backend/src/skills/goals.ts` (`setSkillGoals` uses it for a new goal with no `current_step_id`), `backend/src/mcp/tools/skills.ts` (description). Tests: `backend/test/engine-skills-scoring.test.ts`, `backend/test/skills-goals.test.ts`.
+- `inferStartStepId(steps: EngineSkillStep[], sets: SkillSet[], bodyweightKg: number | null): string | null`: the first step in ladder order that is not achieved and whose prerequisites (within the skill) are all achieved; the last step when all are; `firstStepId` when none is.
+- Achieved = `scoreSession(criterion, sessionSets).met` for at least one workout's sets of `stepExerciseIds(step)`. Measurement and self-assessed steps are never achieved.
+
+### Task K4: The app starts a new goal where the athlete already is
+**Files:** `ios/Eddy/Features/Body/Skills/SkillHistoryInference.swift` (new: Swift port of `qualifies`/`scoreSession` and `inferStartStepId`), `SkillGoalActions.swift` (`addGoal` uses it on add and on resuming a goal without a step), `AddSkillGoalSheet.swift` (says where it started), `ios/Eddy/Features/History/Data/HistoryStore.swift` (sets with `side` and `durationS`). Tests: `ios/EddyTests/SkillHistoryInferenceTests.swift`, `ios/EddyTests/SkillTreeLogicTests.swift`.

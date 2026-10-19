@@ -8,6 +8,11 @@ export const MeasurementUnit = z.enum(['cm', 'deg', 's']);
 export type MeasurementUnit = z.infer<typeof MeasurementUnit>;
 
 const SetCount = z.number().int().min(1).max(10);
+/**
+ * Other catalogue exercises whose sets also count for a set-based step: variants at least as hard as the step exercise
+ * (e.g. the Bulgarian step accepts the dumbbell Bulgarian split squat Hevy imports map to). Spec §13 K2.
+ */
+const AltExerciseIds = z.array(z.string().min(1)).max(10).optional();
 
 /**
  * Dynamic step: `sets` × `target` reps. `max_rir` is coaching advice shown to the user only; a set that reaches
@@ -22,6 +27,7 @@ export const RepsCriterion = z
     per_side: z.boolean().optional(),
     /** Weighted gate: added load must be ≥ this % of body weight (e.g. 40 for +40% BW). */
     added_load_bw_pct: z.number().positive().max(200).optional(),
+    alt_exercise_ids: AltExerciseIds,
   })
   .strict();
 
@@ -32,6 +38,7 @@ export const HoldCriterion = z
     sets: SetCount,
     target: z.number().positive().max(600),
     per_side: z.boolean().optional(),
+    alt_exercise_ids: AltExerciseIds,
   })
   .strict();
 
@@ -43,6 +50,7 @@ export const NegativesCriterion = z
     target: z.number().int().min(1).max(20),
     eccentric_s: z.number().positive().max(30),
     per_side: z.boolean().optional(),
+    alt_exercise_ids: AltExerciseIds,
   })
   .strict();
 

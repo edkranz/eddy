@@ -251,6 +251,32 @@ Code references below come from a read of `main` at `a7f1be0`. Paths are relativ
 - **Docs.** A `docs/` note on the free-tier limits that matter (requests, CPU, D1 queries per invocation, rows
   read/written, 500 MB per database, R2 10 GB, KV writes, Queues if used) and roughly when to move to Workers Paid.
 
+## 13. K: skills (added mid-build, 2026-10-19)
+
+Ed asked during the build: "Clicking on the progressions in the skills section should actually show the exercise", and
+"I added a new skill and it didn't know from my past workouts that I can already do Bulgarian split squats".
+
+- **K1. A step opens its exercise.** In Skill detail's ladder (`SkillDetailView.ladderSection`), tapping a step pushes
+  `ExercisePageView(exerciseId:)`, the page the plan card and the library use. All 166 steps have an `exercise_id`;
+  a step without one stays a plain row. "Make current step" (today the row's only action) moves to a swipe action and
+  a context menu on the row, with the same confirmation. *My call.*
+- **K2. Variants count.** A set-based criterion (`reps`, `hold`, `negatives`) gains an optional `alt_exercise_ids`:
+  catalogue exercises whose sets also count for the step (e.g. the Bulgarian step accepts
+  `dumbbell-bulgarian-split-squat`, which Hevy imports map to). It lives in the criterion JSON, so there is no schema
+  migration. The data build validates the ids, and step `ref_version`s bump, so the app re-reads them. The backend
+  engine and the iOS inference both count the alternates. Variants are curated for the ladders where the catalogue has
+  them. *My call.*
+- **K3/K4. A new goal starts where the athlete already is.** When a goal is added without an explicit step:
+  - A step counts as **achieved** when its criterion is met in at least one session of the athlete's history, using
+    the same scoring as the engine (`scoreSession`: the top `sets` qualifying sets all reach the target; per side when
+    `per_side`). *My call.*
+  - The goal starts at the first step, in ladder order, that is not achieved and whose prerequisites all are. When
+    every step is achieved it starts at the last one. Measurement and self-assessed steps are never inferred.
+  - iOS (K4) does this on add from the full on-device history and says where it started ("Starting at Box pistol:
+    you've done 3×8 Bulgarian split squats"). The backend (K3) does the same in `set_skill_goals` for a new goal with
+    no `current_step_id`, from the engine's 56-day window (an approximation, noted in the tool description).
+  - Goals that already exist are not moved.
+
 ## 10. Constraints
 
 - **Stack.** iOS 26, Swift 6 strict concurrency, SwiftData; Cloudflare Workers + Hono + D1; vitest with

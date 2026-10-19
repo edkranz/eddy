@@ -19,6 +19,15 @@ const FEDB_STEP_EXERCISES: ExerciseRef[] = [
   { id: 'dips-triceps-version', tracking_type: 'bodyweight_reps' },
   { id: 'band-assisted-pull-up', tracking_type: 'bodyweight_reps' },
   { id: 'side-bridge', tracking_type: 'hold_per_side' },
+  // Alternate exercises (spec §13 K2): variants whose sets also count for a step.
+  { id: 'dips-chest-version', tracking_type: 'bodyweight_reps' },
+  { id: 'split-squats', tracking_type: 'bodyweight_reps' },
+  { id: 'split-squat-with-dumbbells', tracking_type: 'weight_reps' },
+  { id: 'kettlebell-pistol-squat', tracking_type: 'weight_reps' },
+  { id: 'incline-push-up-medium', tracking_type: 'bodyweight_reps' },
+  { id: 'incline-push-up-close-grip', tracking_type: 'bodyweight_reps' },
+  { id: 'incline-push-up-wide', tracking_type: 'bodyweight_reps' },
+  { id: 'decline-push-up', tracking_type: 'bodyweight_reps' },
 ];
 
 const extra = JSON.parse(readFileSync(new URL('../curated/exercises-extra.json', import.meta.url), 'utf8')) as ExerciseRef[];

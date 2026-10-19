@@ -20,6 +20,13 @@ const atS2 = (history: [string, number][] = [['lever-s1', T0 - 60 * DAY], ['leve
   goal(lever, 'lever-s2', { history });
 
 describe('evaluateGoal: set-based steps', () => {
+  it("counts sets of the step's alternate exercises (alt_exercise_ids)", () => {
+    const sq = linearSkill('sq', 2, { type: 'reps', sets: 3, target: 8, alt_exercise_ids: ['sq-alt'] });
+    const sets = [...session('sq-alt', T0 - 3 * DAY, [8, 8, 8], 'reps'), ...session('sq-alt', T0 - DAY, [9, 8, 8], 'reps')];
+    expect(evaluateGoal(goal(sq, 'sq-s1'), sets, [], opts)).toMatchObject({ progressPct: 100, readyToAdvance: true });
+    expect(evaluateGoal(goal(sq, 'sq-s1'), session('other', T0 - DAY, [9, 9, 9], 'reps'), [], opts).progressPct).toBe(0);
+  });
+
   it('is ready to advance when the criterion is met in 2 of the last 3 sessions', () => {
     const sets = [
       ...session('lever-ex2', T0 - 6 * DAY, [11, 11, 11]),
