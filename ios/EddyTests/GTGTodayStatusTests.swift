@@ -69,6 +69,27 @@ import Testing
                 == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: false))
     }
 
+    /// Final review: a prompt that fell inside a workout that has since ended was never sent, so it is never due, and
+    /// the next prompt still counts down (before the fix, 10:05 turned "due" and GTG went quiet for the day).
+    @Test func aPromptDuringAFinishedWorkoutIsNeverDue() {
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-01T23:05:00Z"))   // 09:05
+        let workout = DateInterval(start: GTGTestSupport.utc("2026-10-02T00:00:00Z"), end: GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: [set],
+                                     recentWorkouts: [workout])
+        #expect(input.today(now: GTGTestSupport.utc("2026-10-02T01:01:00Z"))
+                == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:05:00Z"), isDone: false))   // 11:05
+    }
+
+    /// Final review: a hold that has ended (its session done) still made the prompts inside it unsent.
+    @Test func aPromptInsideAnEndedHoldIsNeverDue() {
+        let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "12:00", mainExerciseIds: ["pullups"],
+                               fatigueExerciseIds: [])
+        // Held 08:00–14:00 (4 h before, 2 h after). The plan is done, so it holds nothing ahead.
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil,
+                                     primaryMuscles: ["pullups": ["lats"]], pastHoldPlans: [plan])
+        #expect(input.today(now: GTGTestSupport.utc("2026-10-02T04:30:00Z")).dueSince == GTGTestSupport.utc("2026-10-02T04:00:00Z"))   // 14:00
+    }
+
     /// Spec §4 D: a prompt inside a hold was never sent, so it is never due; the first one after the hold is.
     @Test func aPromptInsideAHoldIsNeverDue() {
         let hold = DateInterval(start: GTGTestSupport.utc("2026-10-01T22:30:00Z"), end: GTGTestSupport.utc("2026-10-01T23:30:00Z"))

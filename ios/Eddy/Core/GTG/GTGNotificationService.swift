@@ -18,6 +18,11 @@ struct GTGScheduleInput {
     var recentSets: [GTGSetSnapshot] = []
     /// Local dates (YYYY-MM-DD) with a live rest plan that isn't skipped (rest-and-run spec §5).
     var restDates: Set<String> = []
+    /// Spec §4 D: timed plans of yesterday and today in any state but skipped, so a hold that has ended (or whose
+    /// session was started or done) still marks the prompts it held as never sent.
+    var pastHoldPlans: [GTGHoldPlan] = []
+    /// App workouts of the last 36 hours (an open one ends at the distant future): prompts inside them were never sent.
+    var recentWorkouts: [DateInterval] = []
 
     static func load(from context: ModelContext, now: Date = .now) throws -> GTGScheduleInput {
         let programs = try context.fetch(FetchDescriptor<GTGProgram>(
@@ -44,7 +49,12 @@ struct GTGScheduleInput {
             .filter { !settled.contains(PlanVariantGroups.key(date: $0.date, group: $0.variantGroup) ?? "") }
             .compactMap(\.holdPlan)
 
-        let ids = Array(Set(programs.map(\.exerciseId) + holdPlans.flatMap(\.mainExerciseIds)))
+        let firstPlanDate = TodayPlanner.addDays(DayKey.string(now, timeZone: timeZone), -1)
+        let skippedPlan = PlannedWorkoutStatus.skipped.rawValue
+        let pastPlans = try context.fetch(FetchDescriptor<PlannedWorkout>(predicate: #Predicate {
+            $0.deletedAt == nil && $0.status != skippedPlan && $0.startTime != nil && $0.date >= firstPlanDate
+        })).compactMap(\.holdPlan)
+        let ids = Array(Set(programs.map(\.exerciseId) + holdPlans.flatMap(\.mainExerciseIds) + pastPlans.flatMap(\.mainExerciseIds)))
         let exercises = try context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { ids.contains($0.id) }))
         let names = Dictionary(exercises.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let primary = Dictionary(exercises.map { ($0.id, Set($0.primaryMuscleIds)) }, uniquingKeysWith: { first, _ in first })
@@ -52,6 +62,9 @@ struct GTGScheduleInput {
                                      uniquingKeysWith: { first, _ in first })
         let since = now.addingTimeInterval(-36 * 3600)
         let sets = try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { $0.at >= since && $0.deletedAt == nil }))
+        let workouts = try context.fetch(FetchDescriptor<Workout>(
+            predicate: #Predicate { $0.startedAt >= since && $0.deletedAt == nil && $0.source == "app" }))
+            .map { DateInterval(start: $0.startedAt, end: max($0.startedAt, $0.endedAt ?? .distantFuture)) }
         let rest = PlanKind.rest.rawValue
         let skipped = PlannedWorkoutStatus.skipped.rawValue
         let firstRestDate = TodayPlanner.addDays(DayKey.string(now, timeZone: timeZone), -1)
@@ -67,7 +80,9 @@ struct GTGScheduleInput {
             primaryMuscles: primary,
             muscleNames: muscleNames,
             recentSets: sets.map(\.snapshot),
-            restDates: Set(restDates))
+            restDates: Set(restDates),
+            pastHoldPlans: pastPlans,
+            recentWorkouts: workouts)
     }
 
     /// Holds before timed sessions (empty when `pause_before_sessions` is off).
@@ -75,6 +90,12 @@ struct GTGScheduleInput {
         guard prefs.gtgPauseBeforeSessions else { return [] }
         return GTGHoldPlanner.holds(plans: holdPlans, programs: programs, primaryMuscles: primaryMuscles,
                                     settings: GTGHoldPlanner.Settings(prefs), now: now, timeZone: timeZone)
+    }
+
+    /// The part of `interval` before `now`, or nil when it starts later.
+    private static func beforeNow(_ interval: DateInterval, _ now: Date) -> DateInterval? {
+        guard interval.start < now else { return nil }
+        return DateInterval(start: interval.start, end: min(interval.end, now))
     }
 
     /// GTG pauses for the whole of local `date`: it is a rest day and `gtg.pause_on_rest_days` is on.
@@ -87,6 +108,20 @@ struct GTGScheduleInput {
     /// and the GTG day activity all read these, so they agree.
     func heldWindows(now: Date) -> [UUID: [DateInterval]] {
         var windows = GTGHoldPlanner.windows(holds(now: now))
+        // Spec §4 D: what held today's prompts before now, even if it no longer does (a hold that ended, a session
+        // started or done, a workout that finished). Only the part before now: ahead, the current holds decide.
+        let past = recentWorkouts.compactMap { Self.beforeNow($0, now) }
+        if prefs.gtgPauseBeforeSessions {
+            let ended = GTGHoldPlanner.holds(plans: pastHoldPlans, programs: programs, primaryMuscles: primaryMuscles,
+                                             settings: GTGHoldPlanner.Settings(prefs), now: now, timeZone: timeZone,
+                                             includeEnded: true)
+            for (programId, list) in GTGHoldPlanner.windows(ended) {
+                windows[programId] = (windows[programId] ?? []) + list.compactMap { Self.beforeNow($0, now) }
+            }
+        }
+        if !past.isEmpty {
+            for program in programs { windows[program.id] = (windows[program.id] ?? []) + past }
+        }
         guard prefs.gtgPauseOnRestDays, !restDates.isEmpty else { return windows }
         let days = restDates.sorted().compactMap { date -> DateInterval? in
             guard let start = PlanTime.localDay(date, timeZone: timeZone),

@@ -49,7 +49,8 @@ import Testing
         let squat = SkillCriterion(type: .reps, sets: 3, target: 8, perSide: true, altExerciseIds: ["dumbbell-bulgarian-split-squat"])
         context.insert(try SkillTestSupport.step("p-split", skill: "p", sort: 1, exercise: "bodyweight-split-squat", requires: [], criterion: reps))
         context.insert(try SkillTestSupport.step("p-bulgarian", skill: "p", sort: 2, exercise: "bulgarian-split-squat", requires: ["p-split"], criterion: squat))
-        context.insert(try SkillTestSupport.step("p-box", skill: "p", sort: 3, exercise: "box-pistol-squat", requires: ["p-bulgarian"], criterion: squat))
+        let box = SkillCriterion(type: .reps, sets: 3, target: 8, perSide: true)   // no alternates: the dumbbell sets don't count here
+        context.insert(try SkillTestSupport.step("p-box", skill: "p", sort: 3, exercise: "box-pistol-squat", requires: ["p-bulgarian"], criterion: box))
         let workout = Workout(name: "Legs", startedAt: Date(timeIntervalSince1970: 1_789_000_000), endedAt: Date(timeIntervalSince1970: 1_789_003_600))
         context.insert(workout)
         let wex = WorkoutExercise(workoutId: workout.id, exerciseId: "dumbbell-bulgarian-split-squat", sort: 0)

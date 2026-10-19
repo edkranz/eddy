@@ -186,8 +186,8 @@ import UserNotifications
         center.yieldOnAdd = true
         let first = Task { await coordinator.rescheduleAll(now: wednesdayNoon) }
         while center.pending.count <= 3 { await Task.yield() }   // the first is adding its requests
-        let program = try #require(try context.fetch(FetchDescriptor<GTGProgram>()).first)
-        program.markDeleted()
+        // `fill` adds 30 programs (one pending prompt per program and day): delete them all.
+        for program in try context.fetch(FetchDescriptor<GTGProgram>()) { program.markDeleted() }
         try context.save()
         async let second: Void = coordinator.rescheduleAll(now: wednesdayNoon)
         async let third: Void = coordinator.rescheduleAll(now: wednesdayNoon)

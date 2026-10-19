@@ -84,9 +84,9 @@ import UserNotifications
     }
 
     @Test func aSkippedRestPlanPausesNothing() throws {
-        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: true, restStatus: .skipped), now: now)
+        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: true, restStatus: .skipped), now: early)
         #expect(input.restDates.isEmpty)
-        #expect(input.today(now: now).nextPrompt != nil)
+        #expect(input.today(now: early).nextPrompt != nil)
     }
 
     @Test func snoozesOnARestDayAreNotScheduled() async throws {

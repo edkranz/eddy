@@ -64,6 +64,17 @@ import UserNotifications
         #expect(today == [GTGTestSupport.utc("2026-10-06T23:04:00Z")])   // 10:04, the next of the other 8 sets
     }
 
+    /// Final review: right after a workout, the prompt that fell inside it was never sent, so the next one is scheduled.
+    @Test func aFinishedWorkoutLeavesTheNextPromptScheduled() async throws {
+        let (context, program) = try setUp(mode: .rest)
+        context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done, at: minutes(after: wedNine, 5)))
+        context.insert(Workout(name: "Push", startedAt: minutes(after: wedNine, 60), endedAt: minutes(after: wedNine, 120)))
+        try context.save()
+        let center = FakeGTGCenter()
+        await GTGNotificationService(container: context.container, center: center).reschedule(now: minutes(after: wedNine, 121))
+        #expect(fireDates(center).first == minutes(after: wedNine, 125))   // 11:05
+    }
+
     /// Spec §4 D: an unanswered prompt stays the one waiting; no new countdown starts today, and each later day still
     /// gets its first prompt, so one ignored prompt never silences the program for good.
     @Test func aDuePromptHoldsAndOnlyLaterDaysFirstPromptsArePending() async throws {
