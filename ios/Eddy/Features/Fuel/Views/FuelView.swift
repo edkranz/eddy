@@ -218,7 +218,7 @@ private struct FuelDayContent: View {
             ProteinWeekChart(days: ProteinMath.lastDays(7, entries: logs.map { ProteinEntry(at: $0.at, proteinG: $0.proteinG) },
                                                         now: FuelDay.entryTime(on: day, now: .now, timeZone: timeZone),
                                                         timeZone: timeZone),
-                             targetG: targetG)
+                             targetG: targetG, selectedDay: day, onSelect: onSelect)
         } trailing: {
             // The target's value on the right of the title row, clear of the plot.
             if let targetG { ProteinTargetKey(targetG: targetG) }

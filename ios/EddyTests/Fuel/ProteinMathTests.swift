@@ -55,4 +55,13 @@ struct ProteinMathTests {
         #expect(ProteinMath.clampGPerKg(3) == 2.2)
         #expect(ProteinMath.defaultGPerKg == 1.6)
     }
+
+    /// Spec §7 G: a chart tap picks the day whose bar it lands on (bars bin by the device calendar, so the nearest
+    /// day's midpoint, within 13 h).
+    @Test func aChartTapPicksTheNearestDay() {
+        let days = ProteinMath.lastDays(3, entries: [], now: at("2026-09-30T02:00:00Z"), timeZone: sydney)
+        #expect(ProteinWeekChart.day(nearest: at("2026-09-28T20:00:00Z"), in: days)?.day == "2026-09-29")
+        #expect(ProteinWeekChart.day(nearest: at("2026-09-27T15:00:00Z"), in: days)?.day == "2026-09-28")
+        #expect(ProteinWeekChart.day(nearest: at("2026-10-05T00:00:00Z"), in: days) == nil)
+    }
 }

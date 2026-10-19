@@ -45,4 +45,15 @@ final class FuelUITests: XCTestCase {
         XCTAssertEqual(title.label, "Today")
         XCTAssertFalse(row(app, "Quick add").exists)
     }
+
+    func testTappingAChartBarSelectsThatDay() {
+        let app = launch()
+        app.buttons["tab-fuel"].tap()
+        let chart = app.descendants(matching: .any).matching(identifier: "protein-week-chart").firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !chart.isHittable { app.swipeUp() }
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()   // two or three days back
+        XCTAssertNotEqual(app.staticTexts["fuelDayTitle"].label, "Today")
+        XCTAssertTrue(app.buttons["fuelNextDay"].isEnabled)
+    }
 }
