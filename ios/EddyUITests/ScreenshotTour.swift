@@ -57,6 +57,21 @@ final class ScreenshotTour: XCTestCase {
         app.buttons["tab-\(name.lowercased())"].tap()
     }
 
+    /// #20 - Sticky titles: each tab at rest and scrolled part way, to check by eye that nothing shows behind the bar.
+    func testStickyTitles() {
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
+        for name in ["today", "train", "body", "history", "fuel"] {
+            tab(name)
+            if name == "train" { app.buttons["Mobility"].firstMatch.tap() }
+            snap("sticky-\(name)-rest")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            snap("sticky-\(name)-scrolled")
+            app.swipeDown()
+        }
+    }
+
     func testTour() {
         app.launch()
         XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
