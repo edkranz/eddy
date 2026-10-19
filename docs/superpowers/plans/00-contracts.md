@@ -795,3 +795,21 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   the run doc and activity_id for runs, the note for rest days); `GET /v1/training-state` is unchanged.
 - **Prefs:** `NotificationPrefs.gtg.pause_on_rest_days` (bool, default false): the app suppresses GTG prompts, snoozes
   and the GTG day Live Activity on dates with a rest plan.
+
+## 20. Open issues batch (docs/superpowers/specs/2026-10-19-open-issues-batch-design.md)
+
+- **Bug reports (migration 0021):** `bug_reports.kind` (`bug` | `feature`, default `bug`). `POST /v1/bug-reports` and MCP
+  `report_bug` take an optional `kind`; a feature is labelled `enhancement` instead of `bug`. The issue's Source line
+  follows `telemetry.trigger` (`shake` | `settings`).
+- **GTG day state (§4):** a due prompt holds until a set or a skip answers it (the earliest delivered prompt after the
+  latest answer, while the window is open). `gtgDayState` (backend) and `GTGSchedule.dayState` (iOS) share the fixture's
+  `states`. Training-state `gtg[]` adds `sets_planned` and `sets_still_fit`; `get_gtg_summary` adds `planned`,
+  `still_fit` and `due_since`. Notifications schedule only the due-or-next prompt per program and day.
+- **Max-test reminders (migration 0022):** `gtg_programs.max_test_interval_days` INTEGER NOT NULL DEFAULT 14, 7..60
+  (sync rejects other values with `invalid_max_test_interval`; an omitted column keeps the stored value). Training-state
+  `gtg[]` adds `max_test_due` and `max_tested_at` (the later of the program's test and a workout max test);
+  `get_gtg_summary` adds `max_test_interval_days` and `max_test_due`; MCP `create/update_gtg_program` take
+  `max_test_interval_days`.
+- **Contract version 5:** nothing changes on the server; the app bumps it so its re-pull brings intervals an older
+  build dropped.
+

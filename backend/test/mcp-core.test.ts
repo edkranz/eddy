@@ -15,6 +15,7 @@ describe('Eddy MCP server', () => {
     expect(client.getServerVersion()).toMatchObject({ name: 'eddy', version: '1.0.0' });
     const instructions = client.getInstructions() ?? '';
     expect(instructions).toContain('Call get_training_state first');
+    expect(instructions).toContain('max_test_due');
     expect(instructions).toContain('variant_group');
     expect(instructions).toContain('rationale');
     expect(instructions).toContain('eddy://docs/training-science');
