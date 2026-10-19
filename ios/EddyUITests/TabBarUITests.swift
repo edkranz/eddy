@@ -90,8 +90,8 @@ final class TabBarUITests: XCTestCase {
     func testTitlesCollapseIntoAnOpaqueBarInLight() { assertStickyTitles(theme: "light") }
     func testTitlesCollapseIntoAnOpaqueBarInDark() { assertStickyTitles(theme: "dark") }
 
-    /// On every tab, scrolled part way: the large title collapses into the bar, and the bar outside its keys and title
-    /// is the colour it had at rest (nothing scrolls behind it).
+    /// On every tab: at rest the large title shows; scrolled part way, it collapses into the bar, and the bar outside its
+    /// keys and title is the colour it had at rest (nothing scrolls behind it).
     private func assertStickyTitles(theme: String) {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-appearance", theme]
@@ -104,7 +104,15 @@ final class TabBarUITests: XCTestCase {
             XCTAssertTrue(bar.waitForExistence(timeout: 5), "\(title)/\(theme): no navigation bar")
             let rest = bar.frame
             let width = app.windows.firstMatch.frame.width
-            let ref = BarPixels(XCUIScreen.main.screenshot(), pointWidth: width).rgba(at: CGPoint(x: rest.minX + 2, y: rest.minY + 2))
+            let atRest = BarPixels(XCUIScreen.main.screenshot(), pointWidth: width)
+            let ref = atRest.rgba(at: CGPoint(x: rest.minX + 2, y: rest.minY + 2))
+            // At rest the large title is drawn, not covered by the bar's paper.
+            let largeTitle = bar.staticTexts[title].frame
+            let inked = BarPixels.samples(in: largeTitle, excluding: [], step: 1).contains { p in
+                let d = atRest.rgba(at: p) - ref
+                return [d.x, d.y, d.z].map(Swift.abs).max() ?? 0 > 0.3
+            }
+            XCTAssertTrue(inked, "\(title)/\(theme): the large title is hidden at rest")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
             Thread.sleep(forTimeInterval: 1)

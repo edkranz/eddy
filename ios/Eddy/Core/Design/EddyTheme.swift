@@ -237,14 +237,18 @@ enum EddyUIKitAppearance {
         UIFont.eddy(style, weight: weight, maximumPointSize: cap, typeSize: typeSize)
     }
 
-    /// Opaque paper in both states (#20 - Sticky titles: a transparent scroll edge let content and the large title pass
-    /// under the bar's keys); only the hairline marks the scrolled state.
+    /// Clear at the scroll edge, where the large title shows (iOS 26 draws it under the bar's background, so an opaque
+    /// edge hid it); opaque paper with a hairline once content scrolls under the bar.
     static func navigationAppearance(_ palette: EddyPalette, typeSize: DynamicTypeSize,
                                      atScrollEdge: Bool) -> UINavigationBarAppearance {
         let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = palette.tokens.paper.uiColor
-        appearance.shadowColor = atScrollEdge ? .clear : palette.resolved(.hairline).uiColor
+        if atScrollEdge {
+            appearance.configureWithTransparentBackground()
+        } else {
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = palette.tokens.paper.uiColor
+            appearance.shadowColor = palette.resolved(.hairline).uiColor
+        }
         let ink = palette.tokens.ink.uiColor
         appearance.titleTextAttributes = [
             .foregroundColor: ink,
