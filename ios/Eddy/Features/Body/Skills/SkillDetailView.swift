@@ -180,23 +180,42 @@ struct SkillDetailView: View {
     private var ladderSection: some View {
         EddyListSection("Ladder") {
             ForEach(steps) { step in
-                Button {
-                    pendingStep = step
-                } label: {
-                    SkillStepRow(
-                        step: step,
-                        status: SkillTreeLogic.status(of: step.id, current: goal?.currentStepId, in: nodes),
-                        branchFrom: SkillTreeLogic.branchParent(of: step.node, in: nodes)
-                            .flatMap { parent in steps.first { $0.id == parent }?.name },
-                        externalRequirements: step.requiresStepIds
-                            .filter { id in !steps.contains { $0.id == id } }
-                            .map { id in allSteps.first { $0.id == id }?.name ?? id }
-                    )
+                // Spec §13 K1: a step opens its exercise; "Make current step" is the row's swipe and context menu.
+                Group {
+                    if let exerciseId = step.exerciseId {
+                        NavigationLink {
+                            ExercisePageView(exerciseId: exerciseId)
+                        } label: {
+                            stepRow(step, showsChevron: true).eddyRowTapArea()
+                        }
+                    } else {
+                        Button { pendingStep = step } label: { stepRow(step, showsChevron: false) }
+                    }
                 }
                 .buttonStyle(.plain)
+                .swipeActions(edge: .leading) {
+                    Button("Make current", systemImage: "target") { pendingStep = step }
+                        .eddySwipeTint()
+                }
+                .contextMenu {
+                    Button("Make current step", systemImage: "target") { pendingStep = step }
+                }
                 .accessibilityIdentifier("skill-step-\(step.id)")
             }
         }
+    }
+
+    private func stepRow(_ step: SkillStep, showsChevron: Bool) -> SkillStepRow {
+        SkillStepRow(
+            step: step,
+            status: SkillTreeLogic.status(of: step.id, current: goal?.currentStepId, in: nodes),
+            branchFrom: SkillTreeLogic.branchParent(of: step.node, in: nodes)
+                .flatMap { parent in steps.first { $0.id == parent }?.name },
+            externalRequirements: step.requiresStepIds
+                .filter { id in !steps.contains { $0.id == id } }
+                .map { id in allSteps.first { $0.id == id }?.name ?? id },
+            showsChevron: showsChevron
+        )
     }
 
     private func requestAdvance() {

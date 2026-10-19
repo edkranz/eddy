@@ -116,7 +116,12 @@ struct TodayView: View {
                         }
                     }
                     EddySection("Recovery") { MiniHeatmapCard() }
-                    EddySection("Protein") { ProteinRingCard(size: 110) }
+                    EddySection("Protein") {
+                        // Spec §7 H: the ring opens Fuel.
+                        Button { app.open(.fuel) } label: { ProteinRingCard(size: 110) }
+                            .buttonStyle(.eddyLink())
+                            .accessibilityIdentifier("todayProtein")
+                    }
                     EddySection("Training") {
                         EddyRowStack {
                             NavigationLink("This week") {

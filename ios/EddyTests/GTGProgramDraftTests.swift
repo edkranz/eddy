@@ -9,6 +9,19 @@ import Testing
         return draft
     }
 
+    /// Spec §6: the max-test interval defaults to 14 days, is validated to 7–60 and round-trips through a program.
+    @Test func maxTestIntervalDefaultsTo14ValidatesAndRoundTrips() throws {
+        var draft = valid()
+        #expect(draft.maxTestIntervalDays == 14)
+        draft.maxTestIntervalDays = 6
+        #expect(draft.validationMessage == "Max test interval must be 7–60 days.")
+        draft.maxTestIntervalDays = 30
+        #expect(draft.validationMessage == nil)
+        let program = try #require(draft.makeProgram())
+        #expect(program.maxTestIntervalDays == 30)
+        #expect(GTGProgramDraft(program: program).maxTestIntervalDays == 30)
+    }
+
     @Test func defaultsAreHourly9To5Weekdays() {
         let draft = GTGProgramDraft()
         #expect(draft.windowStartMinutes == 540)

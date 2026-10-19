@@ -40,10 +40,63 @@ import Testing
         #expect(!status.isDone)
     }
 
-    @Test func midWindowTheCountdownIsTodaysNextPrompt() {
+    @Test func midWindowAnUnansweredPromptIsDue() {
         let status = today([program()], now: fridayTenThirty, sets: sets(2))   // 09:00, 09:10
-        #expect(status.nextPrompt == GTGTestSupport.utc("2026-10-02T01:10:00Z"))  // rest: 10:10 has passed, 11:10
+        // Spec §4 D: rest's 10:10 prompt has passed unanswered, so it is due; no countdown to 11:10 starts.
+        #expect(status.dueSince == GTGTestSupport.utc("2026-10-02T00:10:00Z"))
+        #expect(status.nextPrompt == nil)
         #expect(!status.isDone)
+    }
+
+    /// Spec §4 D: a due prompt holds until a set or a skip answers it, and then the next counts down as before.
+    @Test func aDuePromptHoldsUntilAnswered() {
+        let status = today([program()], now: fridayTenThirty)
+        #expect(status.dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))   // 09:00
+        #expect(status.nextPrompt == nil)
+        #expect(!status.isDone)
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-02T01:59:00Z")).dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T02:00:00Z"))
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-02T02:01:00Z"), sets: [set])
+                == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T03:00:00Z"), isDone: false))
+    }
+
+    /// Spec §4 D: a due prompt still closes with the window, and the day is then over.
+    @Test func aDuePromptClosesWithTheWindow() {
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T05:00:00Z"))   // 15:00
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-02T06:30:00Z"), sets: [set])
+                == GTGTodayStatus(nextPrompt: nil, dueSince: GTGTestSupport.utc("2026-10-02T06:00:00Z"), isDone: false))
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-02T07:01:00Z"), sets: [set])
+                == GTGTodayStatus(nextPrompt: nil, isDone: true, targetMet: false))
+    }
+
+    /// Final review: a prompt that fell inside a workout that has since ended was never sent, so it is never due, and
+    /// the next prompt still counts down (before the fix, 10:05 turned "due" and GTG went quiet for the day).
+    @Test func aPromptDuringAFinishedWorkoutIsNeverDue() {
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-01T23:05:00Z"))   // 09:05
+        let workout = DateInterval(start: GTGTestSupport.utc("2026-10-02T00:00:00Z"), end: GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: [set],
+                                     recentWorkouts: [workout])
+        #expect(input.today(now: GTGTestSupport.utc("2026-10-02T01:01:00Z"))
+                == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:05:00Z"), isDone: false))   // 11:05
+    }
+
+    /// Final review: a hold that has ended (its session done) still made the prompts inside it unsent.
+    @Test func aPromptInsideAnEndedHoldIsNeverDue() {
+        let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "12:00", mainExerciseIds: ["pullups"],
+                               fatigueExerciseIds: [])
+        // Held 08:00–14:00 (4 h before, 2 h after). The plan is done, so it holds nothing ahead.
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil,
+                                     primaryMuscles: ["pullups": ["lats"]], pastHoldPlans: [plan])
+        #expect(input.today(now: GTGTestSupport.utc("2026-10-02T04:30:00Z")).dueSince == GTGTestSupport.utc("2026-10-02T04:00:00Z"))   // 14:00
+    }
+
+    /// Spec §4 D: a prompt inside a hold was never sent, so it is never due; the first one after the hold is.
+    @Test func aPromptInsideAHoldIsNeverDue() {
+        let hold = DateInterval(start: GTGTestSupport.utc("2026-10-01T22:30:00Z"), end: GTGTestSupport.utc("2026-10-01T23:30:00Z"))
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-01T23:45:00Z"), holds: [id: [hold]])
+                == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T00:00:00Z"), isDone: false))
+        #expect(today([program()], now: GTGTestSupport.utc("2026-10-02T00:15:00Z"), holds: [id: [hold]]).dueSince
+                == GTGTestSupport.utc("2026-10-02T00:00:00Z"))
     }
 
     @Test(arguments: [GTGScheduleMode.rest, .fitWindow])
@@ -92,7 +145,8 @@ import Testing
     @Test func oneProgramDoneAnotherStillGoing() {
         let other = program(id: UUID(), intervalMin: 120)   // 09:00, 11:00 … 17:00, nothing logged
         let status = today([program(), other], now: fridayTenThirty, sets: sets(9))
-        #expect(status == GTGTodayStatus(nextPrompt: GTGTestSupport.utc("2026-10-02T01:00:00Z"), isDone: false))   // 11:00
+        // The other's 09:00 prompt is still unanswered: due, so no countdown.
+        #expect(status == GTGTodayStatus(nextPrompt: nil, dueSince: GTGTestSupport.utc("2026-10-01T23:00:00Z"), isDone: false))
         // After both windows: the first met its target, the second did not, so the day is over but not done.
         let evening = GTGTestSupport.utc("2026-10-02T07:30:00Z")
         #expect(today([program(), other], now: evening, sets: sets(9)) == GTGTodayStatus(nextPrompt: nil, isDone: true,
@@ -101,7 +155,9 @@ import Testing
 
     @Test func aHoldOrAWorkoutToTheEndOfTheDayIsNoCountdownButNotDone() {
         let rest = DateInterval(start: fridayTenThirty, end: GTGTestSupport.utc("2026-10-02T09:30:00Z"))   // to 19:30
-        #expect(today([program()], now: fridayTenThirty, holds: [id: [rest]]) == GTGTodayStatus(nextPrompt: nil, isDone: false))
+        // The hold starts at 10:30, after the 09:00 prompt was sent: that one is still due.
+        #expect(today([program()], now: fridayTenThirty, holds: [id: [rest]])
+                == GTGTodayStatus(nextPrompt: nil, dueSince: GTGTestSupport.utc("2026-10-01T23:00:00Z"), isDone: false))
         let midnight = GTGTestSupport.utc("2026-10-02T14:00:00Z")
         #expect(today([program()], now: fridayTenThirty, suppressUntil: midnight) == GTGTodayStatus(nextPrompt: nil, isDone: false))
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: fridayTenThirty)
@@ -124,7 +180,7 @@ import Testing
         // (window over: done, no countdown to Friday).
         let instant = GTGTestSupport.utc("2026-10-02T03:00:00Z")
         let newYork = TimeZone(identifier: "America/New_York")!
-        #expect(today([program()], now: instant).nextPrompt == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+        #expect(today([program()], now: instant).dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))   // 09:00, unanswered
         #expect(today([program()], now: instant, timeZone: newYork) == GTGTodayStatus(nextPrompt: nil, isDone: true))
     }
 
@@ -143,25 +199,28 @@ import Testing
         #expect(done.next == nil)
         #expect(done.done)
         #expect(done.targetMet)
-        #expect(GTGTodayCard.dayOver(done: done.done, targetMet: done.targetMet) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: done.done, done: done.setsDone, planned: done.setsPlanned) == "Done for today")
         #expect(done.nextByProgram[id] == nil)
         var undone = input
         undone.recentSets = Array(sets(9).dropLast())
         let back = GTGTodayLookups.compute(input: undone, now: fridayTenThirty, programIds: [id], perProgram: true)
         #expect(back.next == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
         #expect(!back.done)
-        #expect(GTGTodayCard.dayOver(done: back.done, targetMet: back.targetMet) == nil)
+        #expect(GTGTodayCard.dayOver(isDone: back.done, done: back.setsDone, planned: back.setsPlanned) == nil)
     }
 
-    /// "Done for today" at 3/5 sets: once the window closes short of the target the header says so instead.
-    @MainActor @Test func theTodayCardSaysNoMorePromptsWhenTheWindowClosesShort() {
+    /// Spec §4 C: once the window closes short of the plan the header says how many were done out of how many planned.
+    @MainActor @Test func theTodayCardSaysDoneOutOfPlannedWhenTheWindowClosesShort() {
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
         let fiveThirty = GTGTestSupport.utc("2026-10-02T07:30:00Z")
         let closed = GTGTodayLookups.compute(input: input, now: fiveThirty, programIds: [id], perProgram: false)
         #expect(closed.next == nil)
         #expect(closed.done)
         #expect(!closed.targetMet)
-        #expect(GTGTodayCard.dayOver(done: closed.done, targetMet: closed.targetMet) == "No more prompts today")
+        #expect(closed.setsDone == 3)
+        #expect(closed.setsPlanned == 9)
+        #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned)
+                == "Done for today · 3 of 9 planned")
         #expect(closed.targets[id] == 9)   // the row still reads "3/9 sets"
     }
 
@@ -186,11 +245,23 @@ import Testing
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
         let state = GTGDayActivityController.state(input: input, now: GTGTestSupport.utc("2026-10-02T07:30:00Z"))
         #expect(state.nextPromptAt == nil)
-        #expect(state.finishedSummary == "No more prompts today · 3 sets · 15 reps")
+        #expect(state.finishedSummary == "Done for today · 3 of 9 planned · 15 reps")
         #expect(state.targetMet == false)
         let now = GTGDayActivityNow.make(state, isStale: false)
-        #expect(now.status == .outOfPrompts("No more prompts today · 3 sets · 15 reps"))
+        #expect(now.status == .outOfPrompts("Done for today · 3 of 9 planned · 15 reps"))
         #expect(!now.showsTicks)
+    }
+
+    /// Spec §4 D: the GTG day Live Activity keeps an unanswered prompt "Due" across refreshes, with what still fits.
+    @MainActor @Test func theLiveActivityKeepsADuePromptDue() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil)
+        for now in [fridayTenThirty, GTGTestSupport.utc("2026-10-02T01:59:00Z")] {
+            let state = GTGDayActivityController.state(input: input, now: now)
+            #expect(state.dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
+            #expect(state.nextPromptAt == nil)
+            #expect(GTGDayActivityNow.make(state, isStale: false, now: now).status == .due)
+        }
+        #expect(GTGDayActivityController.state(input: input, now: fridayTenThirty).programs[0].stillFit == 7)
     }
 
     @MainActor @Test func theLiveActivityFinishesMidWindowAndIsNotStartedOnADoneDay() async {

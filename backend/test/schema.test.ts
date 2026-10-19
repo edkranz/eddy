@@ -35,6 +35,8 @@ describe('0001_core migration', () => {
         'foods', 'food_logs', 'saved_meals',
         // Strava (0017_strava)
         'strava_connections', 'strava_uploads',
+        // GTG days on Strava (0023_strava_gtg_uploads)
+        'strava_gtg_uploads',
         // Account deletion and import upkeep (0018_account_jobs)
         'account_purges', 'import_followups',
         // Bug reports (0020_bug_reports)
@@ -49,6 +51,16 @@ describe('0001_core migration', () => {
       .bind(`idx_${table}_sync`)
       .first();
     expect(idx).not.toBeNull();
+  });
+
+  it('strava_gtg_uploads keeps one row per user and local day', async () => {
+    const ins = (id: string, day: string) =>
+      env.DB.prepare(
+        `INSERT INTO strava_gtg_uploads (id, user_id, gtg_day, status, created_at, updated_at) VALUES (?, 'u1', ?, 'pending', 'x', 'x')`,
+      ).bind(id, day);
+    await ins('g1', '2026-10-19').run();
+    await expect(ins('g2', '2026-10-19').run()).rejects.toThrow(/UNIQUE/);
+    await ins('g3', '2026-10-20').run();
   });
 
   it('enforces one external_ref per user on workouts', async () => {

@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { writeSyncedRow } from '../../db/server-write';
-import { suggestRepsPerSet } from '../../engine/gtg';
+import { GTG_MAX_TEST_INTERVAL, suggestRepsPerSet } from '../../engine/gtg';
 import { DEFAULT_GTG_SCHEDULE_MODE, GTG_MIN_SPACING, GTG_SCHEDULE_MODES } from '../../engine/gtg-schedule';
 import { loadCatalog } from '../../exercises/catalog';
 import { requireExercise } from '../../exercises/resolve';
@@ -31,6 +31,10 @@ const SCHEDULE_MODE_HELP =
 const MIN_SPACING = z.number().int().min(GTG_MIN_SPACING.min).max(GTG_MIN_SPACING.max);
 const MIN_SPACING_HELP =
   `fit_window only: never prompt closer than this many minutes (the interval, if shorter). Default ${GTG_MIN_SPACING.default}`;
+const MAX_TEST_INTERVAL = z.number().int().min(GTG_MAX_TEST_INTERVAL.min).max(GTG_MAX_TEST_INTERVAL.max);
+const MAX_TEST_INTERVAL_HELP =
+  `Days between max tests (${GTG_MAX_TEST_INTERVAL.min}-${GTG_MAX_TEST_INTERVAL.max}, default ${GTG_MAX_TEST_INTERVAL.default}); ` +
+  'get_gtg_summary.max_test_due is true when none was logged in that time and the program is active and not paused';
 
 /** null when valid; otherwise an actionable message. GTG windows never cross midnight (end must be after start). */
 export function validateWindow(start: string, end: string): string | null {
@@ -95,6 +99,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         active: z.boolean().default(true),
         schedule_mode: SCHEDULE_MODE.default(DEFAULT_GTG_SCHEDULE_MODE).describe(SCHEDULE_MODE_HELP),
         min_spacing_min: MIN_SPACING.default(GTG_MIN_SPACING.default).describe(MIN_SPACING_HELP),
+        max_test_interval_days: MAX_TEST_INTERVAL.default(GTG_MAX_TEST_INTERVAL.default).describe(MAX_TEST_INTERVAL_HELP),
       }),
     },
     async (args) =>
@@ -119,6 +124,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           weekdays: normaliseWeekdays(args.weekdays), active: args.active,
           current_max: args.current_max ?? null, max_tested_at: args.current_max !== undefined ? now : null, paused_until: null,
           schedule_mode: args.schedule_mode, min_spacing_min: args.min_spacing_min,
+          max_test_interval_days: args.max_test_interval_days,
           created_at: now, updated_at: now, deleted_at: null,
         });
         return {
@@ -151,6 +157,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         paused_until: PAUSED_UNTIL,
         schedule_mode: SCHEDULE_MODE.optional().describe(SCHEDULE_MODE_HELP),
         min_spacing_min: MIN_SPACING.optional().describe(MIN_SPACING_HELP),
+        max_test_interval_days: MAX_TEST_INTERVAL.optional().describe(MAX_TEST_INTERVAL_HELP),
         deleted: z.boolean().optional(),
       }),
     },
@@ -174,6 +181,7 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
           paused_until: args.paused_until === undefined ? existing.paused_until : await resolvePausedUntil(ctx, args.paused_until),
           schedule_mode: args.schedule_mode ?? existing.schedule_mode,
           min_spacing_min: args.min_spacing_min ?? existing.min_spacing_min,
+          max_test_interval_days: args.max_test_interval_days ?? existing.max_test_interval_days,
           deleted_at: args.deleted ? now : existing.deleted_at,
         };
         const windowError = validateWindow(next.window_start, next.window_end);
@@ -200,7 +208,10 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), paused_until (a manual pause, or null), " +
         'schedule_mode and min_spacing_min, next_prompt_at (the program\'s own adaptive schedule from the sets logged so far and any pause; ' +
         'the app may also hold prompts before timed sessions or during a workout), ' +
-        'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it).',
+        'planned (prompts today\'s window gives), still_fit (how many more sets fit today at the current timing, counting a due prompt as answerable now), ' +
+        'due_since (the prompt still waiting for an answer, or null; the server has no session holds, so it treats every prompt outside a pause as delivered and due_since is an approximation), ' +
+        'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it), ' +
+        'max_test_interval_days and max_test_due (no max test in that many days, active and not paused: plan a max test).',
       inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
       annotations: { readOnlyHint: true },
     },

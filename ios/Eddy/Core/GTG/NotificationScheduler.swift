@@ -104,13 +104,56 @@ enum NotificationScheduler {
                 let schedule = GTGSchedule.day(program, day: day, calendar: calendar,
                                                answers: answers[answerKey(program.id, date)] ?? [])
                 for fire in schedule.prompts where fire > now && fire < end
-                    && (suppressUntil.map({ fire >= $0 }) ?? true) && !isHeld(program, at: fire, holds: holds) {
+                    && isDelivered(program, at: fire, holds: holds, suppressUntil: suppressUntil) {
                     byDate[fire, default: []].insert(program.id)
                 }
             }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             // A day's prompts fall on that day, so once `limit` prompts lie before the next day starts no later day
             // can change the result (`nextPrompt` asks for 1 over 8 days, every redraw).
+            if byDate.count >= limit, let last = byDate.keys.sorted().dropFirst(limit - 1).first, last < next { break }
+            day = next
+        }
+
+        return byDate.keys.sorted().prefix(limit).map { date in
+            GTGPrompt(fireDate: date, programIDs: byDate[date, default: []].sorted { $0.uuidString < $1.uuidString })
+        }
+    }
+
+    /// What notifications actually schedule (spec §4 D): per program and local day, the next prompt it would deliver,
+    /// and nothing on a day where a prompt is due (unanswered), so no new countdown starts while one waits. Later days
+    /// still get their first prompt. Merged per instant like `prompts`, which stays the full on-time projection.
+    static func deliverable(
+        for programs: [GTGProgramSnapshot],
+        from now: Date,
+        timeZone: TimeZone,
+        horizon: TimeInterval = NotificationScheduler.horizon,
+        limit: Int = NotificationScheduler.maxGTGRequests,
+        suppressUntil: Date? = nil,
+        holds: [UUID: [DateInterval]] = [:],
+        sets: [GTGSetSnapshot] = []
+    ) -> [GTGPrompt] {
+        guard limit > 0 else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let end = now.addingTimeInterval(horizon)
+        let answers = Dictionary(grouping: sets.filter { $0.at <= now }) { answerKey($0.programId, DayKey.string($0.at, calendar: calendar)) }
+        var byDate: [Date: Set<UUID>] = [:]
+        var day = calendar.startOfDay(for: now)
+
+        while day < end {
+            let date = DayKey.string(day, calendar: calendar)
+            for program in programs {
+                let state = GTGSchedule.dayState(program, day: day, calendar: calendar,
+                                                 answers: answers[answerKey(program.id, date)] ?? [], now: now) {
+                    isDelivered(program, at: $0, holds: holds, suppressUntil: suppressUntil)
+                }
+                guard state.due == nil, let fire = state.upcoming.first(where: {
+                    $0 < end && isDelivered(program, at: $0, holds: holds, suppressUntil: suppressUntil)
+                }) else { continue }
+                byDate[fire, default: []].insert(program.id)
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             if byDate.count >= limit, let last = byDate.keys.sorted().dropFirst(limit - 1).first, last < next { break }
             day = next
         }
@@ -133,6 +176,13 @@ extension NotificationScheduler {
         return holds[program.id]?.contains { $0.start <= date && date < $0.end } ?? false
     }
 
+    /// Whether a projected prompt is sent: not inside a live workout's suppression, a manual pause or a hold. A prompt
+    /// that is not sent is never "due" (spec §4 D).
+    static func isDelivered(_ program: GTGProgramSnapshot, at fire: Date, holds: [UUID: [DateInterval]],
+                            suppressUntil: Date?) -> Bool {
+        (suppressUntil.map { fire >= $0 } ?? true) && !isHeld(program, at: fire, holds: holds)
+    }
+
     /// Notifications §9.2: when a snooze of `programs` tapped at `now` should fire, or nil when it would add
     /// nothing: a regular prompt for one of them comes within `snoozeMin + 5` minutes, the snooze lands in a hold or
     /// a pause, or it lands after every program's window end plus half its interval.
@@ -140,8 +190,9 @@ extension NotificationScheduler {
                                holds: [UUID: [DateInterval]] = [:], sets: [GTGSetSnapshot] = []) -> Date? {
         guard !programs.isEmpty, snoozeMin > 0 else { return nil }
         let fire = now.addingTimeInterval(Double(snoozeMin) * 60)
-        let soon = prompts(for: programs, from: now, timeZone: timeZone, horizon: Double(snoozeMin + 5) * 60, limit: 1,
-                           holds: holds, sets: sets)
+        // A due prompt holds (spec §4 D): only a prompt that would actually be sent next counts as coming soon.
+        let soon = deliverable(for: programs, from: now, timeZone: timeZone, horizon: Double(snoozeMin + 5) * 60, limit: 1,
+                               holds: holds, sets: sets)
         guard soon.isEmpty else { return nil }
         guard !programs.contains(where: { isHeld($0, at: fire, holds: holds) }) else { return nil }
         var calendar = Calendar(identifier: .gregorian)

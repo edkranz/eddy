@@ -11,6 +11,8 @@ import UserNotifications
     let tz = GTGTestSupport.sydney
     /// Fri 2 Oct 2026, 10:30 AEST.
     let now = GTGTestSupport.utc("2026-10-02T00:30:00Z")
+    /// Fri 2 Oct 2026, 08:30 AEST: before the first prompt, so none is due yet (spec §4 D).
+    let early = GTGTestSupport.utc("2026-10-01T22:30:00Z")
 
     func setUp(pauseOnRestDays: Bool?, restOn date: String? = "2026-10-02", restStatus: PlannedWorkoutStatus = .planned)
         throws -> ModelContext {
@@ -40,10 +42,10 @@ import UserNotifications
     @Test func theSettingIsOffByDefault() throws {
         #expect(NotificationPrefs().gtgPauseOnRestDays == false)
         #expect(NotificationPrefs(json: Data("{}".utf8)).gtgPauseOnRestDays == false)
-        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: nil), now: now)
+        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: nil), now: early)
         #expect(input.restDates == ["2026-10-02"])
         #expect(!input.pausesForRest(on: "2026-10-02"))
-        #expect(input.today(now: now).nextPrompt == GTGTestSupport.utc("2026-10-02T01:00:00Z"))   // 11:00, as before
+        #expect(input.today(now: early).nextPrompt == GTGTestSupport.utc("2026-10-01T23:00:00Z"))   // 09:00, as before
     }
 
     /// Synced like the other prefs: `gtg.pause_on_rest_days`, with keys a newer build wrote kept.
@@ -63,8 +65,8 @@ import UserNotifications
     @Test func offPromptsContinueOnARestDay() async throws {
         let context = try setUp(pauseOnRestDays: false)
         let center = FakeGTGCenter()
-        await GTGNotificationService(container: context.container, center: center).reschedule(now: now)
-        #expect(promptDates(center).first == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        await GTGNotificationService(container: context.container, center: center).reschedule(now: early)
+        #expect(promptDates(center).first == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
     }
 
     @Test func onTheRestDaysPromptsAreDroppedAndTheNextDaysKept() async throws {
@@ -82,9 +84,9 @@ import UserNotifications
     }
 
     @Test func aSkippedRestPlanPausesNothing() throws {
-        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: true, restStatus: .skipped), now: now)
+        let input = try GTGScheduleInput.load(from: try setUp(pauseOnRestDays: true, restStatus: .skipped), now: early)
         #expect(input.restDates.isEmpty)
-        #expect(input.today(now: now).nextPrompt != nil)
+        #expect(input.today(now: early).nextPrompt != nil)
     }
 
     @Test func snoozesOnARestDayAreNotScheduled() async throws {

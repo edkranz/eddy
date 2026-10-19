@@ -36,4 +36,17 @@ describe('gtg sync', () => {
     const row = second.changes.find((c) => c.table === 'gtg_sets' && c.row.id === SET_ID)?.row;
     expect(row?.deleted_at).toBe(later);
   });
+
+  it('syncs max_test_interval_days: 14 by default, 7..60, an omitted column keeps the stored value', async () => {
+    const { accessToken } = await createTestUser(env);
+    const first = await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram() }]);
+    expect(first.changes.find((c) => c.table === 'gtg_programs')?.row).toMatchObject({ max_test_interval_days: 14 });
+    expect((await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ max_test_interval_days: 30, updated_at: '2026-10-02T01:00:00.000Z' }) }])).rejected).toEqual([]);
+    await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ reps_per_set: 6, updated_at: '2026-10-02T02:00:00.000Z' }) }]); // an older build: no column
+    expect(await env.DB.prepare('SELECT max_test_interval_days FROM gtg_programs WHERE id = ?').bind(PROGRAM_ID).first()).toEqual({ max_test_interval_days: 30 });
+    for (const bad of [6, 61, 14.5, null, '14']) {
+      const res = await syncRows(accessToken, [{ table: 'gtg_programs', row: wireProgram({ max_test_interval_days: bad, updated_at: '2026-10-02T03:00:00.000Z' }) }]);
+      expect(res.rejected.map((r) => r.reason)).toEqual(['invalid_max_test_interval']);
+    }
+  });
 });

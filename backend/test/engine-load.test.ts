@@ -82,4 +82,16 @@ describe('loadEngineInput (D1)', () => {
 
     expect(input.templateTargets.get('m3-routine-press')).toEqual({ repsMin: 8, repsMax: 12, holdS: null, rirTarget: 1 });
   });
+
+  it('reads only the reference exercises the sets name, and none for a user with no history (#1 - Cloudflare free tier)', async () => {
+    const ref = await env.DB.prepare('SELECT id FROM exercises WHERE user_id IS NULL ORDER BY id LIMIT 1').first<{ id: string }>();
+    const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM exercises WHERE user_id IS NULL').first<{ n: number }>();
+    expect(total!.n).toBeGreaterThan(100);
+    const { userId } = await createTestUser(env);
+    const now = Date.now();
+    await insertWorkout(userId, { startedAt: hoursAgo(5, now), exerciseId: ref!.id, sets: [{ weightKg: 60, reps: 8, rir: 2 }] });
+    expect([...(await loadEngineInput(env.DB, userId, now)).exercises.keys()]).toEqual([ref!.id]);
+    const empty = await createTestUser(env);
+    expect((await loadEngineInput(env.DB, empty.userId, now)).exercises.size).toBe(0);
+  });
 });

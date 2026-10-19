@@ -8,6 +8,8 @@ enum AppRoute: Equatable, Sendable {
     case liveWorkout
     case gtgProgram(UUID)
     case notificationSettings
+    /// The Fuel tab (Home's protein tile and ring, spec §7 H).
+    case fuel
 }
 
 /// The app's only notification-center delegate (notifications spec §10.2; formerly `GTGNotificationDelegate`).

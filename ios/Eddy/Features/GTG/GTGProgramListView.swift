@@ -27,7 +27,8 @@ struct GTGProgramListView: View {
                                uniquingKeysWith: { first, _ in first })
         // Honours pauses, holds before planned sessions and an open workout, like the schedule itself.
         // Today's only: no header once today's GTG is done.
-        let next = model.gtgScheduleInput()?.today(now: .now).nextPrompt
+        let status = model.gtgScheduleInput()?.today(now: .now)
+        let next = status?.nextPrompt
         List {
             if !programs.isEmpty {
                 EddyListSection {
@@ -49,7 +50,9 @@ struct GTGProgramListView: View {
                             }
                     }
                 } header: {
-                    if let next {
+                    if let due = status?.dueSince {
+                        EddyListHeader("Prompt " + GTGTodayCard.dueText(since: due, timeZone: timeZone).lowercased())
+                    } else if let next {
                         EddyListHeader("Next prompt \(next.eddyTime(in: timeZone))")
                             .accessibilityIdentifier("gtgNextPrompt")
                     }

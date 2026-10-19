@@ -205,10 +205,10 @@ enum EddyUIKitAppearance {
         guard key != current else { return }
         current = key
         let nav = UINavigationBar.appearance()
-        nav.standardAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: false)
-        nav.compactAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: false)
-        nav.scrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: true)
-        nav.compactScrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: true)
+        nav.standardAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: false)
+        nav.compactAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: false)
+        nav.scrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: true)
+        nav.compactScrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: true)
         nav.tintColor = palette.tokens.ink.uiColor
         let toolbar = UIToolbar.appearance()
         toolbar.standardAppearance = toolbarAppearance(palette, typeSize: typeSize)
@@ -237,10 +237,12 @@ enum EddyUIKitAppearance {
         UIFont.eddy(style, weight: weight, maximumPointSize: cap, typeSize: typeSize)
     }
 
+    /// Clear at the scroll edge, where the large title shows (iOS 26 draws it under the bar's background, so an opaque
+    /// edge hid it); opaque paper with a hairline once content scrolls under the bar.
     static func navigationAppearance(_ palette: EddyPalette, typeSize: DynamicTypeSize,
-                                     transparent: Bool) -> UINavigationBarAppearance {
+                                     atScrollEdge: Bool) -> UINavigationBarAppearance {
         let appearance = UINavigationBarAppearance()
-        if transparent {
+        if atScrollEdge {
             appearance.configureWithTransparentBackground()
         } else {
             appearance.configureWithOpaqueBackground()
@@ -312,10 +314,10 @@ enum EddyUIKitAppearance {
 
     private static func visit(_ view: UIView, _ palette: EddyPalette, _ typeSize: DynamicTypeSize) {
         if let bar = view as? UINavigationBar {
-            bar.standardAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: false)
-            bar.compactAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: false)
-            bar.scrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: true)
-            bar.compactScrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, transparent: true)
+            bar.standardAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: false)
+            bar.compactAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: false)
+            bar.scrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: true)
+            bar.compactScrollEdgeAppearance = navigationAppearance(palette, typeSize: typeSize, atScrollEdge: true)
             bar.tintColor = palette.tokens.ink.uiColor
         } else if let toolbar = view as? UIToolbar {
             toolbar.standardAppearance = toolbarAppearance(palette, typeSize: typeSize)

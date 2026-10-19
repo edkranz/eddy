@@ -41,18 +41,20 @@ final class GTGDayActivityController {
         // The programs the Today card shows: one that does not run today, or is paused for the rest of it, has no counter.
         let duePrograms = GTGStats.dueToday(input.programs, now: now, timeZone: input.timeZone)
         let due = Set(duePrograms.map(\.id))
+        let dayStates = input.dayStates(now: now, programIds: due)
         let programs = duePrograms.prefix(maxPrograms).map { program in
             let today = GTGStats.today(input.recentSets, programId: program.id, now: now, timeZone: input.timeZone)
             let target = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)
             return GTGDayAttributes.Program(id: program.id.wireString, name: program.exerciseName, repsPerSet: program.repsPerSet,
                                             setsToday: today.sets, repsToday: today.reps,
-                                            targetSets: target > 0 ? target : nil)
+                                            targetSets: target > 0 ? target : nil, stillFit: dayStates[program.id]?.stillFit)
         }
         let today = input.today(now: now, programIds: due)
         let current = holds.filter { $0.interval.contains(now) }.max { $0.interval.end < $1.interval.end }
         var state = GTGDayAttributes.ContentState(
             programs: Array(programs), nextPromptAt: today.nextPrompt, heldUntil: current?.interval.end,
-            holdReason: current.map { "\($0.planName) at \($0.startsAt.eddyTime(in: input.timeZone))" }, finishedSummary: nil)
+            holdReason: current.map { "\($0.planName) at \($0.startsAt.eddyTime(in: input.timeZone))" }, finishedSummary: nil,
+            dueSince: today.dueSince)
         if today.isDone { state.finish(targetMet: today.targetMet) }
         return state
     }
@@ -82,9 +84,10 @@ final class GTGDayActivityController {
             return
         }
         // Stale when the hold ends or the next prompt is due, so the widget redraws: the countdown starts, or turns
-        // into "Prompt due" until the next update. A finished day has nothing to redraw for.
-        let content = ActivityContent(state: state,
-                                      staleDate: state.finishedSummary == nil ? state.heldUntil ?? state.nextPromptAt : nil)
+        // into "Prompt due". A due prompt already shows "Due" and holds until an answer, and a finished day has nothing
+        // to redraw for.
+        let content = ActivityContent(state: state, staleDate: state.finishedSummary == nil && state.dueSince == nil
+                                          ? state.heldUntil ?? state.nextPromptAt : nil)
         if let id = activityId {
             guard state != lastSent else { return }
             lastSent = state
@@ -147,13 +150,15 @@ final class GTGDayActivityController {
 
 extension GTGDayAttributes.ContentState {
     /// The day is over (its windows closed) or today's GTG is done, no countdown or hold: "Done for today · 9 sets ·
-    /// 45 reps" with every target in (`targetMet`), else "No more prompts today · 3 sets · 15 reps" (as the Today card).
+    /// 45 reps" with every target in (`targetMet`), else "Done for today · 3 of 9 planned · 15 reps" (as the Today card).
     mutating func finish(targetMet: Bool) {
         let sets = programs.reduce(0) { $0 + $1.setsToday }
         let reps = programs.reduce(0) { $0 + $1.repsToday }
-        let lead = targetMet ? "Done for today" : "No more prompts today"
-        finishedSummary = "\(lead) · \(sets) \(sets == 1 ? "set" : "sets") · \(reps) reps"
+        let planned = programs.reduce(0) { $0 + ($1.targetSets ?? 0) }
+        let count = !targetMet && planned > 0 ? "\(sets) of \(planned) planned" : "\(sets) \(sets == 1 ? "set" : "sets")"
+        finishedSummary = "Done for today · \(count) · \(reps) reps"
         self.targetMet = targetMet
+        dueSince = nil
         nextPromptAt = nil
         heldUntil = nil
         holdReason = nil

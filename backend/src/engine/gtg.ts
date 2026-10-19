@@ -1,10 +1,10 @@
 // M8 grease the groove: pure engine helpers (spec §7.1, §7.2, §10).
-import { addDays, localDateOf } from '../lib/zoned';
+import { addDays, localDateOf, planStartEpoch } from '../lib/zoned';
 import type { GtgStateEntry } from '../shared/training-state';
 import { HARD_SET_MAX_RIR, RECOVERY_WINDOW_MS, ROLE_WEIGHT, effectiveRir, effortFactor } from './params';
 import { recoveryAt } from './recovery';
 import { isWorkingSet } from './sessions';
-import { gtgDaySchedule, type GtgAnswer } from './gtg-schedule';
+import { gtgDaySchedule, gtgDayState, gtgDeliveredOutsidePause, type GtgAnswer, type GtgDayState } from './gtg-schedule';
 import type {
   EngineExercise, EngineGtgProgram, EngineGtgSet, EngineInput, EnginePlannedSession, EngineSet, FatigueEvent,
   TrackingType,
@@ -166,6 +166,71 @@ export function gtgPromptTimes(
   return out;
 }
 
+const NO_DAY: GtgDayState = {
+  schedule: { prompts: [], target: 0, done: 0, short: 0 }, due: null, upcoming: [], planned: 0, done: 0, stillFit: 0, short: 0,
+};
+
+/**
+ * A program's state today at `now` (spec §4 D): its due prompt, the prompts still to come and how many sets still fit.
+ * The server knows no session holds, so every prompt outside a manual pause counts as delivered. Inactive: planned 0.
+ */
+export function gtgTodayState(
+  program: EngineGtgProgram, now: number, tz: string, sets: readonly Pick<EngineGtgSet, 'programId' | 'at' | 'status'>[],
+): GtgDayState {
+  if (!program.active) return NO_DAY;
+  const date = localDateOf(now, tz);
+  const answers: GtgAnswer[] = sets
+    .filter((s) => s.programId === program.id && s.at <= now && localDateOf(s.at, tz) === date)
+    .map((s) => ({ at: s.at, status: s.status }));
+  return gtgDayState(program, date, tz, answers, now, gtgDeliveredOutsidePause(program.pausedUntil));
+}
+
+/**
+ * The prompts still to come before `toMs`, each assumed done: today's re-anchored at now while one is due (a due prompt
+ * counts as answerable now), at most what still fits; then later days' on-time projection (`gtgPromptTimes`).
+ */
+export function gtgRemainingPromptTimes(
+  program: EngineGtgProgram, now: number, toMs: number, tz: string,
+  sets: readonly Pick<EngineGtgSet, 'programId' | 'at' | 'status'>[],
+): number[] {
+  if (!program.active || !(toMs > now)) return [];
+  const day = gtgTodayState(program, now, tz, sets);
+  const outsidePause = gtgDeliveredOutsidePause(program.pausedUntil);
+  const today = (day.due !== null ? [now] : []).concat(day.upcoming).slice(0, day.stillFit)
+    .filter((t) => t < toMs && outsidePause(t));
+  const tomorrow = planStartEpoch(addDays(localDateOf(now, tz), 1), '00:00', tz);
+  return tomorrow < toMs ? [...today, ...gtgPromptTimes(program, tomorrow - 1, toMs, tz, sets)] : today;
+}
+
+/** `gtg_programs.max_test_interval_days`: days between max tests (spec §6). */
+export const GTG_MAX_TEST_INTERVAL = { min: 7, max: 60, default: 14 } as const;
+
+/** The stored max-test interval, clamped to the valid range (default when missing). */
+export function maxTestIntervalOf(p: { maxTestIntervalDays?: number | null }): number {
+  const d = p.maxTestIntervalDays;
+  if (typeof d !== 'number' || !Number.isFinite(d)) return GTG_MAX_TEST_INTERVAL.default;
+  return Math.min(GTG_MAX_TEST_INTERVAL.max, Math.max(GTG_MAX_TEST_INTERVAL.min, Math.round(d)));
+}
+
+/** The latest max test of the program's exercise: the program's own, or a workout set marked as a max test. */
+export function gtgLatestMaxTestAt(input: EngineInput, program: EngineGtgProgram): number | null {
+  let latest = program.maxTestedAt ?? null;
+  for (const s of input.sets) {
+    if (s.isMaxTest && s.exerciseId === program.exerciseId && (s.reps ?? 0) > 0 && s.at <= input.now && (latest === null || s.at > latest)) {
+      latest = s.at;
+    }
+  }
+  return latest;
+}
+
+/** Spec §6: a max test is due for an active, unpaused program with none in the last `max_test_interval_days`. */
+export function gtgMaxTestDue(
+  program: Pick<EngineGtgProgram, 'active' | 'pausedUntil' | 'maxTestIntervalDays'>, latestTestAt: number | null, now: number,
+): boolean {
+  if (!program.active || (program.pausedUntil != null && program.pausedUntil > now)) return false;
+  return latestTestAt === null || now - latestTestAt >= maxTestIntervalOf(program) * 86_400_000;
+}
+
 export const GTG_WARNING_THRESHOLD = 85;
 const RECENT_MS = 2 * DAY_MS;
 const LOOKAHEAD_MS = 2 * DAY_MS;
@@ -190,8 +255,8 @@ function primaryMuscles(input: EngineInput, exerciseIds: string[]): Set<string> 
 }
 
 /**
- * Warn when GTG work (logged + all remaining prompts before the session, assuming
- * every prompt is done) leaves a primary muscle of the session's main block below 85%.
+ * Warn when GTG work (logged + the remaining prompts before the session, re-anchored at now while one is due, assuming
+ * each is done) leaves a primary muscle of the session's main block below 85%.
  * `events` = logged events (and earlier planned sessions); never the session itself.
  */
 export function gtgSessionWarnings(
@@ -207,7 +272,7 @@ export function gtgSessionWarnings(
   const projected: FatigueEvent[] = [];
   const projectedCount = new Map<string, number>();
   for (const p of programs) {
-    const times = gtgPromptTimes(p, input.now, session.at, input.timezone, input.gtgSets);
+    const times = gtgRemainingPromptTimes(p, input.now, session.at, input.timezone, input.gtgSets);
     projectedCount.set(p.id, times.length);
     // Each remaining prompt is projected as done at the prescribed reps, with the same RIR estimate as a logged set.
     for (const t of times) projected.push(...gtgEventsAt(input, p.exerciseId, t, p.repsPerSet));
@@ -242,7 +307,10 @@ export function gtgSessionWarnings(
   return out;
 }
 
-/** Per active program: today's done sets and reps (user's local day), plus the first pre-session warning within 48h. */
+/**
+ * Per active program: today's done sets and reps (user's local day), the sets planned and still fitting today, whether a
+ * max test is due (and the latest one), plus the first pre-session warning within 48h.
+ */
 export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEntry[] {
   const today = localDateOf(input.now, input.timezone);
   const sessions = (input.plannedSessions ?? [])
@@ -260,11 +328,17 @@ export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEn
         break;
       }
     }
+    const day = gtgTodayState(p, input.now, input.timezone, input.gtgSets);
+    const testedAt = gtgLatestMaxTestAt(input, p);
     return {
       program_id: p.id,
       exercise_id: p.exerciseId,
       sets_today: todays.length,
       reps_today: todays.reduce((sum, s) => sum + s.reps, 0),
+      sets_planned: day.planned,
+      sets_still_fit: day.stillFit,
+      max_test_due: gtgMaxTestDue(p, testedAt, input.now),
+      max_tested_at: testedAt === null ? null : new Date(testedAt).toISOString(),
       warning,
     };
   });

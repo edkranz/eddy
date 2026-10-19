@@ -172,12 +172,13 @@ struct GTGDayActivityNow: Equatable, Sendable {
     enum Status: Equatable, Sendable {
         /// Counting down to the next prompt.
         case next(Date)
-        /// The next prompt time has passed and the app has not updated the activity since.
+        /// A prompt is waiting for an answer (spec §4 D): held until a set or a skip arrives, or its time has just passed
+        /// and the app has not updated the activity yet.
         case due
         case held(until: Date, reason: String?)
         /// Every target in: "Done for today · 9 sets · 45 reps".
         case finished(String)
-        /// Over short of the target: "No more prompts today · 3 sets · 15 reps".
+        /// Over short of the plan: "Done for today · 3 of 9 planned · 15 reps".
         case outOfPrompts(String)
         case none
     }
@@ -204,6 +205,9 @@ struct GTGDayActivityNow: Equatable, Sendable {
         let status: Status
         if let until = state.heldUntil, until > now {
             status = .held(until: until, reason: state.holdReason)
+        } else if state.dueSince != nil {
+            // Held until an answer arrives (spec §4 D): a refresh does not start a new countdown.
+            status = .due
         } else if let next = state.nextPromptAt {
             // The activity goes stale at the next prompt (or when a hold ends, and then the prompt is still ahead).
             status = next <= now || (isStale && state.heldUntil == nil) ? .due : .next(next)
@@ -213,10 +217,9 @@ struct GTGDayActivityNow: Equatable, Sendable {
         return GTGDayActivityNow(rows: rows, status: status, showsTicks: true)
     }
 
-    /// "4/9 sets · 20 reps".
+    /// "4/9 sets · 20 reps"; "1 done · 4 more fit · 9 planned · 5 reps" once the plan is out of reach.
     static func progress(_ program: GTGDayAttributes.Program) -> String {
-        let sets = program.targetSets.map { "\(program.setsToday)/\($0) sets" }
-            ?? "\(program.setsToday) \(program.setsToday == 1 ? "set" : "sets")"
+        let sets = GTGProgressText.sets(done: program.setsToday, stillFit: program.stillFit, planned: program.targetSets)
         return "\(sets) · \(program.repsToday) \(program.repsToday == 1 ? "rep" : "reps")"
     }
 }

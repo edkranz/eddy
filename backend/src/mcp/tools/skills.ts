@@ -49,7 +49,7 @@ export function registerSkillsTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Set skill goals',
       description:
-        'Create, update or pause skill goals, one entry per skill. Omit current_step_id to keep the current step (new goals start at the first step). active=false pauses a goal. Returns the goals and non-blocking warnings when a step moves 2+ steps at once or advances twice within 14 days (straight-arm tendons adapt slowly; hold each step about 2 weeks). The app picks the change up on its next sync.',
+        'Create, update or pause skill goals, one entry per skill. Omit current_step_id to keep the current step. A new goal without one starts where the last 56 days of workouts already are: past every step whose criterion was met in a workout (sets of the step exercise or its alternates), else at the first step. active=false pauses a goal. Returns the goals and non-blocking warnings when a step moves 2+ steps at once or advances twice within 14 days (straight-arm tendons adapt slowly; hold each step about 2 weeks). The app picks the change up on its next sync.',
       inputSchema: z.object({
         goals: z
           .array(

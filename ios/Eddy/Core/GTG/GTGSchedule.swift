@@ -23,6 +23,27 @@ struct GTGDaySchedule: Equatable, Sendable {
     static let empty = GTGDaySchedule(prompts: [], target: 0, done: 0, short: 0)
 }
 
+/// One local day's state at a moment (spec §4 D): the prompt waiting for an answer, the prompts still to come and how
+/// many sets still fit. The server's `gtgDayState` is the same algorithm (shared fixture `states`).
+struct GTGDayState: Equatable, Sendable {
+    /// The on-time projection (`GTGSchedule.day`), unchanged.
+    var schedule: GTGDaySchedule
+    /// The earliest delivered prompt after the latest answer, while the window is open: it holds until answered.
+    var due: Date?
+    /// Prompts after now; while one is due, re-anchored as if it were answered now.
+    var upcoming: [Date]
+    /// Sets that can still happen today at the current timing (a due prompt counts as answerable now), ≤ planned − done.
+    var stillFit: Int
+    /// fit_window: sets that no longer fit, re-anchored while a prompt is due.
+    var short: Int
+
+    /// The window's grid count (the daily target).
+    var planned: Int { schedule.target }
+    var done: Int { schedule.done }
+
+    static let empty = GTGDayState(schedule: .empty, due: nil, upcoming: [], stillFit: 0, short: 0)
+}
+
 /// The adaptive GTG schedule (notifications spec §9.8). Pure. The server runs the same algorithm
 /// (`backend/src/engine/gtg-schedule.ts`) for its prompt projection; `GTGScheduleTests` and the backend's
 /// `gtg-schedule.test.ts` both run `EddyTests/Fixtures/gtg-schedule-cases.json`. Change both and the fixture together.
@@ -104,6 +125,25 @@ enum GTGSchedule {
             }
             return GTGDaySchedule(prompts: prompts, target: target, done: done, short: remaining - prompts.count)
         }
+    }
+
+    /// One local day's state at `now` (`answers` are that day's answers up to now). `isDelivered` says whether a projected
+    /// prompt was actually sent: holds, pauses and an open workout are the caller's (`NotificationScheduler.isDelivered`).
+    static func dayState(_ program: GTGProgramSnapshot, day: Date, calendar: Calendar, answers: [GTGSetSnapshot],
+                         now: Date, isDelivered: (Date) -> Bool = { _ in true }) -> GTGDayState {
+        let schedule = Self.day(program, day: day, calendar: calendar, answers: answers)
+        guard schedule.target > 0 else { return .empty }
+        let localDate = DayKey.string(day, timeZone: calendar.timeZone)
+        let latest = answers.map(\.at).max() ?? .distantPast
+        var due: Date?
+        if let close = PlanTime.instant(date: localDate, startTime: program.windowEnd, timeZone: calendar.timeZone), now <= close {
+            due = schedule.prompts.first { $0 <= now && $0 > latest && isDelivered($0) }
+        }
+        let anchored = due == nil ? schedule : Self.day(program, day: day, calendar: calendar,
+            answers: answers + [GTGSetSnapshot(programId: program.id, reps: 0, status: .done, at: now)])
+        let upcoming = anchored.prompts.filter { $0 > now }
+        let stillFit = min((due == nil ? 0 : 1) + upcoming.count, max(0, schedule.target - schedule.done))
+        return GTGDayState(schedule: schedule, due: due, upcoming: upcoming, stillFit: stillFit, short: anchored.short)
     }
 
     /// fit_window's floor: the stored minimum (clamped to its range), or the interval when that is shorter.

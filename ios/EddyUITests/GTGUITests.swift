@@ -71,8 +71,8 @@ final class GTGUITests: XCTestCase {
         add(shot)
     }
 
-    /// "Done for today" at 3/5 sets: once the window closes short of the target the header says there are no more
-    /// prompts instead, and the row still shows the count.
+    /// Spec §4 C: once the window closes short of the plan the header says how many were done of how many planned, and
+    /// the row still shows the count.
     func testTodayCardIsNotDoneWhenTheWindowClosesShort() {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-demo-gtg-closed"]
@@ -80,8 +80,19 @@ final class GTGUITests: XCTestCase {
 
         let header = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        XCTAssertEqual(header.label, "No more prompts today")
+        XCTAssertEqual(header.label, "Done for today · 3 of 5 planned")
         // VoiceOver's reading of "3/5 sets": "3/5 sets · 12/20 reps today, 4 per set".
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '3/5 sets'")).firstMatch.exists)
+    }
+
+    /// Spec §6: the demo pull-up program has a max but no test date, so a max test is due; the row opens the sheet.
+    func testTodayShowsMaxTestDueAndOpensTheMaxTestSheet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        let row = app.buttons["gtgMaxTestDue-pullups"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["Save max test"].waitForExistence(timeout: 5))
     }
 }

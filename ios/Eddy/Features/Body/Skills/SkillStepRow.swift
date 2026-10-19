@@ -5,13 +5,17 @@ struct SkillStepRow: View {
     let status: SkillStepStatus
     let branchFrom: String?
     let externalRequirements: [String]
+    /// The row opens the step's exercise (spec §13 K1).
+    var showsChevron = false
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         // The current step's name stands out (`primary`); the others read as the ladder around it.
         EddyRow(step.name, subtitle: step.criterion?.displayText, details: details,
                 prominence: status == .current ? .primary : .secondary,
-                leading: Image(systemName: icon).font(.eddy(.title)).foregroundStyle(color).frame(width: 28))
+                leading: Image(systemName: icon).font(.eddy(.title)).foregroundStyle(color).frame(width: 28)) {
+            if showsChevron { EddyChevron() }
+        }
         // A row of the ladder's card; the current step is highlighted.
         .listRowBackground(EddyCardRowFill(fill: status == .current ? palette.cell : nil))
         .accessibilityElement(children: .combine)

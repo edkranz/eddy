@@ -340,7 +340,7 @@ export function computeTrainingState(input: EngineInput): TrainingState
 
 `TrainingState` is exactly the shape in spec §7.6, as a zod schema in `shared/training-state.ts`. Later milestones fill fields that M3 returns as empty arrays or null (`skills`, `activities_7d`, `protein`, `gtg`).
 
-**M8 extension:** each `gtg` entry is `{ program_id, exercise_id, sets_today, reps_today, warning: string | null }` (zod `GtgStateEntry`, which replaces M3's `GtgState`). One entry per active program. `warning` is the first `gtg_fatigue` message for a planned session within 48h.
+**M8 extension:** each `gtg` entry is `{ program_id, exercise_id, sets_today, reps_today, sets_planned, sets_still_fit, warning: string | null }` (zod `GtgStateEntry`, which replaces M3's `GtgState`). One entry per active program. `warning` is the first `gtg_fatigue` message for a planned session within 48h.
 
 **Stretch dose (M7):**
 - `EngineInput.flexibilityGoalMuscles?: string[]` is filled by `engine/load.ts`. It holds, for each active goal on a
@@ -701,7 +701,7 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `min(min_spacing_min, interval_min)` (then fewer, `short`). Anchored prompts are integer ms floored to the minute.
   `gtgPromptTimes(program, from, to, tz, sets = [])` uses it (`EngineGtgProgram.scheduleMode`/`minSpacingMin`, absent
   = rest/30), so `gtg_fatigue` projects the prompts left after the last set. `create_gtg_program`/`update_gtg_program`
-  take `schedule_mode` and `min_spacing_min`; `get_gtg_summary` returns both plus `next_prompt_at`.
+  take `schedule_mode` and `min_spacing_min`; `get_gtg_summary` returns both plus `next_prompt_at`, and (open-issues batch) `planned`, `still_fit` and `due_since`.
   **Answered prompts (spec §9.3):** besides the natural key, sync rejects a new `gtg_sets` row with a `prompt_at` when
   a live set of the same program already answered that slot (`gtgAnswersConflict`: another answer whose
   prompt-to-answer span overlaps, or a set without a prompt logged between the prompt and the answer) with reason
@@ -795,3 +795,30 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   the run doc and activity_id for runs, the note for rest days); `GET /v1/training-state` is unchanged.
 - **Prefs:** `NotificationPrefs.gtg.pause_on_rest_days` (bool, default false): the app suppresses GTG prompts, snoozes
   and the GTG day Live Activity on dates with a rest plan.
+
+## 20. Open issues batch (docs/superpowers/specs/2026-10-19-open-issues-batch-design.md)
+
+- **Bug reports (migration 0021):** `bug_reports.kind` (`bug` | `feature`, default `bug`). `POST /v1/bug-reports` and MCP
+  `report_bug` take an optional `kind`; a feature is labelled `enhancement` instead of `bug`. The issue's Source line
+  follows `telemetry.trigger` (`shake` | `settings`).
+- **GTG day state (§4):** a due prompt holds until a set or a skip answers it (the earliest delivered prompt after the
+  latest answer, while the window is open). `gtgDayState` (backend) and `GTGSchedule.dayState` (iOS) share the fixture's
+  `states`. Training-state `gtg[]` adds `sets_planned` and `sets_still_fit`; `get_gtg_summary` adds `planned`,
+  `still_fit` and `due_since`. Notifications schedule only the due-or-next prompt per program and day.
+- **Max-test reminders (migration 0022):** `gtg_programs.max_test_interval_days` INTEGER NOT NULL DEFAULT 14, 7..60
+  (sync rejects other values with `invalid_max_test_interval`; an omitted column keeps the stored value). Training-state
+  `gtg[]` adds `max_test_due` and `max_tested_at` (the later of the program's test and a workout max test);
+  `get_gtg_summary` adds `max_test_interval_days` and `max_test_due`; MCP `create/update_gtg_program` take
+  `max_test_interval_days`.
+- **Contract version 5:** nothing changes on the server; the app bumps it so its re-pull brings intervals an older
+  build dropped.
+- **GTG days on Strava (migration 0023):** `strava_gtg_uploads` (server-only, `UNIQUE(user_id, gtg_day)`, the same
+  columns and outbox semantics as `strava_uploads`). The 15-minute cron first queues every connected user's ended GTG
+  days (`enqueueEndedGtgDays`, at most `GTG_ENQUEUE_QUERIES` = 2 queries): a local day is due 60 min
+  (`GTG_UPLOAD_GRACE_MS`) after the latest window end of the programs that ran (or the last set, if later), when it
+  ended after `connected_at`, looking back `GTG_LOOKBACK_DAYS` = 2. The sweep claims workouts first, then GTG days
+  (`GTG_OUTBOX`) with the slots left (`CLAIM_QUERIES` = 2). The activity: every done set with reps > 0 of that day,
+  grouped by exercise in first-set order, name "Grease the Groove: Pull-up 6×5, …", WeightTraining, 60 s per set
+  (`GTG_SECONDS_PER_SET`), `external_id` `eddy-gtg-<YYYY-MM-DD>`, start = the first set. Auto-upload off at send time
+  records the day as skipped. Sets logged after the upload are never added. Disconnecting skips pending GTG rows.
+

@@ -10,7 +10,7 @@
     {"id": "nordic-curl-isometric", "name": "Isometric nordic hold", "exercise_id": "isometric-nordic-hold", "criterion": {"type": "hold", "sets": 3, "target": 20}},
     {"id": "nordic-curl-banded", "name": "Banded nordic curl", "exercise_id": "banded-nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
     {"id": "nordic-curl-eccentric", "name": "Eccentric nordic curl", "exercise_id": "nordic-curl-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
-    {"id": "nordic-curl-full", "name": "Nordic curl", "exercise_id": "nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "nordic-curl-full", "name": "Nordic curl", "exercise_id": "nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "alt_exercise_ids": ["weighted-nordic-curl"]}},
     {"id": "nordic-curl-weighted", "name": "Weighted nordic curl", "exercise_id": "weighted-nordic-curl", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}}
   ]
 }

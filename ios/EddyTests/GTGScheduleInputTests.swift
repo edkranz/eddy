@@ -89,8 +89,11 @@ final class FakeGTGCenter: NotificationCenterClient {
 
     @Test func rescheduleStaysUnder64WithOtherPendingAndKeepsThemIntact() async throws {
         let context = try GTGTestSupport.container().mainContext
-        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "06:00", windowEnd: "22:00",
-                                  intervalMin: 15, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        // One pending prompt per program and day (spec §4 D), so 20 programs (first prompts 06:00 … 06:19) fill it.
+        for minute in 0..<20 {
+            context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: String(format: "06:%02d", minute),
+                                      windowEnd: "22:00", intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        }
         sydneySettings(context)
         try context.save()
         let center = FakeGTGCenter()

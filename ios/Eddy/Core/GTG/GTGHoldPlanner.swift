@@ -74,8 +74,9 @@ enum GTGHoldPlanner {
     }
 
     /// `primaryMuscles`: exercise id → its primary muscle ids (`Exercise.primaryMuscleIds`).
+    /// `includeEnded`: keep holds whose end has passed too (what today's prompts were held by, spec §4 D).
     static func holds(plans: [GTGHoldPlan], programs: [GTGProgramSnapshot], primaryMuscles: [String: Set<String>],
-                      settings: Settings, now: Date, timeZone: TimeZone) -> [GTGHold] {
+                      settings: Settings, now: Date, timeZone: TimeZone, includeEnded: Bool = false) -> [GTGHold] {
         let today = DayKey.string(now, timeZone: timeZone)
         let first = TodayPlanner.addDays(today, -1)
         let last = TodayPlanner.addDays(today, settings.lookaheadDays)
@@ -85,7 +86,7 @@ enum GTGHoldPlanner {
             let sessionMuscles = plan.mainExerciseIds.reduce(into: Set<String>()) { $0.formUnion(primaryMuscles[$1] ?? []) }
             guard !sessionMuscles.isEmpty else { continue }
             let end = start.addingTimeInterval(Double(settings.resumeAfterHours) * 3600)
-            guard end > now else { continue }
+            guard includeEnded || end > now else { continue }
             for program in programs {
                 let shared = (primaryMuscles[program.exerciseId] ?? []).intersection(sessionMuscles)
                 guard !shared.isEmpty else { continue }

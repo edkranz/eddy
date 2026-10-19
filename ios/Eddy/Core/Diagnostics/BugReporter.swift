@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Shake to report a bug (Settings › About › Shake to report a bug, on by default; this iPhone only), and Settings ›
+/// Shake to report a bug (Settings › About › Shake to report a bug, off by default; this iPhone only), and Settings ›
 /// Report a bug…. Either one captures the telemetry first, then shows the report sheet in a window of its own above
 /// the app's, so it comes up over whatever is showing (a sheet, the live workout's cover) without touching the app's
 /// own presentations, and goes with that window when it closes.
@@ -14,7 +14,7 @@ final class BugReporter {
     static let launchArgument = "-eddy-ui-bug-report"
 
     static func shakeEnabled(_ defaults: UserDefaults) -> Bool {
-        defaults.object(forKey: shakeKey) as? Bool ?? true
+        defaults.object(forKey: shakeKey) as? Bool ?? false
     }
 
     private weak var app: AppModel?

@@ -104,6 +104,8 @@ rows.
 - **Merge by `updated_at`.** A row the account does not have is added with its id, `created_at` and `updated_at`. A
   row the account has is replaced only when the file's `updated_at` is newer; the same or an older one is skipped
   (the account's copy wins ties). Importing the same file twice therefore writes nothing the second time.
+- **Older files.** A `gtg_programs` row without `max_test_interval_days` (an export from before it existed) imports
+  with 14, the column's default.
 - **Settings** replace the account's settings when any value differs (an import is an explicit restore; a new
   account's default settings are always newer than the file). They are written with the time of the import as
   `updated_at`. Equal settings are skipped.

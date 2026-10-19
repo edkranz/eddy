@@ -9,7 +9,8 @@ export const SyncRequest = z.object({
   changes: z.array(SyncChange).max(MAX_PUSH),
   /**
    * The client's sync contract version (iOS SyncEngine.contractVersion). Absent = 3, the last version before clients
-   * sent it. From 4 the pull includes run and rest plans (rest days and planned runs §3.1).
+   * sent it. From 4 the pull includes run and rest plans (rest days and planned runs §3.1). 5 changes nothing on the
+   * server: the app bumps it to re-pull once, for `gtg_programs.max_test_interval_days` (open-issues batch §6).
    */
   contract: z.number().int().min(0).optional(),
 });

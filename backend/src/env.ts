@@ -9,6 +9,8 @@ export interface Env {
   /** Public origin of this Worker, no trailing slash: https://api.eddy.au (prod) or http://localhost:8787 (dev). */
   PUBLIC_BASE_URL: string;
   OAUTH_KV: KVNamespace;
+  /** Nightly recovery snapshots, one message per user (src/cron/snapshots.ts; #1 - Cloudflare free tier). */
+  SNAPSHOT_QUEUE: Queue<import('./cron/snapshots').SnapshotMessage>;
   /** Injected by OAuthProvider before our handlers run; not a wrangler binding. */
   OAUTH_PROVIDER: OAuthHelpers;
   APPLE_SERVICES_ID: string;

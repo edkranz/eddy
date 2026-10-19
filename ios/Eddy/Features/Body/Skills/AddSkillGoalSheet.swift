@@ -8,6 +8,14 @@ struct AddSkillGoalSheet: View {
     @Query(sort: \Skill.name) private var skills: [Skill]
     @Query(filter: #Predicate<SkillGoal> { $0.active && $0.deletedAt == nil }) private var activeGoals: [SkillGoal]
     @State private var errorMessage: String?
+    /// Spec §13 K4: where a goal started when the history showed earlier steps were already met.
+    @State private var startNote: StartNote?
+
+    private struct StartNote: Identifiable {
+        let id = UUID()
+        let title: String
+        let message: String
+    }
 
     var body: some View {
         NavigationStack {
@@ -21,6 +29,11 @@ struct AddSkillGoalSheet: View {
                 EddyCancelItem { dismiss() }
             }
             .eddyErrorAlert("Couldn’t add the goal", message: $errorMessage)
+            .alert(startNote?.title ?? "", isPresented: Binding(get: { startNote != nil }, set: { if !$0 { startNote = nil } })) {
+                Button("Done") { dismiss() }
+            } message: {
+                Text(startNote?.message ?? "")
+            }
         }
     }
 
@@ -36,12 +49,28 @@ struct AddSkillGoalSheet: View {
         }
     }
 
+    /// "Starting at Box pistol" / "You've already done Bulgarian split squat: 3 × 8 per side."
+    private static func note(for start: SkillGoalStart, in context: ModelContext) -> StartNote? {
+        guard let evidence = start.inferredFrom, let currentId = start.goal.currentStepId else { return nil }
+        let evidenceId = evidence.stepId
+        let steps = (try? context.fetch(FetchDescriptor<SkillStep>(
+            predicate: #Predicate { $0.id == currentId || $0.id == evidenceId }))) ?? []
+        guard let current = steps.first(where: { $0.id == currentId }),
+              let done = steps.first(where: { $0.id == evidenceId }) else { return nil }
+        let what = done.criterion.map { "\(done.name): \($0.displayText)" } ?? done.name
+        return StartNote(title: "Starting at \(current.name)", message: "Your workouts show you've already done \(what).")
+    }
+
     private func add(_ skill: Skill) {
         do {
-            try SkillGoalActions.addGoal(skillId: skill.id, context: context)
+            let start = try SkillGoalActions.addGoal(skillId: skill.id, context: context)
             try context.save()
             app.requestSync()
-            dismiss()
+            if let note = Self.note(for: start, in: context) {
+                startNote = note
+            } else {
+                dismiss()
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

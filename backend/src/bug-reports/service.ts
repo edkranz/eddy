@@ -2,7 +2,7 @@ import type { Env } from '../env';
 import { ApiError, unauthorized } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
 import { createIssue, GitHubError, githubConfig, type GitHubConfig } from './github';
-import { redactTelemetry, renderIssue, type ReportForIssue } from './issue';
+import { redactTelemetry, renderIssue, type BugReportKind, type ReportForIssue } from './issue';
 
 /**
  * Bug reports from the app (POST /v1/bug-reports) and from Claude (MCP report_bug) become GitHub issues.
@@ -41,6 +41,8 @@ export type BugReportSource = 'app' | 'mcp';
 
 export interface BugReportInput {
   source: BugReportSource;
+  /** Default 'bug'. */
+  kind?: BugReportKind;
   title: string;
   description: string;
   telemetry: Record<string, unknown>;
@@ -107,6 +109,7 @@ export async function submitBugReport(env: Env, userId: string, input: BugReport
     id: uuidv7(now),
     user_id: userId,
     source: input.source,
+    kind: input.kind ?? 'bug',
     title: input.title,
     description: input.description,
     telemetry: redactTelemetry(input.telemetry) as Record<string, unknown>,
@@ -114,12 +117,12 @@ export async function submitBugReport(env: Env, userId: string, input: BugReport
   };
   // With a token, this request posts it (attempt 1, under a lease); without one it is due as soon as a token is set.
   const inserted = await env.DB.prepare(
-    `INSERT INTO bug_reports (id, user_id, source, title, description, telemetry, status, attempts, next_attempt_at, created_at)
-     SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?
+    `INSERT INTO bug_reports (id, user_id, source, kind, title, description, telemetry, status, attempts, next_attempt_at, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?
      WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)
        AND (SELECT COUNT(*) FROM bug_reports WHERE user_id = ? AND created_at > ?) < ?`,
   ).bind(
-    report.id, userId, report.source, report.title, report.description, JSON.stringify(report.telemetry),
+    report.id, userId, report.source, report.kind, report.title, report.description, JSON.stringify(report.telemetry),
     config ? 1 : 0, config ? now + LEASE_MS : now, report.created_at,
     userId, userId, new Date(now - DAY_MS).toISOString(), REPORTS_PER_DAY,
   ).run();
@@ -136,7 +139,7 @@ export async function submitBugReport(env: Env, userId: string, input: BugReport
   };
 }
 
-interface Claimed { id: string; user_id: string; source: BugReportSource; title: string; description: string; telemetry: string; created_at: string; attempts: number }
+interface Claimed { id: string; user_id: string; source: BugReportSource; kind: BugReportKind; title: string; description: string; telemetry: string; created_at: string; attempts: number }
 
 function parseTelemetry(text: string): Record<string, unknown> {
   try {
@@ -162,7 +165,7 @@ export async function runBugReportCron(env: Env, now = Date.now()): Promise<BugR
     `UPDATE bug_reports SET attempts = attempts + 1, next_attempt_at = ?
      WHERE id IN (SELECT id FROM bug_reports WHERE next_attempt_at IS NOT NULL AND next_attempt_at <= ? AND status <> 'posted'
                   ORDER BY next_attempt_at LIMIT ?)
-     RETURNING id, user_id, source, title, description, telemetry, created_at, attempts`,
+     RETURNING id, user_id, source, kind, title, description, telemetry, created_at, attempts`,
   ).bind(now + LEASE_MS, now, BUG_REPORTS_PER_CRON).all<Claimed>();
   for (const row of results) {
     const issue = await post(env.DB, config, { ...row, telemetry: parseTelemetry(row.telemetry) }, row.attempts, now);

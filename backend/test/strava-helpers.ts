@@ -8,6 +8,7 @@ import { uuidv7 } from '../src/lib/ids';
 import { localToUtcIso } from '../src/lib/time';
 import { startDateLocal, type StrengthFile } from '../src/strava/activity';
 import { applyChanges } from '../src/sync/service';
+import { createTestUser } from './helpers';
 
 export const GATEWAY = 'https://gateway.test';
 export const GATEWAY_KEY = 'sgw_test_key_0123456789';
@@ -373,4 +374,54 @@ export interface UploadRow {
 
 export function uploadRow(workoutId: string): Promise<UploadRow | null> {
   return env.DB.prepare('SELECT * FROM strava_uploads WHERE workout_id = ?').bind(workoutId).first<UploadRow>();
+}
+
+/** A GTG program row, written straight to D1 (the upload tests need no sync round trip). */
+export async function insertGtgProgram(userId: string, p: {
+  id: string; exerciseId: string; windowStart?: string; windowEnd?: string; weekdays?: number[]; active?: boolean;
+}): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO gtg_programs (id, exercise_id, reps_per_set, window_start, window_end, interval_min, weekdays, active,
+       user_id, created_at, updated_at, server_seq) VALUES (?, ?, 5, ?, ?, 60, ?, ?, ?, ?, ?, 1)`,
+  ).bind(p.id, p.exerciseId, p.windowStart ?? '08:00', p.windowEnd ?? '16:00', JSON.stringify(p.weekdays ?? [1, 2, 3, 4, 5, 6, 7]),
+    p.active === false ? 0 : 1, userId, now, now).run();
+}
+
+/** GTG sets of one program, written straight to D1: done with 5 reps unless given. */
+export async function insertGtgSets(userId: string, programId: string, exerciseId: string, sets: {
+  at: string; reps?: number; status?: 'done' | 'skipped'; deleted?: boolean;
+}[]): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.batch(sets.map((s) => env.DB.prepare(
+    `INSERT INTO gtg_sets (id, program_id, exercise_id, reps, status, at, user_id, created_at, updated_at, deleted_at, server_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+  ).bind(uuidv7(), programId, exerciseId, s.reps ?? 5, s.status ?? 'done', s.at, userId, now, now, s.deleted ? now : null)));
+}
+
+/** A connected Sydney user with a Pull-up GTG program (08:00–16:00 every day unless `window`) and the given done sets. */
+export async function gtgUser(fake: FakeServices, opts: {
+  sets?: { at: string; reps?: number; status?: 'done' | 'skipped' }[]; connectedAt?: string | null; window?: [string, string];
+} = {}): Promise<{ userId: string; accessToken: string; programId: string; exerciseId: string }> {
+  const { userId, accessToken } = await createTestUser();
+  if (opts.connectedAt !== null) {
+    await connect(accessToken, userId, fake, { connected_at: Math.floor(Date.parse(opts.connectedAt ?? '2026-10-01T00:00:00Z') / 1000) });
+  }
+  await env.DB.prepare("UPDATE user_settings SET timezone = 'Australia/Sydney' WHERE id = ?").bind(userId).run();
+  const exerciseId = `gtg-pull-${crypto.randomUUID()}`;
+  await insertExercise(userId, exerciseId, { name: 'Pull-up', category: 'calisthenics', tracking: 'bodyweight_reps' });
+  const programId = uuidv7();
+  await insertGtgProgram(userId, { id: programId, exerciseId, windowStart: opts.window?.[0], windowEnd: opts.window?.[1] });
+  if (opts.sets?.length) await insertGtgSets(userId, programId, exerciseId, opts.sets);
+  return { userId, accessToken, programId, exerciseId };
+}
+
+export interface GtgUploadRow {
+  gtg_day: string; status: string; attempts: number; strava_activity_id: string | null; last_error: string | null;
+  sent_as: 'file' | 'manual' | null; claim_id: string | null; next_attempt_at: number | null;
+}
+
+export async function gtgUploadRows(userId: string): Promise<GtgUploadRow[]> {
+  const { results } = await env.DB.prepare('SELECT * FROM strava_gtg_uploads WHERE user_id = ? ORDER BY gtg_day').bind(userId).all<GtgUploadRow>();
+  return results;
 }

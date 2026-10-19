@@ -57,8 +57,11 @@ import UserNotifications
                 context.insert(plan)
             }
         }
-        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "06:00", windowEnd: "22:00",
-                                  intervalMin: 15, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        // One pending prompt per program and day (spec §4 D), so 30 programs (on distinct minutes) fill the budget.
+        for minute in 0..<30 {
+            context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: String(format: "06:%02d", minute),
+                                      windowEnd: "22:00", intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        }
         try context.save()
         center.pending = (0..<3).map {
             UNNotificationRequest(identifier: "\(NotificationIdentifiers.personalRecord)\($0)", content: UNMutableNotificationContent(),
@@ -183,8 +186,8 @@ import UserNotifications
         center.yieldOnAdd = true
         let first = Task { await coordinator.rescheduleAll(now: wednesdayNoon) }
         while center.pending.count <= 3 { await Task.yield() }   // the first is adding its requests
-        let program = try #require(try context.fetch(FetchDescriptor<GTGProgram>()).first)
-        program.markDeleted()
+        // `fill` adds 30 programs (one pending prompt per program and day): delete them all.
+        for program in try context.fetch(FetchDescriptor<GTGProgram>()) { program.markDeleted() }
         try context.save()
         async let second: Void = coordinator.rescheduleAll(now: wednesdayNoon)
         async let third: Void = coordinator.rescheduleAll(now: wednesdayNoon)

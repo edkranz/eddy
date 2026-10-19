@@ -53,12 +53,21 @@ export const Activities7d = z.object({ run_km: z.number(), run_min: z.number(), 
 export type Activities7d = z.infer<typeof Activities7d>;
 export const ProteinState = z.object({ today_g: z.number(), target_g: z.number().nullable(), avg_7d_g: z.number() });
 export type ProteinState = z.infer<typeof ProteinState>;
-/** M8: one active GTG program's local-day totals and its first pre-session warning within 48 h. */
+/**
+ * M8: one active GTG program's local-day totals and its first pre-session warning within 48 h. Spec §4 C: the sets its
+ * window plans today, and how many more still fit at the current timing (a due prompt counts as answerable now).
+ */
 export const GtgStateEntry = z.object({
   program_id: z.string(),
   exercise_id: z.string(),
   sets_today: z.number().int(),
   reps_today: z.number().int(),
+  sets_planned: z.number().int(),
+  sets_still_fit: z.number().int(),
+  /** Spec §6: no max test within the program's interval (active, not paused); the coach can plan one. */
+  max_test_due: z.boolean(),
+  /** The latest max test (the program's or a workout's), ISO, or null. */
+  max_tested_at: z.string().nullable(),
   warning: z.string().nullable(),
 });
 export type GtgStateEntry = z.infer<typeof GtgStateEntry>;

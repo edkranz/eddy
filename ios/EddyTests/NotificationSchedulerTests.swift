@@ -31,6 +31,19 @@ import Testing
         #expect(prompts.first?.fireDate == utc("2026-10-02T01:00:00Z"))
     }
 
+    /// Spec §4 D: notifications hold only the due or next prompt per program and day, merged per instant; a hold moves
+    /// a program's first prompt to the next one it would deliver.
+    @Test func deliverableMergesAndHonoursHolds() {
+        let a = program(pullID, end: "17:00"), b = program(pushID, end: "17:00")
+        let now = utc("2026-10-06T21:00:00Z")   // Wed 08:00 AEDT
+        let plain = NotificationScheduler.deliverable(for: [a, b], from: now, timeZone: tz, horizon: 86_400)
+        #expect(plain == [GTGPrompt(fireDate: utc("2026-10-06T22:00:00Z"), programIDs: [pullID, pushID].sorted { $0.uuidString < $1.uuidString })])
+        let held = NotificationScheduler.deliverable(for: [a, b], from: now, timeZone: tz, horizon: 86_400,
+                                                     holds: [pullID: [DateInterval(start: utc("2026-10-06T21:30:00Z"), end: utc("2026-10-06T22:30:00Z"))]])
+        #expect(held == [GTGPrompt(fireDate: utc("2026-10-06T22:00:00Z"), programIDs: [pushID]),
+                         GTGPrompt(fireDate: utc("2026-10-06T23:00:00Z"), programIDs: [pullID])])
+    }
+
     @Test func weekdaysFilterDays() {
         let prompts = NotificationScheduler.prompts(for: [program(pullID, days: [1, 2, 3, 4, 5])],
                                                     from: utc("2026-10-01T22:00:00Z"), timeZone: tz)

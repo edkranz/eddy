@@ -156,6 +156,19 @@ export function validateSkillRows(rows: SkillRows, exercises: Map<string, Exerci
         }
       }
     }
+    if (setBased) {
+      for (const altId of c.alt_exercise_ids ?? []) {
+        const alt = exercises.get(altId);
+        if (!alt) {
+          errors.push(`step '${st.id}': alternate exercise '${altId}' not found`);
+          continue;
+        }
+        const allowed = c.type === 'hold' ? HOLD_TRACKING : REPS_TRACKING;
+        if (!allowed.has(alt.tracking_type)) {
+          errors.push(`step '${st.id}': ${c.type} criterion does not fit tracking_type '${alt.tracking_type}' of '${alt.id}'`);
+        }
+      }
+    }
     if (c.type === 'measurement') {
       const key = `${st.skill_id}/${c.metric}`;
       const unit = metricUnits.get(key);

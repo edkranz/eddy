@@ -68,6 +68,17 @@ describe('buildSkillRows', () => {
 });
 
 describe('validateSkillRows', () => {
+  it('checks alt_exercise_ids like the step exercise: known, and fitting the criterion', () => {
+    const withAlts = (alts: string[]) => {
+      const f = file();
+      f.steps[0] = { ...f.steps[0]!, criterion: { type: 'reps', sets: 3, target: 8, alt_exercise_ids: alts } };
+      return errorsFor([f]);
+    };
+    expect(withAlts(['ex-reps'])).toEqual([]);
+    expect(withAlts(['ex-missing'])).toEqual([expect.stringContaining("alternate exercise 'ex-missing' not found")]);
+    expect(withAlts(['ex-hold'])).toEqual([expect.stringContaining("does not fit tracking_type 'hold' of 'ex-hold'")]);
+  });
+
   it('passes a valid ladder', () => {
     expect(errorsFor([file()])).toEqual([]);
   });

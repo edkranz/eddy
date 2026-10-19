@@ -29,10 +29,14 @@ struct GTGProgramDetailView: View {
             EddyListSection("Today") {
                 LabeledContent("Sets", value: "\(today.sets)")
                 LabeledContent("Reps", value: "\(today.reps)")
-                // Today's next prompt only: none once the program is done for today (`GTGStats.today`).
-                if program.active,
-                   let next = model.gtgScheduleInput()?.today(now: .now, programIds: [program.id]).nextPrompt {
-                    LabeledContent("Next prompt", value: next.eddyTime(in: timeZone))
+                // Today's next prompt only: none once the program is done for today (`GTGStats.today`). A prompt still
+                // waiting for an answer holds instead (spec §4 D).
+                if program.active, let status = model.gtgScheduleInput()?.today(now: .now, programIds: [program.id]) {
+                    if let due = status.dueSince {
+                        LabeledContent("Next prompt", value: GTGTodayCard.dueText(since: due, timeZone: timeZone))
+                    } else if let next = status.nextPrompt {
+                        LabeledContent("Next prompt", value: next.eddyTime(in: timeZone))
+                    }
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
@@ -67,7 +71,12 @@ struct GTGProgramDetailView: View {
                 if let tested = program.maxTestedAt {
                     LabeledContent("Tested", value: tested.eddyDate(in: timeZone))
                 }
+                LabeledContent("Test every", value: "\(program.maxTestIntervalDays) days")
                 GTGMaxSuggestionRow(program: program, exerciseName: name)
+                if program.maxTestDue() {
+                    GTGMaxTestDueRow(exerciseId: program.exerciseId, exerciseName: name,
+                                     intervalDays: program.maxTestIntervalDays) { testingMax = true }
+                }
                 Button("Test max") { testingMax = true }
             }
             EddyListSection("Last 14 days") {

@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to today's next prompt (the
 /// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
-/// time the pending notification really uses; never one on a later day: "Done for today" once today's sets are in,
-/// "No more prompts today" when the window is over short of them, `GTGStats.today`), then a row
+/// time the pending notification really uses; never one on a later day; "Due since 09:00" while a prompt waits for an
+/// answer; "Done for today" once nothing more fits, with "· 6 of 9 planned" when short of the plan, `GTGStats.today`),
+/// then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
@@ -26,6 +27,8 @@ struct GTGTodayCard: View {
     @State private var justLogged: UUID?
     /// The minute's schedule lookups, kept across redraws (`GTGTodayLookups`).
     @State private var lookupMemo = RenderMemo<GTGTodayLookups.Key, GTGTodayLookups.Values>()
+    /// The program whose "Max test due" row was tapped: its max-test sheet is up (spec §6).
+    @State private var testingMax: GTGProgram?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {
@@ -61,9 +64,6 @@ struct GTGTodayCard: View {
                     GTGTodayLookups.compute(input: input, now: minute.date, programIds: dueIds, perProgram: due.count > 1)
                 }
                 let holds = lookups.holds
-                let clock = GTGPromptClock(cached: lookups.next) { date in
-                    input?.today(now: date, programIds: dueIds).nextPrompt
-                }
                 EddySection("Grease the groove", content: {
                     if model.permissions.snapshot.status == .denied {
                         Text("Notifications are off: log from here.").eddyText(.caption).foregroundStyle(.ink2)
@@ -73,60 +73,104 @@ struct GTGTodayCard: View {
                         // The program and its max-test suggestion are one row.
                         VStack(alignment: .leading, spacing: 0) {
                             row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
-                                holds: holds, next: lookups.nextByProgram[program.id],
-                                target: lookups.targets[program.id] ?? 0, restDay: lookups.restDay)
+                                holds: holds, day: lookups.dayStates[program.id], next: lookups.nextByProgram[program.id],
+                                restDay: lookups.restDay)
                             if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
                                                          repsPerSet: program.repsPerSet,
                                                          handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
                                 GTGMaxSuggestionRow(program: program, exerciseName: name)
                             }
+                            if program.maxTestDue() {
+                                GTGMaxTestDueRow(exerciseId: program.exerciseId, exerciseName: name,
+                                                 intervalDays: program.maxTestIntervalDays) { testingMax = program }
+                            }
                         }
                     }
                 }, trailing: {
-                    header(clock, from: minute.date, dayOver: Self.dayOver(done: lookups.done, targetMet: lookups.targetMet))
+                    header(prompt: lookups.dueSince ?? lookups.next, from: minute.date,
+                           dayOver: Self.dayOver(isDone: lookups.done, done: lookups.setsDone, planned: lookups.setsPlanned))
                 })
+            }
+            .eddySheet(item: $testingMax) { program in
+                NavigationStack { GTGMaxTestSheet(program: program, exerciseName: names[program.id] ?? program.exerciseId) }
             }
         }
     }
 
     // MARK: Header: the countdown
 
+    /// What the header shows (spec §4 D): a countdown to today's next prompt, "Due since 09:00" for a prompt still
+    /// waiting for an answer (it holds; no new countdown starts), the ended day's line, or nothing (a hold or a workout
+    /// to the end of the day; the row says why).
+    enum Header: Equatable {
+        case countdown(to: Date), due(since: Date), over(String), none
+    }
+
+    /// `prompt`: the due prompt, else today's next one. A prompt that has passed is due: by then it was sent and nothing
+    /// answered it.
+    static func headerState(prompt: Date?, now: Date, dayOver: String?) -> Header {
+        if let prompt { return prompt > now ? .countdown(to: prompt) : .due(since: prompt) }
+        return dayOver.map(Header.over) ?? .none
+    }
+
+    /// "Due since 09:00".
+    static func dueText(since: Date, timeZone: TimeZone) -> String {
+        "Due since " + since.eddyTime(in: timeZone)
+    }
+
     /// "NEXT 29:04" in the card's label row: a system-driven timer text (no per-second redraw of the view), redrawn
-    /// when its prompt passes so it moves on to the next one. VoiceOver reads the prompt's time as well. Only today's
-    /// prompts count down: once none is left today it reads `dayOver` ("DONE FOR TODAY", "NO MORE PROMPTS TODAY"), and
-    /// nothing otherwise (a hold or a workout to the end of the day; the row says why).
-    private func header(_ clock: GTGPromptClock, from start: Date, dayOver: String?) -> some View {
-        TimelineView(clock.schedule(from: start)) { context in
+    /// when its prompt passes, which then reads "DUE SINCE 09:00" until a set or a skip answers it. VoiceOver reads the
+    /// prompt's time as well. Only today's prompts count down: once nothing more fits today it reads `dayOver`.
+    private func header(prompt: Date?, from start: Date, dayOver: String?) -> some View {
+        TimelineView(.explicit([start] + [prompt].compactMap { $0 }.filter { $0 > start })) { context in
             let now = context.date
-            let next = clock.prompt(at: now)
+            let state = Self.headerState(prompt: prompt, now: now, dayOver: dayOver)
             HStack(spacing: 5) {
-                if let next {
+                switch state {
+                case .countdown(let next):
                     Text("Next")
-                    if next > now {
-                        Text(timerInterval: now...next, countsDown: true).monospacedDigit()
-                    } else {
-                        Text(GTGStats.countdown(to: next, now: now))
-                    }
-                } else if let dayOver {
-                    Text(dayOver)
+                    Text(timerInterval: now...next, countsDown: true).monospacedDigit()
+                case .due(let since):
+                    Text(Self.dueText(since: since, timeZone: timeZone))
+                case .over(let text):
+                    Text(text)
+                case .none:
+                    EmptyView()
                 }
             }
             .eddyText(.label)
-            .foregroundStyle(next == nil ? EddyToken.ink2 : EddyToken.ink)
+            .foregroundStyle(Self.isActive(state) ? EddyToken.ink : EddyToken.ink2)
             .lineLimit(1)
             .fixedSize()
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(next.map { "Next prompt " + Self.when($0, now: now, timeZone: timeZone) + ", in "
-                + GTGStats.countdown(to: $0, now: now) } ?? dayOver ?? "No more prompts today")
+            .accessibilityLabel(accessibilityLabel(state, now: now))
             .accessibilityIdentifier("gtgTodayHeader")
         }
     }
 
-    /// The header once today's prompts are over (`GTGTodayStatus`): "Done for today" only with every target in, else
-    /// "No more prompts today" (3/5 sets and the window closed); nil while the day is not over.
-    static func dayOver(done: Bool, targetMet: Bool) -> String? {
-        guard done else { return nil }
-        return targetMet ? "Done for today" : "No more prompts today"
+    private static func isActive(_ state: Header) -> Bool {
+        switch state {
+        case .countdown, .due: true
+        case .over, .none: false
+        }
+    }
+
+    private func accessibilityLabel(_ state: Header, now: Date) -> String {
+        switch state {
+        case .countdown(let next):
+            "Next prompt " + Self.when(next, now: now, timeZone: timeZone) + ", in " + GTGStats.countdown(to: next, now: now)
+        case .due(let since): "Prompt due since " + since.eddyTime(in: timeZone)
+        case .over(let text): text
+        case .none: "No more prompts today"
+        }
+    }
+
+    /// The header once nothing more fits today (`GTGTodayStatus.isDone`): "Done for today", and with the plan not
+    /// reached "Done for today · 6 of 9 planned" (not a failure: the window closed, or the sets came late); nil while
+    /// the day goes on.
+    static func dayOver(isDone: Bool, done: Int, planned: Int) -> String? {
+        guard isDone else { return nil }
+        return planned > 0 && done < planned ? "Done for today · \(done) of \(planned) planned" : "Done for today"
     }
 
     /// "14:00", or "Tue 09:00" on another day.
@@ -137,10 +181,12 @@ struct GTGTodayCard: View {
 
     // MARK: A program
 
-    /// `next`: the program's own next prompt today, when the card shows more than one program.
+    /// `day`: the program's state today (planned, still fit, a due prompt). `next`: its own next prompt today, when the
+    /// card shows more than one program.
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
-                     holds: [GTGHold], next: Date?, target: Int, restDay: Bool = false) -> some View {
+                     holds: [GTGHold], day: GTGDayState?, next: Date?, restDay: Bool = false) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
+        let target = day?.planned ?? 0
         return HStack(alignment: .center, spacing: 14) {
             NavigationLink {
                 GTGProgramDetailView(program: program)
@@ -148,7 +194,7 @@ struct GTGTodayCard: View {
                 // The progress animates and the gauge is no text: they stack under the row in its detail style.
                 VStack(alignment: .leading, spacing: 2) {
                     EddyRow(name)
-                    Text(Self.shortProgress(today, target: target))
+                    Text(Self.shortProgress(today, target: target, stillFit: day?.stillFit))
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         // The full counts stay with VoiceOver.
                         .accessibilityLabel(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
@@ -165,6 +211,8 @@ struct GTGTodayCard: View {
                         Text("Paused today: rest day")
                     } else if let hold = GTGHoldPlanner.relevant(holds, programId: program.id, now: .now) {
                         Text(GTGHoldPlanner.describe(hold, muscleNames: muscleNames, timeZone: timeZone))
+                    } else if let due = day?.due {
+                        Text(Self.dueText(since: due, timeZone: timeZone))
                     } else if let next {
                         Text("Next " + Self.when(next, now: .now, timeZone: timeZone))
                     }
@@ -194,9 +242,9 @@ struct GTGTodayCard: View {
                                                                                       timeZone: timeZone))
     }
 
-    /// "4/9 sets"; without a target "4 sets".
-    static func shortProgress(_ today: GTGDaySummary, target: Int) -> String {
-        target > 0 ? "\(today.sets)/\(target) sets" : "\(today.sets) \(today.sets == 1 ? "set" : "sets")"
+    /// "4/9 sets"; without a target "4 sets"; "3 done · 3 more fit · 9 planned" once the plan is out of reach.
+    static func shortProgress(_ today: GTGDaySummary, target: Int, stillFit: Int? = nil) -> String {
+        GTGProgressText.sets(done: today.sets, stillFit: stillFit, planned: target)
     }
 
     /// "4/9 sets · 20/45 reps today"; without a target "4 sets · 20 reps today" (VoiceOver's reading).
@@ -244,37 +292,6 @@ struct GTGTodayCard: View {
     }
 }
 
-/// The next prompt as of the section's last once-a-minute redraw. Once that time has passed, the views redrawn at that
-/// moment look up the one after it (once: the result is kept until it passes too), so the countdown never sits at 0:00
-/// waiting for the minute.
-final class GTGPromptClock {
-    // An Int first, never a Date: see `NotificationCoordinator.PendingReschedule` (Xcode 27 -O miscompile).
-    /// Schedule lookups made (tests check they are not repeated).
-    private(set) var resolves = 0
-    let cached: Date?
-    private let resolve: (Date) -> Date?
-    private var resolved: (at: Date, prompt: Date?)?
-
-    init(cached: Date?, resolve: @escaping (Date) -> Date?) {
-        self.cached = cached
-        self.resolve = resolve
-    }
-
-    func prompt(at date: Date) -> Date? {
-        guard let cached, cached <= date else { return cached }
-        if let resolved, resolved.at <= date, resolved.prompt.map({ $0 > date }) ?? true { return resolved.prompt }
-        resolves += 1
-        let next = resolve(date)
-        resolved = (date, next)
-        return next
-    }
-
-    /// Redraw at `start` and when the cached prompt passes; the section's minute view rebuilds the clock after that.
-    func schedule(from start: Date) -> ExplicitTimelineSchedule<[Date]> {
-        .explicit([start] + [cached].compactMap { $0 }.filter { $0 > start })
-    }
-}
-
 /// The Today GTG card's schedule lookups for one minute of one schedule input: the holds, today's next prompt (the
 /// countdown, `GTGStats.today`: never a later day's) and whether the day is done, with several programs each one's
 /// next prompt today, plus each program's daily target. Each lookup simulates the day's prompts; the card's body runs
@@ -297,6 +314,13 @@ enum GTGTodayLookups {
         var targetMet = false
         var nextByProgram: [UUID: Date] = [:]
         var targets: [UUID: Int] = [:]
+        /// The earliest prompt still waiting for an answer (spec §4 D).
+        var dueSince: Date?
+        /// Each program's state today: planned, still fit, its due prompt.
+        var dayStates: [UUID: GTGDayState] = [:]
+        /// Done sets and planned sets across the card's programs (the ended day's "6 of 9 planned").
+        var setsDone: Int { dayStates.values.reduce(0) { $0 + $1.done } }
+        var setsPlanned: Int { dayStates.values.reduce(0) { $0 + $1.planned } }
         /// Today is a rest day and GTG pauses on rest days: no prompts, logging still works.
         var restDay = false
     }
@@ -305,7 +329,8 @@ enum GTGTodayLookups {
         guard let input else { return Values() }
         let today = input.today(now: now, programIds: programIds)
         var values = Values(holds: input.holds(now: now), next: today.nextPrompt, done: today.isDone,
-                            targetMet: today.targetMet,
+                            targetMet: today.targetMet, dueSince: today.dueSince,
+                            dayStates: input.dayStates(now: now, programIds: programIds),
                             restDay: input.pausesForRest(on: DayKey.string(now, timeZone: input.timeZone)))
         for program in input.programs where programIds.contains(program.id) {
             values.targets[program.id] = GTGStats.dailyTarget(program, now: now, timeZone: input.timeZone)

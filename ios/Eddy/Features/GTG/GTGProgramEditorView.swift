@@ -64,6 +64,13 @@ struct GTGProgramEditorView: View {
             } footer: {
                 Text(draft.scheduleExplainer)
             }
+            EddyListSection("Max test") {
+                Stepper("Test max every \(draft.maxTestIntervalDays) days", value: $draft.maxTestIntervalDays,
+                        in: GTGMath.maxTestIntervalRange)
+                    .accessibilityIdentifier("gtgMaxTestInterval")
+            } footer: {
+                Text("A \"Max test due\" row shows on the GTG card once your last test is older than this.")
+            }
             EddyListSection {
                 Toggle("Active", isOn: $draft.active)
             }

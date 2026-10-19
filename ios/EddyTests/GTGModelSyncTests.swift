@@ -5,6 +5,26 @@ import Testing
 
 @MainActor
 @Suite struct GTGModelSyncTests {
+    /// Spec §6: the max-test interval syncs; a row from an older server (no column) keeps the local value; it is sent clamped.
+    @Test func maxTestIntervalRoundTripsAndAnOlderRowKeepsTheLocalValue() throws {
+        let target = try GTGTestSupport.container()
+        let t = GTGTestSupport.utc("2026-10-02T00:00:00Z")
+        let program = GTGProgram(exerciseId: "pullups", repsPerSet: 5, now: t)
+        #expect(program.maxTestIntervalDays == 14)
+        program.maxTestIntervalDays = 30
+        var row = program.toRow()
+        #expect(row["max_test_interval_days"] == .number(30))
+        try GTGProgram.apply(row: row, in: target.mainContext)
+        let copy = try #require(try target.mainContext.fetch(FetchDescriptor<GTGProgram>()).first)
+        #expect(copy.maxTestIntervalDays == 30)
+        row["max_test_interval_days"] = nil
+        row["updated_at"] = .string("2026-10-03T00:00:00.000Z")
+        try GTGProgram.apply(row: row, in: target.mainContext)
+        #expect(copy.maxTestIntervalDays == 30)
+        program.maxTestIntervalDays = 100
+        #expect(program.toRow()["max_test_interval_days"] == .number(60))
+    }
+
     @Test func programRoundTripsThroughARow() throws {
         let source = try GTGTestSupport.container()
         let target = try GTGTestSupport.container()

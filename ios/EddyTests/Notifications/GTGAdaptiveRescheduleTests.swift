@@ -32,8 +32,8 @@ import UserNotifications
         let (context, program) = try setUp(mode: .rest)
         let center = FakeGTGCenter()
         let service = GTGNotificationService(container: context.container, center: center)
-        await service.reschedule(now: minutes(after: wedNine, 1))
-        #expect(fireDates(center).first == minutes(after: wedNine, 60))
+        await service.reschedule(now: minutes(after: wedNine, -1))
+        #expect(fireDates(center).first == wedNine)
 
         context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done,
                               at: minutes(after: wedNine, 30)))
@@ -41,9 +41,9 @@ import UserNotifications
         await service.reschedule(now: minutes(after: wedNine, 31))
 
         let dates = fireDates(center)
-        #expect(dates.first == minutes(after: wedNine, 90))                  // 10:30, not 10:00
-        #expect(!dates.contains(minutes(after: wedNine, 60)))
-        #expect(dates.filter { $0 < minutes(after: wedNine, 8 * 60 + 1) }.count == 7) // 10:30 … 16:30 today
+        // Only the next prompt per day is pending (spec §4 D): 10:30 today, then each later day's first.
+        #expect(dates == [GTGTestSupport.utc("2026-10-06T23:30:00Z"), GTGTestSupport.utc("2026-10-07T22:00:00Z"),
+                          GTGTestSupport.utc("2026-10-08T22:00:00Z"), GTGTestSupport.utc("2026-10-09T22:00:00Z")])
         let first = try #require(center.pending.first { $0.identifier == GTGNotificationContent.identifier(for: dates[0]) })
         #expect(GTGNotificationContent.promptAt(from: first.content.userInfo) == dates[0])
     }
@@ -61,9 +61,36 @@ import UserNotifications
         await service.reschedule(now: minutes(after: wedNine, 6))
 
         let today = fireDates(center).filter { $0 <= minutes(after: wedNine, 8 * 60) }
-        #expect(today.count == 8)                                   // the other 8 sets of 9
-        #expect(today.first == GTGTestSupport.utc("2026-10-06T23:04:00Z")) // 10:04
-        #expect(today.last == minutes(after: wedNine, 8 * 60))       // 17:00
+        #expect(today == [GTGTestSupport.utc("2026-10-06T23:04:00Z")])   // 10:04, the next of the other 8 sets
+    }
+
+    /// Final review: right after a workout, the prompt that fell inside it was never sent, so the next one is scheduled.
+    @Test func aFinishedWorkoutLeavesTheNextPromptScheduled() async throws {
+        let (context, program) = try setUp(mode: .rest)
+        context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done, at: minutes(after: wedNine, 5)))
+        context.insert(Workout(name: "Push", startedAt: minutes(after: wedNine, 60), endedAt: minutes(after: wedNine, 120)))
+        try context.save()
+        let center = FakeGTGCenter()
+        await GTGNotificationService(container: context.container, center: center).reschedule(now: minutes(after: wedNine, 121))
+        #expect(fireDates(center).first == minutes(after: wedNine, 125))   // 11:05
+    }
+
+    /// Spec §4 D: an unanswered prompt stays the one waiting; no new countdown starts today, and each later day still
+    /// gets its first prompt, so one ignored prompt never silences the program for good.
+    @Test func aDuePromptHoldsAndOnlyLaterDaysFirstPromptsArePending() async throws {
+        let (context, program) = try setUp(mode: .rest)
+        let center = FakeGTGCenter()
+        let service = GTGNotificationService(container: context.container, center: center)
+        await service.reschedule(now: minutes(after: wedNine, 31))
+        #expect(fireDates(center) == [GTGTestSupport.utc("2026-10-07T22:00:00Z"), GTGTestSupport.utc("2026-10-08T22:00:00Z"),
+                                      GTGTestSupport.utc("2026-10-09T22:00:00Z")])
+
+        context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done,
+                              at: minutes(after: wedNine, 40)))
+        try context.save()
+        await service.reschedule(now: minutes(after: wedNine, 41))
+        #expect(fireDates(center) == [GTGTestSupport.utc("2026-10-06T23:40:00Z"), GTGTestSupport.utc("2026-10-07T22:00:00Z"),
+                                      GTGTestSupport.utc("2026-10-08T22:00:00Z"), GTGTestSupport.utc("2026-10-09T22:00:00Z")])
     }
 
     @Test func theTodayCardTheLiveActivityAndThePendingPromptsAgree() async throws {

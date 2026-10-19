@@ -81,7 +81,7 @@ struct SkillGoalActionsTests {
     @Test func addGoalStartsAtTheFirstStep() throws {
         let container = try seeded()
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: container.mainContext, now: now)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: container.mainContext, now: now).goal
         #expect(goal.currentStepId == "planche-lean")
         #expect(goal.stepHistory == [SkillStepHistoryEntry(stepId: "planche-lean", at: now)])
         #expect(goal.needsSync)
@@ -90,10 +90,10 @@ struct SkillGoalActionsTests {
     @Test func addGoalResumesAPausedGoal() throws {
         let container = try seeded()
         let context = container.mainContext
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         SkillGoalActions.setCurrentStep(goal, to: "planche-tuck")
         SkillGoalActions.pause(goal)
-        let again = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let again = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         #expect(again.id == goal.id)
         #expect(again.active)
         #expect(again.currentStepId == "planche-tuck")
@@ -102,7 +102,7 @@ struct SkillGoalActionsTests {
 
     @Test func setCurrentStepAppendsHistoryOnlyOnChange() throws {
         let container = try seeded()
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: container.mainContext)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: container.mainContext).goal
         SkillGoalActions.setCurrentStep(goal, to: "planche-frog-stand")
         SkillGoalActions.setCurrentStep(goal, to: "planche-frog-stand")
         #expect(goal.stepHistory.map(\.stepId) == ["planche-lean", "planche-frog-stand"])
@@ -113,14 +113,14 @@ struct SkillGoalActionsTests {
         let container = try seeded()
         let context = container.mainContext
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         try context.save()
         goal.needsSync = false
         try SkillGoalActions.delete(goal, context: context, now: now)
         #expect(goal.deletedAt == now)
         #expect(goal.needsSync)
         #expect(goal.toRow()["deleted_at"] != .null)
-        let again = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let again = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         #expect(again.id != goal.id)
     }
 
@@ -137,7 +137,7 @@ struct SkillGoalActionsTests {
     @Test func badgeShowsTheCurrentOrNextStep() throws {
         let container = try seeded()
         let context = container.mainContext
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         SkillGoalActions.setCurrentStep(goal, to: "planche-frog-stand")
         let goals = try context.fetch(FetchDescriptor<SkillGoal>())
         let steps = try context.fetch(FetchDescriptor<SkillStep>())
@@ -157,7 +157,7 @@ struct SkillGoalActionsTests {
     @Test func allBadgesAtOnceMatchTheOneByOneAnswer() throws {
         let container = try seeded()
         let context = container.mainContext
-        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context)
+        let goal = try SkillGoalActions.addGoal(skillId: "planche", context: context).goal
         SkillGoalActions.setCurrentStep(goal, to: "planche-frog-stand")
         let goals = try context.fetch(FetchDescriptor<SkillGoal>())
         let steps = try context.fetch(FetchDescriptor<SkillStep>())

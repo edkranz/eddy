@@ -67,6 +67,10 @@ export async function forgetConnection(db: D1Database, userId: string, reason: s
       `UPDATE strava_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
        WHERE user_id = ? AND status = 'pending'`,
     ).bind(reason, at, userId),
+    db.prepare(
+      `UPDATE strava_gtg_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
+       WHERE user_id = ? AND status = 'pending'`,
+    ).bind(reason, at, userId),
   ]);
   clearTokenCache(userId);
 }

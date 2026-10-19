@@ -1,5 +1,10 @@
 import Foundation
 
+/// What the user is sending: a bug, or a suggestion for something Eddy could do but doesn't (the issue's label).
+enum BugReportKind: String, Codable, Sendable, CaseIterable {
+    case bug, feature
+}
+
 /// POST /v1/bug-reports: the user's words and the telemetry. The server opens a GitHub issue, or queues the report
 /// when GitHub can't be reached and posts it later.
 struct BugReportRequest: Encodable, Equatable, Sendable {
@@ -9,6 +14,7 @@ struct BugReportRequest: Encodable, Equatable, Sendable {
     var title: String
     var description: String
     var telemetry: BugTelemetry
+    var kind: BugReportKind = .bug
 
     /// The body as sent: `BugTelemetry`'s encoder (snake_case keys, ISO 8601 dates), the telemetry trimmed to fit.
     func body() throws -> Data {
@@ -66,8 +72,8 @@ extension Endpoints {
     }
 }
 
-/// Bug reports in UI-test runs (no network): posted as issue #42 after a moment, or queued with
-/// `-eddy-ui-bug-report-queued`.
+/// Bug reports in UI-test runs (no network): posted as issue #42 (a feature suggestion as #43, so a test can see the
+/// kind arrived) after a moment, or queued with `-eddy-ui-bug-report-queued`.
 struct UITestBugReportService: BugReportAPI {
     static let queuedArgument = "-eddy-ui-bug-report-queued"
 
@@ -76,7 +82,8 @@ struct UITestBugReportService: BugReportAPI {
         if ProcessInfo.processInfo.arguments.contains(Self.queuedArgument) {
             return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b2", status: .queued)
         }
-        return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b1", status: .posted, issueNumber: 42,
-                                 issueURL: URL(string: "https://github.com/edkranz/eddy/issues/42"))
+        let number = request.kind == .feature ? 43 : 42
+        return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b1", status: .posted, issueNumber: number,
+                                 issueURL: URL(string: "https://github.com/edkranz/eddy/issues/\(number)"))
     }
 }

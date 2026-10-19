@@ -7,7 +7,7 @@
   "steps": [
     {"id": "dips-support-hold", "name": "Support hold", "exercise_id": "parallel-bar-support-hold", "criterion": {"type": "hold", "sets": 3, "target": 30}},
     {"id": "dips-negative", "name": "Dip negative", "exercise_id": "dip-negative", "criterion": {"type": "negatives", "sets": 3, "target": 5, "eccentric_s": 5}},
-    {"id": "dips-bar-dip", "name": "Bar dip", "exercise_id": "dips-triceps-version", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
+    {"id": "dips-bar-dip", "name": "Bar dip", "exercise_id": "dips-triceps-version", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2, "alt_exercise_ids": ["dips-chest-version"]}},
     {"id": "dips-l-dip", "name": "L-sit dip", "exercise_id": "l-sit-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
     {"id": "dips-weighted", "name": "Weighted dip", "exercise_id": "weighted-dip", "criterion": {"type": "reps", "sets": 3, "target": 8, "max_rir": 2}},
     {"id": "dips-ring-support", "name": "Ring support hold", "exercise_id": "ring-support-hold", "criterion": {"type": "hold", "sets": 3, "target": 30}, "requires": ["dips-support-hold"]},

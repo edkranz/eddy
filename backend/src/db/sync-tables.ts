@@ -120,6 +120,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'paused_until',
       // Adaptive schedule (migration 0015): 'rest' | 'fit_window', and fit_window's minimum spacing in minutes.
       'schedule_mode', 'min_spacing_min',
+      // Max-test reminders (migration 0022): days between max tests, 7..60.
+      'max_test_interval_days',
     ],
     json: ['weekdays'],
     bool: ['active'],

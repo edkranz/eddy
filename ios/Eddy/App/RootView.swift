@@ -85,6 +85,8 @@ struct RootView: View {
             routedProgram = try? GTGProgram.find(id: id, in: app.context)
         case .notificationSettings:
             showNotificationSettings = true
+        case .fuel:
+            tab = .fuel
         }
     }
 }

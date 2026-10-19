@@ -242,45 +242,49 @@ struct EddyPeriodHeader: View {
     var titleIdentifier: String?
     var previousIdentifier: String?
     var nextIdentifier: String?
+    /// False on the latest period there is (Fuel's today): "›" is disabled.
+    var isNextEnabled: Bool
     let onPrevious: () -> Void
     let onNext: () -> Void
 
     init(_ title: String, previousLabel: String, nextLabel: String, titleIdentifier: String? = nil,
-         previousIdentifier: String? = nil, nextIdentifier: String? = nil, onPrevious: @escaping () -> Void,
-         onNext: @escaping () -> Void) {
+         previousIdentifier: String? = nil, nextIdentifier: String? = nil, isNextEnabled: Bool = true,
+         onPrevious: @escaping () -> Void, onNext: @escaping () -> Void) {
         self.title = title
         self.previousLabel = previousLabel
         self.nextLabel = nextLabel
         self.titleIdentifier = titleIdentifier
         self.previousIdentifier = previousIdentifier
         self.nextIdentifier = nextIdentifier
+        self.isNextEnabled = isNextEnabled
         self.onPrevious = onPrevious
         self.onNext = onNext
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            chevron("chevron.left", label: previousLabel, identifier: previousIdentifier, action: onPrevious)
+            chevron("chevron.left", label: previousLabel, identifier: previousIdentifier, isEnabled: true, action: onPrevious)
             Spacer(minLength: 8)
             Text(title)
                 .font(.eddy(.headline))
                 .multilineTextAlignment(.center)
                 .eddyIdentifier(titleIdentifier)
             Spacer(minLength: 8)
-            chevron("chevron.right", label: nextLabel, identifier: nextIdentifier, action: onNext)
+            chevron("chevron.right", label: nextLabel, identifier: nextIdentifier, isEnabled: isNextEnabled, action: onNext)
         }
     }
 
-    private func chevron(_ systemImage: String, label: String, identifier: String?,
+    private func chevron(_ systemImage: String, label: String, identifier: String?, isEnabled: Bool,
                          action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .foregroundStyle(.ink)
+                .foregroundStyle(isEnabled ? EddyToken.ink : EddyToken.ink2)
                 .frame(width: EddyLayout.minTap, height: EddyLayout.minTap)
                 .contentShape(Rectangle())
         }
         // Plain: in a List row each key takes its own tap, not the row's.
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
         .accessibilityLabel(label)
         .eddyIdentifier(identifier)
     }

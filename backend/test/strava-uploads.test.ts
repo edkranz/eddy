@@ -7,9 +7,10 @@ import worker from '../src/index';
 import { countQueries } from '../src/lib/query-count';
 import { startDateLocal } from '../src/strava/activity';
 import {
-  CRON_BATCH, CRON_QUERY_BUDGET, D1_QUERIES_PER_ROW, enqueueFinishedWorkouts, EXTERNAL_CALLS_PER_ROW, HOOK_BATCH, HOOK_QUERY_BUDGET, LEASE_MS, MAX_ATTEMPTS, POLL_INTERVAL_MS, POLLS_AFTER_UPLOAD,
+  CLAIM_QUERIES, CRON_BATCH, CRON_QUERY_BUDGET, D1_QUERIES_PER_ROW, enqueueFinishedWorkouts, EXTERNAL_CALLS_PER_ROW, HOOK_BATCH, HOOK_QUERY_BUDGET, LEASE_MS, MAX_ATTEMPTS, POLL_INTERVAL_MS, POLLS_AFTER_UPLOAD,
   PROCESSING_RETRY_MS, processUploads, resetUploadStateForTests, SUBREQUEST_BUDGET,
 } from '../src/strava/uploads';
+import { GTG_ENQUEUE_QUERIES } from '../src/strava/gtg-days';
 import { createTestUser } from './helpers';
 import { callJson, connectDirectWith } from './mcp-harness';
 import {
@@ -300,7 +301,9 @@ describe('retries and gateway answers', () => {
     await push(a.accessToken, wa.changes);
     fake.tokenOverrides.push(() => Response.json({ error: 'strava_unavailable', retry_after: 10 }, { status: 503 }));
     await push(b.accessToken, wb.changes);
-    await runCron('0 17 * * *', Date.now() + 60_000);
+    // The nightly cron queues snapshots: a no-op producer, since Miniflare would deliver real messages in the background.
+    const noQueue = { send: async () => {}, sendBatch: async () => {} } as unknown as Env['SNAPSHOT_QUEUE'];
+    await runCron('0 17 * * *', Date.now() + 60_000, { ...stravaEnv, SNAPSHOT_QUEUE: noQueue });
     expect(fake.sends).toHaveLength(0);
     await runCron(STRAVA_CRON, Date.now() + 60_000);
     expect(fake.uploads).toHaveLength(2);
@@ -702,7 +705,8 @@ describe('concurrency and limits', () => {
     expect(CRON_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
     expect(HOOK_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
     // D1: the claim, then every row at its costliest; the purges after the sweep keep their share of the 15-minute run.
-    expect(1 + CRON_BATCH * D1_QUERIES_PER_ROW).toBeLessThanOrEqual(CRON_QUERY_BUDGET);
+    // The cron also queues ended GTG days and claims twice (workouts, then GTG days).
+    expect(GTG_ENQUEUE_QUERIES + CLAIM_QUERIES + CRON_BATCH * D1_QUERIES_PER_ROW).toBeLessThanOrEqual(CRON_QUERY_BUDGET);
     expect(CRON_QUERY_BUDGET + 1 + PURGES_PER_CRON).toBeLessThanOrEqual(QUARTER_HOUR_QUERY_BUDGET);
     expect(1 + HOOK_BATCH * D1_QUERIES_PER_ROW).toBeLessThanOrEqual(HOOK_QUERY_BUDGET);
     expect(CRON_BATCH).toBeGreaterThanOrEqual(1);

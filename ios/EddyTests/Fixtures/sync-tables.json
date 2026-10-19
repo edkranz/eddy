@@ -272,7 +272,8 @@
       "max_tested_at",
       "paused_until",
       "schedule_mode",
-      "min_spacing_min"
+      "min_spacing_min",
+      "max_test_interval_days"
     ],
     "json": [
       "weekdays"
