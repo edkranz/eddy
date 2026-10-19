@@ -4,7 +4,8 @@ import { ENGINE_PARAMS_VERSION } from '../src/engine/params';
 import worker from '../src/index';
 import { TrainingState } from '../src/shared/training-state';
 import {
-  isSnapshotMessage, SNAPSHOT_QUERY_BUDGET, SNAPSHOT_QUEUE, SNAPSHOT_RETRY_DELAY_S, writeRecoverySnapshot,
+  isSnapshotMessage, SNAPSHOT_QUERY_BUDGET, SNAPSHOT_QUEUE, SNAPSHOT_RETRY_DELAY_S, SNAPSHOT_SEND_BATCH, writeRecoverySnapshot,
+  type SnapshotMessage,
 } from '../src/cron/snapshots';
 import type { Env } from '../src/env';
 import config from '../wrangler.jsonc?raw';
@@ -12,42 +13,73 @@ import { countQueries } from '../src/lib/query-count';
 import { createTestUser } from './helpers';
 import { hoursAgo, insertExercise, insertWorkout } from './recovery-fixtures';
 
-async function runCron(scheduledTime: number): Promise<void> {
+async function runCron(scheduledTime: number, e: Env): Promise<void> {
   const ctrl = createScheduledController({ scheduledTime: new Date(scheduledTime), cron: '0 17 * * *' });
   const ctx = createExecutionContext();
-  await worker.scheduled(ctrl, env, ctx);
+  await worker.scheduled(ctrl, e, ctx);
   await waitOnExecutionContext(ctx);
 }
 
-describe('nightly recovery snapshot cron', () => {
-  it('writes one snapshot per user at the scheduled time, and a retry is a no-op', async () => {
+/** A recording producer: no test sends on the real binding (Miniflare would deliver it in the background). */
+function fakeQueue() {
+  const sent: SnapshotMessage[] = [];
+  const calls: number[] = [];
+  const queue = {
+    send: async (b: SnapshotMessage) => { sent.push(b); },
+    sendBatch: async (ms: { body: SnapshotMessage }[]) => { calls.push(ms.length); sent.push(...ms.map((m) => m.body)); },
+  } as unknown as Queue<SnapshotMessage>;
+  return { sent, calls, queue };
+}
+
+const deliver = async (m: SnapshotMessage) => {
+  const batch = createMessageBatch(SNAPSHOT_QUEUE, [{ id: crypto.randomUUID(), timestamp: new Date(), attempts: 1, body: m }]);
+  const ctx = createExecutionContext();
+  await worker.queue(batch, env, ctx);
+  await getQueueResult(batch, ctx);
+};
+
+describe('nightly recovery snapshot cron (#1 - Cloudflare free tier)', () => {
+  it("enqueues one message per user, all with the night's slot time, in one D1 query and no engine run", async () => {
+    for (let i = 0; i < 3; i++) await createTestUser(env);
+    const t = Date.now() + 7 * 86_400_000;   // a night no other test uses
+    const fake = fakeQueue();
+    const counted = countQueries(env.DB);
+    await runCron(t, { ...env, DB: counted.db, SNAPSHOT_QUEUE: fake.queue });
+    expect(counted.queries).toBe(1);
+    expect(new Set(fake.sent.map((m) => m.at))).toEqual(new Set([new Date(t).toISOString()]));
+    const users = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>();
+    expect(fake.sent).toHaveLength(users!.n);
+    for (const n of fake.calls) expect(n).toBeLessThanOrEqual(SNAPSHOT_SEND_BATCH);
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM recovery_snapshots WHERE at = ?').bind(new Date(t).toISOString()).first<{ n: number }>();
+    expect(rows!.n).toBe(0);
+  });
+
+  it('each enqueued message, delivered and redelivered, leaves one row per user', async () => {
     const { userId } = await createTestUser(env);
-    const scheduledTime = Date.now();
     await insertExercise(userId, 'm3-cron-press', [{ muscle_id: 'chest', role: 'primary' }]);
-    await insertWorkout(userId, { startedAt: hoursAgo(10, scheduledTime), exerciseId: 'm3-cron-press',
-      sets: [{ weightKg: 100, reps: 8, rir: 1 }] });
-
-    await runCron(scheduledTime);
-    await runCron(scheduledTime); // cron retry with the same scheduledTime
-
-    const { results } = await env.DB
-      .prepare('SELECT at, params_version, state FROM recovery_snapshots WHERE user_id = ?')
-      .bind(userId).all<{ at: string; params_version: number; state: string }>();
+    await insertWorkout(userId, { startedAt: hoursAgo(10, Date.now()), exerciseId: 'm3-cron-press', sets: [{ weightKg: 100, reps: 8, rir: 1 }] });
+    const t = Date.now();
+    const fake = fakeQueue();
+    await runCron(t, { ...env, SNAPSHOT_QUEUE: fake.queue });
+    const mine = fake.sent.filter((m) => m.user_id === userId);
+    expect(mine).toHaveLength(1);
+    await deliver(mine[0]!);
+    await deliver(mine[0]!);
+    const { results } = await env.DB.prepare('SELECT at, state FROM recovery_snapshots WHERE user_id = ?').bind(userId).all<{ at: string; state: string }>();
     expect(results).toHaveLength(1);
-    expect(results[0]!.at).toBe(new Date(scheduledTime).toISOString());
-    expect(results[0]!.params_version).toBe(ENGINE_PARAMS_VERSION);
-    const state = TrainingState.parse(JSON.parse(results[0]!.state));
-    expect(state.as_of).toBe(results[0]!.at);
-    expect(state.muscles.find((m) => m.id === 'chest')!.recovery_pct).toBeLessThan(100);
+    expect(results[0]!.at).toBe(new Date(t).toISOString());
+    expect(TrainingState.parse(JSON.parse(results[0]!.state)).muscles.find((m) => m.id === 'chest')!.recovery_pct).toBeLessThan(100);
   });
 
   it('a later night adds a second row', async () => {
     const { userId } = await createTestUser(env);
     const t = Date.now();
-    await runCron(t);
-    await runCron(t + 86_400_000);
-    const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM recovery_snapshots WHERE user_id = ?')
-      .bind(userId).first<{ n: number }>();
+    for (const night of [t, t + 86_400_000]) {
+      const fake = fakeQueue();
+      await runCron(night, { ...env, SNAPSHOT_QUEUE: fake.queue });
+      await deliver(fake.sent.find((m) => m.user_id === userId)!);
+    }
+    const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM recovery_snapshots WHERE user_id = ?').bind(userId).first<{ n: number }>();
     expect(row?.n).toBe(2);
   });
 });

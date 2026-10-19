@@ -66,30 +66,21 @@ export async function consumeSnapshotBatch(batch: MessageBatch<unknown>, env: En
   }
 }
 
+/** Messages per sendBatch call (Queues' limit is 100 messages or 256 KB). */
+export const SNAPSHOT_SEND_BATCH = 100;
+
 /**
- * Nightly cron (17:00 UTC = 03:00 AEST, 04:00 AEDT): one recovery_snapshots row per user, `at` = the cron's
- * scheduledTime. INSERT OR IGNORE on (user_id, at) makes a retried cron run a no-op.
- * One user's failure is logged and does not stop the others.
+ * Nightly cron (17:00 UTC = 03:00 AEST, 04:00 AEDT): queues one message per user, all with the night's slot time (the
+ * cron's scheduledTime), so the consumer runs one user per invocation (#1 - Cloudflare free tier). One D1 query and no
+ * engine run here. A retried cron queues the same slot again; the consumer's check and INSERT OR IGNORE on
+ * (user_id, at) make the second copy a no-op.
  */
-export async function writeRecoverySnapshots(env: Env, scheduledTime: number): Promise<{ written: number; failed: number }> {
+export async function enqueueRecoverySnapshots(env: Env, scheduledTime: number): Promise<{ enqueued: number }> {
   const at = new Date(scheduledTime).toISOString();
   const { results: users } = await env.DB.prepare('SELECT id FROM users ORDER BY id').all<{ id: string }>();
-  let written = 0;
-  let failed = 0;
-  for (const { id } of users) {
-    try {
-      const state = computeTrainingState(await loadEngineInput(env.DB, id, scheduledTime));
-      const res = await env.DB
-        .prepare(`INSERT OR IGNORE INTO recovery_snapshots (id, user_id, at, params_version, state)
-                  VALUES (?, ?, ?, ?, ?)`)
-        .bind(uuidv7(), id, at, state.params_version, JSON.stringify(state))
-        .run();
-      written += res.meta.changes ?? 0;
-    } catch (err) {
-      failed += 1;
-      console.error(JSON.stringify({ msg: 'recovery snapshot failed', user_id: id, error: String(err) }));
-    }
+  for (let i = 0; i < users.length; i += SNAPSHOT_SEND_BATCH) {
+    await env.SNAPSHOT_QUEUE.sendBatch(users.slice(i, i + SNAPSHOT_SEND_BATCH).map(({ id }) => ({ body: { user_id: id, at } })));
   }
-  console.log(JSON.stringify({ msg: 'recovery snapshots', at, written, failed }));
-  return { written, failed };
+  console.log(JSON.stringify({ msg: 'recovery snapshots queued', at, users: users.length }));
+  return { enqueued: users.length };
 }
