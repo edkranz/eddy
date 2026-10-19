@@ -19,13 +19,31 @@ struct UIKitAppearanceTests {
     }
 
     @Test func navigationTitlesAreCapped() {
-        let huge = EddyUIKitAppearance.navigationAppearance(.book, typeSize: .accessibility5, transparent: false)
+        let huge = EddyUIKitAppearance.navigationAppearance(.book, typeSize: .accessibility5, atScrollEdge: false)
         #expect((font(huge.titleTextAttributes)?.pointSize ?? .infinity) <= EddyUIKitAppearance.Cap.title)
         #expect((font(huge.largeTitleTextAttributes)?.pointSize ?? .infinity) <= EddyUIKitAppearance.Cap.largeTitle)
         #expect((font(huge.buttonAppearance.normal.titleTextAttributes)?.pointSize ?? .infinity)
                 <= EddyUIKitAppearance.Cap.button)
-        let normal = EddyUIKitAppearance.navigationAppearance(.book, typeSize: .large, transparent: false)
+        let normal = EddyUIKitAppearance.navigationAppearance(.book, typeSize: .large, atScrollEdge: false)
         #expect(font(normal.largeTitleTextAttributes)?.pointSize == 34)
+    }
+
+    /// Spec §8 (#20 - Sticky titles): the bar is opaque paper at the scroll edge too, so nothing shows behind its keys;
+    /// only the hairline marks the scrolled state.
+    @Test func theBarIsOpaquePaperAtTheScrollEdge() {
+        for palette in [EddyPalette.book, .light, .dark] {
+            let edge = EddyUIKitAppearance.navigationAppearance(palette, typeSize: .large, atScrollEdge: true)
+            #expect(edge.backgroundColor == palette.tokens.paper.uiColor)
+            #expect(edge.backgroundEffect == nil)
+            #expect(edge.shadowColor == .clear)
+            let scrolled = EddyUIKitAppearance.navigationAppearance(palette, typeSize: .large, atScrollEdge: false)
+            #expect(scrolled.backgroundColor == palette.tokens.paper.uiColor)
+            #expect(scrolled.shadowColor == palette.resolved(.hairline).uiColor)
+            EddyUIKitAppearance.apply(palette, typeSize: .large)
+            #expect(UINavigationBar.appearance().scrollEdgeAppearance?.backgroundColor == palette.tokens.paper.uiColor)
+            #expect(UINavigationBar.appearance().compactScrollEdgeAppearance?.backgroundColor == palette.tokens.paper.uiColor)
+        }
+        EddyUIKitAppearance.apply(.book, typeSize: .large)
     }
 
     @Test func segmentsAreCapped() {
