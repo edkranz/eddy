@@ -72,8 +72,8 @@ extension Endpoints {
     }
 }
 
-/// Bug reports in UI-test runs (no network): posted as issue #42 after a moment, or queued with
-/// `-eddy-ui-bug-report-queued`.
+/// Bug reports in UI-test runs (no network): posted as issue #42 (a feature suggestion as #43, so a test can see the
+/// kind arrived) after a moment, or queued with `-eddy-ui-bug-report-queued`.
 struct UITestBugReportService: BugReportAPI {
     static let queuedArgument = "-eddy-ui-bug-report-queued"
 
@@ -82,7 +82,8 @@ struct UITestBugReportService: BugReportAPI {
         if ProcessInfo.processInfo.arguments.contains(Self.queuedArgument) {
             return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b2", status: .queued)
         }
-        return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b1", status: .posted, issueNumber: 42,
-                                 issueURL: URL(string: "https://github.com/edkranz/eddy/issues/42"))
+        let number = request.kind == .feature ? 43 : 42
+        return BugReportResponse(id: "0192a000-0000-7000-8000-0000000000b1", status: .posted, issueNumber: number,
+                                 issueURL: URL(string: "https://github.com/edkranz/eddy/issues/\(number)"))
     }
 }

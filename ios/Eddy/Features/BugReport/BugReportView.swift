@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Report a bug: what happened (required), an optional title, and what else is sent, readable before it goes. Sent,
+/// Report a bug or suggest a feature: which one, what happened or what they'd like (required), an optional title, and what else is sent, readable before it goes. Sent,
 /// it shows the GitHub issue, or that the server kept the report to post later.
 struct BugReportView: View {
     @Bindable var model: BugReportModel
@@ -19,7 +19,7 @@ struct BugReportView: View {
                     form
                 }
             }
-            .navigationTitle("Report a bug")
+            .navigationTitle(model.kind.navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
         }
         .diagnosticsScreen("Report a bug")
@@ -33,8 +33,12 @@ struct BugReportView: View {
 
     private var form: some View {
         List {
-            EddyListSection("What happened") {
-                TextField("What went wrong, and what you expected", text: $model.details, axis: .vertical)
+            EddyListSection {
+                EddyChips(options: BugReportKind.allCases, selection: $model.kind) { $0.choiceTitle }
+                    .accessibilityIdentifier("bugReportKind")
+            }
+            EddyListSection(model.kind.detailsHeading) {
+                TextField(model.kind.placeholder, text: $model.details, axis: .vertical)
                     .lineLimit(5...14)
                     .focused($detailsFocused)
                     .accessibilityIdentifier("bugReportDescription")
@@ -84,6 +88,7 @@ struct BugReportView: View {
         .interactiveDismissDisabled(model.hasText)
         .onChange(of: model.details) { model.saveDraft() }
         .onChange(of: model.title) { model.saveDraft() }
+        .onChange(of: model.kind) { model.saveDraft() }
         .onAppear { if model.details.isEmpty { detailsFocused = true } }
         .confirmationDialog("Discard this report?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
