@@ -217,10 +217,24 @@ import Testing
         // Out of prompts short of the target: no tick, and not "done".
         state.finish(targetMet: false)
         let short = GTGDayActivityNow.make(state, isStale: false, now: t0)
-        #expect(short.status == .outOfPrompts("No more prompts today · 2 sets · 10 reps"))
+        #expect(short.status == .outOfPrompts("Done for today · 2 of 9 planned · 10 reps"))
         #expect(!short.showsTicks)
         // A state from before `targetMet`: read as done, as it was.
         state.targetMet = nil
-        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .finished("No more prompts today · 2 sets · 10 reps"))
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .finished("Done for today · 2 of 9 planned · 10 reps"))
+    }
+
+    /// Spec §4 D: a due prompt stays "Due" until an answer arrives; a refresh never turns it back into a countdown.
+    @Test func gtgADuePromptStaysDue() {
+        var a = program("a", sets: 0, reps: 0, target: 9)
+        a.stillFit = 7
+        var state = GTGDayAttributes.ContentState(programs: [a], nextPromptAt: nil, heldUntil: nil, holdReason: nil,
+                                                  finishedSummary: nil, dueSince: t0.addingTimeInterval(-5_400))
+        let now = GTGDayActivityNow.make(state, isStale: false, now: t0)
+        #expect(now.status == .due)
+        #expect(now.rows.map(\.progress) == ["0 done · 7 more fit · 9 planned · 0 reps"])
+        #expect(now.showsTicks)
+        state.heldUntil = t0.addingTimeInterval(3_600)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .held(until: t0.addingTimeInterval(3_600), reason: nil))
     }
 }

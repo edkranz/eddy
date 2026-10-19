@@ -85,7 +85,7 @@ struct LiveActivityLayoutTests {
         let state = GTGDayAttributes.ContentState(
             programs: (0..<count).map { index in
                 GTGDayAttributes.Program(id: "p\(index)", name: names[index], repsPerSet: 5, setsToday: 4,
-                                         repsToday: 20, targetSets: 9)
+                                         repsToday: 20, targetSets: 9, stillFit: 3)
             },
             nextPromptAt: Date.now.addingTimeInterval(2_700), heldUntil: nil, holdReason: nil,
             finishedSummary: finished ? "No more prompts today · 4 sets · 20 reps" : nil)

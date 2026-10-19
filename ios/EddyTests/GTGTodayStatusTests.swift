@@ -224,11 +224,23 @@ import Testing
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, recentSets: sets(3))
         let state = GTGDayActivityController.state(input: input, now: GTGTestSupport.utc("2026-10-02T07:30:00Z"))
         #expect(state.nextPromptAt == nil)
-        #expect(state.finishedSummary == "No more prompts today · 3 sets · 15 reps")
+        #expect(state.finishedSummary == "Done for today · 3 of 9 planned · 15 reps")
         #expect(state.targetMet == false)
         let now = GTGDayActivityNow.make(state, isStale: false)
-        #expect(now.status == .outOfPrompts("No more prompts today · 3 sets · 15 reps"))
+        #expect(now.status == .outOfPrompts("Done for today · 3 of 9 planned · 15 reps"))
         #expect(!now.showsTicks)
+    }
+
+    /// Spec §4 D: the GTG day Live Activity keeps an unanswered prompt "Due" across refreshes, with what still fits.
+    @MainActor @Test func theLiveActivityKeepsADuePromptDue() {
+        let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil)
+        for now in [fridayTenThirty, GTGTestSupport.utc("2026-10-02T01:59:00Z")] {
+            let state = GTGDayActivityController.state(input: input, now: now)
+            #expect(state.dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
+            #expect(state.nextPromptAt == nil)
+            #expect(GTGDayActivityNow.make(state, isStale: false, now: now).status == .due)
+        }
+        #expect(GTGDayActivityController.state(input: input, now: fridayTenThirty).programs[0].stillFit == 7)
     }
 
     @MainActor @Test func theLiveActivityFinishesMidWindowAndIsNotStartedOnADoneDay() async {

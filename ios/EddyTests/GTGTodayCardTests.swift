@@ -145,9 +145,11 @@ import UserNotifications
         #expect(state.programs.first?.setsToday == 1)
         #expect(state.heldUntil == GTGTestSupport.utc("2026-10-02T09:30:00Z"))
         #expect(state.nextPromptAt == nil)
+        // The 10:30 prompt was sent before the hold and never answered: it is due.
+        #expect(state.dueSince == GTGTestSupport.utc("2026-10-02T00:30:00Z"))
         #expect(input.nextPrompt(now: GTGTestSupport.utc("2026-10-02T03:40:00Z")) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
         #expect(state.finishedSummary == nil)   // 1 of 9 and held: not done
-        #expect(GTGDayActivityNow.progress(state.programs[0]) == "1/9 sets · 5 reps")
+        #expect(GTGDayActivityNow.progress(state.programs[0]) == "1 done · 4 more fit · 9 planned · 5 reps")
     }
 
     @Test func dailyTargetCountsTodaysWindowPrompts() {

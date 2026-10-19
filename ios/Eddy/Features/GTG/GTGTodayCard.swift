@@ -3,8 +3,9 @@ import SwiftUI
 
 /// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to today's next prompt (the
 /// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
-/// time the pending notification really uses; never one on a later day: "Done for today" once today's sets are in,
-/// "No more prompts today" when the window is over short of them, `GTGStats.today`), then a row
+/// time the pending notification really uses; never one on a later day; "Due since 09:00" while a prompt waits for an
+/// answer; "Done for today" once nothing more fits, with "· 6 of 9 planned" when short of the plan, `GTGStats.today`),
+/// then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
