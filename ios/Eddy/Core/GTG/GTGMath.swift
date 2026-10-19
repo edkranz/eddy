@@ -9,6 +9,13 @@ enum GTGMath {
         min(max(days, maxTestIntervalRange.lowerBound), maxTestIntervalRange.upperBound)
     }
 
+    /// Spec §6 (the server's `gtgMaxTestDue`): an active, unpaused program with no max test in the last `intervalDays`.
+    static func maxTestDue(maxTestedAt: Date?, intervalDays: Int, active: Bool, pausedUntil: Date?, now: Date) -> Bool {
+        guard active, !(pausedUntil.map { $0 > now } ?? false) else { return false }
+        guard let maxTestedAt else { return true }
+        return now.timeIntervalSince(maxTestedAt) >= Double(clampedMaxTestInterval(intervalDays)) * 86_400
+    }
+
     /// Mirrors the server: max(1, round(0.5 × max)), half rounds up.
     static func suggestedRepsPerSet(max: Int) -> Int {
         Swift.max(1, Int((0.5 * Double(max)).rounded()))

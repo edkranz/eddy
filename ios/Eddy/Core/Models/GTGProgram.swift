@@ -60,6 +60,12 @@ final class GTGProgram {
 
     var scheduleModeValue: GTGScheduleMode { GTGScheduleMode(rawValue: scheduleMode) ?? .rest }
 
+    /// Spec §6: a max test is due (`GTGMath.maxTestDue`); never for a deleted program.
+    func maxTestDue(now: Date = .now) -> Bool {
+        deletedAt == nil && GTGMath.maxTestDue(maxTestedAt: maxTestedAt, intervalDays: maxTestIntervalDays, active: active,
+                                               pausedUntil: pausedUntil, now: now)
+    }
+
     static func find(id: UUID, in context: ModelContext) throws -> GTGProgram? {
         var d = FetchDescriptor<GTGProgram>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1
