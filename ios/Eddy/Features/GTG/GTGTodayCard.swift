@@ -27,6 +27,8 @@ struct GTGTodayCard: View {
     @State private var justLogged: UUID?
     /// The minute's schedule lookups, kept across redraws (`GTGTodayLookups`).
     @State private var lookupMemo = RenderMemo<GTGTodayLookups.Key, GTGTodayLookups.Values>()
+    /// The program whose "Max test due" row was tapped: its max-test sheet is up (spec §6).
+    @State private var testingMax: GTGProgram?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init() {
@@ -78,12 +80,19 @@ struct GTGTodayCard: View {
                                                          handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
                                 GTGMaxSuggestionRow(program: program, exerciseName: name)
                             }
+                            if program.maxTestDue() {
+                                GTGMaxTestDueRow(exerciseId: program.exerciseId, exerciseName: name,
+                                                 intervalDays: program.maxTestIntervalDays) { testingMax = program }
+                            }
                         }
                     }
                 }, trailing: {
                     header(prompt: lookups.dueSince ?? lookups.next, from: minute.date,
                            dayOver: Self.dayOver(isDone: lookups.done, done: lookups.setsDone, planned: lookups.setsPlanned))
                 })
+            }
+            .eddySheet(item: $testingMax) { program in
+                NavigationStack { GTGMaxTestSheet(program: program, exerciseName: names[program.id] ?? program.exerciseId) }
             }
         }
     }

@@ -71,7 +71,12 @@ struct GTGProgramDetailView: View {
                 if let tested = program.maxTestedAt {
                     LabeledContent("Tested", value: tested.eddyDate(in: timeZone))
                 }
+                LabeledContent("Test every", value: "\(program.maxTestIntervalDays) days")
                 GTGMaxSuggestionRow(program: program, exerciseName: name)
+                if program.maxTestDue() {
+                    GTGMaxTestDueRow(exerciseId: program.exerciseId, exerciseName: name,
+                                     intervalDays: program.maxTestIntervalDays) { testingMax = true }
+                }
                 Button("Test max") { testingMax = true }
             }
             EddyListSection("Last 14 days") {
