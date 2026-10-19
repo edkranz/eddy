@@ -11,6 +11,7 @@ import { QUARTER_HOUR_QUERY_BUDGET, runQuarterHour } from '../src/cron';
 import type { Env } from '../src/env';
 import { countQueries } from '../src/lib/query-count';
 import { CRON_BATCH, EXTERNAL_CALLS_PER_ROW } from '../src/strava/uploads';
+import { uuidv7 } from '../src/lib/ids';
 import { createTestUser } from './helpers';
 
 const TOKEN = 'github_pat_test_0123456789';
@@ -52,7 +53,7 @@ const post = (e: Env, token: string | null, body: unknown, headers: Record<strin
 const valid = { title: '  Timer froze  ', description: 'The rest timer froze.', telemetry: { screen: 'Workout', breadcrumbs: ['Opened Workout'] } };
 
 interface Row {
-  id: string; user_id: string; source: string; title: string; description: string; telemetry: string; status: string; attempts: number;
+  id: string; user_id: string; source: string; kind: string; title: string; description: string; telemetry: string; status: string; attempts: number;
   next_attempt_at: number | null; issue_number: number | null; issue_url: string | null; last_error: string | null; posted_at: string | null;
 }
 const row = (id: string) => env.DB.prepare('SELECT * FROM bug_reports WHERE id = ?').bind(id).first<Row>();
@@ -64,6 +65,24 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('POST /v1/bug-reports', () => {
+  it('files a feature suggestion with the enhancement label, and stores its kind', async () => {
+    const u = await createTestUser();
+    const res = await post(ghEnv, u.accessToken, { ...valid, kind: 'feature', telemetry: { trigger: 'settings' } });
+    expect(res.status).toBe(201);
+    const body = await res.json<{ id: string }>();
+    expect(gh.calls[0]!.json.labels).toEqual(['enhancement', 'from-app']);
+    expect(gh.calls[0]!.json.body).toContain('- **Source:** Eddy app (Settings › Report a bug)');
+    expect(await row(body.id)).toMatchObject({ kind: 'feature' });
+  });
+
+  it('treats a body without kind (older app builds) as a bug, and refuses an unknown kind', async () => {
+    const u = await createTestUser();
+    const body = await (await post(ghEnv, u.accessToken, valid)).json<{ id: string }>();
+    expect(await row(body.id)).toMatchObject({ kind: 'bug' });
+    expect(gh.calls[0]!.json.labels).toEqual(['bug', 'from-app']);
+    expect((await post(ghEnv, u.accessToken, { ...valid, kind: 'idea' })).status).toBe(400);
+  });
+
   it('needs a session', async () => {
     expect((await post(ghEnv, null, valid)).status).toBe(401);
     expect(gh.calls).toHaveLength(0);
@@ -244,6 +263,23 @@ describe('the bug report cron', () => {
     }
     return ids;
   }
+
+  it('rebuilds the issue with the stored kind, and a row from before 0021 is a bug', async () => {
+    const u = await createTestUser();
+    const now = Date.now();
+    await submitBugReport(noTokenEnv, u.userId, { source: 'app', kind: 'feature', title: 'Dark chart', description: 'd', telemetry: {} }, now - 60_000);
+    const legacy = uuidv7(now - 50_000);
+    await env.DB.prepare(
+      `INSERT INTO bug_reports (id, user_id, source, title, description, telemetry, status, attempts, next_attempt_at, created_at)
+       VALUES (?, ?, 'app', 'Old crash', 'It crashed', '{}', 'queued', 0, ?, ?)`,
+    ).bind(legacy, u.userId, now - 50_000, new Date(now - 50_000).toISOString()).run();
+    await onlyDue(u.userId);
+    expect(await runBugReportCron(ghEnv, now)).toEqual({ posted: 2, failed: 0 });
+    expect(gh.calls.map((c) => [c.json.title, c.json.labels])).toEqual([
+      ['Dark chart', ['enhancement', 'from-app']], ['Old crash', ['bug', 'from-app']],
+    ]);
+    expect(gh.calls[1]!.json.body).toContain(`Eddy bug report \`${legacy}\``);
+  });
 
   it('does nothing without a token, not even a query', async () => {
     const counted = countQueries(env.DB);
