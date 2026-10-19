@@ -1,11 +1,14 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STRAVA_CRON } from '../src/cron';
 import type { Env } from '../src/env';
 import worker from '../src/index';
 import { countQueries } from '../src/lib/query-count';
+import { PURGES_PER_CRON } from '../src/account/purges';
+import { QUARTER_HOUR_QUERY_BUDGET, STRAVA_CRON } from '../src/cron';
 import { enqueueEndedGtgDays, GTG_ENQUEUE_QUERIES } from '../src/strava/gtg-days';
-import { resetUploadStateForTests } from '../src/strava/uploads';
+import {
+  CLAIM_QUERIES, CRON_BATCH, D1_QUERIES_PER_ROW, POLLS_AFTER_UPLOAD, processUploads, resetUploadStateForTests, SUBREQUEST_BUDGET,
+} from '../src/strava/uploads';
 import {
   FakeServices, gtgUploadRows, gtgUser, insertExercise, insertGtgProgram, insertGtgSets, setAutoUpload, stravaEnv,
 } from './strava-helpers';
@@ -140,6 +143,49 @@ describe('GTG days on Strava, from the 15-minute cron', () => {
       name: 'Grease the Groove: Pull-up 6×5', sport_type: 'WeightTraining', start_date_local: '2026-11-30T09:00:00Z',
       elapsed_time: '360', trainer: '1',
     });
+    expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'done', sent_as: 'manual' })]);
+  });
+});
+
+describe('GTG uploads and the quarter-hour budgets', () => {
+  it('the 15-minute run stays within QUARTER_HOUR_QUERY_BUDGET with a GTG enqueue, a full sweep and the purges', async () => {
+    await quiet();
+    const users = [];
+    for (let i = 0; i <= CRON_BATCH; i++) users.push(await gtgUser(fake, { sets: [{ at: '2026-12-06T22:00:00Z' }] }));   // 09:00 Mon 7 Dec
+    // Every row: an upload still processing at the first poll, refused at the last, then a manual create.
+    fake.processingPolls = POLLS_AFTER_UPLOAD - 1;
+    fake.fileErrors = users.map(() => 'Unknown exercise_type NOT_A_TYPE');
+    const gone = `deleted-${crypto.randomUUID()}`;
+    const t = Date.parse('2026-12-07T06:00:00Z');
+    await env.DB.batch(['strava', 'oauth', 'photos'].slice(0, PURGES_PER_CRON).map((step) => env.DB.prepare(
+      'INSERT INTO account_purges (user_id, step, attempts, next_attempt_at, created_at) VALUES (?, ?, 0, ?, ?)',
+    ).bind(gone, step, t - 1, new Date(t).toISOString())));
+    fake.calls = [];
+    const counted = countQueries(env.DB);
+    await runCron(t, { ...stravaEnv, DB: counted.db });
+    expect(counted.queries).toBeLessThanOrEqual(QUARTER_HOUR_QUERY_BUDGET);
+    expect(fake.external.length).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
+    expect(fake.creates).toHaveLength(CRON_BATCH);
+    const waiting = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM strava_gtg_uploads WHERE status = 'pending' AND claim_id IS NULL AND gtg_day = '2026-12-07'`,
+    ).first<{ n: number }>();
+    expect(waiting!.n).toBe(1);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM account_purges WHERE user_id = ?').bind(gone).first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it('no GTG row path costs more than D1_QUERIES_PER_ROW', async () => {
+    await quiet();
+    const u = await gtgUser(fake, { sets: [{ at: '2026-12-13T22:00:00Z' }] });   // 09:00 Mon 14 Dec
+    const t = Date.parse('2026-12-14T06:00:00Z');
+    await enqueueEndedGtgDays(env.DB, t);
+    // A send whose outcome is unknown: the duplicate check, then a file refused after the polls, then the manual create.
+    await env.DB.prepare('UPDATE strava_gtg_uploads SET sent_at = 1 WHERE user_id = ?').bind(u.userId).run();
+    fake.processingPolls = POLLS_AFTER_UPLOAD - 1;
+    fake.fileErrors = ['Unknown exercise_type NOT_A_TYPE'];
+    const counted = countQueries(env.DB);
+    await processUploads({ ...stravaEnv, DB: counted.db }, {}, t);
+    expect(counted.queries - CLAIM_QUERIES).toBe(8);
+    expect(8).toBeLessThanOrEqual(D1_QUERIES_PER_ROW);
     expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'done', sent_as: 'manual' })]);
   });
 });

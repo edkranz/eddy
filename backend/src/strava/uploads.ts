@@ -3,7 +3,7 @@ import { uuidv7 } from '../lib/ids';
 import { nowIso } from '../lib/time';
 import { buildWorkoutActivity, type PreparedWorkout, type StrengthFile, UPLOAD_SOURCES } from './activity';
 import { buildGtgDayActivity, gtgExternalId } from './gtg-activity';
-import { enqueueEndedGtgDays } from './gtg-days';
+import { enqueueEndedGtgDays, GTG_ENQUEUE_QUERIES } from './gtg-days';
 import {
   createActivity, findActivity, getUpload, isProcessing, READ_SCOPES, StravaHttpError, uploadActivity, type UploadStatus,
 } from './api';
@@ -86,12 +86,16 @@ export const D1_QUERIES_PER_ROW = 9;
  * checks the sum; importing either constant here would make an import cycle).
  */
 export const CRON_QUERY_BUDGET = 44;
+/** A cron sweep's claims: workouts first, then GTG days (strava_gtg_uploads) with the slots left. */
+export const CLAIM_QUERIES = 2;
 /**
  * Rows one cron sweep claims and sends: every row may cost EXTERNAL_CALLS_PER_ROW calls (a token per user, a check, …)
- * and D1_QUERIES_PER_ROW queries, after the one claim query. The claim's LIMIT is this, so no claimed row waits unsent.
+ * and D1_QUERIES_PER_ROW queries, after the GTG enqueue (GTG_ENQUEUE_QUERIES) and the claims. The claims' LIMIT is
+ * this, so no claimed row waits unsent. A GTG row costs at most 8 (it has no PR history to read).
  */
 export const CRON_BATCH = Math.min(
-  Math.floor(SUBREQUEST_BUDGET / EXTERNAL_CALLS_PER_ROW), Math.floor((CRON_QUERY_BUDGET - 1) / D1_QUERIES_PER_ROW),
+  Math.floor(SUBREQUEST_BUDGET / EXTERNAL_CALLS_PER_ROW),
+  Math.floor((CRON_QUERY_BUDGET - CLAIM_QUERIES - GTG_ENQUEUE_QUERIES) / D1_QUERIES_PER_ROW),
 );
 /**
  * D1 queries the send right after a sync push may make. It runs in the push's invocation (50 queries on Free), after
