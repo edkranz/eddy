@@ -200,10 +200,16 @@ describe('gtg_programs.schedule_mode and min_spacing_min', () => {
     expect(unchanged.program).toMatchObject({ schedule_mode: 'fit_window', min_spacing_min: 60 });
     expect(await callError(client, 'update_gtg_program', { program_id: created.program.id, schedule_mode: 'smart' })).toMatch(/schedule_mode/);
     expect(await callError(client, 'update_gtg_program', { program_id: created.program.id, min_spacing_min: 5 })).toMatch(/min_spacing_min/);
-    const summary = await callJson<{ programs: { schedule_mode: string; min_spacing_min: number; next_prompt_at: string | null }[] }>(
-      client, 'get_gtg_summary', {});
+    const summary = await callJson<{ programs: {
+      schedule_mode: string; min_spacing_min: number; next_prompt_at: string | null; planned: number; still_fit: number;
+      due_since: string | null;
+    }[] }>(client, 'get_gtg_summary', {});
     expect(summary.programs.map((p) => [p.schedule_mode, p.min_spacing_min])).toEqual([['fit_window', 60], ['fit_window', 20]]);
-    for (const p of summary.programs) expect(p.next_prompt_at === null || Number.isFinite(Date.parse(p.next_prompt_at))).toBe(true);
+    for (const p of summary.programs) {
+      expect(p.next_prompt_at === null || Number.isFinite(Date.parse(p.next_prompt_at))).toBe(true);
+      expect(Number.isInteger(p.planned) && Number.isInteger(p.still_fit)).toBe(true);
+      expect(p.due_since === null || Number.isFinite(Date.parse(p.due_since))).toBe(true);
+    }
     await client.close();
   });
 });

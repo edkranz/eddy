@@ -72,4 +72,17 @@ describe('buildGtgSummary', () => {
     expect(fit.programs[0]!.next_prompt_at).toBe('2026-10-02T00:26:00.000Z');
     expect(buildGtgSummary({ ...base, programs: [{ ...program, active: false }], sets: [] }).programs[0]!.next_prompt_at).toBeNull();
   });
+
+  it('reports planned, still fit and a due prompt', () => {
+    const base = { timezone: 'Australia/Sydney', days: 1, maxTests: [], exerciseNames: new Map<string, string>() };
+    const at = (now: number, p: GtgProgramRow = program, sets: GtgSetRow[] = []) =>
+      buildGtgSummary({ ...base, now, programs: [p], sets }).programs[0]!;
+    expect(at(NOW)).toMatchObject({ planned: 9, still_fit: 9, due_since: '2026-10-01T23:00:00.000Z', next_prompt_at: '2026-10-02T00:00:00.000Z' });
+    expect(at(NOW + 90 * 60_000)).toMatchObject({ still_fit: 7, due_since: '2026-10-01T23:00:00.000Z', next_prompt_at: '2026-10-02T01:00:00.000Z' });
+    expect(at(NOW + 40 * 60_000, program, [set('a', '2026-10-01T23:30:00.000Z')])).toMatchObject({ planned: 9, still_fit: 7, due_since: null });
+    expect(at(NOW + 90 * 60_000, { ...program, paused_until: '2026-10-01T23:45:00.000Z' }))
+      .toMatchObject({ due_since: '2026-10-02T00:00:00.000Z', still_fit: 7 });
+    expect(at(NOW, { ...program, active: false })).toMatchObject({ planned: 0, still_fit: 0, due_since: null });
+    expect(at(Date.parse('2026-10-03T00:00:00.000Z'))).toMatchObject({ planned: 0, still_fit: 0, due_since: null });   // Saturday
+  });
 });

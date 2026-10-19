@@ -200,6 +200,8 @@ export function registerGtgTools(server: McpServer, ctx: ToolContext): void {
         "GTG programs with done sets, reps and skips per local day (the user's timezone, oldest first, ending today), paused_until (a manual pause, or null), " +
         'schedule_mode and min_spacing_min, next_prompt_at (the program\'s own adaptive schedule from the sets logged so far and any pause; ' +
         'the app may also hold prompts before timed sessions or during a workout), ' +
+        'planned (prompts today\'s window gives), still_fit (how many more sets fit today at the current timing, counting a due prompt as answerable now), ' +
+        'due_since (the prompt still waiting for an answer, or null; the server has no session holds, so it treats every prompt outside a pause as delivered and due_since is an approximation), ' +
         'the latest max test (from the program or a workout set marked as a max test) and suggested_reps_per_set (50% of it).',
       inputSchema: z.object({ days: z.number().int().min(1).max(60).default(7) }),
       annotations: { readOnlyHint: true },

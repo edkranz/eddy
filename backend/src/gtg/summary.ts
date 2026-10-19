@@ -1,5 +1,5 @@
 // M8: pure GTG summary for the get_gtg_summary MCP tool.
-import { gtgPromptTimes, suggestRepsPerSet } from '../engine/gtg';
+import { gtgPromptTimes, gtgTodayState, suggestRepsPerSet } from '../engine/gtg';
 import type { GtgScheduleMode } from '../engine/gtg-schedule';
 import type { EngineGtgSet } from '../engine/types';
 import { addDays, localDateOf } from '../lib/zoned';
@@ -21,6 +21,10 @@ export interface GtgProgramSummary {
   /** The next prompt of the program's own adaptive schedule (logged sets and the manual pause count; the app's holds
    *  before timed sessions and its workout suppression do not), or null. */
   next_prompt_at: string | null;
+  /** Spec §4 C/D: today's planned prompts (the window's grid), how many more sets still fit at the current timing (a
+   *  due prompt counts as answerable now), and the prompt still waiting for an answer (ISO), or null. The server has no
+   *  session holds: every prompt outside a pause counts as delivered, so due_since is an approximation. */
+  planned: number; still_fit: number; due_since: string | null;
   latest_max_test: GtgMaxTest | null; suggested_reps_per_set: number | null;
   today: GtgDay; days: GtgDay[];
 }
@@ -66,6 +70,8 @@ export function buildGtgSummary(input: GtgSummaryInput): { timezone: string; pro
     }
     candidates.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const latest = candidates[0] ?? null;
+    const day = gtgTodayState(toEngineProgram(p), input.now, tz,
+      own.map(toEngineGtgSet).filter((s): s is EngineGtgSet => s !== null));
 
     return {
       program_id: p.id, exercise_id: p.exercise_id,
@@ -76,6 +82,7 @@ export function buildGtgSummary(input: GtgSummaryInput): { timezone: string; pro
       paused_until: p.paused_until !== null && Date.parse(p.paused_until) > input.now ? p.paused_until : null,
       schedule_mode: p.schedule_mode, min_spacing_min: p.min_spacing_min,
       next_prompt_at: nextPromptAt(p, own, input.now, tz),
+      planned: day.planned, still_fit: day.stillFit, due_since: day.due === null ? null : new Date(day.due).toISOString(),
       latest_max_test: latest,
       suggested_reps_per_set: latest ? suggestRepsPerSet(latest.reps) : null,
       today: days.at(-1) ?? dayTotals(today, own),

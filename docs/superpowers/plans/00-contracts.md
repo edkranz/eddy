@@ -701,7 +701,7 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `min(min_spacing_min, interval_min)` (then fewer, `short`). Anchored prompts are integer ms floored to the minute.
   `gtgPromptTimes(program, from, to, tz, sets = [])` uses it (`EngineGtgProgram.scheduleMode`/`minSpacingMin`, absent
   = rest/30), so `gtg_fatigue` projects the prompts left after the last set. `create_gtg_program`/`update_gtg_program`
-  take `schedule_mode` and `min_spacing_min`; `get_gtg_summary` returns both plus `next_prompt_at`.
+  take `schedule_mode` and `min_spacing_min`; `get_gtg_summary` returns both plus `next_prompt_at`, and (open-issues batch) `planned`, `still_fit` and `due_since`.
   **Answered prompts (spec §9.3):** besides the natural key, sync rejects a new `gtg_sets` row with a `prompt_at` when
   a live set of the same program already answered that slot (`gtgAnswersConflict`: another answer whose
   prompt-to-answer span overlaps, or a set without a prompt logged between the prompt and the answer) with reason
