@@ -23,7 +23,9 @@ final class SyncEngine {
     /// 4: rest days and planned runs (planned_workouts.kind, activity_id, match_locked). Sent in every request
     /// (`SyncRequest.contract`): the server leaves run and rest plans out of pulls for clients below 4, so the re-pull
     /// brings the ones it withheld.
-    nonisolated static let contractVersion = 4
+    /// 5: GTG max-test reminders (gtg_programs.max_test_interval_days): a build before it dropped the column, so the
+    /// re-pull brings intervals the coach set meanwhile.
+    nonisolated static let contractVersion = 5
     nonisolated static let contractVersionKey = "eddy.sync.contractVersion"
     static let pushBatchSize = 500
 

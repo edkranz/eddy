@@ -163,7 +163,6 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * same change that adds the column to the iOS model.
  */
 export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
-  gtg_programs: ['max_test_interval_days'],
 };
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */

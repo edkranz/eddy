@@ -24,6 +24,8 @@ final class GTGProgram {
     var scheduleMode: String = "rest"
     /// fit_window never spaces prompts closer than this many minutes (or the interval, if shorter).
     var minSpacingMin: Int = 30
+    /// Spec §6: days between max tests (7–60). The default lets SwiftData add the column to older stores.
+    var maxTestIntervalDays: Int = 14
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -35,7 +37,7 @@ final class GTGProgram {
          weekdays: [Int] = [1, 2, 3, 4, 5], active: Bool = true,
          currentMax: Int? = nil, maxTestedAt: Date? = nil,
          scheduleMode: GTGScheduleMode = .rest, minSpacingMin: Int = GTGSchedule.defaultMinSpacingMin,
-         now: Date = .now) {
+         maxTestIntervalDays: Int = GTGMath.defaultMaxTestIntervalDays, now: Date = .now) {
         self.id = id
         self.exerciseId = exerciseId
         self.repsPerSet = repsPerSet
@@ -48,6 +50,7 @@ final class GTGProgram {
         self.maxTestedAt = maxTestedAt
         self.scheduleMode = scheduleMode.rawValue
         self.minSpacingMin = minSpacingMin
+        self.maxTestIntervalDays = maxTestIntervalDays
         self.createdAt = now
         self.updatedAt = now
         self.deletedAt = nil
@@ -82,6 +85,7 @@ extension GTGProgram: SyncRecord {
         row["paused_until"] = .from(pausedUntil)
         row["schedule_mode"] = .string(scheduleModeValue.rawValue)
         row["min_spacing_min"] = .from(GTGSchedule.clampedMinSpacing(minSpacingMin))
+        row["max_test_interval_days"] = .from(GTGMath.clampedMaxTestInterval(maxTestIntervalDays))
         return row
     }
 
@@ -110,6 +114,7 @@ extension GTGProgram: SyncRecord {
         // Notifications §9.8: a row without these (an older server) keeps the local values.
         target.scheduleMode = row.string("schedule_mode") ?? target.scheduleMode
         target.minSpacingMin = RowField.int(row, "min_spacing_min") ?? target.minSpacingMin
+        target.maxTestIntervalDays = RowField.int(row, "max_test_interval_days") ?? target.maxTestIntervalDays
         target.applySyncColumns(row)
     }
 

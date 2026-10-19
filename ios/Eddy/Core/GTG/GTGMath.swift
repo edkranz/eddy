@@ -1,6 +1,14 @@
 import Foundation
 
 enum GTGMath {
+    /// `gtg_programs.max_test_interval_days` bounds and default (the server validates the same range).
+    static let maxTestIntervalRange = 7...60
+    static let defaultMaxTestIntervalDays = 14
+
+    static func clampedMaxTestInterval(_ days: Int) -> Int {
+        min(max(days, maxTestIntervalRange.lowerBound), maxTestIntervalRange.upperBound)
+    }
+
     /// Mirrors the server: max(1, round(0.5 × max)), half rounds up.
     static func suggestedRepsPerSet(max: Int) -> Int {
         Swift.max(1, Int((0.5 * Double(max)).rounded()))
