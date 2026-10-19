@@ -14,6 +14,8 @@ struct GTGProgramDraft: Equatable {
     /// Notifications §9.8: rest-based by default.
     var scheduleMode: GTGScheduleMode = .rest
     var minSpacingMin = GTGSchedule.defaultMinSpacingMin
+    /// Spec §6: days between max tests.
+    var maxTestIntervalDays = GTGMath.defaultMaxTestIntervalDays
 
     init() {}
 
@@ -35,6 +37,7 @@ struct GTGProgramDraft: Equatable {
         active = program.active
         scheduleMode = program.scheduleModeValue
         minSpacingMin = minSpacingBounds.clamp(GTGSchedule.clampedMinSpacing(program.minSpacingMin))
+        maxTestIntervalDays = GTGMath.clampedMaxTestInterval(program.maxTestIntervalDays)
     }
 
     var validationMessage: String? {
@@ -46,6 +49,7 @@ struct GTGProgramDraft: Equatable {
         if !(15...480).contains(intervalMin) { return "Interval must be 15–480 minutes." }
         if weekdays.isEmpty { return "Pick at least one day." }
         if !GTGSchedule.minSpacingRange.contains(minSpacingMin) { return "Minimum spacing must be 10–240 minutes." }
+        if !GTGMath.maxTestIntervalRange.contains(maxTestIntervalDays) { return "Max test interval must be 7–60 days." }
         return nil
     }
 
@@ -96,6 +100,7 @@ struct GTGProgramDraft: Equatable {
         program.active = active
         program.scheduleMode = scheduleMode.rawValue
         program.minSpacingMin = minSpacingMin
+        program.maxTestIntervalDays = maxTestIntervalDays
         program.touch()
     }
 
@@ -105,7 +110,7 @@ struct GTGProgramDraft: Equatable {
                           windowStart: NotificationScheduler.hhmm(fromMinutes: windowStartMinutes),
                           windowEnd: NotificationScheduler.hhmm(fromMinutes: windowEndMinutes),
                           intervalMin: intervalMin, weekdays: weekdays.sorted(), active: active,
-                          scheduleMode: scheduleMode, minSpacingMin: minSpacingMin)
+                          scheduleMode: scheduleMode, minSpacingMin: minSpacingMin, maxTestIntervalDays: maxTestIntervalDays)
     }
 }
 
