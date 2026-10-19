@@ -21,10 +21,12 @@ struct GTGDaySummary: Equatable, Identifiable, Sendable {
 
 /// Today's GTG for a set of programs (`GTGStats.today`).
 struct GTGTodayStatus: Equatable, Sendable {
-    /// The next prompt, only when it is today; nil once there is none left today.
+    /// The next prompt, only when it is today; nil once there is none left today, and while a prompt is due.
     var nextPrompt: Date?
-    /// Every program that runs today is done for the day: its target reached or no prompt left today. False when none
-    /// of them runs today.
+    /// Spec §4 D: the earliest prompt still waiting for an answer (it holds until a set or a skip answers it).
+    var dueSince: Date? = nil
+    /// Every program that runs today is done for the day: its target reached or no more sets fit today. False when
+    /// none of them runs today.
     var isDone = false
     /// Every program that runs today has today's target in. Only then is the day "Done for today": a day over short of
     /// its target (the window closed, or the last set came too late for another) has no more prompts, and that is all.
@@ -63,8 +65,8 @@ enum GTGStats {
     static func nextPrompt(for programs: [GTGProgramSnapshot], now: Date, timeZone: TimeZone,
                            holds: [UUID: [DateInterval]] = [:], suppressUntil: Date? = nil,
                            sets: [GTGSetSnapshot] = []) -> Date? {
-        NotificationScheduler.prompts(for: programs, from: now, timeZone: timeZone, horizon: nextPromptLookahead, limit: 1,
-                                      suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
+        NotificationScheduler.deliverable(for: programs, from: now, timeZone: timeZone, horizon: nextPromptLookahead, limit: 1,
+                                          suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
     }
 
     /// The GTG countdown's one rule (Today card, Train → GTG, the program screen, the GTG day Live Activity): the next
@@ -79,18 +81,14 @@ enum GTGStats {
         calendar.timeZone = timeZone
         let start = calendar.startOfDay(for: now)
         guard let end = calendar.date(byAdding: .day, value: 1, to: start), end > now else { return .init() }
-        let next = NotificationScheduler.prompts(for: programs, from: now, timeZone: timeZone, horizon: end.timeIntervalSince(now),
-                                                 limit: 1, suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
-        let running = programs.map { daySchedule($0, sets: sets, now: now, timeZone: timeZone) }.filter { $0.target > 0 }
-        let done = !running.isEmpty && running.allSatisfy { isDone($0, now: now) }
-        let met = !running.isEmpty && running.allSatisfy { $0.done >= $0.target }
-        return GTGTodayStatus(nextPrompt: next, isDone: done, targetMet: met)
-    }
-
-    /// One program's day (`daySchedule`) is done at `now`: its target reached, or no prompt of its schedule left (the
-    /// window is over, or the last set came too late for another before the window end).
-    static func isDone(_ schedule: GTGDaySchedule, now: Date) -> Bool {
-        schedule.target > 0 && (schedule.done >= schedule.target || !schedule.prompts.contains { $0 > now })
+        let next = NotificationScheduler.deliverable(for: programs, from: now, timeZone: timeZone, horizon: end.timeIntervalSince(now),
+                                                     limit: 1, suppressUntil: suppressUntil, holds: holds, sets: sets).first?.fireDate
+        let running = programs.map {
+            dayState($0, sets: sets, now: now, timeZone: timeZone, holds: holds, suppressUntil: suppressUntil)
+        }.filter { $0.planned > 0 }
+        let done = !running.isEmpty && running.allSatisfy { $0.stillFit == 0 }
+        let met = !running.isEmpty && running.allSatisfy { $0.done >= $0.planned }
+        return GTGTodayStatus(nextPrompt: next, dueSince: running.compactMap(\.due).min(), isDone: done, targetMet: met)
     }
 
     /// Today's prompts by the program's window: its implicit daily target (0 on a day it does not run). Holds and
@@ -155,6 +153,18 @@ extension GTGScheduleInput {
                                                            timeZone: timeZone)
         return GTGStats.nextPrompt(for: chosen, now: now, timeZone: timeZone,
                                    holds: heldWindows(now: now), suppressUntil: suppress, sets: recentSets)
+    }
+
+    /// Each program's state today (`GTGStats.dayState`: due prompt, still fit), with the same pauses, holds and
+    /// workout as `today`.
+    func dayStates(now: Date, programIds: Set<UUID>? = nil) -> [UUID: GTGDayState] {
+        let chosen = programIds.map { ids in programs.filter { ids.contains($0.id) } } ?? programs
+        let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: activeWorkoutStartedAt, now: now,
+                                                           timeZone: timeZone)
+        let holds = heldWindows(now: now)
+        return Dictionary(uniqueKeysWithValues: chosen.map {
+            ($0.id, GTGStats.dayState($0, sets: recentSets, now: now, timeZone: timeZone, holds: holds, suppressUntil: suppress))
+        })
     }
 
     /// `GTGStats.today` for `programIds` (all programs when nil), with the same pauses, holds and workout as

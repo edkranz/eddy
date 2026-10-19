@@ -31,8 +31,8 @@ import Testing
     @Test func nextPromptUsesTheScheduler() {
         let snapshot = GTGProgramSnapshot(id: program, exerciseId: "pullups", exerciseName: "Pull-ups", repsPerSet: 5,
                                           windowStart: "09:00", windowEnd: "17:00", intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7])
-        let now = GTGTestSupport.utc("2026-10-02T00:30:00Z") // 10:30 local
-        #expect(GTGStats.nextPrompt(for: [snapshot], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
+        let now = GTGTestSupport.utc("2026-10-01T22:30:00Z") // 08:30 local, before the first prompt (none due yet)
+        #expect(GTGStats.nextPrompt(for: [snapshot], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-01T23:00:00Z"))
         #expect(GTGStats.nextPrompt(for: [], now: now, timeZone: tz) == nil)
     }
 

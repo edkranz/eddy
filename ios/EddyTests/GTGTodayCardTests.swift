@@ -17,17 +17,20 @@ import UserNotifications
     }
 
     @Test func nextPromptHonoursHoldsPausesAndAnOpenWorkout() {
-        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
-        // Held 10:45–13:30: the 11:00, 12:00 and 13:00 prompts are skipped.
+        // A set at 10:29, so nothing is due and the rest-based prompts run 11:29, 12:29 …
+        let sets = [GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T00:29:00Z"))]
+        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz, sets: sets) == GTGTestSupport.utc("2026-10-02T01:29:00Z"))
+        // Held 10:45–13:30: the 11:29, 12:29 and 13:29 prompts are skipped.
         let hold = DateInterval(start: GTGTestSupport.utc("2026-10-02T00:45:00Z"), end: GTGTestSupport.utc("2026-10-02T03:30:00Z"))
-        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz, holds: [id: [hold]])
-                == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+        #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz, holds: [id: [hold]], sets: sets)
+                == GTGTestSupport.utc("2026-10-02T04:29:00Z"))
         // Paused until 15:30.
-        #expect(GTGStats.nextPrompt(for: [program(pausedUntil: GTGTestSupport.utc("2026-10-02T05:30:00Z"))], now: now, timeZone: tz)
-                == GTGTestSupport.utc("2026-10-02T06:00:00Z"))
+        #expect(GTGStats.nextPrompt(for: [program(pausedUntil: GTGTestSupport.utc("2026-10-02T05:30:00Z"))], now: now, timeZone: tz,
+                                    sets: sets)
+                == GTGTestSupport.utc("2026-10-02T06:29:00Z"))
         // A workout suppresses prompts until midnight: the next is tomorrow 09:00.
         #expect(GTGStats.nextPrompt(for: [program()], now: now, timeZone: tz,
-                                    suppressUntil: GTGTestSupport.utc("2026-10-02T14:00:00Z"))
+                                    suppressUntil: GTGTestSupport.utc("2026-10-02T14:00:00Z"), sets: sets)
                 == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
     }
 
@@ -84,7 +87,7 @@ import UserNotifications
         for _ in 0..<50 { _ = values(version: 1, minute: now) }   // redraws
         #expect(memo.computes == 1)
         #expect(first.next == input.today(now: now, programIds: ids).nextPrompt)
-        #expect(first.next == input.nextPrompt(now: now, programIds: ids))   // 11:00 today
+        #expect(input.today(now: now, programIds: ids).dueSince == GTGTestSupport.utc("2026-10-01T23:00:00Z"))   // 09:00, unanswered
         #expect(first.nextByProgram[id] == input.today(now: now, programIds: [id]).nextPrompt)
         #expect(first.targets[id] == GTGStats.dailyTarget(program(), now: now, timeZone: tz))
         _ = values(version: 1, minute: now.addingTimeInterval(60))   // the next minute
@@ -96,16 +99,16 @@ import UserNotifications
     @Test func scheduleInputNextPromptSkipsAHoldBeforeAPlannedSession() {
         let plan = GTGHoldPlan(id: UUID(), name: "Pull day", date: "2026-10-02", startTime: "17:30",
                                mainExerciseIds: ["pullups"], fatigueExerciseIds: [])
+        let sets = [GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-02T03:09:00Z"))]   // 13:09
         let input = GTGScheduleInput(programs: [program()], timeZone: tz, activeWorkoutStartedAt: nil, holdPlans: [plan],
-                                     primaryMuscles: ["pullups": ["lats"]])
-        // 13:10: held from 13:30 (4 h before 17:30) to 19:30, so 14:00–17:00 are skipped: next is tomorrow 09:00.
+                                     primaryMuscles: ["pullups": ["lats"]], recentSets: sets)
+        // 13:10: held from 13:30 (4 h before 17:30) to 19:30, so 14:09–16:09 are skipped: next is tomorrow 09:00.
         let afternoon = GTGTestSupport.utc("2026-10-02T03:10:00Z")
         #expect(input.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T23:00:00Z"))
-        #expect(input.nextPrompt(now: now) == GTGTestSupport.utc("2026-10-02T01:00:00Z"))
         #expect(input.nextPrompt(now: afternoon, programIds: []) == nil)
         var off = input
         off.prefs.gtgPauseBeforeSessions = false
-        #expect(off.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T04:00:00Z"))
+        #expect(off.nextPrompt(now: afternoon) == GTGTestSupport.utc("2026-10-02T04:09:00Z"))
     }
 
     /// The GTG day Live Activity shows the same target and the same hold-aware next prompt as the Today card: held to

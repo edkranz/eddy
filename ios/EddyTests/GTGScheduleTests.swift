@@ -121,7 +121,8 @@ import UserNotifications
                                          windowStart: "09:00", windowEnd: "17:00", intervalMin: 60, weekdays: Set(1...7))
         let now = GTGTestSupport.utc("2026-10-06T22:31:00Z") // Wed 09:31 AEDT
         let set = GTGSetSnapshot(programId: Self.programID, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-06T22:30:00Z"))
-        #expect(GTGStats.nextPrompt(for: [program], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-06T23:00:00Z"))
+        // Nothing logged: the 09:00 prompt is still due (spec §4 D), so nothing more comes today; Thursday's first is next.
+        #expect(GTGStats.nextPrompt(for: [program], now: now, timeZone: tz) == GTGTestSupport.utc("2026-10-07T22:00:00Z"))
         #expect(GTGStats.nextPrompt(for: [program], now: now, timeZone: tz, sets: [set]) == GTGTestSupport.utc("2026-10-06T23:30:00Z"))
         // The same schedule honours holds: a hold until 11:00 drops 10:30, so the next is 11:30.
         let holds = [Self.programID: [DateInterval(start: now, end: GTGTestSupport.utc("2026-10-07T00:00:00Z"))]]
