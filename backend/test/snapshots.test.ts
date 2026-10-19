@@ -1,9 +1,13 @@
-import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from 'cloudflare:test';
+import { createExecutionContext, createMessageBatch, createScheduledController, env, getQueueResult, waitOnExecutionContext } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { ENGINE_PARAMS_VERSION } from '../src/engine/params';
 import worker from '../src/index';
 import { TrainingState } from '../src/shared/training-state';
-import { isSnapshotMessage, SNAPSHOT_QUERY_BUDGET, writeRecoverySnapshot } from '../src/cron/snapshots';
+import {
+  isSnapshotMessage, SNAPSHOT_QUERY_BUDGET, SNAPSHOT_QUEUE, SNAPSHOT_RETRY_DELAY_S, writeRecoverySnapshot,
+} from '../src/cron/snapshots';
+import type { Env } from '../src/env';
+import config from '../wrangler.jsonc?raw';
 import { countQueries } from '../src/lib/query-count';
 import { createTestUser } from './helpers';
 import { hoursAgo, insertExercise, insertWorkout } from './recovery-fixtures';
@@ -96,5 +100,47 @@ describe('writeRecoverySnapshot (#1 - Cloudflare free tier)', () => {
     expect(isSnapshotMessage({ user_id: 'u', at: 'nope' })).toBe(false);
     expect(isSnapshotMessage(null)).toBe(false);
     expect(isSnapshotMessage({ user_id: 'u', at: '2026-10-19T17:00:00.000Z' })).toBe(true);
+  });
+});
+
+describe('snapshot queue consumer (#1 - Cloudflare free tier)', () => {
+  const msg = (id: string, body: unknown) => ({ id, timestamp: new Date(), attempts: 1, body });
+  const consume = async (messages: ReturnType<typeof msg>[], e: Env = env) => {
+    const batch = createMessageBatch(SNAPSHOT_QUEUE, messages);
+    const ctx = createExecutionContext();
+    await worker.queue(batch, e, ctx);
+    return getQueueResult(batch, ctx);
+  };
+
+  it('runs one user per invocation and retries the rest', async () => {
+    const [a, b, c] = [await createTestUser(env), await createTestUser(env), await createTestUser(env)];
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const r = await consume([msg('a', { user_id: a.userId, at }), msg('b', { user_id: b.userId, at }), msg('c', { user_id: c.userId, at })]);
+    expect(r.explicitAcks).toEqual(['a']);
+    // The pool's queue result records which messages were retried, not their delay.
+    expect(r.retryMessages.map((m: { msgId: string }) => m.msgId)).toEqual(['b', 'c']);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM recovery_snapshots WHERE at = ? AND user_id IN (?, ?, ?)')
+      .bind(at, a.userId, b.userId, c.userId).first<{ n: number }>();
+    expect(n!.n).toBe(1);
+  });
+
+  it('a failure is retried later and does not ack', async () => {
+    const { userId } = await createTestUser(env);
+    const failingDb = { prepare: () => { throw new Error('D1 down'); } } as unknown as D1Database;
+    const r = await consume([msg('a', { user_id: userId, at: new Date().toISOString() })], { ...env, DB: failingDb });
+    expect(r.retryMessages.map((m: { msgId: string }) => m.msgId)).toEqual(['a']);
+    expect(SNAPSHOT_RETRY_DELAY_S).toBe(300);
+    expect(r.explicitAcks).toEqual([]);
+  });
+
+  it('acks a malformed message without running', async () => {
+    const r = await consume([msg('a', { nope: 1 })]);
+    expect(r.explicitAcks).toEqual(['a']);
+    expect(r.retryMessages).toEqual([]);
+  });
+
+  it('the consumer takes one message at a time', () => {
+    expect(config).toMatch(/"max_batch_size":\s*1\b/);
+    expect(config).toMatch(/"binding":\s*"SNAPSHOT_QUEUE"/);
   });
 });

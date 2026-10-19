@@ -28,6 +28,13 @@
   ],
   // OAuth grants, clients and tokens for /mcp (workers-oauth-provider). Namespace title: eddy-api-OAUTH_KV.
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "608a98115b71409d9d553448ebd14dd4" }],
+  // Nightly recovery snapshots (src/cron/snapshots.ts): the 17:00 cron queues one message per user and the consumer runs
+  // one user per invocation, inside Workers Free's 10 ms CPU and 50 D1 queries (#1 - Cloudflare free tier).
+  // scripts/deploy.sh creates the queue. Queues is on Workers Free (10,000 operations a day, 24 h retention).
+  "queues": {
+    "producers": [{ "binding": "SNAPSHOT_QUEUE", "queue": "eddy-snapshots" }],
+    "consumers": [{ "queue": "eddy-snapshots", "max_batch_size": 1, "max_retries": 3, "retry_delay": 300 }]
+  },
   // Progress photos (M2). R2 is not enabled on the Cloudflare account yet (bucket creation fails with error 10042), so
   // the binding is left out and /v1/photos answers 503 storage_unavailable. Once R2 is enabled:
   //   npx wrangler r2 bucket create eddy-media

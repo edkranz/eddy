@@ -1,6 +1,7 @@
 import { OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { buildApp } from './app';
 import { scheduled } from './cron';
+import { consumeSnapshotBatch } from './cron/snapshots';
 import type { Env } from './env';
 import { mcpApiHandler } from './mcp/handler';
 import { buildOAuthOptions } from './oauth/provider';
@@ -28,4 +29,8 @@ export default {
     return providerFor(env).fetch(request, env, ctx);
   },
   scheduled,
+  /** The nightly snapshot queue: one user per invocation (src/cron/snapshots.ts). */
+  async queue(batch, env, _ctx) {
+    await consumeSnapshotBatch(batch, env);
+  },
 } satisfies ExportedHandler<Env>;

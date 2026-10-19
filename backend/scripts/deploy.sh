@@ -50,6 +50,7 @@ else
 fi
 
 if [[ $CHECK_ONLY == 1 ]]; then
+  wr queues list 2>/dev/null | grep -q eddy-snapshots || echo "Would run: wrangler queues create eddy-snapshots"
   echo "Would run: d1 migrations apply eddy --remote; d1 execute eddy --remote --file seed/reference.sql; deploy;"
   echo "           and set SESSION_SECRET if the Worker has none."
   exit 0
@@ -58,6 +59,8 @@ fi
 wr d1 migrations apply eddy --remote
 # Upserts that skip unchanged rows (data/src/sql.ts): an unchanged seed writes no D1 rows.
 wr d1 execute eddy --remote --file seed/reference.sql
+# The nightly snapshot queue (wrangler.jsonc `queues`) must exist before the deploy that binds it.
+wr queues list 2>/dev/null | grep -q eddy-snapshots || wr queues create eddy-snapshots
 wr deploy
 if ! wr secret list --format json 2>/dev/null | grep -q '"SESSION_SECRET"'; then
   echo "Setting a random SESSION_SECRET (first deploy)."
