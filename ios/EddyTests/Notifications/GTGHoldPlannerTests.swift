@@ -153,8 +153,16 @@ import Testing
     }
 
     @Test func skippedWhenARegularPromptComesWithinSnoozePlusFive() {
-        let now = GTGTestSupport.utc("2026-10-04T23:45:00Z")   // 10:45; next prompt 11:00 < 15 + 5 min away
-        #expect(NotificationScheduler.snoozeFireDate(for: [program()], now: now, snoozeMin: 15, timeZone: tz) == nil)
+        let now = GTGTestSupport.utc("2026-10-04T23:45:00Z")   // 10:45; a set at 10:00, so the next prompt is 11:00
+        let set = GTGSetSnapshot(programId: id, reps: 5, status: .done, at: GTGTestSupport.utc("2026-10-04T23:00:00Z"))
+        #expect(NotificationScheduler.snoozeFireDate(for: [program()], now: now, snoozeMin: 15, timeZone: tz, sets: [set]) == nil)
+    }
+
+    /// Spec §4 D: with nothing logged, the 09:00 prompt is still due; no later prompt is coming, so the snooze fires.
+    @Test func aDuePromptsSnoozeIsNotBlockedByTheOnTimeProjection() {
+        let now = GTGTestSupport.utc("2026-10-04T23:45:00Z")   // 10:45, nothing logged today
+        #expect(NotificationScheduler.snoozeFireDate(for: [program()], now: now, snoozeMin: 15, timeZone: tz)
+                == now.addingTimeInterval(900))
     }
 
     @Test func skippedInsideAHoldOrPause() {
@@ -185,6 +193,9 @@ import Testing
         let program = GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "09:00", windowEnd: "17:00",
                                  intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7], now: GTGTestSupport.utc("2026-09-01T00:00:00Z"))
         context.insert(program)
+        // A set at 10:00, so the next prompt is 11:00 (with nothing logged, 09:00 would still be due).
+        context.insert(GTGSet(programId: program.id, exerciseId: "pullups", reps: 5, status: .done,
+                              at: GTGTestSupport.utc("2026-10-04T23:00:00Z")))
         try context.save()
         let items = [GTGPromptProgram(programId: program.id, exerciseId: "pullups", exerciseName: "Pull-ups", reps: 5)]
         let center = FakeGTGCenter()

@@ -57,8 +57,11 @@ import UserNotifications
                 context.insert(plan)
             }
         }
-        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: "06:00", windowEnd: "22:00",
-                                  intervalMin: 15, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        // One pending prompt per program and day (spec §4 D), so 30 programs (on distinct minutes) fill the budget.
+        for minute in 0..<30 {
+            context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, windowStart: String(format: "06:%02d", minute),
+                                      windowEnd: "22:00", intervalMin: 60, weekdays: [1, 2, 3, 4, 5, 6, 7]))
+        }
         try context.save()
         center.pending = (0..<3).map {
             UNNotificationRequest(identifier: "\(NotificationIdentifiers.personalRecord)\($0)", content: UNMutableNotificationContent(),

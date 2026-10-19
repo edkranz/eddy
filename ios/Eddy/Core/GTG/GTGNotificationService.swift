@@ -186,7 +186,8 @@ final class GTGNotificationService {
             : []
         let suppress = NotificationScheduler.suppressUntil(activeWorkoutStartedAt: input.activeWorkoutStartedAt,
                                                            now: now, timeZone: input.timeZone)
-        let prompts = NotificationScheduler.prompts(for: input.programs, from: now, timeZone: input.timeZone,
+        // Only the due-or-next prompt per program and day (spec §4 D): no new countdown while a prompt is unanswered.
+        let prompts = NotificationScheduler.deliverable(for: input.programs, from: now, timeZone: input.timeZone,
                                                     horizon: Double(input.prefs.gtgHorizonH) * 3600,
                                                     limit: max(0, budget.gtgPrompts), suppressUntil: suppress, holds: windows,
                                                     sets: input.recentSets)
