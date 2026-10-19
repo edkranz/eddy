@@ -14,6 +14,7 @@ export const SERVER_ONLY_USER_TABLES = [
   'hevy_exercise_map', // remembered Hevy name → exercise matches
   'import_jobs', // Hevy import previews waiting for a commit
   'strava_uploads', // the Strava upload outbox
+  'strava_gtg_uploads', // the Strava outbox for GTG days
   'strava_connections', // the cached Strava link status
   'sync_counters', // the user's server_seq counter
   'import_followups', // duplicate rule and run matching an account import left for later (account/followups.ts)

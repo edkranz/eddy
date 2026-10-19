@@ -119,6 +119,9 @@ export async function seedEverything(userId: string): Promise<SyncChange[]> {
       `INSERT INTO strava_uploads (id, user_id, workout_id, status, attempts, created_at, updated_at) VALUES (?, ?, ?, 'done', 1, ?, ?)`,
     ).bind(uuidv7(), userId, changes.find((c) => c.table === 'workouts')!.row.id, now, now),
     env.DB.prepare(
+      `INSERT INTO strava_gtg_uploads (id, user_id, gtg_day, status, attempts, created_at, updated_at) VALUES (?, ?, '2026-10-19', 'done', 1, ?, ?)`,
+    ).bind(uuidv7(), userId, now, now),
+    env.DB.prepare(
       `INSERT INTO bug_reports (id, user_id, source, title, description, telemetry, status, attempts, created_at)
        VALUES (?, ?, 'app', 'Crash', 'It crashed', '{}', 'queued', 0, ?)`,
     ).bind(uuidv7(), userId, now),
