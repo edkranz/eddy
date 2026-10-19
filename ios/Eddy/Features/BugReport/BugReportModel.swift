@@ -9,11 +9,27 @@ final class BugReportModel {
     struct Draft: Codable, Equatable {
         var title = ""
         var description = ""
+        var kind = BugReportKind.bug
+
+        init(title: String = "", description: String = "", kind: BugReportKind = .bug) {
+            self.title = title
+            self.description = description
+            self.kind = kind
+        }
+
+        /// A draft saved before reports had a kind is a bug.
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+            description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+            kind = try c.decodeIfPresent(BugReportKind.self, forKey: .kind) ?? .bug
+        }
     }
 
     static let draftKey = "eddy.bugReport.draft"
 
     let telemetry: BugTelemetry
+    var kind: BugReportKind
     var title: String
     var details: String
     private(set) var isSending = false
@@ -27,6 +43,7 @@ final class BugReportModel {
         self.api = api
         self.defaults = defaults
         let draft = defaults.data(forKey: Self.draftKey).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
+        kind = draft?.kind ?? .bug
         title = draft?.title ?? ""
         details = draft?.description ?? ""
     }
@@ -40,7 +57,7 @@ final class BugReportModel {
 
     func saveDraft() {
         guard hasText else { return discardDraft() }
-        let data = try? JSONEncoder().encode(Draft(title: title, description: details))
+        let data = try? JSONEncoder().encode(Draft(title: title, description: details, kind: kind))
         defaults.set(data, forKey: Self.draftKey)
     }
 
@@ -53,7 +70,7 @@ final class BugReportModel {
         isSending = true
         defer { isSending = false }
         saveDraft()
-        let request = BugReportRequest(title: issueTitle, description: trimmedDetails, telemetry: telemetry)
+        let request = BugReportRequest(title: issueTitle, description: trimmedDetails, telemetry: telemetry, kind: kind)
         do {
             let response = try await api.sendBugReport(request)
             discardDraft()
@@ -72,6 +89,37 @@ final class BugReportModel {
         case .server(413, _, _): "The report is too large to send. Shorten the description."
         case .server(429, _, _): "Too many reports for now. Try again in a while."
         default: APIError.message(for: error)
+        }
+    }
+}
+
+/// The sheet's words for each kind.
+extension BugReportKind {
+    var choiceTitle: String {
+        switch self {
+        case .bug: "Bug"
+        case .feature: "Feature suggestion"
+        }
+    }
+
+    var navigationTitle: String {
+        switch self {
+        case .bug: "Report a bug"
+        case .feature: "Suggest a feature"
+        }
+    }
+
+    var detailsHeading: String {
+        switch self {
+        case .bug: "What happened"
+        case .feature: "What would you like?"
+        }
+    }
+
+    var placeholder: String {
+        switch self {
+        case .bug: "What went wrong, and what you expected"
+        case .feature: "What you'd like Eddy to do, and why"
         }
     }
 }

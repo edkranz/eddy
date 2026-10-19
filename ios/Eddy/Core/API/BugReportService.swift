@@ -1,5 +1,10 @@
 import Foundation
 
+/// What the user is sending: a bug, or a suggestion for something Eddy could do but doesn't (the issue's label).
+enum BugReportKind: String, Codable, Sendable, CaseIterable {
+    case bug, feature
+}
+
 /// POST /v1/bug-reports: the user's words and the telemetry. The server opens a GitHub issue, or queues the report
 /// when GitHub can't be reached and posts it later.
 struct BugReportRequest: Encodable, Equatable, Sendable {
@@ -9,6 +14,7 @@ struct BugReportRequest: Encodable, Equatable, Sendable {
     var title: String
     var description: String
     var telemetry: BugTelemetry
+    var kind: BugReportKind = .bug
 
     /// The body as sent: `BugTelemetry`'s encoder (snake_case keys, ISO 8601 dates), the telemetry trimmed to fit.
     func body() throws -> Data {

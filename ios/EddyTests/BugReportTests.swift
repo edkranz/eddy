@@ -155,6 +155,14 @@ struct BugTelemetryTests {
 }
 
 struct BugReportRequestTests {
+    @Test func bodyCarriesTheKind() throws {
+        let feature = BugReportRequest(title: "Dark chart", description: "d", telemetry: telemetry(), kind: .feature)
+        let object = try #require(try JSONSerialization.jsonObject(with: feature.body()) as? [String: Any])
+        #expect(object["kind"] as? String == "feature")
+        let bug = BugReportRequest(title: "t", description: "d", telemetry: telemetry())
+        #expect((try JSONSerialization.jsonObject(with: bug.body()) as? [String: Any])?["kind"] as? String == "bug")
+    }
+
     @Test func titleIsTypedOrTheFirstLine() {
         #expect(BugReportRequest.title("  Rest timer stuck ", description: "x") == "Rest timer stuck")
         #expect(BugReportRequest.title("", description: "\n  \nTimer froze\nafter skip") == "Timer froze")
@@ -236,6 +244,38 @@ actor MockBugReportAPI: BugReportAPI {
 
 @MainActor
 struct BugReportModelTests {
+    @Test func theKindIsSentAndKeptWithTheDraft() async throws {
+        let defaults = makeDefaults()
+        let api = MockBugReportAPI(error: APIError.transport("offline"))
+        let model = BugReportModel(telemetry: telemetry(), api: api, defaults: defaults)
+        #expect(model.kind == .bug)
+        model.kind = .feature
+        model.details = "Show a four-week protein average"
+        model.saveDraft()
+        let reopened = BugReportModel(telemetry: telemetry(), api: api, defaults: defaults)
+        #expect(reopened.kind == .feature)
+        await api.set(error: nil)
+        await reopened.send()
+        #expect(try #require(await api.sent.last).kind == .feature)
+    }
+
+    @Test func aDraftFromBeforeKindsStillOpensAsABug() {
+        let defaults = makeDefaults()
+        defaults.set(Data(#"{"title":"Timer","description":"It froze"}"#.utf8), forKey: BugReportModel.draftKey)
+        let model = BugReportModel(telemetry: telemetry(), api: MockBugReportAPI(), defaults: defaults)
+        #expect(model.title == "Timer")
+        #expect(model.details == "It froze")
+        #expect(model.kind == .bug)
+    }
+
+    @Test func copyFollowsTheKind() {
+        #expect(BugReportKind.allCases.map(\.choiceTitle) == ["Bug", "Feature suggestion"])
+        #expect(BugReportKind.bug.navigationTitle == "Report a bug")
+        #expect(BugReportKind.feature.navigationTitle == "Suggest a feature")
+        #expect(BugReportKind.bug.detailsHeading == "What happened")
+        #expect(BugReportKind.feature.detailsHeading == "What would you like?")
+    }
+
     @Test func aFailedSendKeepsTheTextAndTheDraft() async throws {
         let defaults = makeDefaults()
         let api = MockBugReportAPI(error: APIError.transport("offline"))
