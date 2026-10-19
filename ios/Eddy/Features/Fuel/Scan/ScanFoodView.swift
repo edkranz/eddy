@@ -3,6 +3,8 @@ import SwiftUI
 struct ScanFoodView: View {
     let store: FuelStore
     let api: any FoodsAPI
+    /// When a logged food is stamped: now, or the past day Fuel shows (spec §7 G).
+    var logTime: () -> Date = { .now }
     let onDone: () -> Void
 
     enum Phase: Equatable {
@@ -58,7 +60,7 @@ struct ScanFoodView: View {
             ProgressView("Looking up \(code)…")
         case .found(let item):
             FoodDetailView(item: item) { grams in
-                try store.log(item, grams: grams)
+                try store.log(item, grams: grams, at: logTime())
                 onDone()
             }
         case .notFound(let code):
