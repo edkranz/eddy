@@ -2,6 +2,8 @@ import type { Env } from '../env';
 import { uuidv7 } from '../lib/ids';
 import { nowIso } from '../lib/time';
 import { buildWorkoutActivity, type PreparedWorkout, type StrengthFile, UPLOAD_SOURCES } from './activity';
+import { buildGtgDayActivity, gtgExternalId } from './gtg-activity';
+import { enqueueEndedGtgDays } from './gtg-days';
 import {
   createActivity, findActivity, getUpload, isProcessing, READ_SCOPES, StravaHttpError, uploadActivity, type UploadStatus,
 } from './api';
@@ -158,37 +160,57 @@ export async function enqueueFinishedWorkouts(
   return auto ? eligible.filter((_, i) => (results[i]?.meta.changes ?? 0) > 0) : [];
 }
 
-interface Claimed {
-  id: string; user_id: string; workout_id: string; attempts: number; created_at: string; sent_at: number | null; claim_id: string;
+/**
+ * What goes to Strava, and its outbox table: a finished workout (strava_uploads, keyed by workout_id) or a GTG day
+ * (strava_gtg_uploads, keyed by the local day: #25 - GTG days on Strava). Both tables have the same columns and go
+ * through the same claim, send and retry code.
+ */
+export interface Outbox {
+  table: 'strava_uploads' | 'strava_gtg_uploads';
+  key: 'workout_id' | 'gtg_day';
+  build(db: D1Database, userId: string, key: string): Promise<PreparedWorkout | null>;
+  externalId(key: string): string;
+}
+export const WORKOUT_OUTBOX: Outbox = {
+  table: 'strava_uploads', key: 'workout_id', build: buildWorkoutActivity, externalId: (id) => externalId(id),
+};
+export const GTG_OUTBOX: Outbox = {
+  table: 'strava_gtg_uploads', key: 'gtg_day', build: buildGtgDayActivity, externalId: gtgExternalId,
+};
+
+interface ClaimedRow {
+  id: string; user_id: string; key: string; attempts: number; created_at: string; sent_at: number | null; claim_id: string;
   strava_upload_id: string | null; sent_as: 'file' | 'manual' | null;
 }
-const CLAIM_COLUMNS = 'id, user_id, workout_id, attempts, created_at, sent_at, claim_id, strava_upload_id, sent_as';
+interface Claimed extends ClaimedRow { outbox: Outbox }
+const claimColumns = (o: Outbox) => `id, user_id, ${o.key} AS key, attempts, created_at, sent_at, claim_id, strava_upload_id, sent_as`;
 
 type Scope = { userId: string; workoutIds: string[]; limit?: number } | { limit?: number };
 
-async function claim(db: D1Database, now: number, claimId: string, scope: Scope): Promise<Claimed[]> {
+async function claim(db: D1Database, now: number, claimId: string, scope: Scope, o: Outbox = WORKOUT_OUTBOX): Promise<Claimed[]> {
   const lease = now + LEASE_MS;
   const at = nowIso();
   const set = 'SET next_attempt_at = ?, attempts = attempts + 1, claim_id = ?, updated_at = ?';
+  const withOutbox = (rows: ClaimedRow[]): Claimed[] => rows.map((r) => ({ ...r, outbox: o }));
   if ('userId' in scope) {
     const ids = scope.workoutIds.slice(0, 80);
     if (ids.length === 0) return [];
     const { results } = await db.prepare(
-      `UPDATE strava_uploads ${set}
-       WHERE id IN (SELECT id FROM strava_uploads WHERE user_id = ? AND status = 'pending' AND next_attempt_at <= ?
-                      AND workout_id IN (${ids.map(() => '?').join(', ')}) ORDER BY next_attempt_at LIMIT ?)
+      `UPDATE ${o.table} ${set}
+       WHERE id IN (SELECT id FROM ${o.table} WHERE user_id = ? AND status = 'pending' AND next_attempt_at <= ?
+                      AND ${o.key} IN (${ids.map(() => '?').join(', ')}) ORDER BY next_attempt_at LIMIT ?)
          AND status = 'pending' AND next_attempt_at <= ?
-       RETURNING ${CLAIM_COLUMNS}`,
-    ).bind(lease, claimId, at, scope.userId, now, ...ids, scope.limit ?? HOOK_BATCH, now).all<Claimed>();
-    return results;
+       RETURNING ${claimColumns(o)}`,
+    ).bind(lease, claimId, at, scope.userId, now, ...ids, scope.limit ?? HOOK_BATCH, now).all<ClaimedRow>();
+    return withOutbox(results);
   }
   const { results } = await db.prepare(
-    `UPDATE strava_uploads ${set}
-     WHERE id IN (SELECT id FROM strava_uploads WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?)
+    `UPDATE ${o.table} ${set}
+     WHERE id IN (SELECT id FROM ${o.table} WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?)
        AND status = 'pending' AND next_attempt_at <= ?
-     RETURNING ${CLAIM_COLUMNS}`,
-  ).bind(lease, claimId, at, now, scope.limit ?? CRON_BATCH, now).all<Claimed>();
-  return results;
+     RETURNING ${claimColumns(o)}`,
+  ).bind(lease, claimId, at, now, scope.limit ?? CRON_BATCH, now).all<ClaimedRow>();
+  return withOutbox(results);
 }
 
 /**
@@ -200,7 +222,7 @@ async function finish(
   fields: { activityId?: string | null; error?: string; dedupe?: string | null; sentAs?: 'file' | 'manual' },
 ): Promise<void> {
   await db.prepare(
-    `UPDATE strava_uploads SET status = ?, strava_activity_id = COALESCE(?, strava_activity_id), last_error = ?,
+    `UPDATE ${row.outbox.table} SET status = ?, strava_activity_id = COALESCE(?, strava_activity_id), last_error = ?,
        dedupe_check = COALESCE(?, dedupe_check), sent_as = COALESCE(?, sent_as), next_attempt_at = NULL, updated_at = ?
      WHERE id = ? AND (? = 'done' OR (status = 'pending' AND claim_id = ?))`,
   ).bind(
@@ -226,7 +248,7 @@ async function retryLater(
     return 'failed';
   }
   await db.prepare(
-    `UPDATE strava_uploads SET next_attempt_at = ?, attempts = ?, last_error = ?, sent_at = CASE WHEN ? THEN NULL ELSE sent_at END,
+    `UPDATE ${row.outbox.table} SET next_attempt_at = ?, attempts = ?, last_error = ?, sent_at = CASE WHEN ? THEN NULL ELSE sent_at END,
        strava_upload_id = CASE WHEN ? THEN NULL ELSE strava_upload_id END, updated_at = ?
      WHERE id = ? AND status = 'pending' AND claim_id = ?`,
   ).bind(next, attempts, error.slice(0, 300), opts.refused ? 1 : 0, opts.forgetUpload ? 1 : 0, nowIso(), row.id, row.claim_id).run();
@@ -240,7 +262,7 @@ async function retryLater(
  */
 async function markSent(db: D1Database, row: Claimed, at: number, dedupe: string | null): Promise<boolean> {
   const res = await db.prepare(
-    `UPDATE strava_uploads SET sent_at = ?, next_attempt_at = ?, dedupe_check = ?, updated_at = ?
+    `UPDATE ${row.outbox.table} SET sent_at = ?, next_attempt_at = ?, dedupe_check = ?, updated_at = ?
      WHERE id = ? AND status = 'pending' AND claim_id = ?`,
   ).bind(at, at + LEASE_MS, dedupe, nowIso(), row.id, row.claim_id).run();
   return (res.meta.changes ?? 0) > 0;
@@ -340,11 +362,11 @@ async function sendManual(s: Send, p: PreparedWorkout, dedupe: string | null): P
  */
 async function fallBack(s: Send, p: PreparedWorkout, reason: string, dedupe: string | null): Promise<Outcome> {
   const res = await s.db.prepare(
-    `UPDATE strava_uploads SET sent_as = 'manual', file_error = ?, strava_upload_id = NULL, sent_at = NULL, updated_at = ?
+    `UPDATE ${s.row.outbox.table} SET sent_as = 'manual', file_error = ?, strava_upload_id = NULL, sent_at = NULL, updated_at = ?
      WHERE id = ? AND status = 'pending' AND claim_id = ?`,
   ).bind(reason.slice(0, 300), nowIso(), s.row.id, s.row.claim_id).run();
   if ((res.meta.changes ?? 0) === 0) return 'deferred';
-  console.warn(JSON.stringify({ msg: 'strava refused the strength file', workout_id: s.row.workout_id, error: reason.slice(0, 200) }));
+  console.warn(JSON.stringify({ msg: 'strava refused the strength file', [s.row.outbox.key]: s.row.key, error: reason.slice(0, 200) }));
   return sendManual(s, p, dedupe);
 }
 
@@ -365,7 +387,7 @@ async function settle(s: Send, status: UploadStatus, p: PreparedWorkout | null):
     });
     return 'uploaded';
   }
-  const prepared = p ?? (await buildWorkoutActivity(s.db, s.row.user_id, s.row.workout_id));
+  const prepared = p ?? (await s.row.outbox.build(s.db, s.row.user_id, s.row.key));
   if (!prepared) {
     await finish(s.db, s.row, 'skipped', { error: 'nothing_to_upload' });
     return 'skipped';
@@ -383,7 +405,7 @@ async function sendFile(s: Send, p: PreparedWorkout, file: StrengthFile, dedupe:
   try {
     status = await uploadActivity(s.token.access_token, {
       file: JSON.stringify(file), name: p.activity.name, sport_type: p.activity.sport_type, description: p.activity.description,
-      trainer: p.activity.trainer, external_id: externalId(s.row.workout_id),
+      trainer: p.activity.trainer, external_id: s.row.outbox.externalId(s.row.key),
     }, s.now);
   } catch (err) {
     const handled = await sendFailure(s, err);
@@ -394,7 +416,7 @@ async function sendFile(s: Send, p: PreparedWorkout, file: StrengthFile, dedupe:
   if (uploadId === null || !isProcessing(status)) return settle(s, status, p);
   // From here on the row polls this upload instead of sending again, whoever runs it next.
   await s.db.prepare(
-    `UPDATE strava_uploads SET strava_upload_id = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND claim_id = ?`,
+    `UPDATE ${s.row.outbox.table} SET strava_upload_id = ?, updated_at = ? WHERE id = ? AND status = 'pending' AND claim_id = ?`,
   ).bind(uploadId, nowIso(), s.row.id, s.row.claim_id).run();
   for (let i = 1; i <= POLLS_AFTER_UPLOAD && isProcessing(status); i++) {
     await pause(i * pollIntervalMs);
@@ -433,7 +455,7 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
     await finish(db, row, 'skipped', { error: 'auto_upload_off' });
     return 'skipped';
   }
-  const prepared = await buildWorkoutActivity(db, row.user_id, row.workout_id);
+  const prepared = await row.outbox.build(db, row.user_id, row.key);
   if (!prepared) {
     if (row.attempts >= EMPTY_MAX_ATTEMPTS) {
       await finish(db, row, 'skipped', { error: 'nothing_to_upload' });
@@ -475,7 +497,7 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
       }
     }
     if (dedupe === 'no_read_scope' || dedupe === 'unavailable') {
-      console.warn(JSON.stringify({ msg: 'strava duplicate check skipped', reason: dedupe, workout_id: row.workout_id }));
+      console.warn(JSON.stringify({ msg: 'strava duplicate check skipped', reason: dedupe, [row.outbox.key]: row.key }));
     }
   }
 
@@ -485,8 +507,9 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
 }
 
 /**
- * Claims due rows (some of the given workouts of one user, or the oldest due rows of anyone) and sends them. Never
- * throws: every failure is recorded on its row. Without the gateway key it does nothing.
+ * Claims due rows (some of the given workouts of one user, or the oldest due rows of anyone: workouts first, then GTG
+ * days with the slots left) and sends them. Never throws: every failure is recorded on its row. Without the gateway key
+ * it does nothing.
  */
 export async function processUploads(env: Env, scope: Scope = {}, now = Date.now()): Promise<UploadReport> {
   const report: UploadReport = { uploaded: 0, skipped: 0, failed: 0, deferred: 0 };
@@ -494,14 +517,18 @@ export async function processUploads(env: Env, scope: Scope = {}, now = Date.now
   if (!config || now < rateLimitedUntil) return report;
   const started = Date.now();
   const clock = () => now + (Date.now() - started);
-  const rows = await claim(env.DB, now, crypto.randomUUID(), scope);
+  const id = crypto.randomUUID();
+  const rows = await claim(env.DB, now, id, scope, WORKOUT_OUTBOX);
+  if (!('userId' in scope) && rows.length < (scope.limit ?? CRON_BATCH)) {
+    rows.push(...await claim(env.DB, now, id, { limit: (scope.limit ?? CRON_BATCH) - rows.length }, GTG_OUTBOX));
+  }
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
     let outcome: Outcome;
     try {
       outcome = await sendOne(env, config, row, now, clock);
     } catch (err) {
-      console.error(JSON.stringify({ msg: 'strava upload failed', workout_id: row.workout_id, error: String(err) }));
+      console.error(JSON.stringify({ msg: 'strava upload failed', [row.outbox.key]: row.key, error: String(err) }));
       await retryLater(env.DB, row, now + backoffMs(row.attempts), 'internal error', true, now).catch(() => undefined);
       outcome = 'deferred';
     }
@@ -516,8 +543,15 @@ export async function processUploads(env: Env, scope: Scope = {}, now = Date.now
   return report;
 }
 
-/** The 15-minute cron: retries due uploads. */
+/** The 15-minute cron: queues the GTG days that have ended, then retries due uploads. */
 export async function runStravaCron(env: Env, now = Date.now()): Promise<UploadReport> {
+  if (gatewayConfig(env)) {
+    try {
+      await enqueueEndedGtgDays(env.DB, now);
+    } catch (err) {
+      console.error(JSON.stringify({ msg: 'gtg strava enqueue failed', error: String(err) }));
+    }
+  }
   const report = await processUploads(env, {}, now);
   if (report.uploaded + report.skipped + report.failed + report.deferred > 0) console.log(JSON.stringify({ msg: 'strava cron', ...report }));
   return report;

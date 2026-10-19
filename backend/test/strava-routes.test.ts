@@ -100,11 +100,17 @@ describe('DELETE /v1/strava/link', () => {
       `INSERT INTO strava_uploads (id, user_id, workout_id, status, attempts, next_attempt_at, created_at, updated_at)
        VALUES (?, ?, ?, 'pending', 1, ?, ?, ?)`,
     ).bind(crypto.randomUUID(), u.userId, 'w-pending', Date.now() + 60_000, now, now).run();
+    await env.DB.prepare(
+      `INSERT INTO strava_gtg_uploads (id, user_id, gtg_day, status, attempts, next_attempt_at, created_at, updated_at)
+       VALUES (?, ?, '2026-10-19', 'pending', 0, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), u.userId, Date.now() + 60_000, now, now).run();
     const res = await call(u.accessToken, '/v1/strava/link', { method: 'DELETE' });
     expect(res.status).toBe(204);
     expect(fake.links.has(u.userId)).toBe(false);
     expect(await (await call(u.accessToken, '/v1/strava')).json()).toMatchObject({ connected: false });
     expect(await uploadRow('w-pending')).toMatchObject({ status: 'skipped', last_error: 'disconnected' });
+    expect(await env.DB.prepare('SELECT status, last_error FROM strava_gtg_uploads WHERE user_id = ?').bind(u.userId).first())
+      .toEqual({ status: 'skipped', last_error: 'disconnected' });
   });
 
   it('keeps the connection when the gateway refuses', async () => {
