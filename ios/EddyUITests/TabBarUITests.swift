@@ -83,4 +83,42 @@ final class TabBarUITests: XCTestCase {
         let back = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: top)
         wait(for: [back], timeout: 5)
     }
+
+    // MARK: Sticky titles (spec §8, #20 - Sticky titles)
+
+    func testTitlesCollapseIntoAnOpaqueBarInBook() { assertStickyTitles(theme: "book") }
+    func testTitlesCollapseIntoAnOpaqueBarInLight() { assertStickyTitles(theme: "light") }
+    func testTitlesCollapseIntoAnOpaqueBarInDark() { assertStickyTitles(theme: "dark") }
+
+    /// On every tab, scrolled part way: the large title collapses into the bar, and the bar outside its keys and title
+    /// is the colour it had at rest (nothing scrolls behind it).
+    private func assertStickyTitles(theme: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-appearance", theme]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-today"].waitForExistence(timeout: 10))
+        for (tab, title) in [("today", "Today"), ("train", "Train"), ("body", "Body"), ("history", "History"), ("fuel", "Fuel")] {
+            app.buttons["tab-\(tab)"].tap()
+            if tab == "train" { app.buttons["Mobility"].firstMatch.tap() }
+            let bar = app.navigationBars[title]
+            XCTAssertTrue(bar.waitForExistence(timeout: 5), "\(title)/\(theme): no navigation bar")
+            let rest = bar.frame
+            let width = app.windows.firstMatch.frame.width
+            let ref = BarPixels(XCUIScreen.main.screenshot(), pointWidth: width).rgba(at: CGPoint(x: rest.minX + 2, y: rest.minY + 2))
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertLessThan(bar.frame.height, rest.height - 20, "\(title)/\(theme): the large title did not collapse")
+            XCTAssertTrue(bar.staticTexts[title].isHittable, "\(title)/\(theme): the title left the bar")
+            let keys = bar.buttons.allElementsBoundByIndex.map { $0.frame.insetBy(dx: -6, dy: -6) }   // key + print shadow
+            let texts = bar.staticTexts.allElementsBoundByIndex.map { $0.frame.insetBy(dx: -4, dy: -4) }
+            let pixels = BarPixels(XCUIScreen.main.screenshot(), pointWidth: width)
+            for p in BarPixels.samples(in: bar.frame.insetBy(dx: 0, dy: 1), excluding: keys + texts, step: 4) {
+                let d = pixels.rgba(at: p) - ref
+                let worst = [d.x, d.y, d.z].map(Swift.abs).max() ?? 0
+                XCTAssertLessThanOrEqual(worst, 0.03, "\(title)/\(theme): content shows in the bar at \(p)")
+            }
+            app.swipeDown()
+        }
+    }
 }
