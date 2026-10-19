@@ -6,7 +6,7 @@ import { PROGRAM_ID, authedFetch, syncRows, wireGtgSet, wireProgram } from './gt
 interface State {
   gtg: {
     program_id: string; exercise_id: string; sets_today: number; reps_today: number; sets_planned: number; sets_still_fit: number;
-    warning: string | null;
+    max_test_due: boolean; max_tested_at: string | null; warning: string | null;
   }[];
   muscles: { id: string; recovery_pct: number; weekly_hard_sets: number }[];
 }
@@ -34,7 +34,7 @@ describe('GET /v1/training-state with GTG', () => {
     const state = (await res.json()) as State;
     expect(state.gtg).toEqual([
       { program_id: PROGRAM_ID, exercise_id: 'pullups', sets_today: 5, reps_today: 25, sets_planned: expect.any(Number),
-        sets_still_fit: expect.any(Number), warning: null },
+        sets_still_fit: expect.any(Number), max_test_due: expect.any(Boolean), max_tested_at: expect.any(String), warning: null },
     ]);
     const lats = state.muscles.find((m) => m.id === 'lats');
     expect(lats?.recovery_pct).toBeLessThan(100);

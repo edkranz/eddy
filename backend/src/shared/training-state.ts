@@ -64,6 +64,10 @@ export const GtgStateEntry = z.object({
   reps_today: z.number().int(),
   sets_planned: z.number().int(),
   sets_still_fit: z.number().int(),
+  /** Spec §6: no max test within the program's interval (active, not paused); the coach can plan one. */
+  max_test_due: z.boolean(),
+  /** The latest max test (the program's or a workout's), ISO, or null. */
+  max_tested_at: z.string().nullable(),
   warning: z.string().nullable(),
 });
 export type GtgStateEntry = z.infer<typeof GtgStateEntry>;

@@ -212,6 +212,25 @@ export function maxTestIntervalOf(p: { maxTestIntervalDays?: number | null }): n
   return Math.min(GTG_MAX_TEST_INTERVAL.max, Math.max(GTG_MAX_TEST_INTERVAL.min, Math.round(d)));
 }
 
+/** The latest max test of the program's exercise: the program's own, or a workout set marked as a max test. */
+export function gtgLatestMaxTestAt(input: EngineInput, program: EngineGtgProgram): number | null {
+  let latest = program.maxTestedAt ?? null;
+  for (const s of input.sets) {
+    if (s.isMaxTest && s.exerciseId === program.exerciseId && (s.reps ?? 0) > 0 && s.at <= input.now && (latest === null || s.at > latest)) {
+      latest = s.at;
+    }
+  }
+  return latest;
+}
+
+/** Spec §6: a max test is due for an active, unpaused program with none in the last `max_test_interval_days`. */
+export function gtgMaxTestDue(
+  program: Pick<EngineGtgProgram, 'active' | 'pausedUntil' | 'maxTestIntervalDays'>, latestTestAt: number | null, now: number,
+): boolean {
+  if (!program.active || (program.pausedUntil != null && program.pausedUntil > now)) return false;
+  return latestTestAt === null || now - latestTestAt >= maxTestIntervalOf(program) * 86_400_000;
+}
+
 export const GTG_WARNING_THRESHOLD = 85;
 const RECENT_MS = 2 * DAY_MS;
 const LOOKAHEAD_MS = 2 * DAY_MS;
@@ -289,8 +308,8 @@ export function gtgSessionWarnings(
 }
 
 /**
- * Per active program: today's done sets and reps (user's local day), the sets planned and still fitting today, plus the
- * first pre-session warning within 48h.
+ * Per active program: today's done sets and reps (user's local day), the sets planned and still fitting today, whether a
+ * max test is due (and the latest one), plus the first pre-session warning within 48h.
  */
 export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEntry[] {
   const today = localDateOf(input.now, input.timezone);
@@ -310,6 +329,7 @@ export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEn
       }
     }
     const day = gtgTodayState(p, input.now, input.timezone, input.gtgSets);
+    const testedAt = gtgLatestMaxTestAt(input, p);
     return {
       program_id: p.id,
       exercise_id: p.exerciseId,
@@ -317,6 +337,8 @@ export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEn
       reps_today: todays.reduce((sum, s) => sum + s.reps, 0),
       sets_planned: day.planned,
       sets_still_fit: day.stillFit,
+      max_test_due: gtgMaxTestDue(p, testedAt, input.now),
+      max_tested_at: testedAt === null ? null : new Date(testedAt).toISOString(),
       warning,
     };
   });
