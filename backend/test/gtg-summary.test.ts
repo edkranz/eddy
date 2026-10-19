@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildGtgSummary } from '../src/gtg/summary';
-import type { GtgProgramRow, GtgSetRow } from '../src/gtg/repo';
+import type { GtgProgramRow, GtgSetRow, MaxTestRow } from '../src/gtg/repo';
 
 const NOW = Date.parse('2026-10-01T23:00:00.000Z'); // Fri 2 Oct 09:00 Sydney
 const program: GtgProgramRow = {
@@ -85,5 +85,17 @@ describe('buildGtgSummary', () => {
       .toMatchObject({ due_since: '2026-10-02T00:00:00.000Z', still_fit: 7 });
     expect(at(NOW, { ...program, active: false })).toMatchObject({ planned: 0, still_fit: 0, due_since: null });
     expect(at(Date.parse('2026-10-03T00:00:00.000Z'))).toMatchObject({ planned: 0, still_fit: 0, due_since: null });   // Saturday
+  });
+
+  it('reports max_test_due from the interval and the latest max test (program or workout)', () => {
+    const base = { now: NOW, timezone: 'Australia/Sydney', days: 1, sets: [], exerciseNames: new Map<string, string>() };
+    const due = (p: Partial<GtgProgramRow>, maxTests: MaxTestRow[] = []) =>
+      buildGtgSummary({ ...base, programs: [{ ...program, ...p }], maxTests }).programs[0]!;
+    expect(due({})).toMatchObject({ max_test_due: false, max_test_interval_days: 14 }); // tested 2026-09-20, ~12 days
+    expect(due({ max_test_interval_days: 7 }).max_test_due).toBe(true);
+    expect(due({ max_test_interval_days: 7 }, [{ exercise_id: 'pullups', reps: 13, at: '2026-09-28T00:00:00.000Z' }]).max_test_due).toBe(false);
+    expect(due({ current_max: null, max_tested_at: null }).max_test_due).toBe(true);
+    expect(due({ max_tested_at: null, paused_until: '2026-10-03T00:00:00.000Z' }).max_test_due).toBe(false);
+    expect(due({ max_tested_at: null, active: false }).max_test_due).toBe(false);
   });
 });

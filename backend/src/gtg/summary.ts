@@ -1,5 +1,5 @@
 // M8: pure GTG summary for the get_gtg_summary MCP tool.
-import { gtgPromptTimes, gtgTodayState, suggestRepsPerSet } from '../engine/gtg';
+import { gtgMaxTestDue, gtgPromptTimes, gtgTodayState, suggestRepsPerSet } from '../engine/gtg';
 import type { GtgScheduleMode } from '../engine/gtg-schedule';
 import type { EngineGtgSet } from '../engine/types';
 import { addDays, localDateOf } from '../lib/zoned';
@@ -26,6 +26,8 @@ export interface GtgProgramSummary {
    *  session holds: every prompt outside a pause counts as delivered, so due_since is an approximation. */
   planned: number; still_fit: number; due_since: string | null;
   latest_max_test: GtgMaxTest | null; suggested_reps_per_set: number | null;
+  /** Spec §6: days between max tests, and whether one is due (none in that time; active and not paused). */
+  max_test_interval_days: number; max_test_due: boolean;
   today: GtgDay; days: GtgDay[];
 }
 export interface GtgSummaryInput {
@@ -45,6 +47,12 @@ function nextPromptAt(p: GtgProgramRow, sets: GtgSetRow[], now: number, tz: stri
   const engineSets = sets.map(toEngineGtgSet).filter((s): s is EngineGtgSet => s !== null);
   const [first] = gtgPromptTimes(toEngineProgram(p), now, now + NEXT_PROMPT_LOOKAHEAD_MS, tz, engineSets);
   return first === undefined ? null : new Date(first).toISOString();
+}
+
+/** The later of the program's own max test and the latest one found (program or workout), epoch ms, or null. */
+function latestTestAt(p: GtgProgramRow, latest: GtgMaxTest | null): number | null {
+  const times = [p.max_tested_at, latest?.at].map((t) => (t ? Date.parse(t) : NaN)).filter(Number.isFinite);
+  return times.length > 0 ? Math.max(...times) : null;
 }
 
 /** Per program: `days` local-day buckets ending today (oldest first), today's totals and the latest max test. */
@@ -85,6 +93,8 @@ export function buildGtgSummary(input: GtgSummaryInput): { timezone: string; pro
       planned: day.planned, still_fit: day.stillFit, due_since: day.due === null ? null : new Date(day.due).toISOString(),
       latest_max_test: latest,
       suggested_reps_per_set: latest ? suggestRepsPerSet(latest.reps) : null,
+      max_test_interval_days: p.max_test_interval_days,
+      max_test_due: gtgMaxTestDue(toEngineProgram(p), latestTestAt(p, latest), input.now),
       today: days.at(-1) ?? dayTotals(today, own),
       days,
     };

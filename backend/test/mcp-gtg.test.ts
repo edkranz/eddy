@@ -107,4 +107,20 @@ describe('GTG MCP tools', () => {
     expect(p.suggested_reps_per_set).toBe(6);
     await client.close();
   });
+
+  it('create/update take max_test_interval_days (7..60, default 14); the summary shows it and max_test_due', async () => {
+    const { userId } = await createTestUser(env);
+    const client = await connectDirect(userId);
+    const created = await callJson<{ program: { id: string; max_test_interval_days: number } }>(client, 'create_gtg_program',
+      { exercise_id: 'pullups', reps_per_set: 5 });
+    expect(created.program.max_test_interval_days).toBe(14);
+    const updated = await callJson<{ program: { max_test_interval_days: number } }>(client, 'update_gtg_program',
+      { program_id: created.program.id, max_test_interval_days: 30 });
+    expect(updated.program.max_test_interval_days).toBe(30);
+    expect(await callError(client, 'update_gtg_program', { program_id: created.program.id, max_test_interval_days: 6 })).toMatch(/max_test_interval_days/);
+    expect(await callError(client, 'update_gtg_program', { program_id: created.program.id, max_test_interval_days: 61 })).toMatch(/max_test_interval_days/);
+    const summary = await callJson<{ programs: Record<string, unknown>[] }>(client, 'get_gtg_summary', {});
+    expect(summary.programs[0]).toMatchObject({ max_test_interval_days: 30, max_test_due: true });
+    await client.close();
+  });
 });
