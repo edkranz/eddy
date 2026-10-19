@@ -15,6 +15,10 @@ import { accessToken, clearTokenCache, gatewayConfig, GatewayError, type Gateway
  * row (workout_id is unique, so a workout is queued once); the row is sent right after the response (waitUntil), and
  * the 15-minute cron retries whatever is still pending, with backoff.
  *
+ * GTG days share it (#25 - GTG days on Strava): the cron queues each ended GTG day in `strava_gtg_uploads` (one row
+ * per user and local day, gtg-days.ts) and sends it through the same code, as one WeightTraining activity
+ * (gtg-activity.ts). The `Outbox` below names the table, key, builder and external id of each kind.
+ *
  * A workout goes as a JSON strength file (POST /uploads), so Strava shows each set and its muscle map. Strava
  * processes a file asynchronously: the row stores the upload id as soon as the POST answers, then polls GET
  * /uploads/:id a couple of times. A file still processing leaves the row pending for the next run (soon, and not

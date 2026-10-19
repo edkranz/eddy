@@ -812,4 +812,13 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   `max_test_interval_days`.
 - **Contract version 5:** nothing changes on the server; the app bumps it so its re-pull brings intervals an older
   build dropped.
+- **GTG days on Strava (migration 0023):** `strava_gtg_uploads` (server-only, `UNIQUE(user_id, gtg_day)`, the same
+  columns and outbox semantics as `strava_uploads`). The 15-minute cron first queues every connected user's ended GTG
+  days (`enqueueEndedGtgDays`, at most `GTG_ENQUEUE_QUERIES` = 2 queries): a local day is due 60 min
+  (`GTG_UPLOAD_GRACE_MS`) after the latest window end of the programs that ran (or the last set, if later), when it
+  ended after `connected_at`, looking back `GTG_LOOKBACK_DAYS` = 2. The sweep claims workouts first, then GTG days
+  (`GTG_OUTBOX`) with the slots left (`CLAIM_QUERIES` = 2). The activity: every done set with reps > 0 of that day,
+  grouped by exercise in first-set order, name "Grease the Groove: Pull-up 6×5, …", WeightTraining, 60 s per set
+  (`GTG_SECONDS_PER_SET`), `external_id` `eddy-gtg-<YYYY-MM-DD>`, start = the first set. Auto-upload off at send time
+  records the day as skipped. Sets logged after the upload are never added. Disconnecting skips pending GTG rows.
 
