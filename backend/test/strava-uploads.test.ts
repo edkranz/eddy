@@ -301,7 +301,9 @@ describe('retries and gateway answers', () => {
     await push(a.accessToken, wa.changes);
     fake.tokenOverrides.push(() => Response.json({ error: 'strava_unavailable', retry_after: 10 }, { status: 503 }));
     await push(b.accessToken, wb.changes);
-    await runCron('0 17 * * *', Date.now() + 60_000);
+    // The nightly cron queues snapshots: a no-op producer, since Miniflare would deliver real messages in the background.
+    const noQueue = { send: async () => {}, sendBatch: async () => {} } as unknown as Env['SNAPSHOT_QUEUE'];
+    await runCron('0 17 * * *', Date.now() + 60_000, { ...stravaEnv, SNAPSHOT_QUEUE: noQueue });
     expect(fake.sends).toHaveLength(0);
     await runCron(STRAVA_CRON, Date.now() + 60_000);
     expect(fake.uploads).toHaveLength(2);
