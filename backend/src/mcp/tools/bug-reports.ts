@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { BUG_REPORT_KINDS } from '../../bug-reports/issue';
 import { submitBugReport } from '../../bug-reports/service';
 import { loadPlanSettings } from '../../plans/settings';
 import type { ToolContext } from '../context';
@@ -14,6 +15,7 @@ export const ReportBugInput = z.object({
   tool_name: z.string().trim().max(100).optional().describe('The Eddy tool involved, e.g. get_training_state.'),
   tool_input: z.record(z.string(), z.unknown()).optional().describe('The arguments you passed to that tool.'),
   severity: z.enum(['low', 'medium', 'high']).optional().describe('high: wrong data saved or the user is blocked.'),
+  kind: z.enum(BUG_REPORT_KINDS).optional().describe('"feature" for a suggestion: something Eddy could do but doesn\'t. Default "bug".'),
 });
 export type ReportBugInput = z.infer<typeof ReportBugInput>;
 
@@ -38,6 +40,7 @@ export function registerBugReportTools(server: McpServer, ctx: ToolContext): voi
         "Reports a bug in Eddy to its developer; it becomes a GitHub issue. Use it when an Eddy tool errors in a way retrying or changing the input does not fix, returns wrong or implausible data, or lacks something the user needs. " +
         'Report each problem once. Name the tool and the input you passed; the server adds the client, server version and time. ' +
         'Leave out personal details the bug does not need, and ask the user first only if the report would hold sensitive information. ' +
+        'Also takes feature suggestions: set kind to "feature". ' +
         'Returns the issue URL, or status "queued" when it will be posted later. Tell the user you reported it.',
       inputSchema: ReportBugInput,
       annotations: { openWorldHint: true },
@@ -51,6 +54,7 @@ export function registerBugReportTools(server: McpServer, ctx: ToolContext): voi
       }
       const result = await submitBugReport(ctx.env, ctx.userId, {
         source: 'mcp',
+        kind: args.kind,
         title: args.title,
         description: reportDescription(args),
         telemetry: {

@@ -89,6 +89,21 @@ describe('MCP report_bug', () => {
     await client.close();
   });
 
+  it('files a feature suggestion as an enhancement, and refuses an unknown kind', async () => {
+    const bodies = fakeGitHub();
+    const { userId } = await createTestUser(env);
+    const client = await connectDirectWith(userId, ghEnv, createExecutionContext());
+    const out = await callJson<{ id: string; status: string }>(client, 'report_bug', {
+      title: 'Four-week protein average', description: 'get_protein_summary could return a 28-day average.', kind: 'feature',
+    });
+    expect(out.status).toBe('posted');
+    expect(bodies[0]!.labels).toEqual(['enhancement', 'from-mcp']);
+    expect(bodies[0]!.body).toContain('Eddy feature suggestion');
+    expect(await env.DB.prepare('SELECT kind FROM bug_reports WHERE id = ?').bind(out.id).first()).toEqual({ kind: 'feature' });
+    expect(await callError(client, 'report_bug', { title: 't', description: 'y', kind: 'idea' })).toMatch(/kind/);
+    await client.close();
+  });
+
   it('cuts a huge tool_input instead of failing the report', async () => {
     fakeGitHub();
     const { userId } = await createTestUser(env);

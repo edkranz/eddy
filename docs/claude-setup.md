@@ -125,7 +125,7 @@ This option needs the Apple web setup above.
   - `create_planned_workout`, `update_planned_workout` and `delete_planned_workout`. Eddy validates every plan against projected recovery, weekly volume and equipment, and returns warnings. Warnings never block a plan.
   - `create_routine` and `update_routine`
   - `set_training_preferences`
-- **Report:** `report_bug` files a bug in Eddy as a GitHub issue when a tool errors, returns implausible data or lacks something you need.
+- **Report:** `report_bug` files a bug or a feature suggestion in Eddy as a GitHub issue: when a tool errors, returns implausible data or lacks something you need (`kind: "feature"` for a suggestion).
 - **Can't:** change or delete a plan you have already started or finished. Only the app marks a plan started or done. If you discard a workout that you started from a plan, the plan goes back to "planned".
 
 ## Troubleshooting
