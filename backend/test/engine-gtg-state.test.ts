@@ -78,8 +78,9 @@ describe('gtgState', () => {
     });
     const state = gtgState(input, gtgEvents(input));
     expect(state).toEqual([
-      { program_id: 'p1', exercise_id: 'pullups', sets_today: 2, reps_today: 11, warning: null },
-      { program_id: 'p2', exercise_id: 'pushups', sets_today: 1, reps_today: 8, warning: null },
+      // 09:00's prompt is due at T0 and counts as answerable now; p1 is capped at 9 − 2.
+      { program_id: 'p1', exercise_id: 'pullups', sets_today: 2, reps_today: 11, sets_planned: 9, sets_still_fit: 7, warning: null },
+      { program_id: 'p2', exercise_id: 'pushups', sets_today: 1, reps_today: 8, sets_planned: 9, sets_still_fit: 8, warning: null },
     ]);
     for (const entry of state) expect(GtgStateEntry.parse(entry)).toEqual(entry);
   });
@@ -94,8 +95,13 @@ describe('gtgState', () => {
     const input = makeInput({ gtgPrograms: [program()], gtgSets: [done(T0 - HOUR)] });
     const state = computeTrainingState(input);
     expect(state.gtg).toEqual([
-      { program_id: 'p1', exercise_id: 'pullups', sets_today: 1, reps_today: 5, warning: null },
+      { program_id: 'p1', exercise_id: 'pullups', sets_today: 1, reps_today: 5, sets_planned: 9, sets_still_fit: 8, warning: null },
     ]);
     expect(TrainingState.parse(state).gtg).toEqual(state.gtg);
+  });
+
+  it('plans nothing on a day the program does not run', () => {
+    const [entry] = gtgState(makeInput({ gtgPrograms: [program({ weekdays: [1] })] }), []);   // T0 is a Friday
+    expect(entry).toMatchObject({ sets_planned: 0, sets_still_fit: 0 });
   });
 });

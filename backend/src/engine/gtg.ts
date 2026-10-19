@@ -278,7 +278,10 @@ export function gtgSessionWarnings(
   return out;
 }
 
-/** Per active program: today's done sets and reps (user's local day), plus the first pre-session warning within 48h. */
+/**
+ * Per active program: today's done sets and reps (user's local day), the sets planned and still fitting today, plus the
+ * first pre-session warning within 48h.
+ */
 export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEntry[] {
   const today = localDateOf(input.now, input.timezone);
   const sessions = (input.plannedSessions ?? [])
@@ -296,11 +299,14 @@ export function gtgState(input: EngineInput, events: FatigueEvent[]): GtgStateEn
         break;
       }
     }
+    const day = gtgTodayState(p, input.now, input.timezone, input.gtgSets);
     return {
       program_id: p.id,
       exercise_id: p.exerciseId,
       sets_today: todays.length,
       reps_today: todays.reduce((sum, s) => sum + s.reps, 0),
+      sets_planned: day.planned,
+      sets_still_fit: day.stillFit,
       warning,
     };
   });

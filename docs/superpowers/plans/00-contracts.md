@@ -340,7 +340,7 @@ export function computeTrainingState(input: EngineInput): TrainingState
 
 `TrainingState` is exactly the shape in spec §7.6, as a zod schema in `shared/training-state.ts`. Later milestones fill fields that M3 returns as empty arrays or null (`skills`, `activities_7d`, `protein`, `gtg`).
 
-**M8 extension:** each `gtg` entry is `{ program_id, exercise_id, sets_today, reps_today, warning: string | null }` (zod `GtgStateEntry`, which replaces M3's `GtgState`). One entry per active program. `warning` is the first `gtg_fatigue` message for a planned session within 48h.
+**M8 extension:** each `gtg` entry is `{ program_id, exercise_id, sets_today, reps_today, sets_planned, sets_still_fit, warning: string | null }` (zod `GtgStateEntry`, which replaces M3's `GtgState`). One entry per active program. `warning` is the first `gtg_fatigue` message for a planned session within 48h.
 
 **Stretch dose (M7):**
 - `EngineInput.flexibilityGoalMuscles?: string[]` is filled by `engine/load.ts`. It holds, for each active goal on a
