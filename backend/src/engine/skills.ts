@@ -5,8 +5,8 @@ import {
   type SetCriterion,
   type SkillSummary,
 } from '../shared/skills';
-import { advancesBetween, nextStepId } from './skill-graph';
-import type { EngineInput, EngineSkillGoal, EngineSkillMeasurement, SkillSet } from './types';
+import { advancesBetween, ancestorIds, firstStepId, nextStepId } from './skill-graph';
+import type { EngineInput, EngineSkillGoal, EngineSkillMeasurement, EngineSkillStep, SkillSet } from './types';
 
 
 export interface SessionScore {
@@ -102,6 +102,37 @@ export function scoreSession(c: SetCriterion, sets: SkillSet[], bodyweightKg: nu
   }
   const all = scoreValues(qualifying.map(valueOf), c.sets, c.target);
   return { pct: all.pct, raw: all.raw, met: all.met, summary: `${fmtValues(all.values, unit)} of ${targetLabel}` };
+}
+
+/** Spec §13 K3: a set-based step's criterion was met in at least one workout of `sets` (its own or alternate exercises). */
+export function stepAchieved(step: EngineSkillStep, sets: SkillSet[], bodyweightKg: number | null): boolean {
+  const c = step.criterion;
+  if (c.type !== 'reps' && c.type !== 'hold' && c.type !== 'negatives') return false;
+  const counts = stepExerciseIds(step);
+  const byWorkout = new Map<string, SkillSet[]>();
+  for (const s of sets) if (counts.has(s.exerciseId)) byWorkout.set(s.workoutId, [...(byWorkout.get(s.workoutId) ?? []), s]);
+  return [...byWorkout.values()].some((w) => scoreSession(c, w, bodyweightKg).met);
+}
+
+/**
+ * Spec §13 K3: where a new goal starts, from what the history already shows. A step met in any workout is achieved,
+ * and so is every step it requires (doing Bulgarian split squats implies the split squat). The goal starts at the first
+ * step in ladder order that is not achieved and whose prerequisites in the skill all are; at the last step when every
+ * step is achieved; at the first step without history.
+ */
+export function inferStartStepId(steps: EngineSkillStep[], sets: SkillSet[], bodyweightKg: number | null): string | null {
+  const ordered = [...steps].sort((a, b) => a.sort - b.sort);
+  if (ordered.length === 0) return null;
+  const inSkill = new Set(ordered.map((s) => s.id));
+  const achieved = new Set<string>();
+  for (const s of ordered) {
+    if (!stepAchieved(s, sets, bodyweightKg)) continue;
+    achieved.add(s.id);
+    for (const a of ancestorIds(steps, s.id)) achieved.add(a);
+  }
+  if (achieved.size === 0) return firstStepId(steps);
+  const open = ordered.find((s) => !achieved.has(s.id) && s.requires.filter((r) => inSkill.has(r)).every((r) => achieved.has(r)));
+  return (open ?? ordered[ordered.length - 1]!).id;
 }
 
 export function meetsTarget(c: MeasurementCriterionT, value: number): boolean {

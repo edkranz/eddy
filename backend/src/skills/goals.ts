@@ -1,6 +1,7 @@
 import { writeSyncedRow } from '../db/server-write';
 import { advancesBetween, firstStepId, stepDistance } from '../engine/skill-graph';
-import { SKILL_JUMP_WINDOW_DAYS } from '../engine/skills';
+import { loadEngineInput } from '../engine/load';
+import { inferStartStepId, SKILL_JUMP_WINDOW_DAYS } from '../engine/skills';
 import type { Warning } from '../shared/plans';
 import { ApiError } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
@@ -39,6 +40,10 @@ export async function setSkillGoals(
   }
 
   const existing = await loadSkillGoalRows(db, userId);
+  // Spec §13 K3: a new goal without a step starts where the history already is (the engine's 56-day window). Loaded
+  // once, only when needed.
+  let engineHistory: { sets: Parameters<typeof inferStartStepId>[1]; bodyweightKg: number | null } | null = null;
+  const historyFor = async () => (engineHistory ??= await loadEngineInput(db, userId, now));
   const nowIso = new Date(now).toISOString();
   const warnings: Warning[] = [];
   const goals: GoalDto[] = [];
@@ -49,15 +54,19 @@ export async function setSkillGoals(
     const prev = existing
       .filter((g) => g.skill_id === skill.id)
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))[0];
-    const history = prev ? [...prev.step_history] : [];
+    const stepHistory = prev ? [...prev.step_history] : [];
     const oldStep = prev?.current_step_id ?? null;
-    const newStep = i.current_step_id ?? oldStep ?? firstStepId(skill.steps);
+    let newStep = i.current_step_id ?? oldStep;
+    if (newStep === null) {
+      const h = prev ? null : await historyFor();
+      newStep = h ? inferStartStepId(skill.steps, h.sets, h.bodyweightKg) : firstStepId(skill.steps);
+    }
 
     if (newStep !== null && newStep !== oldStep) {
       if (oldStep !== null) {
         const d = stepDistance(skill.steps, oldStep, newStep);
         const recent = advancesBetween(
-          history.map((h) => ({ stepId: h.step_id, at: Date.parse(h.at) })),
+          stepHistory.map((h) => ({ stepId: h.step_id, at: Date.parse(h.at) })),
           skill.steps,
           now - SKILL_JUMP_WINDOW_DAYS * DAY_MS,
           now,
@@ -75,7 +84,7 @@ export async function setSkillGoals(
           });
         }
       }
-      history.push({ step_id: newStep, at: nowIso });
+      stepHistory.push({ step_id: newStep, at: nowIso });
     }
 
     goals.push({
@@ -84,7 +93,7 @@ export async function setSkillGoals(
       current_step_id: newStep,
       active: i.active ?? prev?.active ?? true,
       started_at: prev?.started_at ?? nowIso,
-      step_history: history,
+      step_history: stepHistory,
     });
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MeasurementCriterionT, SetCriterion } from '../src/shared/skills';
-import { dayKey, measurementPct, measurementSummary, pctOf, scoreSession } from '../src/engine/skills';
-import { T0, session, set } from '../src/engine/__fixtures__/skills';
+import { dayKey, inferStartStepId, measurementPct, measurementSummary, pctOf, scoreSession } from '../src/engine/skills';
+import { DAY, T0, linearSkill, session, set, skill } from '../src/engine/__fixtures__/skills';
 
 const HOLD15: SetCriterion = { type: 'hold', sets: 3, target: 15 };
 const REPS8: SetCriterion = { type: 'reps', sets: 3, target: 8, max_rir: 2 };
@@ -155,5 +155,33 @@ describe('dayKey', () => {
     const t = Date.UTC(2026, 8, 30, 14, 30);
     expect(dayKey(t, 'Australia/Sydney')).toBe('2026-10-01');
     expect(dayKey(t, 'UTC')).toBe('2026-09-30');
+  });
+});
+
+describe('inferStartStepId (spec §13 K3)', () => {
+  const reps = { type: 'reps' as const, sets: 3, target: 8 };
+  const ladder = linearSkill('sq', 4, reps).steps;
+  const did = (ex: string, values: number[], daysAgo = 3) => session(ex, T0 - daysAgo * DAY, values, 'reps');
+
+  it('starts at the first step with no history, and past the furthest step met once', () => {
+    expect(inferStartStepId(ladder, [], 80)).toBe('sq-s1');
+    expect(inferStartStepId(ladder, did('sq-ex2', [8, 8, 8]), 80)).toBe('sq-s3');   // s1 is implied by s2
+    expect(inferStartStepId(ladder, did('sq-ex2', [8, 8, 6]), 80)).toBe('sq-s1');   // not met: nothing achieved
+    expect(inferStartStepId(ladder, [...did('sq-ex4', [9, 9, 9]), ...did('sq-ex1', [8, 8, 8], 9)], 80)).toBe('sq-s4');   // all: the last
+  });
+
+  it('counts alternate exercises, ignores measurement steps, and takes the first open branch in ladder order', () => {
+    const steps = skill('br', [
+      { id: 'br-a', sort: 1, exerciseId: 'br-ex-a', name: 'A', criterion: { ...reps, alt_exercise_ids: ['br-alt'] }, requires: [] },
+      { id: 'br-b', sort: 2, exerciseId: 'br-ex-b', name: 'B', criterion: reps, requires: ['br-a'] },
+      { id: 'br-c', sort: 3, exerciseId: 'br-ex-c', name: 'C', criterion: reps, requires: ['br-a'] },
+    ]).steps;
+    expect(inferStartStepId(steps, did('br-alt', [8, 8, 8]), 80)).toBe('br-b');
+    expect(inferStartStepId(steps, [...did('br-alt', [8, 8, 8]), ...did('br-ex-b', [8, 8, 8])], 80)).toBe('br-c');
+    const flex = skill('fx', [
+      { id: 'fx-1', sort: 1, exerciseId: 'fx-ex', name: 'M', requires: [],
+        criterion: { type: 'measurement', metric: 'hip_to_floor', unit: 'cm', comparator: 'lte', target: 0 } },
+    ]).steps;
+    expect(inferStartStepId(flex, did('fx-ex', [30, 30, 30]), 80)).toBe('fx-1');
   });
 });

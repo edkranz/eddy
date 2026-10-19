@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setSkillGoals } from '../src/skills/goals';
 import { loadSkillGoalRows } from '../src/skills/repo';
 import { createTestUser } from './helpers';
+import { sync, workoutChanges } from './skills-helpers';
 
 const T = Date.parse('2026-10-01T00:00:00.000Z');
 const DAY = 86_400_000;
@@ -30,6 +31,20 @@ describe('setSkillGoals', () => {
     // M4's writeSyncedRow stamps updated_at with the wall clock, so the app's last-writer-wins sees a fresh edit.
     expect(Date.parse(row?.updated_at ?? '')).toBeGreaterThan(T);
     expect(row?.deleted_at).toBeNull();
+  });
+
+  it('starts a new goal past what the history already shows (dumbbell Bulgarian split squats count)', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    const now = Date.now();
+    const res = await sync(accessToken, workoutChanges({ at: now - 3 * DAY, exercise_id: 'dumbbell-bulgarian-split-squat',
+      sets: [{ reps: 8, added_kg: 10 }, { reps: 8, added_kg: 10 }, { reps: 8, added_kg: 10 }] }));
+    expect(res.rejected).toEqual([]);
+    const r = await setSkillGoals(env.DB, userId, [{ skill_id: 'pistol-shrimp' }], now);
+    expect(r.goals[0]).toMatchObject({ current_step_id: 'pistol-shrimp-box-pistol' });
+    expect(r.goals[0]!.step_history).toEqual([{ step_id: 'pistol-shrimp-box-pistol', at: new Date(now).toISOString() }]);
+    // An explicit step still wins.
+    const pinned = await setSkillGoals(env.DB, userId, [{ skill_id: 'pistol-shrimp', current_step_id: 'pistol-shrimp-squat' }], now);
+    expect(pinned.goals[0]!.current_step_id).toBe('pistol-shrimp-squat');
   });
 
   it('updates the existing goal instead of duplicating', async () => {
