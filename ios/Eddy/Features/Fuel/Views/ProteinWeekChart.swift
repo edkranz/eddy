@@ -14,7 +14,7 @@ struct ProteinWeekChart: View {
 
     /// The day whose bar a tap at `date` lands on: the nearest day's midpoint, within 13 h (bars bin by the device
     /// calendar, which may not be the settings time zone).
-    static func day(nearest date: Date, in days: [DailyProtein]) -> DailyProtein? {
+    nonisolated static func day(nearest date: Date, in days: [DailyProtein]) -> DailyProtein? {
         let distance = { (d: DailyProtein) in abs(d.date.addingTimeInterval(43_200).timeIntervalSince(date)) }
         guard let best = days.min(by: { distance($0) < distance($1) }), distance(best) <= 13 * 3_600 else { return nil }
         return best

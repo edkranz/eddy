@@ -35,7 +35,7 @@ struct UIKitAppearanceTests {
             let edge = EddyUIKitAppearance.navigationAppearance(palette, typeSize: .large, atScrollEdge: true)
             #expect(edge.backgroundColor == palette.tokens.paper.uiColor)
             #expect(edge.backgroundEffect == nil)
-            #expect(edge.shadowColor == .clear)
+            #expect(edge.shadowColor == nil || edge.shadowColor == .clear)   // UIKit stores a clear shadow as nil
             let scrolled = EddyUIKitAppearance.navigationAppearance(palette, typeSize: .large, atScrollEdge: false)
             #expect(scrolled.backgroundColor == palette.tokens.paper.uiColor)
             #expect(scrolled.shadowColor == palette.resolved(.hairline).uiColor)
