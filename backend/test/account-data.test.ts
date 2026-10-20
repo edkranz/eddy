@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { FOLLOWUP_QUERY_BUDGET, runImportFollowups } from '../src/account/followups';
-import { DOCUMENT_SECTIONS, EXPORT_PAGE_ROWS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, ROW_SECTIONS, SECTION_PART_ROWS } from '../src/account/format';
+import { COACH_SECTIONS, DOCUMENT_SECTIONS, EXPORT_PAGE_ROWS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, ROW_SECTIONS, SECTION_PART_ROWS } from '../src/account/format';
 import { importDocument, parseImportDocument } from '../src/account/import';
 import { uuidv7 } from '../src/lib/ids';
 import { countQueries } from '../src/lib/query-count';
@@ -60,7 +60,7 @@ describe('GET /v1/account/export', () => {
     const { doc, pages } = await exportOf(u.accessToken);
 
     expect(doc).toMatchObject({ format: 'eddy-export', version: 1, user: { id: u.userId, email: null } });
-    expect(Object.keys(doc)).toEqual(['format', 'version', 'exported_at', 'user', 'settings', ...ROW_SECTIONS, 'hevy_exercise_map']);
+    expect(Object.keys(doc)).toEqual(['format', 'version', 'exported_at', 'user', 'settings', ...ROW_SECTIONS, 'hevy_exercise_map', ...COACH_SECTIONS]);
     expect(doc.settings).toMatchObject({ units: 'imperial', timezone: 'Europe/Berlin', default_rest_s: 150, preferences: { tracks_rir: true } });
     expect(doc.settings).not.toHaveProperty('id');
     // Sections come in document order, and empty ones are passed over without a page of their own.

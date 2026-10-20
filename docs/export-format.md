@@ -34,8 +34,9 @@ The format name, version, section order and import limits are exported to
   "exercises": [], "foods": [], "routine_folders": [], "routines": [], "workouts": [], "workout_exercises": [],
   "sets": [], "body_measurements": [], "progress_photos": [], "user_muscle_overrides": [], "user_skill_goals": [],
   "skill_measurements": [], "activities": [], "planned_workouts": [], "gtg_programs": [], "gtg_sets": [],
-  "food_logs": [], "saved_meals": [],
-  "hevy_exercise_map": [ { "hevy_name": "Bench Press (Barbell)", "exercise_id": "barbell-bench-press-medium-grip" } ]
+  "food_logs": [], "saved_meals": [], "user_exercise_settings": [],
+  "hevy_exercise_map": [ { "hevy_name": "Bench Press (Barbell)", "exercise_id": "barbell-bench-press-medium-grip" } ],
+  "weekly_schedule_slots": [], "limitations": [], "coach_tasks": []
 }
 ```
 
@@ -52,6 +53,10 @@ The format name, version, section order and import limits are exported to
   `food_logs.food_id`, …). `exercise_id` values that are not UUIDs are Eddy's reference exercises (the same on every
   account).
 - `settings` is the account's settings row without its `id` (which is the account id).
+- `weekly_schedule_slots`, `limitations` and `coach_tasks` are the coach's records (contracts §21). They are not synced
+  tables: a row has its table's columns (less `user_id`) and `created_at` and `updated_at`, JSON columns (`run`,
+  `muscle_ids`, `exercise_ids`) are JSON values, and the sections are paged by `id`. An import adds a row the account
+  lacks, replaces one only when the file's `updated_at` is newer, and refuses an id of another account.
 - `exercises` and `foods` hold only the user's custom exercises and foods, not the reference library.
 - `progress_photos` lists photo metadata (`id`, `pose`, `at`). The images are not in the file, and an import skips
   this section.

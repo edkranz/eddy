@@ -28,7 +28,11 @@
     "gtg_sets",
     "food_logs",
     "saved_meals",
-    "hevy_exercise_map"
+    "user_exercise_settings",
+    "hevy_exercise_map",
+    "weekly_schedule_slots",
+    "limitations",
+    "coach_tasks"
   ],
   "export_only_sections": [
     "progress_photos"

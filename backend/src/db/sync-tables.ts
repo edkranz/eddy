@@ -30,6 +30,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'dumbbell_increment_kg',
       // Notifications: JSON NotificationPrefs (settings/notifications.ts) or null = defaults (migration 0013).
       'notifications',
+      // Smallest load step for cable and machine exercises, kg; null = the engine's default (migration 0028).
+      'cable_increment_kg', 'machine_increment_kg',
     ],
     json: ['plates', 'bands', 'preferences', 'today_profile', 'notifications'],
     bool: [],
@@ -44,9 +46,12 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'name', 'source', 'category', 'equipment', 'mechanic', 'force', 'level', 'instructions', 'tracking_type',
       'bw_factor', 'eccentric_heavy', 'straight_arm', 'muscles', 'media', 'aliases', 'ref_version',
+      // Other equipment sets the exercise can be done with: string[][], [] = none (migration 0025).
+      'equipment_alternatives',
     ],
-    json: ['equipment', 'instructions', 'muscles', 'media', 'aliases'],
+    json: ['equipment', 'instructions', 'muscles', 'media', 'aliases', 'equipment_alternatives'],
     bool: ['eccentric_heavy', 'straight_arm'],
+    defaults: { equipment_alternatives: '[]' },
   },
   routine_folders: { columns: ['id', 'name', 'sort'], json: [], bool: [] },
   routines: { columns: ['id', 'folder_id', 'name', 'notes', 'doc', 'sort'], json: ['doc'], bool: [] },
@@ -58,7 +63,13 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     json: [],
     bool: [],
   },
-  workout_exercises: { columns: ['id', 'workout_id', 'exercise_id', 'sort', 'superset', 'notes'], json: [], bool: [] },
+  workout_exercises: {
+    // exclude_from_trends: left out of progress, e1RM, PRs and next targets; plan_notes: the plan's cue (migration 0026).
+    columns: ['id', 'workout_id', 'exercise_id', 'sort', 'superset', 'notes', 'exclude_from_trends', 'plan_notes'],
+    json: [],
+    bool: ['exclude_from_trends'],
+    defaults: { exclude_from_trends: 0 },
+  },
   sets: {
     columns: [
       'id', 'workout_exercise_id', 'sort', 'type', 'side', 'weight_kg', 'added_kg', 'assist_kg', 'reps', 'hold_s',
@@ -85,10 +96,25 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       // Rest days and planned runs (migration 0016): 'strength' | 'run' | 'rest'; a run's matched activities.id (or
       // null); match_locked 0/1 (an INTEGER on the wire, not a bool: 1 = the user linked or unlinked by hand).
       'kind', 'activity_id', 'match_locked',
+      // Counts the coach's doc changes, so a stale push cannot undo one (migration 0027). A missing doc_rev is 0.
+      'doc_rev',
     ],
     json: ['doc', 'engine_warnings'],
     bool: [],
-    defaults: { kind: 'strength', match_locked: 0 },
+    defaults: { kind: 'strength', match_locked: 0, doc_rev: 0 },
+  },
+  // Backlog batch (migration 0024): the athlete's rules for one exercise. One live row per exercise (the natural key);
+  // a deleted row never holds it. Validated by shared/exercise-settings.ts (rejection `invalid_exercise_settings`).
+  user_exercise_settings: {
+    columns: [
+      'id', 'exercise_id', 'reps_min', 'reps_max', 'load_increment_kg', 'ignore_next_target', 'suppress_warnings',
+      'preference', 'max_test_interval_days', 'reason',
+    ],
+    json: ['suppress_warnings'],
+    bool: ['ignore_next_target'],
+    naturalKey: ['exercise_id'],
+    naturalKeyLiveOnly: true,
+    defaults: { ignore_next_target: 0, suppress_warnings: '[]' },
   },
   // M5
   user_skill_goals: {

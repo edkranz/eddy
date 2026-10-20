@@ -4,8 +4,8 @@ import { ApiError, unauthorized } from '../lib/errors';
 import { nowIso } from '../lib/time';
 import { readRowsPage } from '../sync/service';
 import {
-  DOCUMENT_SECTIONS, documentColumns, EXPORT_FORMAT, EXPORT_PAGE_ROWS, EXPORT_VERSION, type RowSection, sectionPageRows,
-  toDocumentRow,
+  COACH_SECTION_COLUMNS, COACH_SECTIONS, type CoachSection, DOCUMENT_SECTIONS, documentColumns, EXPORT_FORMAT, EXPORT_PAGE_ROWS, EXPORT_VERSION,
+  KEYED_SECTIONS, ROW_SECTIONS, sectionPageRows, toDocumentRow,
 } from './format';
 
 /**
@@ -26,7 +26,7 @@ import {
 const Cursor = z.object({
   /** Index into DOCUMENT_SECTIONS. */
   s: z.number().int().min(0).max(DOCUMENT_SECTIONS.length - 1),
-  /** The last row read: its server_seq, or its hevy_name for hevy_exercise_map. */
+  /** The last row read: its server_seq, or its key (hevy_name; id for the coach's records) for a keyed section. */
   a: z.union([z.number().int().min(0), z.string().max(200)]),
   /** The snapshot bound. */
   t: z.number().int().min(0),
@@ -46,13 +46,23 @@ export function decodeCursor(text: string): Cursor {
 }
 
 /** Where a section's first page starts. */
-const startOf = (s: number, through: number): Cursor => ({ s, a: DOCUMENT_SECTIONS[s] === 'hevy_exercise_map' ? '' : 0, t: through });
+const startOf = (s: number, through: number): Cursor => ({ s, a: KEYED_SECTIONS.includes(DOCUMENT_SECTIONS[s]!) ? '' : 0, t: through });
 
 /** Each row section's SELECT list, built once: the document fields plus server_seq (the cursor). */
 const PAGE_COLUMNS: Readonly<Record<string, string>> = Object.fromEntries(
-  DOCUMENT_SECTIONS.filter((s): s is RowSection => s !== 'hevy_exercise_map')
-    .map((s) => [s, [...documentColumns(s), 'server_seq'].join(', ')]),
+  ROW_SECTIONS.map((s) => [s, [...documentColumns(s), 'server_seq'].join(', ')]),
 );
+
+const isCoachSection = (s: string): s is CoachSection => (COACH_SECTIONS as readonly string[]).includes(s);
+
+/** A coach record as the document has it: JSON columns parsed. */
+function coachDocumentRow(section: CoachSection, row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...row };
+  for (const col of COACH_SECTION_COLUMNS[section].json) {
+    if (typeof out[col] === 'string') out[col] = JSON.parse(out[col] as string);
+  }
+  return out;
+}
 
 export interface ExportHead {
   document: { format: string; version: number; exported_at: string; user: Record<string, unknown>; settings: Record<string, unknown> | null };
@@ -107,7 +117,17 @@ export async function exportPage(db: D1Database, userId: string, cursor: Cursor)
         .all<{ hevy_name: string; exercise_id: string }>();
       rows = results;
       last = results.at(-1)?.hevy_name ?? '';
+    } else if (isCoachSection(section)) {
+      // Server-only tables: no server_seq, no tombstones (they are deleted for good); paged by id.
+      const coach = section;
+      const { results } = await db
+        .prepare(`SELECT ${COACH_SECTION_COLUMNS[coach].columns.join(', ')} FROM ${coach} WHERE user_id = ? AND id > ? ORDER BY id LIMIT ?`)
+        .bind(userId, String(from.a), limit)
+        .all<Record<string, unknown>>();
+      rows = results.map((r) => coachDocumentRow(coach, r));
+      last = String(results.at(-1)?.id ?? '');
     } else {
+      // Left: a synced table's section (ROW_SECTIONS).
       const def = SYNC_TABLES[section]!;
       const results = await readRowsPage(db, section, userId, {
         after: Number(from.a), through, limit, liveOnly: true, columns: PAGE_COLUMNS[section],

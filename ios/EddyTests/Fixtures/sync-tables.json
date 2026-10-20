@@ -18,7 +18,9 @@
       "preferences",
       "today_profile",
       "dumbbell_increment_kg",
-      "notifications"
+      "notifications",
+      "cable_increment_kg",
+      "machine_increment_kg"
     ],
     "json": [
       "plates",
@@ -61,14 +63,16 @@
       "muscles",
       "media",
       "aliases",
-      "ref_version"
+      "ref_version",
+      "equipment_alternatives"
     ],
     "json": [
       "equipment",
       "instructions",
       "muscles",
       "media",
-      "aliases"
+      "aliases",
+      "equipment_alternatives"
     ],
     "bool": [
       "eccentric_heavy",
@@ -121,10 +125,14 @@
       "exercise_id",
       "sort",
       "superset",
-      "notes"
+      "notes",
+      "exclude_from_trends",
+      "plan_notes"
     ],
     "json": [],
-    "bool": []
+    "bool": [
+      "exclude_from_trends"
+    ]
   },
   "sets": {
     "columns": [
@@ -201,13 +209,34 @@
       "remind_before_min",
       "kind",
       "activity_id",
-      "match_locked"
+      "match_locked",
+      "doc_rev"
     ],
     "json": [
       "doc",
       "engine_warnings"
     ],
     "bool": []
+  },
+  "user_exercise_settings": {
+    "columns": [
+      "id",
+      "exercise_id",
+      "reps_min",
+      "reps_max",
+      "load_increment_kg",
+      "ignore_next_target",
+      "suppress_warnings",
+      "preference",
+      "max_test_interval_days",
+      "reason"
+    ],
+    "json": [
+      "suppress_warnings"
+    ],
+    "bool": [
+      "ignore_next_target"
+    ]
   },
   "user_skill_goals": {
     "columns": [

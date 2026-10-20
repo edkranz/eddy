@@ -24,7 +24,7 @@ describe('SYNC_TABLES', () => {
     expect(Object.keys(SYNC_TABLES).sort()).toEqual(
       [
         'activities', 'body_measurements', 'equipment_profiles', 'exercises', 'food_logs', 'foods', 'gtg_programs', 'gtg_sets', 'planned_workouts', 'progress_photos', 'routine_folders', 'routines', 'saved_meals', 'sets',
-        'skill_measurements', 'user_muscle_overrides', 'user_settings', 'user_skill_goals', 'workout_exercises', 'workouts',
+        'skill_measurements', 'user_exercise_settings', 'user_muscle_overrides', 'user_settings', 'user_skill_goals', 'workout_exercises', 'workouts',
       ],
     );
   });

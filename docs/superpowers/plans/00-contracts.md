@@ -822,3 +822,61 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   (`GTG_SECONDS_PER_SET`), `external_id` `eddy-gtg-<YYYY-MM-DD>`, start = the first set. Auto-upload off at send time
   records the day as skipped. Sets logged after the upload are never added. Disconnecting skips pending GTG rows.
 
+## 21. Backlog batch (docs/superpowers/specs/2026-10-21-backlog-batch-design.md)
+
+**Sync contract 6** (the app declares it; iOS `SyncEngine.contractVersion` 5 → 6). The server needs nothing from the
+number: a missing `doc_rev` is 0, new synced columns have defaults, and a column a push leaves out keeps its stored
+value (a null for a NOT NULL column with a default also keeps it). Older clients keep syncing on their contract; an
+older client ignores a table it does not know. Migrations, in this order, each with a header comment saying why:
+
+| Migration | Change |
+|---|---|
+| `0024_exercise_settings.sql` | synced table `user_exercise_settings` |
+| `0025_equipment_alternatives.sql` | `exercises.equipment_alternatives` TEXT JSON `string[][]` NOT NULL DEFAULT `'[]'`; synced |
+| `0026_workout_exercise_trends_notes.sql` | `workout_exercises.exclude_from_trends` INTEGER NOT NULL DEFAULT 0 (bool on the wire) and `plan_notes` TEXT; synced |
+| `0027_plan_doc_rev.sql` | `planned_workouts.doc_rev` INTEGER NOT NULL DEFAULT 0; synced |
+| `0028_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced |
+| `0029_coach_structures.sql` | server-only `weekly_schedule_slots`, `limitations`, `coach_tasks` |
+
+**`user_exercise_settings`** (synced; `SYNC_TABLES`, validator `ROW_VALIDATORS.user_exercise_settings`, rejection
+`invalid_exercise_settings`). Columns: `id`, `exercise_id` (TEXT NOT NULL), `reps_min`, `reps_max` (INTEGER, null = no
+range), `load_increment_kg` (REAL, null), `ignore_next_target` (INTEGER 0/1 NOT NULL DEFAULT 0, `true`/`false` on the
+wire), `suppress_warnings` (TEXT JSON array NOT NULL DEFAULT `'[]'`), `preference` (`'avoid'` | `'prefer'` | null),
+`max_test_interval_days` (INTEGER, null = off), `reason` (TEXT, null), and the standard sync columns. One *live* row per
+user and exercise (a partial unique index on `(user_id, exercise_id)` where `deleted_at IS NULL`; the natural key
+`exercise_id`, live rows only, so a tombstone never blocks a new row).
+- Rules (`backend/src/shared/exercise-settings.ts` `ExerciseSettingsRow`): `reps_min` ≤ `reps_max` (each 1-100),
+  `load_increment_kg` > 0, `max_test_interval_days` a whole number 7-56, `reason` at most 300 characters and **required**
+  when `ignore_next_target` is true or `suppress_warnings` is not empty.
+- `suppress_warnings` holds only the suppressible codes `equipment_missing`, `e1rm_stall`, `rir_drift`, `no_deload_8w`
+  (`SUPPRESSIBLE_CODES`). A safety code such as `under_recovered` or `limitation` is refused.
+- Shared type `ExerciseSettings` (camelCase): `exerciseId`, `repsMin`, `repsMax`, `loadIncrementKg`, `ignoreNextTarget`,
+  `suppressWarnings`, `preference`, `maxTestIntervalDays`, `reason`.
+
+**Server-only coach records** (`backend/src/shared/coach.ts`; each has `user_id`, `created_at`, `updated_at`; an index
+on `user_id`; hard-deleted, no tombstones). In the account export and deleted with the account; the export pages them by
+`id`, and an import adds, updates (newer `updated_at` only) or refuses an id of another account.
+- `weekly_schedule_slots`: `id`, `weekday` (ISO 1-7), `kind` (`strength` | `run` | `rest`), `routine_id` (strength only),
+  `run` (JSON in the RunDoc fields, run only), `start_time` (`HH:MM`), `note` (at most 200 characters), `sort`
+  (default 0). A weekday may hold several sessions, but a `rest` slot is alone on its weekday (`WeeklySchedule`).
+- `limitations`: `id`, `area` (at most 80), `muscle_ids` (JSON, default `[]`), `exercise_ids` (JSON, default `[]`),
+  `status` (`watch` | `active` | `resolved`), `rule` (at most 300), `started_on` (date), `resolved_on` (date, null).
+- `coach_tasks`: `id`, `title` (at most 200), `due_on` (date, null), `condition` (at most 300, null), `status`
+  (`open` | `done` | `dropped`, default `open`), `outcome` (at most 300, null), `done_at`. At least one of `due_on` and
+  `condition` is required (`CoachTask`).
+- Account export: `DOCUMENT_SECTIONS` gains `user_exercise_settings` (a synced table, after `saved_meals`), then after
+  `hevy_exercise_map` the sections `weekly_schedule_slots`, `limitations`, `coach_tasks`. The iOS fixture
+  `account-export.json` lists them.
+
+**Values fixed by the spec**
+- Exercise max-test interval: 7-56 days, null = off. Weekend max-test reminder: Saturday 09:00 local, setting default on.
+- Strava visibility: `feed` | `hidden` | `off`, default `feed`, kinds `strength` | `mobility` | `gtg`.
+- Loaded-hold default cap 45 s; after a progression the hold resets to the template `hold_s`, else 75% of the cap
+  rounded to 5 s; the hold step is +2 s.
+- `coach_notes` is at most 3,000 characters on write (a stored longer text still reads). `reason` (at most 300) is
+  required when `ignore_next_target` or `suppress_warnings` is set.
+- New equipment ids: `squat_rack`, `box`, `back_extension_bench`, `ghd`, `landmine`, `sled`, `trap_bar`,
+  `suspension_trainer`.
+- New plan-warning codes: `avoided_exercise`, `limitation` (both outside `SUPPRESSIBLE_CODES`). New codes decode as
+  strings on iOS.
+- Snapshot path budget: `SNAPSHOT_QUERY_BUDGET` = 40 queries.
