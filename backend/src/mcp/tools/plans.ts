@@ -10,7 +10,7 @@ import { run } from '../result';
 
 /** Notifications §6.4: when Claude should set a plan's time and reminder. */
 const PLAN_TIME_HELP =
-  'Set start_time (local HH:MM) when you know when the user will train (their coach notes, preferences or what they told you), and remind_before_min ' +
+  'Set start_time (local HH:MM) when you know when the user will train (the weekly schedule, start_time_suggestion, or what they told you), and remind_before_min ' +
   'when they want a reminder. Eddy validates recovery at start_time (otherwise at the weekly schedule time for that weekday, else at preferred_training_time; each time warning says which in time_source). When a plan has no start_time and the weekly schedule has a time for it, the response gives start_time_suggestion (HH:MM); it is not applied, so pass it as start_time if it is right. Without start_time the app sends no reminder ' +
   'and does not hold GTG prompts for the plan. The response shows starts_at and remind_at so you can confirm them.';
 

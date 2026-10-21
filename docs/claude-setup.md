@@ -65,20 +65,32 @@ To revoke access, remove the connector in claude.ai. Access tokens last one hour
 
 ## Scheduled morning plan
 
-Every option below runs the same planning procedure. The procedure lives on the server, in the `morning_plan` prompt and the `get_planning_instructions` tool, so a server update changes every routine at once.
+Every option below runs the same coaching procedure. The routine follows the **eddy-coach** skill (`skills/eddy-coach/SKILL.md`) when it is installed, and otherwise the planning procedure on the server (the `morning_plan` prompt and the `get_planning_instructions` tool). The rules live in the skill and on the server, not in the prompt, so the prompt can't drift. The source of the prompt is `docs/coach/scheduled-prompt.md`.
 
 Paste this as the routine's prompt:
 
 ```text
-Use the Eddy MCP server. Call get_planning_instructions (no arguments, so it plans for today in my timezone) and follow every step it returns exactly. Do not ask me questions; if something is ambiguous, choose the safest option and say so in the plan's rationale. End with the short summary the instructions ask for.
+Run the eddy-coach morning check-in for today. Use the Eddy connector for everything; Strava is not used. Follow the eddy-coach skill. If it isn't available, call get_planning_instructions and follow it. Write today's session into Eddy as a planned workout, or a rest plan, so it shows on the Today screen. Reply with the short output only.
 ```
+
+Both the skill and the server put structured data first: the weekly schedule, exercise settings, limitations, coach tasks and equipment profiles hold what Eddy can store and check, and `coach_notes` keeps only judgement, at most 3,000 characters. `set_training_preferences` and `update_settings` return `coach_notes_warnings` for lines that belong in a structured field, and `get_planning_instructions` ends with a "Coach notes check" when the notes have such lines or reach 2,400 characters. `docs/coach/coach-notes-initial.md` is an example of lean notes.
+
+### Updating the eddy-coach skill
+
+The skill installed on claude.ai is a copy, so update it whenever `skills/eddy-coach/SKILL.md` changes:
+
+1. Zip the `skills/eddy-coach` folder (the zip holds the folder, with `SKILL.md` inside).
+2. In claude.ai, open **Settings → Capabilities → Skills**, remove the old **eddy-coach** skill and upload the zip.
+3. Start a chat and ask "Run the eddy-coach morning check-in for today" to check the skill loads.
+
+For Claude Code, copy the folder to `~/.claude/skills/eddy-coach/`.
 
 ### Option A: on your Mac, with the API key from `claude mcp add`
 
-Create a **Local** routine in the Claude desktop app (**Code → Routines → New routine → Local**) and paste the routine prompt. Or use cron:
+Create a **Local** routine in the Claude desktop app (**Code → Routines → New routine → Local**) and paste the routine prompt. Or use cron, with the same prompt (copy the skill to `~/.claude/skills/eddy-coach/` first, as in "Updating the eddy-coach skill" above; without it the run falls back to `get_planning_instructions`):
 
 ```cron
-7 6 * * * cd ~ && /usr/local/bin/claude -p "Use the Eddy MCP server. Call get_planning_instructions and follow every step it returns exactly." --allowedTools "mcp__eddy" >> ~/Library/Logs/eddy-morning.log 2>&1
+7 6 * * * cd ~ && /usr/local/bin/claude -p "Run the eddy-coach morning check-in for today. Use the Eddy connector for everything; Strava is not used. Follow the eddy-coach skill. If it isn't available, call get_planning_instructions and follow it. Write today's session into Eddy as a planned workout, or a rest plan, so it shows on the Today screen. Reply with the short output only." --allowedTools "mcp__eddy,Skill" >> ~/Library/Logs/eddy-morning.log 2>&1
 ```
 
 ### Option B: a cloud routine with the API key
@@ -124,7 +136,8 @@ This option needs the Apple web setup above.
 - **Write:**
   - `create_planned_workout`, `update_planned_workout` and `delete_planned_workout`. Eddy validates every plan against projected recovery, weekly volume and equipment, and returns warnings. Warnings never block a plan.
   - `create_routine` and `update_routine`
-  - `set_training_preferences`
+  - the coach's structured records: `set_weekly_schedule`, `set_exercise_settings`, `upsert_limitation`, `upsert_coach_task` and `set_trend_exclusion`
+  - `set_training_preferences` (including `coach_notes`, the coach's judgement only)
 - **Report:** `report_bug` files a bug or a feature suggestion in Eddy as a GitHub issue: when a tool errors, returns implausible data or lacks something you need (`kind: "feature"` for a suggestion).
 - **Can't:** delete a plan you have already started or finished, or change a finished one. On a started plan you can change the exercises, name and rationale (the app applies the new exercises to the ones with no logged sets and keeps what the athlete logged), but not its date, kind or equipment profile. Only the app marks a plan started or done. If you discard a workout that you started from a plan, the plan goes back to "planned".
 

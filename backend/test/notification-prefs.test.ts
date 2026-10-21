@@ -23,6 +23,7 @@ const DEFAULTS = {
     default_window: { start: '09:00', end: '17:00', interval_min: 60 },
     pause_on_rest_days: false,
   },
+  max_tests: { weekend_reminder: true },
 };
 
 describe('NotificationPrefs', () => {
@@ -103,6 +104,18 @@ describe('NotificationPrefs', () => {
     expect(validNotificationsColumn({ gtg: { pause_on_rest_days: 1 } })).toBe(false);
   });
 
+  it('has max_tests.weekend_reminder, on by default, settable, resettable and keeping unknown keys', () => {
+    expect(resolveNotificationPrefs(null).max_tests).toEqual({ weekend_reminder: true });
+    expect(resolveNotificationPrefs({ max_tests: { weekend_reminder: 'no' } }).max_tests.weekend_reminder).toBe(true);
+    const off = applyNotificationPatch({ max_tests: { future: 1 } }, NotificationPrefsPatch.parse({ max_tests: { weekend_reminder: false } }));
+    expect(off.max_tests).toMatchObject({ weekend_reminder: false, future: 1 });
+    const reset = applyNotificationPatch(off, NotificationPrefsPatch.parse({ max_tests: { weekend_reminder: null } }));
+    expect(reset.max_tests.weekend_reminder).toBe(true);
+    expect(validNotificationsColumn({ max_tests: { weekend_reminder: false } })).toBe(true);
+    expect(validNotificationsColumn({ max_tests: { weekend_reminder: 1 } })).toBe(false);
+    expect(NotificationPrefsPatch.safeParse({ max_tests: { weekend: true } }).success).toBe(false);
+  });
+
   it('rejects unknown patch keys and out-of-range values', () => {
     expect(NotificationPrefsPatch.safeParse({ gtg: { pause_lead: 3 } }).success).toBe(false);
     expect(NotificationPrefsPatch.safeParse({ quiet_hours: {} }).success).toBe(false);
@@ -169,6 +182,25 @@ describe('get_settings / update_settings notifications', () => {
     expect(again.units).toBe('imperial');
     const stored = await env.DB.prepare('SELECT notifications FROM user_settings WHERE id = ?').bind(userId).first<{ notifications: string }>();
     expect(JSON.parse(stored!.notifications).gtg.resume_after_h).toBe(1);
+  });
+
+  it('accepts a whole notifications object that contains max_tests, and toggles max_tests.weekend_reminder', async () => {
+    const { client, userId } = await setup();
+    // The app writes max_tests into the column; get_settings returns it and a client sends it back whole.
+    await env.DB.prepare('UPDATE user_settings SET notifications = ? WHERE id = ?')
+      .bind(JSON.stringify({ max_tests: { weekend_reminder: false } }), userId).run();
+    const before = await callJson<Settings>(client, 'get_settings');
+    expect(before.notifications.max_tests).toEqual({ weekend_reminder: false });
+    const whole = await callJson<Settings>(client, 'update_settings', { notifications: { ...before.notifications, enabled: false } });
+    expect(whole.notifications).toEqual({ ...before.notifications, enabled: false });
+    const on = await callJson<Settings>(client, 'update_settings', { notifications: { max_tests: { weekend_reminder: true } } });
+    expect(on.notifications.max_tests).toEqual({ weekend_reminder: true });
+    const reset = await callJson<Settings>(client, 'update_settings', { notifications: { max_tests: { weekend_reminder: false } } });
+    expect(reset.notifications.max_tests.weekend_reminder).toBe(false);
+    const back = await callJson<Settings>(client, 'update_settings', { notifications: { max_tests: { weekend_reminder: null } } });
+    expect(back.notifications.max_tests.weekend_reminder).toBe(true);
+    const { tools } = await client.listTools();
+    for (const name of ['get_settings', 'update_settings']) expect(tools.find((t) => t.name === name)!.description).toMatch(/weekend_reminder/);
   });
 
   it('returns actionable errors', async () => {
