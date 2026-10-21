@@ -32,6 +32,16 @@ extension UITestSeeder {
                                           reps: 8, rir: 2, completedAt: start.addingTimeInterval(Double(300 * (s + 1))),
                                           needsSync: false))
             }
+            if i == 0 {
+                // Last time's carries (24 kg for 40 m in 30 s), so the Carry Day routine has a Previous column.
+                let carry = WorkoutExercise(workoutId: w.id, exerciseId: suitcaseCarryId, sort: 1, needsSync: false)
+                context.insert(carry)
+                for s in 0..<2 {
+                    context.insert(WorkoutSet(workoutExerciseId: carry.id, sort: s, weightKg: 24, durationS: 30,
+                                              distanceM: 40, completedAt: start.addingTimeInterval(Double(1_800 + 120 * s)),
+                                              needsSync: false))
+                }
+            }
         }
 
         // Today's plan from Claude, with bundled exercises so the cards show demo thumbnails (still, GIF, YouTube).

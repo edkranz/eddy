@@ -54,8 +54,9 @@ struct RoutineDraft: Equatable {
 
     /// Adds a set copying the last one.
     mutating func addSet(to entryIndex: Int) {
-        let last = entries[entryIndex].item.sets.last ?? TemplateSet()
-        entries[entryIndex].item.sets.append(last)
+        var next = entries[entryIndex].item.sets.last ?? TemplateSet()
+        next.maxTest = nil   // a copy is a working set, not another test
+        entries[entryIndex].item.sets.append(next)
     }
 
     /// Removes a set; an item always keeps at least one set (schema: sets.min(1)).

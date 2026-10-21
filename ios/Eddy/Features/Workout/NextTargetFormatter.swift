@@ -5,27 +5,32 @@ enum NextTargetFormatter {
     static func text(_ t: TrainingState.NextTarget, units: UnitFormatter, showRIR: Bool = true) -> String? {
         switch t.action {
         case .increaseLoad, .addRep, .reduceAssist:
-            // A loaded hold or carry steps its load with the holds restarting: "Next: 18 kg · holds 35/35/35 s".
-            if (t.reps ?? []).isEmpty, let holds = t.holdS, !holds.isEmpty, t.weightKg != nil {
-                return "Next: \(load(t, units: units)) · \(holdsText(holds))"
-            }
-            guard let reps = t.reps, !reps.isEmpty else { return nil }
-            return "Next: \(load(t, units: units)) · \(repsText(reps))"
+            guard let target = repsOrHoldsText(t, units: units) else { return nil }
+            return "Next: \(target)"
         case .repeatSame:
-            if (t.reps ?? []).isEmpty, let holds = t.holdS, !holds.isEmpty, t.weightKg != nil {
-                return "Next: \(load(t, units: units)) · \(holdsText(holds))"
-            }
-            guard let reps = t.reps, !reps.isEmpty else { return nil }
-            return "Next: \(load(t, units: units)) · \(repsText(reps))" + (showRIR ? " at RIR \(t.rirTarget)" : "")
+            guard let target = repsOrHoldsText(t, units: units) else { return nil }
+            return "Next: \(target)" + (showRIR && !isLoadedHold(t) ? " at RIR \(t.rirTarget)" : "")
         case .addHold:
             guard let holds = t.holdS, !holds.isEmpty else { return nil }
             // A loaded hold carries its weight.
-            return "Next: " + (t.weightKg.map { "\(units.format(kg: $0)) · " } ?? "") + holdsText(holds)
+            return "Next: " + ((t.weightKg ?? 0) > 0 ? "\(units.format(kg: t.weightKg ?? 0)) · " : "") + holdsText(holds)
         case .nextProgression:
             return "Next: move to the harder progression"
         case .unknown:
             return nil
         }
+    }
+
+    /// A loaded hold or carry has holds and a weight but no reps.
+    private static func isLoadedHold(_ t: TrainingState.NextTarget) -> Bool {
+        (t.reps ?? []).isEmpty && !(t.holdS ?? []).isEmpty && t.weightKg != nil
+    }
+
+    /// "102.5 kg · 3 × 6" for a reps target; "18 kg · holds 35/35/35 s" for a loaded hold's; nil with neither.
+    private static func repsOrHoldsText(_ t: TrainingState.NextTarget, units: UnitFormatter) -> String? {
+        if isLoadedHold(t), let holds = t.holdS { return "\(load(t, units: units)) · \(holdsText(holds))" }
+        guard let reps = t.reps, !reps.isEmpty else { return nil }
+        return "\(load(t, units: units)) · \(repsText(reps))"
     }
 
     /// [40,35,32] → "holds 40/35/32 s"

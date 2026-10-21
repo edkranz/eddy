@@ -131,7 +131,7 @@ enum WorkoutActivityState {
         case .hold, .holdPerSide:
             return aim.holdS.map { load + "Hold \(TimeText.short($0))" }
         case .duration:
-            return aim.durationS.map { load + TimeText.short($0) }
+            return aim.durationS.map(TimeText.short)
         case .distanceDuration:
             return aim.distanceM.map { load + formatter.distance(meters: $0) }
         }

@@ -174,6 +174,7 @@ final class LiveWorkoutUITests: XCTestCase {
         app.buttons["startRoutine"].tap()
         let weight = app.textFields["weight-0-0"]
         XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["previous-0-0"].label.contains("24 kg"))   // last time's carry, weight first
         XCTAssertTrue(app.textFields["distance-0-0"].exists)
         XCTAssertTrue(app.textFields["duration-0-0"].exists)
         weight.tap()

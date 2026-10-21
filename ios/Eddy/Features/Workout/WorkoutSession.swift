@@ -328,6 +328,16 @@ final class WorkoutSession {
         onSetsRemoved?([id])
     }
 
+    /// What the Previous column shows for `set`: the same row of the exercise's last finished workout (`PreviousPerformance.match`).
+    func previousMatch(for set: WorkoutSet, of wex: WorkoutExercise) -> SetSnapshot? {
+        guard let last = try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: workout.id, in: context)
+        else { return nil }
+        let sets = sets(for: wex)
+        let isWarmup = set.setType == .warmup
+        let index = sets.filter { ($0.setType == .warmup) == isWarmup }.firstIndex { $0.id == set.id } ?? 0
+        return PreviousPerformance.match(previous: last, type: set.setType, index: index)
+    }
+
     /// Applies an edit to a set and saves.
     func update(_ set: WorkoutSet, _ edit: (WorkoutSet) -> Void) throws {
         edit(set)
