@@ -114,13 +114,19 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
     var addedKg: Double?
     var assistKg: Double?
     var holdS: Double?
+    /// The top of a hold range (`holdS` is the bottom); the engine's cap for a loaded hold.
+    var holdSMax: Int?
+    /// The coach scheduled a max test: copied to `WorkoutSet.isMaxTest` when the plan or routine starts.
+    var maxTest: Bool?
     var durationS: Double?
     var distanceM: Double?
     var rirTarget: Int?
 
     init(type: SetType = .normal, repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil,
          addedKg: Double? = nil, assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil,
-         distanceM: Double? = nil, rirTarget: Int? = nil, repsTarget: Int? = nil) {
+         distanceM: Double? = nil, rirTarget: Int? = nil, repsTarget: Int? = nil, holdSMax: Int? = nil,
+         maxTest: Bool? = nil) {
+        self.holdSMax = holdSMax; self.maxTest = maxTest
         self.type = type; self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget
         self.weightKg = weightKg
         self.addedKg = addedKg; self.assistKg = assistKg; self.holdS = holdS; self.durationS = durationS
@@ -130,7 +136,7 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case type
         case repsMin = "reps_min", repsMax = "reps_max", repsTarget = "reps_target", weightKg = "weight_kg", addedKg = "added_kg"
-        case assistKg = "assist_kg", holdS = "hold_s", durationS = "duration_s", distanceM = "distance_m"
+        case assistKg = "assist_kg", holdS = "hold_s", holdSMax = "hold_s_max", maxTest = "max_test", durationS = "duration_s", distanceM = "distance_m"
         case rirTarget = "rir_target"
     }
 }

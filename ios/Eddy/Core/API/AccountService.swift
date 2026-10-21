@@ -126,7 +126,8 @@ enum AccountExportFormat {
     static let sections = [
         "equipment_profiles", "exercises", "foods", "routine_folders", "routines", "workouts", "workout_exercises", "sets",
         "body_measurements", "progress_photos", "user_muscle_overrides", "user_skill_goals", "skill_measurements",
-        "activities", "planned_workouts", "gtg_programs", "gtg_sets", "food_logs", "saved_meals", "hevy_exercise_map",
+        "activities", "planned_workouts", "gtg_programs", "gtg_sets", "food_logs", "saved_meals",
+        "user_exercise_settings", "hevy_exercise_map", "weekly_schedule_slots", "limitations", "coach_tasks",
     ]
     /// Rows one import request may carry (settings and Hevy matches count).
     static let partRows = 500

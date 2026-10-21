@@ -159,8 +159,21 @@ struct BandSpec: Codable, Hashable, Sendable {
 enum EquipmentCatalog {
     static let all: [String] = [
         "barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "bands", "medicine_ball",
-        "exercise_ball", "foam_roller", "bench", "pull_up_bar", "dip_bars", "rings", "parallettes", "other",
+        "exercise_ball", "foam_roller", "bench", "pull_up_bar", "dip_bars", "rings", "parallettes", "squat_rack", "box",
+        "back_extension_bench", "ghd", "landmine", "sled", "trap_bar", "suspension_trainer", "other",
     ]
+
+    /// A short description for the items whose name needs one (data/src/vocab.ts is the source of truth).
+    static func detail(_ id: String) -> String? {
+        switch id {
+        case "squat_rack": "Squat or power rack"
+        case "box": "Box, step or sturdy platform"
+        case "back_extension_bench": "45° or 90° hyperextension bench"
+        case "ghd": "Glute-ham developer"
+        case "suspension_trainer": "TRX-style straps"
+        default: nil
+        }
+    }
 
     /// Filter value meaning "needs no equipment" (matches `equipment == []`).
     static let bodyweightFilter = "bodyweight"
@@ -171,6 +184,8 @@ enum EquipmentCatalog {
         case bodyweightFilter: return "Bodyweight"
         case "ez_bar": return "EZ bar"
         case "pull_up_bar": return "Pull-up bar"
+        case "box": return "Box or step"
+        case "ghd": return "GHD"
         default:
             let words = id.replacingOccurrences(of: "_", with: " ")
             return words.prefix(1).uppercased() + words.dropFirst()
