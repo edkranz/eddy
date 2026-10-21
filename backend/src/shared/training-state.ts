@@ -79,6 +79,20 @@ export const GtgStateEntry = z.object({
 });
 export type GtgStateEntry = z.infer<typeof GtgStateEntry>;
 
+/**
+ * Spec §6: a lift the athlete opted into max-testing (exercise setting max_test_interval_days). `due` is true once
+ * interval_days local days passed since last_tested_at, or when it was never tested. `last` is the newest max-test set
+ * (reps is 0 for a max hold). The app shows due tests on Today and reminds on Saturday morning.
+ */
+export const MaxTestEntry = z.object({
+  exercise_id: z.string(),
+  interval_days: z.number().int(),
+  last_tested_at: z.string().nullable(),
+  last: z.object({ weight_kg: z.number().nullable(), reps: z.number(), e1rm: z.number().nullable() }).nullable(),
+  due: z.boolean(),
+});
+export type MaxTestEntry = z.infer<typeof MaxTestEntry>;
+
 export const TrainingState = z.object({
   as_of: z.string(),
   params_version: z.number().int(),
@@ -89,5 +103,7 @@ export const TrainingState = z.object({
   protein: ProteinState.nullable(),
   gtg: z.array(GtgStateEntry),
   equipment_profile_today: z.string().nullable(),
+  /** Lifts with a max-test interval; [] when none (and for a state stored before this field existed). */
+  max_tests: z.array(MaxTestEntry).default([]),
 });
 export type TrainingState = z.infer<typeof TrainingState>;

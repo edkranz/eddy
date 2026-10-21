@@ -59,6 +59,7 @@
     "activities_7d": { "run_km": 0, "run_min": 0, "last_hard_run_at": null },
     "protein": { "today_g": 0, "target_g": 128, "avg_7d_g": 0 },
     "gtg": [],
-    "equipment_profile_today": null
+    "equipment_profile_today": null,
+    "max_tests": []
   }
 }

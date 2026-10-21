@@ -13,7 +13,8 @@ const minimal = {
 
 describe('TrainingState schema', () => {
   it('accepts the M3 shape', () => {
-    expect(TrainingState.parse(minimal)).toEqual(minimal);
+    // A state without max_tests (stored before it existed) parses with the default [].
+    expect(TrainingState.parse(minimal)).toEqual({ ...minimal, max_tests: [] });
   });
   it('rejects recovery above 100', () => {
     const bad = { ...minimal, muscles: [{ ...minimal.muscles[0], recovery_pct: 100.1 }] };

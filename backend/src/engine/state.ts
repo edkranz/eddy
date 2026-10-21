@@ -6,6 +6,7 @@ import {
 import { activitiesSummary7d } from './cardio';
 import { allEvents } from './events';
 import { gtgState } from './gtg';
+import { maxTestsState } from './max-tests';
 import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
 import { readyAt, recoveryAt } from './recovery';
@@ -98,6 +99,9 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     protein: proteinSummary(input),
     gtg: gtgState(input, events),
     equipment_profile_today: profileToday(input),
+    max_tests: maxTestsState(input.exerciseSettings ?? new Map(), input.sets, now, {
+      timezone: input.timezone, exercises: input.exercises, bodyweightKg: input.bodyweightKg,
+    }),
   };
 }
 
