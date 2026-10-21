@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { deleteLimitation, listLimitations, upsertLimitation } from '../src/coach/limitations';
+import { todayLocal } from '../src/coach/today';
 import { deleteCoachTask, listOpenCoachTasks, upsertCoachTask } from '../src/coach/tasks';
 import { limitationRule } from '../src/engine/limitation-rule';
 import { dropSuppressed, PLAN_RULES, validatePlan, type PlanExercise } from '../src/engine/validate-plan';
@@ -19,6 +20,7 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOStrin
 const lib = new Map<string, PlanExercise>([
   ['deadlift', { id: 'deadlift', name: 'Deadlift', equipment: ['barbell'], muscles: [{ muscle_id: 'lower_back', role: 'primary' }, { muscle_id: 'hamstrings', role: 'primary' }], straightArm: false }],
   ['curl', { id: 'curl', name: 'Curl', equipment: ['dumbbell'], muscles: [{ muscle_id: 'biceps', role: 'primary' }], straightArm: false }],
+  ['hamstring-stretch', { id: 'hamstring-stretch', name: 'Hamstring Stretch', category: 'stretch', equipment: [], muscles: [{ muscle_id: 'hamstrings', role: 'primary' }], straightArm: false }],
   ['row', { id: 'row', name: 'Barbell Row', equipment: ['barbell'], muscles: [{ muscle_id: 'lats', role: 'primary' }, { muscle_id: 'lower_back', role: 'secondary' }], straightArm: false }],
 ]);
 const docOf = (...ids: string[]): TemplateDoc => ({
@@ -50,6 +52,16 @@ describe('the limitation plan rule', () => {
 
   it('only a primary muscle meets a limitation muscle', () => {
     expect(validate(docOf('row'), [lowerBack()]).filter((x) => x.code === 'limitation')).toEqual([]);
+  });
+
+  it('a stretch of the limited muscle does not warn unless it is listed in exercise_ids', () => {
+    const hamstrings = lowerBack({ area: 'Hamstring', muscle_ids: ['hamstrings'], rule: 'No loaded hinging' });
+    expect(validate(docOf('hamstring-stretch'), [hamstrings]).filter((x) => x.code === 'limitation')).toEqual([]);
+    const listed = validate(docOf('hamstring-stretch'), [{ ...hamstrings, exercise_ids: ['hamstring-stretch'] }]).filter((x) => x.code === 'limitation');
+    expect(listed).toEqual([{
+      code: 'limitation', exercise_id: 'hamstring-stretch',
+      message: 'Hamstring Stretch conflicts with the active limitation Hamstring: No loaded hinging',
+    }]);
   });
 
   it('a watch limitation does not warn', () => {
@@ -85,6 +97,16 @@ describe('limitations', () => {
     expect(await listLimitations(env.DB, userId, { includeResolved: false })).toEqual([]);
     expect((await listLimitations(env.DB, userId, { includeResolved: true })).map((l) => l.id)).toEqual([made.id]);
 
+    // resolved_on cannot precede started_on, and is cleared when the status is active or watch.
+    await expect(upsertLimitation(env.DB, userId, { id: made.id, started_on: '2026-09-20', resolved_on: '2026-09-19' }, NOW())).rejects.toMatchObject({ status: 400, code: 'bad_request' });
+    await expect(upsertLimitation(env.DB, userId, { area: 'Hip', status: 'resolved', rule: 'r', started_on: '2026-09-20', resolved_on: '2026-09-19' }, NOW())).rejects.toThrow(/before started_on/);
+    const reopened = await upsertLimitation(env.DB, userId, { id: made.id, status: 'active', resolved_on: '2026-10-01' }, NOW());
+    expect(reopened).toMatchObject({ status: 'active', resolved_on: null });
+    const watched = await upsertLimitation(env.DB, userId, { area: 'Neck', status: 'watch', rule: 'r', resolved_on: '2026-10-01' }, NOW());
+    expect(watched.resolved_on).toBeNull();
+    await upsertLimitation(env.DB, userId, { id: made.id, status: 'resolved', resolved_on: TODAY() }, NOW());
+    await deleteLimitation(env.DB, userId, watched.id);
+
     await expect(upsertLimitation(env.DB, userId, { id: made.id, rule: 'x'.repeat(301) }, NOW())).rejects.toThrow(/rule/);
     await expect(upsertLimitation(env.DB, userId, { area: 'Knee', status: 'active' }, NOW())).rejects.toThrow(/rule/);
     await expect(upsertLimitation(env.DB, userId, { area: 'Knee', status: 'active', rule: 'r', muscle_ids: ['no_such_muscle'] }, NOW())).rejects.toThrow(/no_such_muscle/);
@@ -116,6 +138,20 @@ describe('coach tasks', () => {
 
     const open = await listOpenCoachTasks(env.DB, userId, TODAY());
     expect(open.map((t) => [t.id, t.due])).toEqual([[overdue.id, true], [today.id, true], [later.id, false], [cond.id, false]]);
+  });
+
+  it('due follows the athlete\'s local date, not the UTC date', async () => {
+    const { userId } = await createTestUser(env);
+    await setUserSettings(userId, { timezone: 'Pacific/Auckland' });
+    // 18:00 UTC on 20 Oct is 07:00 on 21 Oct in Auckland (UTC+13).
+    const at = Date.parse('2026-10-20T18:00:00.000Z');
+    const today = await todayLocal(env.DB, userId, at);
+    expect(today).toBe('2026-10-21');
+    const dueLocal = await upsertCoachTask(env.DB, userId, { title: 'Due in Auckland today', due_on: '2026-10-21' }, at);
+    const tomorrow = await upsertCoachTask(env.DB, userId, { title: 'Tomorrow', due_on: '2026-10-22' }, at);
+    expect((await listOpenCoachTasks(env.DB, userId, today)).map((t) => [t.id, t.due])).toEqual([[dueLocal.id, true], [tomorrow.id, false]]);
+    // Read as the UTC date it would not be due yet: the zone matters.
+    expect((await listOpenCoachTasks(env.DB, userId, '2026-10-20')).map((t) => t.due)).toEqual([false, false]);
   });
 
   it('a task needs due_on or condition', async () => {

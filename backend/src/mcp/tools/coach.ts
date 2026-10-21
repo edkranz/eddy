@@ -35,8 +35,8 @@ export function registerCoachTools(server: McpServer, ctx: ToolContext): void {
       title: 'Save a limitation',
       description:
         'Records something the athlete is working around (an injury, a niggle, a restriction) instead of writing it into coach_notes. Without id it creates one (area, status and rule are needed); with id it changes that limitation and only the fields you pass change. ' +
-        'status "active" makes create_planned_workout and update_planned_workout warn (code limitation, never suppressible) for every exercise listed in exercise_ids and every exercise whose primary muscle is in muscle_ids; ' +
-        '"watch" only shows in get_training_state, for your judgement; "resolved" retires it (resolved_on defaults to today). ' +
+        'status "active" makes create_planned_workout and update_planned_workout warn (code limitation, never suppressible) for every exercise listed in exercise_ids and every exercise whose primary muscle is in muscle_ids (stretch and mobility items only match when listed in exercise_ids); ' +
+        '"watch" only shows in get_training_state, for your judgement; "resolved" retires it (resolved_on defaults to today and cannot be before started_on). ' +
         `area is at most ${COACH_LIMITS.limitationArea} characters and rule at most ${COACH_LIMITS.limitationRule}: the rule is what to do or avoid, in the athlete's terms. ` +
         'started_on defaults to today. Use get_muscle_params for muscle ids and search_exercises for exercise ids. get_training_state returns the limitations that are not resolved.',
       inputSchema: z.object({

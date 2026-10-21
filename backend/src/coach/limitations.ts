@@ -56,7 +56,8 @@ export async function listLimitations(db: D1Database, userId: string, opts: { in
 /**
  * Creates a limitation, or changes the one `input.id` names (only the fields passed change). The merged record must fit
  * the limits of `Limitation`; muscle and exercise ids must exist. `started_on` defaults to today, and `resolved_on` to
- * today when the status becomes `resolved` (it is cleared for any other status).
+ * today when the status becomes `resolved` (it is cleared for any other status). A `resolved_on` before `started_on` is
+ * refused (400).
  */
 export async function upsertLimitation(db: D1Database, userId: string, input: LimitationInput, now: number): Promise<StoredLimitation> {
   const current = input.id !== undefined ? await findOwn(db, userId, input.id) : null;
@@ -77,6 +78,9 @@ export async function upsertLimitation(db: D1Database, userId: string, input: Li
     throw badRequest(`invalid limitation: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')}`);
   }
   const l = parsed.data;
+  if (l.resolved_on && l.resolved_on < l.started_on) {
+    throw badRequest(`resolved_on (${l.resolved_on}) is before started_on (${l.started_on}); a limitation cannot end before it began`);
+  }
 
   if (l.muscle_ids.length > 0) {
     const known = new Set((await db.prepare('SELECT id FROM muscles').all<{ id: string }>()).results.map((r) => r.id));
