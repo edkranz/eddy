@@ -342,7 +342,9 @@ Code references come from a read of `main` at `38a78be`. Paths are relative to t
   - Each doc change bumps a new `planned_workouts.doc_rev` (int, default 0, synced).
   - The response says "The app applies this to exercises with no logged sets; exercises already started keep what was
     logged."
-  - Warnings aren't recomputed for a started plan (unchanged).
+  - On a doc change to a started plan, the safety warnings that read only the doc (`equipment_missing`,
+    `avoided_exercise`, `limitation`) are recomputed for the new doc; the time-based warnings stay as stored. Other
+    edits to a started plan keep the stored warnings.
 - **Sync safety.**
   - Plan rows sync whole-row last-writer-wins, so the phone's "started" or "done" push could overwrite a fresh coach
     doc.

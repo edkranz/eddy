@@ -257,6 +257,9 @@ async function assertRestExclusive(
   throw new ApiError(409, 'rest_conflict', message, { other_plans: conflicts });
 }
 
+/** Warnings that depend on the doc alone, recomputed when a started plan's doc changes. */
+const DOC_SAFETY_CODES: ReadonlySet<string> = new Set(['equipment_missing', 'avoided_exercise', 'limitation']);
+
 /** Engine warnings for a plan of any kind (rest days get none). */
 async function warningsFor(
   db: D1Database, userId: string,
@@ -395,10 +398,14 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
   await assertRestExclusive(db, userId, { id: current.id, date: next.date, kind, status: next.status });
 
   let warnings = current.engine_warnings;
+  const target = { id: current.id, kind, date: next.date, doc: next.doc, start_time: next.start_time, variant_group: next.variant_group };
   if (next.status === 'planned') {
-    warnings = await warningsFor(db, userId, {
-      id: current.id, kind, date: next.date, doc: next.doc, start_time: next.start_time, variant_group: next.variant_group,
-    }, profile, now);
+    warnings = await warningsFor(db, userId, target, profile, now);
+  } else if (next.status === 'started' && changesDoc) {
+    // #33 - Edit a started plan: the time-based warnings would count the session's own logged sets, so they stay as
+    // stored; the checks that read only the doc (equipment, avoid list, limitations) run on the new doc.
+    const fresh = (await warningsFor(db, userId, target, profile, now)).filter((w) => DOC_SAFETY_CODES.has(w.code));
+    warnings = [...current.engine_warnings.filter((w) => !DOC_SAFETY_CODES.has(w.code)), ...fresh];
   }
   let row = await writeSyncedRow(db, userId, 'planned_workouts', toRow({ ...next, engine_warnings: warnings }));
   if (await matchAfterWrite(db, userId, [current.kind, kind], [current.date, next.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', current.id))!;

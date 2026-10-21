@@ -4,6 +4,8 @@ import {
   CreatePlanInput, createPlannedWorkout, deletePlannedWorkout, getPlannedWorkout, listPlannedWorkouts, updatePlannedWorkout,
 } from '../src/plans/service';
 import type { TemplateDoc } from '../src/shared/template-doc';
+import { setExerciseSettings } from '../src/exercises/settings';
+import { countQueries } from '../src/lib/query-count';
 import { createTestUser } from './helpers';
 import { apiFetch, insertEquipmentProfile, planDoc, seedTestExercises, setUserSettings } from './m4-fixtures';
 
@@ -98,15 +100,23 @@ describe('planned workout service', () => {
     expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'done' }, NOW)).note).toBeUndefined();
   });
 
-  it('updating a started plan\'s doc does not recompute its stored warnings', async () => {
+  it('a doc change to a started plan recomputes its safety warnings; other edits keep the stored ones', async () => {
     const { userId, ex } = await user();
     const { planned_workout: p, warnings } = await createPlannedWorkout(env.DB, userId, input(ex.bench, { equipment_profile: 'home' }), { createdBy: 'claude', now: NOW });
-    expect(warnings.length).toBeGreaterThan(0);
+    expect(warnings.map((w) => w.code)).toContain('equipment_missing');
     await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'started' }, NOW);
-    const r = await updatePlannedWorkout(env.DB, userId, { id: p.id, doc: planDoc(ex.pushup, 2) }, NOW);
-    expect(r.warnings).toEqual(warnings);
-    expect(r.planned_workout.engine_warnings).toEqual(warnings);
-    expect((await getPlannedWorkout(env.DB, userId, p.id)).engine_warnings).toEqual(warnings);
+    // No doc change: the stored warnings stay.
+    expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, name: 'Push B' }, NOW)).warnings).toEqual(warnings);
+    // The athlete avoids push-ups; the coach swaps bench (no barbell at home) for push-ups.
+    await setExerciseSettings(env.DB, userId, { exercise_id: ex.pushup, preference: 'avoid' }, NOW);
+    const counted = countQueries(env.DB);
+    const r = await updatePlannedWorkout(counted.db, userId, { id: p.id, doc: planDoc(ex.pushup, 2) }, NOW);
+    expect(counted.queries).toBeLessThanOrEqual(50);
+    const codes = r.warnings.map((w) => w.code);
+    expect(codes).toContain('avoided_exercise');
+    expect(codes).not.toContain('equipment_missing');
+    expect(r.planned_workout.engine_warnings).toEqual(r.warnings);
+    expect((await getPlannedWorkout(env.DB, userId, p.id)).engine_warnings).toEqual(r.warnings);
   });
 
   it('bumps doc_rev on a doc change to a plan that is still planned, and not on other edits', async () => {
