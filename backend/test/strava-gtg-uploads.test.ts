@@ -184,8 +184,8 @@ describe('GTG uploads and the quarter-hour budgets', () => {
     fake.fileErrors = ['Unknown exercise_type NOT_A_TYPE'];
     const counted = countQueries(env.DB);
     await processUploads({ ...stravaEnv, DB: counted.db }, {}, t);
-    expect(counted.queries - CLAIM_QUERIES).toBe(8);
-    expect(8).toBeLessThanOrEqual(D1_QUERIES_PER_ROW);
+    expect(counted.queries - CLAIM_QUERIES).toBe(7);
+    expect(7).toBeLessThanOrEqual(D1_QUERIES_PER_ROW);
     expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'done', sent_as: 'manual' })]);
   });
 });

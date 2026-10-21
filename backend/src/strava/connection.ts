@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { nowIso } from '../lib/time';
-import { loadPreferences } from '../settings/preferences';
+import { parseJsonColumn } from '../lib/json';
 import { clearTokenCache, gatewayConfig, getLink, type GatewayLink, UPLOAD_SCOPE } from './gateway';
 
 /** Synced preferences key (user_settings.preferences): false turns auto-upload off. Absent = on. */
@@ -40,8 +40,26 @@ export function loadConnection(db: D1Database, userId: string): Promise<Connecti
   return db.prepare('SELECT * FROM strava_connections WHERE user_id = ?').bind(userId).first<ConnectionRow>();
 }
 
-export async function autoUploadEnabled(db: D1Database, userId: string): Promise<boolean> {
-  return (await loadPreferences(db, userId))[AUTO_UPLOAD_PREF] !== false;
+/**
+ * The connection and the user's preferences in ONE query (the sender reads both for every row): null without a
+ * connection, `preferences` {} without settings (or deleted ones), as loadPreferences reads them.
+ */
+export async function loadConnectionAndPreferences(
+  db: D1Database, userId: string,
+): Promise<{ conn: ConnectionRow; preferences: Record<string, unknown> } | null> {
+  const row = await db.prepare(
+    `SELECT c.*, s.preferences AS preferences_json FROM strava_connections c
+     LEFT JOIN user_settings s ON s.id = c.user_id AND s.user_id = c.user_id AND s.deleted_at IS NULL WHERE c.user_id = ?`,
+  ).bind(userId).first<ConnectionRow & { preferences_json: string | null }>();
+  if (!row) return null;
+  const { preferences_json: raw, ...conn } = row;
+  let preferences: unknown = null;
+  try {
+    preferences = raw === null ? null : parseJsonColumn<unknown>(raw);
+  } catch {
+    // unreadable preferences read as none
+  }
+  return { conn, preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? (preferences as Record<string, unknown>) : {} };
 }
 
 /**

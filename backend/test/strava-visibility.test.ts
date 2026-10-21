@@ -4,7 +4,7 @@ import { STRAVA_CRON } from '../src/cron';
 import worker from '../src/index';
 import { stravaVisibility } from '../src/strava/connection';
 import { enqueueEndedGtgDays } from '../src/strava/gtg-days';
-import { processUploads, resetUploadStateForTests } from '../src/strava/uploads';
+import { MAX_ATTEMPTS, processUploads, resetUploadStateForTests } from '../src/strava/uploads';
 import { createTestUser } from './helpers';
 import {
   connect, FakeServices, gtgUploadRows, gtgUser, insertExercise, push, setStravaVisibility, stravaEnv, uploadRow, workoutRows,
@@ -112,7 +112,7 @@ describe('Strava visibility per kind', () => {
   it('a failed hide does not re-upload', async () => {
     const u = await connectedUser();
     await setStravaVisibility(u.userId, { strength: 'hidden' });
-    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    fake.hideOverrides.push(() => Response.json({ message: 'Record Not Found' }, { status: 404 }));
     const w = strength(u);
     await push(u.accessToken, w.changes);
     expect(fake.hides).toHaveLength(1);
@@ -138,6 +138,150 @@ describe('Strava visibility per kind', () => {
     expect(fake.uploads).toHaveLength(1);
     expect(fake.hides).toHaveLength(1);
     expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done' });
+  });
+});
+
+describe('hiding an activity that was uploaded', () => {
+  const START = '2099-03-04T07:15:00.000Z';
+  const END = '2099-03-04T08:15:00.000Z';
+
+  /** A hidden-strength user whose upload Strava took but Eddy never heard back: the next attempt looks for the activity. */
+  async function lostUpload() {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    const w = workoutRows({ exerciseId: u.benchId, name: 'Pull day', startedAt: START, endedAt: END, sets: [{ weight_kg: 50, reps: 5 }] });
+    fake.loseNextUpload('network');
+    await push(u.accessToken, w.changes);
+    const row = (await uploadRow(w.workoutId))!;
+    expect(row).toMatchObject({ status: 'pending', strava_upload_id: null });
+    return { u, w, row };
+  }
+
+  it("a duplicate upload makes no PUT: Strava may mean the athlete's own recording", async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    const w = strength(u);
+    fake.activities.push({
+      id: 123, name: 'Weight Training', sport_type: 'WeightTraining', start_date: START, start_date_local: START, elapsed_time: 3000,
+      manual: false, external_id: `eddy-${w.workoutId}`,
+    });
+    await push(u.accessToken, w.changes);
+    expect(fake.uploads).toHaveLength(1);
+    expect(fake.hides).toHaveLength(0);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', strava_activity_id: '123', dedupe_check: 'strava_duplicate', last_error: null });
+  });
+
+  it("matched with Eddy's external_id still hides", async () => {
+    const { w, row } = await lostUpload();
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.lookups).toHaveLength(1);
+    expect(fake.uploads).toHaveLength(1);
+    expect(fake.hides.map((c) => c.path)).toEqual([`/api/v3/activities/${fake.activities[0]!.id}`]);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched', last_error: null });
+  });
+
+  it('matched with a foreign external_id makes no PUT', async () => {
+    const { w, row } = await lostUpload();
+    fake.activities[0]!.external_id = 'garmin_push_123456';   // the same start and name, but not Eddy's upload
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.lookups).toHaveLength(1);
+    expect(fake.hides).toHaveLength(0);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched' });
+  });
+
+  it('matched with no external_id on the listing makes no PUT', async () => {
+    const { w, row } = await lostUpload();
+    delete fake.activities[0]!.external_id;
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.hides).toHaveLength(0);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched' });
+  });
+
+  it('a 5xx on the hide is retried on the next sweep, with no new upload, and then hides', async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const w = strength(u);
+    await push(u.accessToken, w.changes);
+    const row = (await uploadRow(w.workoutId))!;
+    expect(row).toMatchObject({ status: 'pending', strava_activity_id: '9000000001', last_error: 'hide_failed', sent_as: 'file', attempts: 1 });
+    expect(row.next_attempt_at).not.toBeNull();
+    expect(fake.hides).toHaveLength(1);
+    await processUploads(stravaEnv, {}, row.next_attempt_at! - 1000);   // not due yet
+    expect(fake.hides).toHaveLength(1);
+    const before = fake.calls.length;
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.hides).toHaveLength(2);
+    expect(fake.hides[1]!.path).toBe('/api/v3/activities/9000000001');
+    // Only the PUT (the token is cached): no upload, no poll, no lookup.
+    expect(fake.calls.slice(before).map((c) => `${c.method} ${c.path}`)).toEqual(['PUT /api/v3/activities/9000000001']);
+    expect(fake.uploads).toHaveLength(1);
+    expect(fake.activities[0]!.hide_from_home).toBe(true);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', strava_activity_id: '9000000001', last_error: null, sent_as: 'file' });
+  });
+
+  it('a 429 on the hide pauses the sweep, and the hide is tried again once the window resets', async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    fake.hideOverrides.push(() => Response.json({ message: 'Rate Limit Exceeded' }, { status: 429 }));
+    const w = strength(u);
+    await push(u.accessToken, w.changes);
+    const row = (await uploadRow(w.workoutId))!;
+    expect(row).toMatchObject({ status: 'pending', strava_activity_id: '9000000001', last_error: 'hide_failed', attempts: 0 });
+    // Every send in this Worker waits for Strava's window.
+    const before = fake.calls.length;
+    await processUploads(stravaEnv, {}, Date.now() + 1000);
+    expect(fake.calls).toHaveLength(before);
+    expect(row.next_attempt_at).toBeGreaterThan(Date.now());
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.hides).toHaveLength(2);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', last_error: null });
+    expect(fake.uploads).toHaveLength(1);
+  });
+
+  it('a 404 or 403 on the hide stops at once: done, hide_failed, no retry', async () => {
+    for (const status of [404, 403, 401]) {
+      const u = await connectedUser();
+      await setStravaVisibility(u.userId, { strength: 'hidden' });
+      fake.hideOverrides.push(() => Response.json({ message: 'no' }, { status }));
+      const hidesBefore = fake.hides.length;
+      const w = strength(u);
+      await push(u.accessToken, w.changes);
+      expect(fake.hides).toHaveLength(hidesBefore + 1);
+      expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', last_error: 'hide_failed', next_attempt_at: null });
+    }
+  });
+
+  it('a hide that keeps failing ends done with hide_failed, never failed, and never uploads again', async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    for (let i = 0; i < MAX_ATTEMPTS + 2; i++) fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const w = strength(u);
+    await push(u.accessToken, w.changes);
+    let now = Date.now();
+    for (let i = 0; i < MAX_ATTEMPTS + 2; i++) {
+      const row = (await uploadRow(w.workoutId))!;
+      if (row.status !== 'pending') break;
+      expect(row.status).toBe('pending');
+      now = Math.max(now, row.next_attempt_at!) + 1;
+      await processUploads(stravaEnv, {}, now);
+    }
+    expect(await uploadRow(w.workoutId)).toMatchObject({
+      status: 'done', strava_activity_id: '9000000001', last_error: 'hide_failed', attempts: MAX_ATTEMPTS, next_attempt_at: null,
+    });
+    expect(fake.hides).toHaveLength(MAX_ATTEMPTS);
+    expect(fake.uploads).toHaveLength(1);
+    expect(fake.creates).toHaveLength(0);
+  });
+
+  it('both strength and mobility off record a new workout as skipped (visibility_off) when it is queued', async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'off', mobility: 'off', gtg: 'hidden' });
+    const w = strength(u);
+    await push(u.accessToken, w.changes);
+    expect(fake.uploads).toHaveLength(0);
+    expect(fake.calls.filter((c) => c.host === 'www.strava.com')).toHaveLength(0);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'skipped', last_error: 'visibility_off', next_attempt_at: null });
   });
 });
 
