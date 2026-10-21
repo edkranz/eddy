@@ -41,9 +41,9 @@ describe('0001_core migration', () => {
         'account_purges', 'import_followups',
         // Bug reports (0020_bug_reports)
         'bug_reports',
-        // Per-exercise settings (0024_exercise_settings)
+        // Per-exercise settings (0025_exercise_settings)
         'user_exercise_settings',
-        // Weekly schedule, limitations and coach tasks (0029_coach_structures)
+        // Weekly schedule, limitations and coach tasks (0030_coach_structures)
         'weekly_schedule_slots', 'limitations', 'coach_tasks',
       ].sort(),
     );

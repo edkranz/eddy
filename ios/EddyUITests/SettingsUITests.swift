@@ -100,8 +100,12 @@ final class SettingsUITests: XCTestCase {
         let workouts = app.buttons["stravaVisibility-strength"].firstMatch
         XCTAssertTrue(app.staticTexts["stravaConnected"].firstMatch.waitForExistence(timeout: 5))
         scrollTo(workouts, in: app)
-        XCTAssertTrue(app.buttons["stravaVisibility-mobility"].firstMatch.exists)
-        XCTAssertTrue(app.buttons["stravaVisibility-gtg"].firstMatch.exists)
+        // The list is lazy: each picker below is checked once scrolled into view.
+        for kind in ["mobility", "max_test", "gtg"] {
+            let picker = app.buttons["stravaVisibility-\(kind)"].firstMatch
+            for _ in 0..<3 where !picker.exists { app.swipeUp() }
+            XCTAssertTrue(picker.exists, "no picker for \(kind)")
+        }
         let footer = app.descendants(matching: .any).matching(
             NSPredicate(format: "label CONTAINS 'follows your Strava privacy setting'")).firstMatch
         for _ in 0..<3 where !footer.exists { app.swipeUp() }
@@ -109,7 +113,7 @@ final class SettingsUITests: XCTestCase {
         // Back up until the picker is clear of the navigation bar: under the bar it still reads as hittable, but a tap
         // there lands on the bar.
         let bar = app.navigationBars.firstMatch.frame.maxY
-        for _ in 0..<3 where !workouts.isHittable || workouts.frame.minY < bar { app.swipeDown() }
+        for _ in 0..<6 where !workouts.isHittable || workouts.frame.minY < bar { app.swipeDown() }
         XCTAssertTrue(workouts.label.contains("Show in feed") || (workouts.value as? String) == "Show in feed", workouts.debugDescription)
         workouts.tap()
         let hide = app.buttons["Hide from home feed"].firstMatch

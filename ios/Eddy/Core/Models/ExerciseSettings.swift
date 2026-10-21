@@ -6,7 +6,7 @@ enum ExercisePreference: String, Codable, CaseIterable, Sendable {
     case avoid, prefer
 }
 
-/// Table `user_exercise_settings` (migration 0024): the athlete's rules for one exercise, one live row per exercise.
+/// Table `user_exercise_settings` (migration 0025): the athlete's rules for one exercise, one live row per exercise.
 /// The coach writes them; the app shows them and keeps them in sync. A nil field means "no rule".
 ///
 /// `ignoreNextTarget` and `suppressWarnings` are the coach's switches. The server rejects a row that sets either

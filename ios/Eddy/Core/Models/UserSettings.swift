@@ -19,7 +19,7 @@ final class UserSettings {
     /// kg between the user's dumbbells, per dumbbell. Dumbbell weights are logged as the total of both, so the
     /// engine's load targets step by twice this (migration 0012).
     var dumbbellIncrementKg: Double = UserSettings.defaultDumbbellIncrementKg
-    /// kg between the user's cable and machine stack pins (migration 0028). nil: the engine's default step.
+    /// kg between the user's cable and machine stack pins (migration 0029). nil: the engine's default step.
     var cableIncrementKg: Double?
     var machineIncrementKg: Double?
     /// `today_profile` (v1.1): the equipment profile picked on Today, or by Claude, for one local date.
@@ -92,6 +92,17 @@ final class UserSettings {
     }
 
     static let stravaAutoUploadKey = "strava_auto_upload"
+
+    /// Settings › Strava visibility of `kind`: `preferences.strava_visibility[kind]`, shown in the feed unless set.
+    /// The server reads the same key before it uploads (or skips, or hides) an activity.
+    func stravaVisibility(_ kind: StravaKind) -> StravaVisibility {
+        guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: preferences),
+              case .object(let map)? = prefs[Self.stravaVisibilityKey],
+              case .string(let raw)? = map[kind.rawValue] else { return .feed }
+        return StravaVisibility(rawValue: raw) ?? .feed
+    }
+
+    static let stravaVisibilityKey = "strava_visibility"
 
     /// Settings › Workout "Hold countdown": `preferences.hold_countdown_s`, the seconds to get ready after Start on a
     /// timed set before its hold starts (0: off). 5 unless set; clamped to `holdCountdownRange`.

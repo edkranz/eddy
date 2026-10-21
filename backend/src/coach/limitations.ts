@@ -8,7 +8,7 @@ import { todayLocal } from './today';
 /**
  * Limitations (#40 - Limitations and coach tasks): what the athlete is working around, as data. An `active` one makes
  * plan validation warn (`limitation`, engine/limitation-rule.ts) for its exercises and muscles; `watch` only shows in
- * training state. Table `limitations` (migration 0029; server-only).
+ * training state. Table `limitations` (migration 0030; server-only).
  */
 
 interface Row {

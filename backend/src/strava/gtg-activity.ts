@@ -72,5 +72,6 @@ export async function buildGtgDayActivity(db: D1Database, userId: string, day: s
       }),
     })), startedAt, elapsed, timeZone),
     startedAtMs: Date.parse(startedAt),
+    kind: 'gtg',
   };
 }

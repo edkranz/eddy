@@ -94,10 +94,39 @@ final class StravaSettingsUITests: XCTestCase {
             : app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Disconnect", "stravaDisconnect")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        // The section is shorter now and the list scrolled to the bottom: back up to the Connect button.
+        // The section shrinks back above where the list is scrolled: look for Connect on the way up.
         let connect = app.buttons["stravaConnect"].firstMatch
         for _ in 0..<6 where !connect.waitForExistence(timeout: 1) { app.swipeDown() }
         XCTAssertTrue(connect.exists)
         XCTAssertFalse(app.staticTexts["stravaConnected"].exists)
+    }
+
+    func testConnectedSetsTheVisibilityOfEachKind() {
+        let app = openSettings(["-eddy-ui-strava-connected"])
+        XCTAssertTrue(app.staticTexts["stravaConnected"].firstMatch.waitForExistence(timeout: 5))
+        // The list is lazy: each picker is checked once scrolled into view, top to bottom.
+        for kind in ["strength", "mobility", "max_test", "gtg"] {
+            scrollTo(app.buttons["stravaVisibility-\(kind)"].firstMatch, in: app)
+        }
+        let gtg = app.buttons["stravaVisibility-gtg"].firstMatch
+        XCTAssertTrue(gtg.label.contains("Show in feed"), "GTG days should show in the feed by default, is \(gtg.label)")
+        snap("strava-settings-visibility")
+
+        gtg.tap()
+        let hide = app.buttons["Hide from home feed"].firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        hide.tap()
+        let hidden = NSPredicate(format: "label CONTAINS %@", "Hide from home feed")
+        expectation(for: hidden, evaluatedWith: gtg)
+        waitForExpectations(timeout: 5)
+
+        // Turning auto-upload off disables the pickers: nothing uploads, whatever they say, and the choice is kept.
+        let toggle = app.switches["stravaAutoUpload"].firstMatch
+        for _ in 0..<6 where !(toggle.exists && toggle.isHittable) { app.swipeDown() }
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitForValue(toggle, "0"), "auto-upload should turn off, is \(String(describing: toggle.value))")
+        for _ in 0..<6 where !gtg.exists { app.swipeUp() }
+        XCTAssertFalse(gtg.isEnabled)
+        XCTAssertTrue(gtg.label.contains("Hide from home feed"), "the choice should stay, is \(gtg.label)")
     }
 }

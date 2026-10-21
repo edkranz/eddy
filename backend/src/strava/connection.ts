@@ -1,16 +1,12 @@
 import type { Env } from '../env';
 import { nowIso } from '../lib/time';
 import { parseJsonColumn } from '../lib/json';
+import { loadPreferences } from '../settings/preferences';
 import { clearTokenCache, gatewayConfig, getLink, type GatewayLink, UPLOAD_SCOPE } from './gateway';
+import { type StravaKind, type StravaVisibility, visibilityFor } from './visibility';
 
 /** Synced preferences key (user_settings.preferences): false turns auto-upload off. Absent = on. */
 export const AUTO_UPLOAD_PREF = 'strava_auto_upload';
-/** Synced preferences key: { strength, mobility, gtg }, each feed | hidden | off. Absent or unknown = feed. */
-export const VISIBILITY_PREF = 'strava_visibility';
-export type UploadKind = 'strength' | 'mobility' | 'gtg';
-export type StravaVisibility = 'feed' | 'hidden' | 'off';
-const VISIBILITIES: readonly StravaVisibility[] = ['feed', 'hidden', 'off'];
-export const UPLOAD_KINDS: readonly UploadKind[] = ['strength', 'mobility', 'gtg'];
 /** How long a gateway link check is reused for GET /v1/strava (opening Settings twice costs one gateway call). */
 export const STATUS_TTL_MS = 60_000;
 
@@ -62,18 +58,20 @@ export async function loadConnectionAndPreferences(
   return { conn, preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? (preferences as Record<string, unknown>) : {} };
 }
 
-/**
- * What the athlete chose for each kind of upload (user_settings.preferences.strava_visibility): feed (the default),
- * hidden (uploaded, then hidden from the home feed) or off (not uploaded). strava_auto_upload stays the master switch.
- */
-export function stravaVisibility(prefs: Record<string, unknown>): Record<UploadKind, StravaVisibility> {
-  const raw = prefs[VISIBILITY_PREF];
-  const chosen = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const pick = (kind: UploadKind): StravaVisibility => {
-    const v = chosen[kind];
-    return VISIBILITIES.find((x) => x === v) ?? 'feed';
-  };
-  return { strength: pick('strength'), mobility: pick('mobility'), gtg: pick('gtg') };
+/** The user's Strava upload settings: auto-upload (the master switch), and the visibility of each kind (visibility.ts). */
+export interface UploadSettings {
+  auto: boolean;
+  visibility(kind: StravaKind): StravaVisibility;
+}
+
+/** The upload settings the synced preferences give. */
+export function uploadSettingsOf(prefs: Record<string, unknown>): UploadSettings {
+  return { auto: prefs[AUTO_UPLOAD_PREF] !== false, visibility: (kind) => visibilityFor(prefs, kind) };
+}
+
+/** One read of the synced preferences. */
+export async function uploadSettings(db: D1Database, userId: string): Promise<UploadSettings> {
+  return uploadSettingsOf(await loadPreferences(db, userId));
 }
 
 /** Saves what the gateway reported. needs_reconnect follows the granted scopes: a fresh connect clears it. */

@@ -39,7 +39,7 @@ export interface FakeLink { athlete_id: number; name: string | null; scopes: str
 export interface FakeActivity {
   id: number; name: string; sport_type: string; start_date: string; start_date_local: string; elapsed_time: number; manual: boolean;
   external_id?: string;
-  /** Set by PUT /activities/:id { hide_from_home: true }. */
+  /** Hidden from followers' home feeds (PUT /activities/:id with hide_from_home). */
   hide_from_home?: boolean;
 }
 
@@ -78,10 +78,10 @@ export class FakeServices {
   /** Files Strava took, by upload id. Upload ids start past 2^53, as Strava warns they will. */
   stravaUploads = new Map<string, FakeUpload>();
   nextUploadId = 9_007_199_254_740_993n;
-  /** One-off answers for Strava's PUT /activities/:id (hiding an activity from the home feed). */
-  hideOverrides: Answer[] = [];
   /** One-off answers for Strava's GET /athlete/activities (the duplicate check). */
   listOverrides: Answer[] = [];
+  /** One-off answers for Strava's PUT /activities/:id (the hide from the feed). */
+  hideOverrides: Answer[] = [];
   /** One-off answers for any other gateway route. */
   gatewayOverrides: Answer[] = [];
   nextActivityId = 9_000_000_001;
@@ -102,7 +102,7 @@ export class FakeServices {
   get lookups(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path === '/api/v3/athlete/activities'); }
   get uploads(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/uploads'); }
   get polls(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path.startsWith('/api/v3/uploads/')); }
-  /** Strava's PUT /activities/:id calls (updateActivity). */
+  /** Strava's PUT /activities/:id calls (hideActivity). */
   get hides(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'PUT' && c.path.startsWith('/api/v3/activities/')); }
   /** Both kinds of send: uploads and manual creates. */
   get sends(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST'); }
@@ -285,7 +285,7 @@ export class FakeServices {
       const a = this.activities.find((x) => String(x.id) === call.path.slice('/api/v3/activities/'.length));
       if (!a) return Response.json({ message: 'Record Not Found' }, { status: 404 });
       if (typeof call.json?.hide_from_home === 'boolean') a.hide_from_home = call.json.hide_from_home;
-      return Response.json({ id: a.id, name: a.name, hide_from_home: a.hide_from_home ?? false });
+      return Response.json({ id: a.id, name: a.name, hide_from_home: a.hide_from_home ?? false, private: false });
     }
     const override = this.stravaOverrides.shift();
     if (override) return override(call);
@@ -338,7 +338,7 @@ export type Change = { table: string; row: Record<string, unknown> };
 export interface PushedWorkout { workoutId: string; changes: Change[] }
 
 export type SetInput = Partial<Record<'weight_kg' | 'reps' | 'hold_s' | 'duration_s' | 'distance_m' | 'added_kg' | 'assist_kg', number>>
-  & { type?: string; side?: string; completed_at?: string };
+  & { type?: string; side?: string; completed_at?: string; is_max_test?: boolean };
 
 /** Sync rows for a workout with one exercise (and any `more`, in order). `endedAt` null leaves it live. */
 export function workoutRows(p: {
@@ -373,17 +373,18 @@ export function push(token: string, changes: Change[], e: Env = stravaEnv): Prom
 }
 
 /** Sets user_settings.preferences.strava_auto_upload, as the app's Settings toggle syncs it. */
-export async function setAutoUpload(userId: string, on: boolean): Promise<void> {
-  const res = await applyChanges(env.DB, userId, [{ table: 'user_settings', row: {
-    id: userId, updated_at: new Date().toISOString(), preferences: { track_rir: true, strava_auto_upload: on },
-  } }]);
-  if (res.rejected.length > 0) throw new Error(JSON.stringify(res.rejected));
+export function setAutoUpload(userId: string, on: boolean): Promise<void> {
+  return setPreferences(userId, { track_rir: true, strava_auto_upload: on });
 }
 
-/** Sets user_settings.preferences.strava_visibility (per kind: feed | hidden | off), as the app's Settings pickers sync it. */
-export async function setStravaVisibility(userId: string, visibility: Record<string, string>): Promise<void> {
+/** Sets user_settings.preferences.strava_visibility, as Settings › Strava syncs it (#27 - Strava visibility per type). */
+export function setVisibility(userId: string, visibility: Record<string, string>): Promise<void> {
+  return setPreferences(userId, { track_rir: true, strava_visibility: visibility });
+}
+
+async function setPreferences(userId: string, preferences: Record<string, unknown>): Promise<void> {
   const res = await applyChanges(env.DB, userId, [{ table: 'user_settings', row: {
-    id: userId, updated_at: new Date().toISOString(), preferences: { track_rir: true, strava_visibility: visibility },
+    id: userId, updated_at: new Date().toISOString(), preferences,
   } }]);
   if (res.rejected.length > 0) throw new Error(JSON.stringify(res.rejected));
 }
@@ -391,7 +392,7 @@ export async function setStravaVisibility(userId: string, visibility: Record<str
 export interface UploadRow {
   status: string; strava_activity_id: string | null; attempts: number; next_attempt_at: number | null; last_error: string | null;
   sent_at: number | null; dedupe_check: string | null; claim_id: string | null; strava_upload_id: string | null;
-  sent_as: 'file' | 'manual' | null; file_error: string | null;
+  sent_as: 'file' | 'manual' | null; file_error: string | null; hide_from_home: number; hidden: 'done' | 'failed' | null;
 }
 
 export function uploadRow(workoutId: string): Promise<UploadRow | null> {
@@ -440,7 +441,8 @@ export async function gtgUser(fake: FakeServices, opts: {
 
 export interface GtgUploadRow {
   gtg_day: string; status: string; attempts: number; strava_activity_id: string | null; last_error: string | null;
-  sent_as: 'file' | 'manual' | null; claim_id: string | null; next_attempt_at: number | null;
+  sent_as: 'file' | 'manual' | null; claim_id: string | null; next_attempt_at: number | null; hide_from_home: number;
+  hidden: 'done' | 'failed' | null;
 }
 
 export async function gtgUploadRows(userId: string): Promise<GtgUploadRow[]> {

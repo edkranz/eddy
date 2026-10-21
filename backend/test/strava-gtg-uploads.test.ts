@@ -10,7 +10,7 @@ import {
   CLAIM_QUERIES, CRON_BATCH, D1_QUERIES_PER_ROW, POLLS_AFTER_UPLOAD, processUploads, resetUploadStateForTests, SUBREQUEST_BUDGET,
 } from '../src/strava/uploads';
 import {
-  FakeServices, gtgUploadRows, gtgUser, insertExercise, insertGtgProgram, insertGtgSets, setAutoUpload, stravaEnv,
+  FakeServices, gtgUploadRows, gtgUser, insertExercise, insertGtgProgram, insertGtgSets, setAutoUpload, setVisibility, stravaEnv,
 } from './strava-helpers';
 
 let fake: FakeServices;
@@ -118,6 +118,28 @@ describe('GTG days on Strava, from the 15-minute cron', () => {
     await setAutoUpload(u.userId, true);
     await runCron(Date.parse('2026-11-16T06:30:00Z'));
     expect(fake.uploads).toHaveLength(0);
+  });
+
+  it('GTG days hidden from the feed are uploaded, then hidden (#27 - Strava visibility per type)', async () => {
+    await quiet();
+    const u = await gtgUser(fake, { sets: [{ at: '2026-12-13T22:00:00Z' }] });   // 09:00 Mon 14 Dec
+    await setVisibility(u.userId, { gtg: 'hidden', strength: 'off' });
+    await runCron(Date.parse('2026-12-14T06:00:00Z'));
+    expect(fake.uploads).toHaveLength(1);
+    expect(fake.hides.map((c) => c.json)).toEqual([{ hide_from_home: true }]);
+    expect(fake.activities[0]!.hide_from_home).toBe(true);
+    expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'done', hide_from_home: 1, hidden: 'done' })]);
+  });
+
+  it('GTG days turned off are recorded as skipped and never uploaded', async () => {
+    await quiet();
+    const u = await gtgUser(fake, { sets: [{ at: '2026-12-20T22:00:00Z' }] });   // 09:00 Mon 21 Dec
+    await setVisibility(u.userId, { gtg: 'off' });
+    await runCron(Date.parse('2026-12-21T06:00:00Z'));
+    expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'skipped', last_error: 'gtg_off' })]);
+    await setVisibility(u.userId, { gtg: 'feed' });
+    await runCron(Date.parse('2026-12-21T06:30:00Z'));
+    expect(fake.sends).toHaveLength(0);
   });
 
   it('no backfill, no row without a connection, no gateway call for a user without GTG sets', async () => {

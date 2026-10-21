@@ -821,22 +821,43 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   grouped by exercise in first-set order, name "Grease the Groove: Pull-up 6×5, …", WeightTraining, 60 s per set
   (`GTG_SECONDS_PER_SET`), `external_id` `eddy-gtg-<YYYY-MM-DD>`, start = the first set. Auto-upload off at send time
   records the day as skipped. Sets logged after the upload are never added. Disconnecting skips pending GTG rows.
+- **Strava visibility per kind (migration 0024, #27 - Strava visibility per type; deployed from main).**
+  `user_settings.preferences.strava_visibility` is `{ strength, mobility, max_test, gtg }`, each `feed` | `hidden` |
+  `off`; a missing kind or an unknown value is `feed` (`visibilityFor`, `backend/src/strava/visibility.ts`;
+  `VISIBILITY_PREF`). A workout's kind is known once its sets are read (`buildWorkoutActivity`): `max_test` when every
+  working set (warm-ups aside) is a max test, `mobility` for an all-stretch session (sport type `Workout`), else
+  `strength`; a GTG day is `gtg`. `strava_auto_upload` false stays the master switch.
+  - `off`: the row is skipped when it comes up (`last_error` `<kind>_off`, e.g. `strength_off`, `gtg_off`); a workout
+    queued while all three workout kinds are off is recorded skipped at once (`visibility_off`).
+  - `hidden`: the row is sent with `hide_from_home` = 1 (the write before each send, with `sent_at`). Once the activity
+    is known, whichever run learns it, `PUT /activities/:id` `{ hide_from_home: true }` (Strava's "mute") runs just
+    before the row is marked done, from the stored `hide_from_home`, not the preferences. Eddy never hides the activity
+    Strava names as a duplicate of the file (`dedupe_check` `strava_duplicate`), nor a lookup match whose
+    `external_id` is not Eddy's.
+  - `hidden` (column): `done`, `failed`, or NULL (not asked for, not Eddy's activity, or not yet). A hide that fails
+    with a 5xx or a network error keeps the row pending with its `strava_activity_id`; the next attempt only hides
+    (counted and backed off; a 429 waits for Strava's window, uncounted). A 401, 403 or 404, a token the gateway no
+    longer gives, `MAX_ATTEMPTS` or `MAX_AGE_MS` ends it `done` with `hidden` `failed` and `last_error`
+    `hide failed: …`. Such a row is never `failed` and never sent again.
+  - Strava's API cannot make an activity "Only Me": who can see it follows the athlete's own Strava privacy setting.
+  - Budgets: `EXTERNAL_CALLS_PER_ROW` = 5 + `POLLS_AFTER_UPLOAD` (the PUT); `D1_QUERIES_PER_ROW` = 8 (the sender reads
+    the connection and the preferences in one query, and the hide adds none), so `CRON_BATCH` = 5 and `HOOK_BATCH` = 2.
 
 ## 21. Backlog batch (docs/superpowers/specs/2026-10-21-backlog-batch-design.md)
 
 **Sync contract 6** (the app declares it; iOS `SyncEngine.contractVersion` 5 → 6). The server needs nothing from the
 number: a missing `doc_rev` is 0, new synced columns have defaults, and a column a push leaves out keeps its stored
 value (a null for a NOT NULL column with a default also keeps it). Older clients keep syncing on their contract; an
-older client ignores a table it does not know. Migrations, in this order, each with a header comment saying why:
+older client ignores a table it does not know. Migrations, in this order (after `0024_strava_visibility.sql`, below), each with a header comment saying why:
 
 | Migration | Change |
 |---|---|
-| `0024_exercise_settings.sql` | synced table `user_exercise_settings` |
-| `0025_equipment_alternatives.sql` | `exercises.equipment_alternatives` TEXT JSON `string[][]` NOT NULL DEFAULT `'[]'`; synced |
-| `0026_workout_exercise_trends_notes.sql` | `workout_exercises.exclude_from_trends` INTEGER NOT NULL DEFAULT 0 (bool on the wire) and `plan_notes` TEXT; synced |
-| `0027_plan_doc_rev.sql` | `planned_workouts.doc_rev` INTEGER NOT NULL DEFAULT 0; synced |
-| `0028_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced. Sync refuses a value not above 0 or over 20 (`invalid_load_increment`) |
-| `0029_coach_structures.sql` | server-only `weekly_schedule_slots`, `limitations`, `coach_tasks` |
+| `0025_exercise_settings.sql` | synced table `user_exercise_settings` |
+| `0026_equipment_alternatives.sql` | `exercises.equipment_alternatives` TEXT JSON `string[][]` NOT NULL DEFAULT `'[]'`; synced |
+| `0027_workout_exercise_trends_notes.sql` | `workout_exercises.exclude_from_trends` INTEGER NOT NULL DEFAULT 0 (bool on the wire) and `plan_notes` TEXT; synced |
+| `0028_plan_doc_rev.sql` | `planned_workouts.doc_rev` INTEGER NOT NULL DEFAULT 0; synced |
+| `0029_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced. Sync refuses a value not above 0 or over 20 (`invalid_load_increment`) |
+| `0030_coach_structures.sql` | server-only `weekly_schedule_slots`, `limitations`, `coach_tasks` |
 
 **`user_exercise_settings`** (synced; `SYNC_TABLES`, validator `ROW_VALIDATORS.user_exercise_settings`, rejection
 `invalid_exercise_settings`). Columns: `id`, `exercise_id` (TEXT NOT NULL), `reps_min`, `reps_max` (INTEGER, null = no
@@ -870,7 +891,8 @@ on `user_id`; hard-deleted, no tombstones). In the account export and deleted wi
 
 **Values fixed by the spec**
 - Exercise max-test interval: 7-56 days, null = off. Weekend max-test reminder: Saturday 09:00 local, setting default on.
-- Strava visibility: `feed` | `hidden` | `off`, default `feed`, kinds `strength` | `mobility` | `gtg`.
+- Strava visibility: `feed` | `hidden` | `off`, default `feed`, kinds `strength` | `mobility` | `max_test` | `gtg` (main's deployed
+  0024 and its max-test kind; see the Strava visibility bullet above §21).
 - Loaded-hold default cap 45 s; after a progression the hold resets to the template `hold_s`, else 75% of the cap
   rounded to 5 s; the hold step is +2 s.
 - `coach_notes` is at most 3,000 characters on write (a stored longer text still reads). `reason` (at most 300) is

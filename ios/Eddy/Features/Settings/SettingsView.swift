@@ -81,7 +81,7 @@ struct SettingsView: View {
                 StravaSettingsSection(model: strava, autoUpload: s.stravaAutoUpload, setAutoUpload: { on in
                     try? store.setStravaAutoUpload(on)
                     app.requestSync()
-                }, visibility: { s.stravaVisibility(for: $0) }, setVisibility: { visibility, kind in
+                }, visibility: { s.stravaVisibility($0) }, setVisibility: { visibility, kind in
                     try? store.setStravaVisibility(visibility, for: kind)
                     app.requestSync()
                 }, isUITesting: app.isUITesting)

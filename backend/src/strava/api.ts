@@ -218,26 +218,6 @@ export async function uploadActivity(accessToken: string, u: UploadActivity, now
   return status;
 }
 
-/**
- * PUT /activities/{id} (updateActivityById; scope activity:write; JSON body). Eddy sends only `hide_from_home`: Strava's
- * create and upload calls take no visibility, so an activity the athlete chose to keep off the home feed is hidden once
- * it exists. Idempotent. Throws StravaHttpError (never ambiguous: setting the flag again does no harm).
- */
-export async function updateActivity(accessToken: string, activityId: string, fields: { hide_from_home: boolean }, now = Date.now()): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(`${STRAVA_API_URL}/activities/${encodeURIComponent(activityId)}`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(fields),
-      signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
-    });
-  } catch (err) {
-    throw new StravaHttpError(0, `Strava update activity failed: ${err instanceof Error ? err.name : 'network error'}`);
-  }
-  if (!res.ok) throw await failure(res, 'update activity', now, false);
-}
-
 /** GET /uploads/:id: the upload's status now. Throws StravaHttpError (never ambiguous: it only reads). */
 export async function getUpload(accessToken: string, uploadId: string, now = Date.now()): Promise<UploadStatus> {
   let res: Response;
@@ -252,6 +232,26 @@ export async function getUpload(accessToken: string, uploadId: string, now = Dat
   const status = parseUpload(await body(res));
   if (status === null) throw new StravaHttpError(502, 'Strava upload status returned no upload');
   return status;
+}
+
+/**
+ * PUT /activities/:id (updateActivityById; scope activity:write, and activity:read_all for an "Only Me" activity) with
+ * hide_from_home: Strava's "mute", which keeps the activity on the athlete's profile and out of followers' home feeds
+ * (#27 - Strava visibility per type). Neither an upload nor a create takes it. Throws StravaHttpError (never
+ * ambiguous: hiding twice is harmless).
+ */
+export async function hideActivity(accessToken: string, activityId: string, now = Date.now()): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/activities/${encodeURIComponent(activityId)}`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hide_from_home: true }), signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new StravaHttpError(0, `Strava hide activity failed: ${err instanceof Error ? err.name : 'network error'}`);
+  }
+  if (!res.ok) throw await failure(res, 'hide activity', now, false);
+  await body(res);
 }
 
 /** Scopes that let a token list the athlete's activities (activity:read_all also sees "Only Me" ones). */

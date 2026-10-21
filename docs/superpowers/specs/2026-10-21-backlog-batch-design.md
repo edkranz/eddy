@@ -99,23 +99,40 @@ Code references come from a read of `main` at `38a78be`. Paths are relative to t
 
 ## 5. C: Strava visibility per kind (#27)
 
-- **Kinds.** Eddy uploads three kinds:
+> **Adopted from main (2026-10-22).** Main deployed its own #27 before this batch merged: migration
+> `0024_strava_visibility.sql` (already applied in production, so this batch's migrations moved to 0025-0030) and a
+> fourth kind, `max_test`. This section describes the merged design: main's migration, kind names and max-test kind,
+> with this batch's retry and never-hide-others logic.
+
+- **Kinds.** Eddy uploads four kinds (`StravaKind`, `backend/src/strava/visibility.ts`):
   - strength workouts (`sport_type` WeightTraining)
-  - mobility and stretching workouts (`Workout`, `activity.ts:137-140`)
+  - mobility and stretching workouts (`Workout`, an all-stretch session)
+  - max tests: a workout whose every working set (warm-ups aside) is a max test, as the GTG screen logs it
   - GTG days (`gtg-activity.ts`)
-- **Setting.** `preferences.strava_visibility`: `{ strength, mobility, gtg }`, each `feed | hidden | off`, default
-  `feed`. It is stored in the synced preferences JSON, so there's no migration.
-  - `off` means the kind isn't uploaded.
+- **Setting.** `preferences.strava_visibility`: `{ strength, mobility, max_test, gtg }`, each `feed | hidden | off`,
+  default `feed` (`visibilityFor`). An unknown value reads as `feed`.
+  - `off` means the kind isn't uploaded: the row is skipped when it comes up (`<kind>_off`). A workout queued while all
+    three workout kinds are off is recorded skipped at once (`visibility_off`). A GTG day is still queued, then skipped
+    (`gtg_off`), so turning GTG back on never uploads an old day.
   - The existing global `strava_auto_upload` stays as the master switch.
-- **Hidden.** Strava's create and upload calls can't set visibility. After `settle` has the activity id, the sender
-  calls `PUT /activities/{id}` with `{ hide_from_home: true }`. `activity:write` already covers this.
-  - The call is retried with the outbox's normal retry.
-  - A failure marks the upload "uploaded, not hidden", logs it, and doesn't re-upload.
-- **App.** In Settings → Strava, under "Upload workouts automatically", there's one picker per kind: Show in feed /
-  Hide from home feed / Don't upload. A footer says "Who can see your activities follows your Strava privacy setting."
-- **MCP.** `update_settings` already merges preferences. Its description lists `strava_visibility`.
+- **Hidden.** Strava's create and upload calls can't set visibility. The row is sent with `hide_from_home` = 1 (written
+  with `sent_at`), so a later run that learns the activity hides it from that stored decision. Once the activity id is
+  known, the sender calls `PUT /activities/{id}` with `{ hide_from_home: true }`. `activity:write` already covers this.
+  - Eddy hides only an activity it made: never Strava's duplicate of the file, and never a lookup match whose
+    `external_id` is not Eddy's.
+  - A transient failure (5xx, network) keeps the row pending with its `strava_activity_id`, and the next attempt only
+    hides, with the outbox's counted retry and backoff. A 429 waits for Strava's window.
+  - A 401, 403 or 404, a token the gateway no longer gives, running out of attempts, or `MAX_AGE_MS` ends the row
+    done: `hidden` = `failed`, `last_error` says why. The workout is never re-uploaded and never marked failed.
+  - `hidden` = `done` records a hide that went through.
+- **App.** In Settings → Strava, under "Upload workouts automatically", there's one picker per kind: Workouts,
+  Mobility and stretching, Max tests, Grease the groove, each Show in feed / Hide from home feed / Don't upload. They
+  are disabled while auto-upload is off. A footer says "Who can see your activities follows your Strava privacy
+  setting."
+- **MCP.** `update_settings` already merges preferences. Its description lists `strava_visibility` and the four kinds.
 - **Tests.**
-  - Each kind and mode in the backend: the right calls are made, and `off` enqueues nothing.
+  - Each kind and mode in the backend: the right calls are made, and `off` skips.
+  - The hide's retry, 429, 401/403/404, exhaustion and age paths, and the duplicate and foreign-match cases.
   - An iOS settings round-trip.
 
 ## 6. D: max-test reminders for lifts (#16)
@@ -524,13 +541,13 @@ Code references come from a read of `main` at `38a78be`. Paths are relative to t
   - The contract goes to **6**. Older clients keep syncing on theirs.
   - `ios/EddyTests/Fixtures/sync-tables.json` and `account-export.json` are regenerated with
     `pnpm -C backend sync-tables:export`.
-- **Migrations, in order, from 0024:**
-  - `0024_exercise_settings.sql`
-  - `0025_equipment_alternatives.sql`
-  - `0026_workout_exercise_trends_notes.sql` (exclude_from_trends, plan_notes)
-  - `0027_plan_doc_rev.sql`
-  - `0028_load_increments.sql` (cable and machine increment)
-  - `0029_coach_structures.sql` (weekly_schedule_slots, limitations, coach_tasks)
+- **Migrations, in order, from 0025** (main's `0024_strava_visibility.sql` is already deployed and comes first):
+  - `0025_exercise_settings.sql`
+  - `0026_equipment_alternatives.sql`
+  - `0027_workout_exercise_trends_notes.sql` (exclude_from_trends, plan_notes)
+  - `0028_plan_doc_rev.sql`
+  - `0029_load_increments.sql` (cable and machine increment)
+  - `0030_coach_structures.sql` (weekly_schedule_slots, limitations, coach_tasks)
 - **Query budget.** The snapshot path stays within `SNAPSHOT_QUERY_BUDGET = 40`.
 - **Grey Ledger design rules.** `ios/scripts/check-design.sh` passes. Toolbar items live only in `EddyTopBar.swift`.
 - **Old app builds keep working.** New request fields are optional, and new warning codes decode as strings on iOS.

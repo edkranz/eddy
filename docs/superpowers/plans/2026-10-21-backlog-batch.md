@@ -55,13 +55,13 @@
   - `pnpm -C data emit-sql` rebuilds the SQL from the committed JSON.
 - **iOS tests:** `ios/scripts/test.sh [Target/Suite[/test] ...]`. It runs `check-design.sh`, then `xcodegen`, then `xcodebuild test` on iPhone 17 Pro, iOS 26.2. The log goes to `$TMPDIR/eddy-test.log`. New files are picked up by xcodegen.
 - **UI test launch arguments:** `-eddy-ui-testing`, `-eddy-demo-data`, `-eddy-appearance book|light|dark`. Use `-UIPreferredContentSizeCategoryName UICTContentSizeCategoryXL` for large text.
-- **Migrations, in this order:**
-  - `0024_exercise_settings.sql`
-  - `0025_equipment_alternatives.sql`
-  - `0026_workout_exercise_trends_notes.sql`
-  - `0027_plan_doc_rev.sql`
-  - `0028_load_increments.sql`
-  - `0029_coach_structures.sql`
+- **Migrations, in this order** (after main's deployed `0024_strava_visibility.sql`):
+  - `0025_exercise_settings.sql`
+  - `0026_equipment_alternatives.sql`
+  - `0027_workout_exercise_trends_notes.sql`
+  - `0028_plan_doc_rev.sql`
+  - `0029_load_increments.sql`
+  - `0030_coach_structures.sql`
 
   Each starts with a header comment saying why.
 - **Sync contract 5 → 6.**
@@ -72,7 +72,8 @@
 - **Values fixed by the spec:**
   - Exercise max-test interval: 7-56, null = off.
   - Weekend reminder: Saturday 09:00 local, setting default **on**.
-  - Strava visibility: `feed | hidden | off`, default `feed`, kinds `strength | mobility | gtg`.
+  - Strava visibility: `feed | hidden | off`, default `feed`, kinds `strength | mobility | max_test | gtg` (main's deployed
+    `0024_strava_visibility.sql` and max-test kind were adopted at the merge; spec §5).
   - Loaded-hold default cap: 45 s. Reset to the template `hold_s`, else 75% of the cap rounded to 5 s. Hold step +2 s.
   - Suppressible codes: `equipment_missing`, `e1rm_stall`, `rir_drift`, `no_deload_8w`.
   - `reason` (≤300 chars) is required when `ignore_next_target` or `suppress_warnings` is set.
@@ -112,12 +113,12 @@
 
 **Interfaces:**
 - **Migrations:**
-  - **0024:** `user_exercise_settings(id TEXT PK, user_id, exercise_id TEXT NOT NULL, reps_min INT, reps_max INT, load_increment_kg REAL, ignore_next_target INT NOT NULL DEFAULT 0, suppress_warnings TEXT NOT NULL DEFAULT '[]', preference TEXT CHECK(preference IN ('avoid','prefer')), max_test_interval_days INT, reason TEXT, <sync columns as in user_muscle_overrides>)`, with `UNIQUE(user_id, exercise_id)`.
-  - **0025:** `exercises.equipment_alternatives TEXT NOT NULL DEFAULT '[]'`.
-  - **0026:** `workout_exercises.exclude_from_trends INTEGER NOT NULL DEFAULT 0` and `workout_exercises.plan_notes TEXT`.
-  - **0027:** `planned_workouts.doc_rev INTEGER NOT NULL DEFAULT 0`.
-  - **0028:** `user_settings.cable_increment_kg REAL` and `user_settings.machine_increment_kg REAL`, both nullable.
-  - **0029** (server-only, each with `user_id`, `created_at`, `updated_at`):
+  - **0025:** `user_exercise_settings(id TEXT PK, user_id, exercise_id TEXT NOT NULL, reps_min INT, reps_max INT, load_increment_kg REAL, ignore_next_target INT NOT NULL DEFAULT 0, suppress_warnings TEXT NOT NULL DEFAULT '[]', preference TEXT CHECK(preference IN ('avoid','prefer')), max_test_interval_days INT, reason TEXT, <sync columns as in user_muscle_overrides>)`, with `UNIQUE(user_id, exercise_id)`.
+  - **0026:** `exercises.equipment_alternatives TEXT NOT NULL DEFAULT '[]'`.
+  - **0027:** `workout_exercises.exclude_from_trends INTEGER NOT NULL DEFAULT 0` and `workout_exercises.plan_notes TEXT`.
+  - **0028:** `planned_workouts.doc_rev INTEGER NOT NULL DEFAULT 0`.
+  - **0029:** `user_settings.cable_increment_kg REAL` and `user_settings.machine_increment_kg REAL`, both nullable.
+  - **0030** (server-only, each with `user_id`, `created_at`, `updated_at`):
     - `weekly_schedule_slots(id, user_id, weekday INT 1-7, kind TEXT CHECK IN ('strength','run','rest'), routine_id TEXT, run TEXT, start_time TEXT, note TEXT, sort INT NOT NULL DEFAULT 0)`
     - `limitations(id, user_id, area, muscle_ids TEXT NOT NULL DEFAULT '[]', exercise_ids TEXT NOT NULL DEFAULT '[]', status CHECK IN ('watch','active','resolved'), rule, started_on, resolved_on)`
     - `coach_tasks(id, user_id, title, due_on, condition, status CHECK IN ('open','done','dropped') DEFAULT 'open', outcome, done_at)`
@@ -495,6 +496,12 @@ The set string format:
 
 ### Task C1: Strava visibility per kind (spec §5)
 
+> **Merged with main's #27 (2026-10-22).** Main deployed its own #27 first: `0024_strava_visibility.sql` (`hide_from_home`
+> and `hidden` on both outboxes), `visibility.ts` (`visibilityFor`, kinds `strength | mobility | max_test | gtg`) and
+> `hideActivity`. The merge keeps those and this task's retry and never-hide-others logic; `stravaVisibility` and
+> `updateActivity` below are gone, a failed hide records `hidden` = `failed` with `last_error` `hide failed: …`, and a
+> GTG day turned off is queued and skipped (`gtg_off`) as main does, not left unqueued. See spec §5.
+
 **Files:**
 - Modify `backend/src/strava/api.ts` (`updateActivity(token, id, { hide_from_home })`, PUT `/activities/{id}`), `backend/src/strava/connection.ts` (`stravaVisibility(prefs): Record<'strength'|'mobility'|'gtg', 'feed'|'hidden'|'off'>`), `backend/src/strava/uploads.ts` (enqueue and `sendOne`: `off` skips; after `settle`, `hidden` calls `updateActivity`; failure records `hide_failed`) and `backend/src/mcp/tools/settings.ts` (description).
 - Test: `backend/test/strava-visibility.test.ts`.
@@ -790,5 +797,5 @@ The set string format:
   - names each issue with its title;
   - closes the 17 issues;
   - says "Refs #20 - Sticky titles: verify on an iOS 27 device";
-  - lists the deploy steps: apply migrations 0024-0029 and re-seed the reference catalogue;
+  - lists the deploy steps: apply migrations 0024-0030 (0024 is main's, already applied in production) and re-seed the reference catalogue;
   - lists the post-deploy steps: a one-off coaching run that moves the live coach notes into the new structures; Ed updates the claude.ai skill and approves the new routine prompt.

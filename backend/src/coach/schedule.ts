@@ -5,7 +5,7 @@ import { WeeklyScheduleShape, type WeeklySchedule, type WeeklySlot } from '../sh
 
 /**
  * The weekly schedule (#37 - Weekly schedule, #34 - Training time per weekday): the coach's template week, one row per
- * session in `weekly_schedule_slots` (migration 0029; server-only). Equipment is not stored here: a profile's
+ * session in `weekly_schedule_slots` (migration 0030; server-only). Equipment is not stored here: a profile's
  * `default_weekdays` stay the one source for where.
  */
 

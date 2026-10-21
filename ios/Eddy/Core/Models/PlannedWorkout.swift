@@ -50,7 +50,7 @@ final class PlannedWorkout {
     var activityId: String?
     /// The user linked or unlinked by hand (or marked the run done): the server's auto-match leaves the plan alone.
     var matchLocked: Bool = false
-    /// Counts doc changes (migration 0027). The server keeps a stored doc whose `doc_rev` is higher than a pushed
+    /// Counts doc changes (migration 0028). The server keeps a stored doc whose `doc_rev` is higher than a pushed
     /// row's, so a stale phone cannot undo a coach edit; `editDoc` bumps it for the phone's own edits.
     var docRev: Int = 0
     var createdAt: Date
@@ -196,7 +196,7 @@ extension PlannedWorkout: SyncRecord {
         if let v = row["kind"] { p.kind = v.stringValue ?? PlanKind.strength.rawValue }
         if let v = row["activity_id"] { p.activityId = v.stringValue }
         if let v = row["match_locked"] { p.matchLocked = v.boolValue ?? false }
-        // 0027_plan_doc_rev.sql: a server without the column leaves the revision alone.
+        // 0028_plan_doc_rev.sql: a server without the column leaves the revision alone.
         if let v = row["doc_rev"] { p.docRev = v.intValue ?? 0 }
         p.applySyncColumns(row)
     }

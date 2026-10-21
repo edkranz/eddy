@@ -14,7 +14,7 @@ import { GTG_ENQUEUE_QUERIES } from '../src/strava/gtg-days';
 import { createTestUser } from './helpers';
 import { callJson, connectDirectWith } from './mcp-harness';
 import {
-  call, connect, FakeServices, insertExercise, noKeyEnv, push, setAutoUpload, setStravaVisibility, stravaEnv, uploadResponse, uploadRow, workoutRows,
+  call, connect, FakeServices, insertExercise, noKeyEnv, push, setAutoUpload, setVisibility, stravaEnv, uploadResponse, uploadRow, workoutRows,
 } from './strava-helpers';
 
 let fake: FakeServices;
@@ -700,7 +700,7 @@ describe('concurrency and limits', () => {
 
   it('the budgets cover the costliest row, and the polls stay at least a second apart', () => {
     expect(SUBREQUEST_BUDGET).toBeLessThanOrEqual(50);
-    // token, duplicate check, upload, the polls, the manual fallback, the hide
+    // token, duplicate check, upload, the polls, the manual fallback, the hide from the feed
     expect(EXTERNAL_CALLS_PER_ROW).toBe(5 + POLLS_AFTER_UPLOAD);
     expect(CRON_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
     expect(HOOK_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
@@ -721,7 +721,7 @@ describe('concurrency and limits', () => {
     let n = 0;
     async function due(sentAt = false, visibility?: Record<string, string>) {
       const u = await connectedUser();
-      if (visibility) await setStravaVisibility(u.userId, visibility);
+      if (visibility) await setVisibility(u.userId, visibility);
       // The fake Strava is one account: distinct starts keep each duplicate check from matching another row's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, startedAt: new Date(Date.now() - 100 * 60_000 + n++ * 5 * 60_000).toISOString(),
         sets: [{ weight_kg: 50, reps: 5 }] });
@@ -746,6 +746,9 @@ describe('concurrency and limits', () => {
     cost.refusedThenManual = await rowQueries(await due());
     fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
     cost.checkRefusedThenManual = await rowQueries(await due(true));
+    // Hidden from the feed: the costliest path costs no more (see below).
+    fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
+    cost.refusedThenManualHidden = await rowQueries(await due(false, { strength: 'hidden' }));
     fake.processingPolls = POLLS_AFTER_UPLOAD;
     const slow = await due();
     cost.stillProcessing = await rowQueries(slow);
@@ -754,14 +757,25 @@ describe('concurrency and limits', () => {
     const refused = await due();
     await rowQueries(refused);
     cost.resumedPollThenManual = await rowQueries(refused, await at(refused));
-    // Strength hidden and mobility in the feed: the resumed row reads the workout again to learn its kind.
+    // Hidden from the feed: the hide adds no query. hide_from_home rides on the mark before the send, `hidden` on the
+    // outcome, and a resumed row hides from its stored hide_from_home without reading the preferences or the workout.
     fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
-    const mixed = await due(false, { strength: 'hidden', mobility: 'feed' });
-    await rowQueries(mixed);
-    cost.resumedPollThenManualMixedKinds = await rowQueries(mixed, await at(mixed));
+    const hiddenSlow = await due(false, { strength: 'hidden', mobility: 'feed' });
+    await rowQueries(hiddenSlow);
+    cost.resumedPollThenManualHidden = await rowQueries(hiddenSlow, await at(hiddenSlow));
+    // A hide that failed (a 5xx) leaves the row pending with its activity: the retry only hides, and records the outcome.
+    fake.processingPolls = 0;
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const hideLeft = await due(false, { strength: 'hidden' });
+    cost.readyThenHideFailed = await rowQueries(hideLeft);
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    cost.hideRetryFailed = await rowQueries(hideLeft, await at(hideLeft));
+    cost.hideRetry = await rowQueries(hideLeft, await at(hideLeft));
+    expect(await uploadRow(hideLeft.w.workoutId)).toMatchObject({ status: 'done', hidden: 'done' });
     expect(cost).toEqual({
       readyAfterPolls: 6, checkThenUpload: 6, refusedThenManual: 8, checkRefusedThenManual: 8, stillProcessing: 6, resumedPoll: 2,
-      resumedPollThenManual: 6, resumedPollThenManualMixedKinds: 8,
+      resumedPollThenManual: 6, refusedThenManualHidden: 8, resumedPollThenManualHidden: 6, readyThenHideFailed: 6,
+      hideRetryFailed: 1, hideRetry: 1,
     });
     expect(Math.max(...Object.values(cost))).toBe(D1_QUERIES_PER_ROW);
   });
@@ -770,7 +784,7 @@ describe('concurrency and limits', () => {
     const ids: string[] = [];
     for (let i = 0; i < CRON_BATCH + 3; i++) {
       const u = await connectedUser();
-      await setStravaVisibility(u.userId, { strength: 'hidden' });   // the costliest row also hides its activity
+      await setVisibility(u.userId, { strength: 'hidden' });   // the costliest row also hides its activity
       // The fake Strava is one account: keep each session distinct so no check matches another user's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, name: `Session ${i}`,
         startedAt: new Date(Date.now() - 100 * 60_000 + i * 3 * 60_000).toISOString(), sets: [{ weight_kg: 50, reps: 5 }] });
@@ -783,7 +797,8 @@ describe('concurrency and limits', () => {
     // Storage is shared across this file's tests: rows other tests left pending must not take this sweep's slots.
     await env.DB.prepare(`UPDATE strava_uploads SET status = 'skipped', next_attempt_at = NULL WHERE status = 'pending' AND workout_id NOT IN (${marks})`)
       .bind(...ids).run();
-    // Every row: a duplicate check, an upload still processing at the first poll, refused at the last, then a manual create.
+    // Every row: a duplicate check, an upload still processing at the first poll, refused at the last, then a manual
+    // create, then the hide from the feed.
     fake.processingPolls = POLLS_AFTER_UPLOAD - 1;
     fake.fileErrors = ids.map(() => 'Unknown exercise_type NOT_A_TYPE');
     // The deletion purges share the run: a full set of due steps runs after the sweep.

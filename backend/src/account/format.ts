@@ -42,7 +42,7 @@ export const EXPORT_ONLY_SECTIONS: readonly RowSection[] = ['progress_photos'];
 /** The keys before the sections, in document order. */
 export const HEADER_KEYS = ['format', 'version', 'exported_at', 'user', 'settings'] as const;
 /**
- * The coach's server-only records (contracts §21, migration 0029). Not synced tables, so they have no server_seq and
+ * The coach's server-only records (contracts §21, migration 0030). Not synced tables, so they have no server_seq and
  * are paged by id like the Hevy matches. Their JSON columns are real JSON in the document, and a row's fields are its
  * columns less `user_id`, in this order, ending with created_at and updated_at.
  */

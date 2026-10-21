@@ -4,6 +4,7 @@ import { parseEquipment } from '../engine/load';
 import { isStretchExercise } from '../engine/stretch';
 import type { CreateActivity } from './api';
 import { stravaExerciseType } from './exercise-types';
+import type { StravaKind } from './visibility';
 
 /**
  * How an Eddy workout becomes a Strava activity: a JSON strength file with every working set (StrengthFile, sent to
@@ -238,13 +239,15 @@ export interface PreparedWorkout {
   /** Null when no working set has a value Strava logs: the workout goes as the manual activity alone. */
   file: StrengthFile | null;
   startedAtMs: number;
+  /** Which visibility setting applies (visibility.ts). */
+  kind: StravaKind;
 }
 
 type ExerciseRow = {
   wex_id: string; exercise_id: string; name: string | null; category: string | null; tracking_type: string | null;
   muscles: string | null; equipment: string | null;
 };
-type SetRow = SummarySet & { workout_exercise_id: string };
+type SetRow = SummarySet & { workout_exercise_id: string; is_max_test: number };
 type BestRow = { exercise_id: string; w: number | null; r: number | null; h: number | null };
 
 function headline(trackingType: string, sets: readonly SummarySet[]): { key: 'w' | 'r' | 'h'; value: number } | null {
@@ -275,7 +278,8 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
     db.prepare(`SELECT we.id AS wex_id, we.exercise_id, e.name, e.category, e.tracking_type, e.muscles, e.equipment
                 FROM workout_exercises we LEFT JOIN exercises e ON e.id = we.exercise_id AND (e.user_id IS NULL OR e.user_id = we.user_id)
                 WHERE we.workout_id = ? AND we.user_id = ? AND we.deleted_at IS NULL ORDER BY we.sort`).bind(workoutId, userId),
-    db.prepare(`SELECT s.workout_exercise_id, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s, s.duration_s, s.distance_m
+    db.prepare(`SELECT s.workout_exercise_id, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s, s.duration_s, s.distance_m,
+                       s.is_max_test
                 FROM sets s JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
                 WHERE we.workout_id = ? AND s.user_id = ? AND s.deleted_at IS NULL ORDER BY s.sort, s.created_at`).bind(workoutId, userId),
     db.prepare('SELECT units, timezone FROM user_settings WHERE id = ? AND user_id = ?').bind(userId, userId),
@@ -283,8 +287,10 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
   const workout = (w!.results as WorkoutRow[])[0];
   if (!workout || workout.deleted_at !== null || workout.ended_at === null || !UPLOAD_SOURCES.includes(workout.source)) return null;
   const setsByWex = new Map<string, SummarySet[]>();
-  for (const { workout_exercise_id, ...s } of sets!.results as SetRow[]) {
+  let maxTest = true;
+  for (const { workout_exercise_id, is_max_test, ...s } of sets!.results as SetRow[]) {
     setsByWex.set(workout_exercise_id, [...(setsByWex.get(workout_exercise_id) ?? []), s]);
+    if (s.type !== 'warmup' && is_max_test !== 1) maxTest = false;
   }
   const rows = ex!.results as ExerciseRow[];
   const exercises: (SummaryExercise & { exerciseId: string; muscles: string | null; equipment: string | null })[] = rows.map((r) => ({
@@ -297,9 +303,10 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
   const s = (settings!.results as { units: string | null; timezone: string | null }[])[0];
   const timeZone = s?.timezone && isTimeZone(s.timezone) ? s.timezone : DEFAULT_TIMEZONE;
   const elapsed = Math.max(60, Math.round((Date.parse(workout.ended_at) - Date.parse(workout.started_at)) / 1000));
+  const sport = sportType(exercises);
   const activity: CreateActivity = {
     name: workout.name.trim().slice(0, 120) || 'Workout',
-    sport_type: sportType(exercises),
+    sport_type: sport,
     start_date_local: startDateLocal(workout.started_at, timeZone),
     elapsed_time: elapsed,
     description: describeWorkout(exercises, s?.units === 'imperial'),
@@ -312,7 +319,16 @@ export async function buildWorkoutActivity(db: D1Database, userId: string, worko
       muscles: muscleList(e.muscles), equipment: e.equipment ? parseEquipment(e.equipment) : [],
     }),
   })), workout.started_at, elapsed, timeZone);
-  return { activity, file, startedAtMs: Date.parse(workout.started_at) };
+  return { activity, file, startedAtMs: Date.parse(workout.started_at), kind: workoutKind(maxTest, sport) };
+}
+
+/**
+ * Which visibility setting a workout follows: a max test when every working set is one (the GTG screen's "Max test"
+ * logs a one-set workout), mobility for an all-stretch session, else strength.
+ */
+function workoutKind(allMaxTests: boolean, sport: string): StravaKind {
+  if (allMaxTests) return 'max_test';
+  return sport === 'Workout' ? 'mobility' : 'strength';
 }
 
 /** Flags exercises whose headline number (heaviest weight, most reps, longest hold) beats every earlier workout. */

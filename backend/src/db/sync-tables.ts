@@ -30,7 +30,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       'dumbbell_increment_kg',
       // Notifications: JSON NotificationPrefs (settings/notifications.ts) or null = defaults (migration 0013).
       'notifications',
-      // Smallest load step for cable and machine exercises, kg; null = the engine's default (migration 0028).
+      // Smallest load step for cable and machine exercises, kg; null = the engine's default (migration 0029).
       'cable_increment_kg', 'machine_increment_kg',
     ],
     json: ['plates', 'bands', 'preferences', 'today_profile', 'notifications'],
@@ -46,7 +46,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'name', 'source', 'category', 'equipment', 'mechanic', 'force', 'level', 'instructions', 'tracking_type',
       'bw_factor', 'eccentric_heavy', 'straight_arm', 'muscles', 'media', 'aliases', 'ref_version',
-      // Other equipment sets the exercise can be done with: string[][], [] = none (migration 0025).
+      // Other equipment sets the exercise can be done with: string[][], [] = none (migration 0026).
       'equipment_alternatives',
     ],
     json: ['equipment', 'instructions', 'muscles', 'media', 'aliases', 'equipment_alternatives'],
@@ -64,7 +64,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     bool: [],
   },
   workout_exercises: {
-    // exclude_from_trends: left out of progress, e1RM, PRs and next targets; plan_notes: the plan's cue (migration 0026).
+    // exclude_from_trends: left out of progress, e1RM, PRs and next targets; plan_notes: the plan's cue (migration 0027).
     columns: ['id', 'workout_id', 'exercise_id', 'sort', 'superset', 'notes', 'exclude_from_trends', 'plan_notes'],
     json: [],
     bool: ['exclude_from_trends'],
@@ -96,14 +96,14 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
       // Rest days and planned runs (migration 0016): 'strength' | 'run' | 'rest'; a run's matched activities.id (or
       // null); match_locked 0/1 (an INTEGER on the wire, not a bool: 1 = the user linked or unlinked by hand).
       'kind', 'activity_id', 'match_locked',
-      // Counts the coach's doc changes, so a stale push cannot undo one (migration 0027). A missing doc_rev is 0.
+      // Counts the coach's doc changes, so a stale push cannot undo one (migration 0028). A missing doc_rev is 0.
       'doc_rev',
     ],
     json: ['doc', 'engine_warnings'],
     bool: [],
     defaults: { kind: 'strength', match_locked: 0, doc_rev: 0 },
   },
-  // Backlog batch (migration 0024): the athlete's rules for one exercise. One live row per exercise (the natural key);
+  // Backlog batch (migration 0025): the athlete's rules for one exercise. One live row per exercise (the natural key);
   // a deleted row never holds it. Validated by shared/exercise-settings.ts (rejection `invalid_exercise_settings`).
   user_exercise_settings: {
     columns: [

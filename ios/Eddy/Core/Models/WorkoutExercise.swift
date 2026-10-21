@@ -11,10 +11,10 @@ final class WorkoutExercise {
     var sort: Int
     var superset: String?
     var notes: String?
-    /// The athlete (or coach) left this exercise out of trend and progression maths (migration 0026). The default lets
+    /// The athlete (or coach) left this exercise out of trend and progression maths (migration 0027). The default lets
     /// SwiftData add the column to older stores.
     var excludeFromTrends: Bool = false
-    /// The plan's cue for this exercise, kept apart from the athlete's own `notes` (migration 0026).
+    /// The plan's cue for this exercise, kept apart from the athlete's own `notes` (migration 0027).
     var planNotes: String?
     /// Local only (not a D1 column): built from the plan's doc, not added by the athlete. A coach's change to the plan
     /// replaces untouched plan exercises and leaves the athlete's own. The default lets SwiftData add the column to

@@ -4,7 +4,7 @@ import { CoachTask, type StoredCoachTask } from '../shared/coach';
 
 /**
  * Coach tasks (#40 - Limitations and coach tasks): something the coach must do later, on a date (`due_on`), when a
- * condition holds, or both. Table `coach_tasks` (migration 0029; server-only).
+ * condition holds, or both. Table `coach_tasks` (migration 0030; server-only).
  */
 
 interface Row {

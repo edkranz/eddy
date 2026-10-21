@@ -30,7 +30,7 @@ interface OverrideRow {
 }
 interface ExerciseRow {
   id: string; name: string; category: string; mechanic: string | null; equipment: string;
-  /** Absent in rows selected before migration 0025 / by tests that predate it. */
+  /** Absent in rows selected before migration 0026 / by tests that predate it. */
   equipment_alternatives?: string | null; tracking_type: string;
   bw_factor: number | null; eccentric_heavy: number; straight_arm: number; muscles: string;
 }
@@ -40,7 +40,7 @@ export interface SetRow {
   distance_m: number | null; rir: number | null; rir_estimated: number; completed_at: string | null;
   is_max_test: number; exercise_id: string; wex_sort: number; workout_id: string; started_at: string;
   routine_id: string | null; planned_workout_id: string | null;
-  /** Absent in rows selected by tests that predate migration 0026. */
+  /** Absent in rows selected by tests that predate migration 0027. */
   exclude_from_trends?: number;
 }
 

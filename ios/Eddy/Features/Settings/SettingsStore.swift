@@ -51,8 +51,8 @@ struct SettingsStore {
     }
 
     /// Settings › Strava, a kind's visibility: sets `preferences.strava_visibility.<kind>`, keeping the other kinds and any
-    /// keys this build doesn't know. The caller then syncs.
-    func setStravaVisibility(_ visibility: StravaVisibility, for kind: StravaUploadKind) throws {
+    /// keys this build doesn't know (a kind a newer build added). The caller then syncs.
+    func setStravaVisibility(_ visibility: StravaVisibility, for kind: StravaKind) throws {
         try updatePreferences { prefs in
             var chosen: [String: JSONValue] = [:]
             if case .object(let current)? = prefs[UserSettings.stravaVisibilityKey] { chosen = current }
