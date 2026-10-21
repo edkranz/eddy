@@ -34,6 +34,17 @@ struct SettingsStore {
         try updatePreferences { $0[UserSettings.stravaAutoUploadKey] = .bool(on) }
     }
 
+    /// Settings › Strava visibility of one kind: merged into `preferences.strava_visibility`, keeping the other kinds
+    /// (and any a newer build added).
+    func setStravaVisibility(_ visibility: StravaVisibility, for kind: StravaKind) throws {
+        try updatePreferences { prefs in
+            var map: [String: JSONValue] = [:]
+            if case .object(let current)? = prefs[UserSettings.stravaVisibilityKey] { map = current }
+            map[kind.rawValue] = .string(visibility.rawValue)
+            prefs[UserSettings.stravaVisibilityKey] = .object(map)
+        }
+    }
+
     /// Settings › Workout "Hold countdown" (seconds, clamped; 0: off): synced with the other preferences.
     func setHoldCountdownS(_ seconds: Int) throws {
         try updatePreferences { $0[UserSettings.holdCountdownKey] = .number(Double(UserSettings.clampHoldCountdown(Double(seconds)))) }

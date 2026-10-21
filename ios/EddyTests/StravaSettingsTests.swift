@@ -236,3 +236,46 @@ struct StravaAutoUploadPreferenceTests {
         #expect(try store.settings().stravaAutoUpload)
     }
 }
+
+/// Strava visibility per kind (#27 - Strava visibility per type) lives in the synced
+/// `user_settings.preferences.strava_visibility`, one key per kind; a kind left out shows in the feed.
+@MainActor
+struct StravaVisibilityPreferenceTests {
+    let userId = UUID(uuidString: "0192a000-0000-7000-8000-00000000000c")!
+
+    @Test func everyKindShowsInTheFeedByDefault() throws {
+        let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
+        let s = try store.settings()
+        #expect(StravaKind.allCases.map { s.stravaVisibility($0) } == [.feed, .feed, .feed, .feed])
+        #expect(StravaKind.allCases.map(\.rawValue) == ["strength", "mobility", "max_test", "gtg"])
+    }
+
+    @Test func setsOneKindKeepingTheOthersAndUnknownKeys() throws {
+        let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
+        try store.update {
+            $0.preferences = Data(#"{"coach_notes":"x","strava_visibility":{"strength":"off","run":"hidden"}}"#.utf8)
+        }
+        try store.setStravaVisibility(.hidden, for: .gtg)
+        try store.setStravaVisibility(.off, for: .maxTest)
+        let s = try store.settings()
+        #expect(s.needsSync)
+        #expect(s.stravaVisibility(.gtg) == .hidden)
+        #expect(s.stravaVisibility(.maxTest) == .off)
+        #expect(s.stravaVisibility(.strength) == .off)
+        #expect(s.stravaVisibility(.mobility) == .feed)
+        #expect(s.toRow()["preferences"] == .object([
+            "coach_notes": .string("x"),
+            "strava_visibility": .object([
+                "strength": .string("off"), "run": .string("hidden"), "gtg": .string("hidden"), "max_test": .string("off"),
+            ]),
+        ]))
+    }
+
+    @Test func anUnknownValueShowsInTheFeed() throws {
+        let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
+        try store.update { $0.preferences = Data(#"{"strava_visibility":{"gtg":"private","strength":3}}"#.utf8) }
+        let s = try store.settings()
+        #expect(s.stravaVisibility(.gtg) == .feed)
+        #expect(s.stravaVisibility(.strength) == .feed)
+    }
+}
