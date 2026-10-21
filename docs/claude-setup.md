@@ -87,10 +87,10 @@ For Claude Code, copy the folder to `~/.claude/skills/eddy-coach/`.
 
 ### Option A: on your Mac, with the API key from `claude mcp add`
 
-Create a **Local** routine in the Claude desktop app (**Code → Routines → New routine → Local**) and paste the routine prompt. Or use cron:
+Create a **Local** routine in the Claude desktop app (**Code → Routines → New routine → Local**) and paste the routine prompt. Or use cron, with the same prompt (copy the skill to `~/.claude/skills/eddy-coach/` first, as in "Updating the eddy-coach skill" above; without it the run falls back to `get_planning_instructions`):
 
 ```cron
-7 6 * * * cd ~ && /usr/local/bin/claude -p "Use the Eddy MCP server. Call get_planning_instructions and follow every step it returns exactly." --allowedTools "mcp__eddy" >> ~/Library/Logs/eddy-morning.log 2>&1
+7 6 * * * cd ~ && /usr/local/bin/claude -p "Run the eddy-coach morning check-in for today. Use the Eddy connector for everything; Strava is not used. Follow the eddy-coach skill. If it isn't available, call get_planning_instructions and follow it. Write today's session into Eddy as a planned workout, or a rest plan, so it shows on the Today screen. Reply with the short output only." --allowedTools "mcp__eddy,Skill" >> ~/Library/Logs/eddy-morning.log 2>&1
 ```
 
 ### Option B: a cloud routine with the API key

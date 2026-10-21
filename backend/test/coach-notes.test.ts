@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 import { describe, expect, it } from 'vitest';
-import { COACH_NOTES_MAX, lintCoachNotes } from '../src/settings/coach-notes-lint';
+import { COACH_NOTES_MAX, coachNotesTooLong, lintCoachNotes } from '../src/settings/coach-notes-lint';
 import { COACH_LIMITS } from '../src/shared/coach';
 import { createTestUser } from './helpers';
 import { setUserSettings } from './m4-fixtures';
@@ -18,6 +18,22 @@ describe('COACH_NOTES_MAX', () => {
 });
 
 describe('coach_notes cap', () => {
+  it('says the limit, the length and every structured home in one clean sentence run', async () => {
+    const expected =
+      'coach_notes is limited to 3000 characters (yours is 3,412). Keep only judgement that has no structured field and no deterministic check. ' +
+      'Move the rest out: per-exercise rules (avoid, ignore_next_target, suppress_warnings with a reason, max-test interval, load steps) to set_exercise_settings; ' +
+      'the weekly template and session times to set_weekly_schedule; injuries and restrictions to upsert_limitation; dated follow-ups to upsert_coach_task; ' +
+      'what each location has to equipment profiles (list_equipment_profiles, update_equipment_profile). Loads and rep history are already in workout history and next_target.';
+    expect(coachNotesTooLong(3412)).toBe(expected);
+    expect(expected).not.toMatch(/['\n]\s*\+|\n/);
+
+    const { userId } = await createTestUser(env);
+    await setUserSettings(userId, { timezone: 'UTC', preferences: {} });
+    const client = await connectDirect(userId);
+    expect(await callError(client, 'set_training_preferences', { coach_notes: 'x'.repeat(3412) })).toContain(expected);
+    expect(await callError(client, 'update_settings', { preferences: { coach_notes: 'x'.repeat(3412) } })).toContain(expected);
+  });
+
   it('reads stored notes longer than the cap; a write over 3000 fails and names the structured homes', async () => {
     const { userId } = await createTestUser(env);
     // An old row: stored before the cap existed.
@@ -128,10 +144,19 @@ describe('lintCoachNotes', () => {
   });
 
   it('the lean sample has no lint warnings and is under 3000 characters', () => {
-    // docs/coach/coach-notes-initial.md is the example of lean notes the skill points to (spec §16).
-    expect(leanSample.length).toBeGreaterThan(0);
-    expect(leanSample.length).toBeLessThan(COACH_NOTES_MAX);
-    expect(lintCoachNotes(leanSample)).toEqual([]);
+    // docs/coach/coach-notes-initial.md (spec §16): a header that is not part of the notes, a --- line, then the notes
+    // a migration run would copy. Only the body is checked.
+    const parts = leanSample.split(/\n---\n/);
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toContain('Not part of the notes');
+    const body = parts[1]!.trim();
+    expect(body.startsWith('## ')).toBe(true);
+    expect(body.length).toBeLessThan(COACH_NOTES_MAX);
+    expect(lintCoachNotes(body)).toEqual([]);
+    // Lines that now have a structured home stay out of the body.
+    for (const gone of [/beginner/i, /48 h/, /2026-09-04/, /lateral raise/i, /total of both/i, /push-up/i, /split squat/i]) {
+      expect(body).not.toMatch(gone);
+    }
   });
 
   it('returns nothing for empty text', () => {

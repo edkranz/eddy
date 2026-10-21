@@ -22,9 +22,9 @@ const count = (n: number) => n.toLocaleString('en-US');
 /** The error for a write over the cap. It says where each kind of content goes, so the coach can move it out. */
 export const coachNotesTooLong = (length: number) =>
   `coach_notes is limited to ${COACH_NOTES_MAX} characters (yours is ${count(length)}). Keep only judgement that has no structured field and no deterministic check. ` +
-  `Move the rest out: per-exercise rules (avoid, ignore_next_target, suppress_warnings with a reason, max-test interval, load steps) to set_exercise_settings; ' +
+  'Move the rest out: per-exercise rules (avoid, ignore_next_target, suppress_warnings with a reason, max-test interval, load steps) to set_exercise_settings; ' +
   'the weekly template and session times to set_weekly_schedule; injuries and restrictions to upsert_limitation; dated follow-ups to upsert_coach_task; ' +
-  'what each location has to equipment profiles (list_equipment_profiles, update_equipment_profile). Loads and rep history are already in workout history and next_target.`;
+  'what each location has to equipment profiles (list_equipment_profiles, update_equipment_profile). Loads and rep history are already in workout history and next_target.';
 
 const HOME_LOAD = 'workout history and next_target';
 const HOME_EXERCISE_SETTINGS = 'set_exercise_settings (with a reason)';

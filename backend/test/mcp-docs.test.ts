@@ -145,3 +145,57 @@ describe('get_training_state description', () => {
     expect(description).toMatch(/hold_s/);
   });
 });
+
+// N2 fix round 1: unattended runs, gated homes and the memory of proposals (#35 - Coach notes safety, #36 - Skill §6).
+describe('coach notes migration on unattended runs', () => {
+  const plan = buildMorningPlanPrompt('2026-10-08', '2026-10-14', true);
+
+  it('a started plan still runs the notes check', () => {
+    expect(plan).toContain('tell me, then skip to step 9');
+    expect(plan).not.toMatch(/tell me, then stop/);
+  });
+
+  it('splits flagged lines into move-at-once and confirm-first, remembered as coach tasks', () => {
+    for (const text of [plan, skill]) {
+      expect(text).toMatch(/Move it at once/);
+      expect(text).toMatch(/Confirm first/);
+      expect(text).toContain('condition "athlete confirms"');
+      expect(text).toContain('migrated from coach_notes; athlete agreed <date>');
+      expect(text).toMatch(/only when it is due or has changed/);
+      expect(text).toMatch(/rephrase it so it no longer matches/);
+    }
+    expect(SERVER_INSTRUCTIONS).toContain('condition "athlete confirms"');
+  });
+
+  it('the plan table agrees with the skill table, and both keep preferences.notes to the athlete\'s words', () => {
+    for (const text of [plan, skill]) {
+      for (const home of ['update_gtg_program', 'training_status', 'preferences.notes', 'set_skill_goals']) expect(text).toContain(home);
+    }
+    expect(SERVER_INSTRUCTIONS).toMatch(/preferences\.notes holds the athlete's own words only/);
+  });
+
+  it('the output has a line for a pending proposal or question', () => {
+    expect(skill).toMatch(/4\. A pending proposal or question \(one line\)/);
+    expect(plan).toMatch(/one line for a pending proposal or question/);
+  });
+
+  it('the cron example runs the routine prompt', () => {
+    expect(claudeSetup).toContain(`claude -p "${ROUTINE_PROMPT}"`);
+  });
+});
+
+describe('tool descriptions point at structured homes', () => {
+  it('plan times come from the weekly schedule, not coach notes; preferences.notes is the athlete\'s words', async () => {
+    const client = await setup();
+    const { tools } = await client.listTools();
+    const describe = (name: string) => JSON.stringify(tools.find((t) => t.name === name));
+    for (const name of ['create_planned_workout', 'update_planned_workout']) {
+      expect(describe(name)).toContain('the weekly schedule, start_time_suggestion, or what they told you');
+      expect(describe(name)).not.toContain('coach notes, preferences');
+    }
+    const prefs = describe('set_training_preferences');
+    expect(prefs).toMatch(/notes \(the athlete's own words only/);
+    expect(prefs).not.toMatch(/Overrides generic planning rules/);
+    expect(prefs).not.toMatch(/injuries, schedule, likes/);
+  });
+});
