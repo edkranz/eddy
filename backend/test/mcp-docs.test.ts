@@ -224,3 +224,21 @@ describe('tool descriptions point at structured homes', () => {
     expect(prefs).not.toMatch(/injuries, schedule, likes/);
   });
 });
+
+describe('equipment-fit searches and proposal tasks', () => {
+  it('the morning plan searches by the day\'s equipment profile, and the instructions say equipment_profile counts alternatives', () => {
+    const plan = buildMorningPlanPrompt('2026-10-08', '2026-10-14', true);
+    expect(plan).toContain("search_exercises(muscle=…, equipment_profile=<today's profile id>)");
+    expect(plan).not.toContain('search_exercises(muscle=…, equipment=…)');
+    expect(SERVER_INSTRUCTIONS).toContain('search_exercises counts equipment_alternatives with equipment_profile');
+  });
+
+  it('upsert_coach_task says a proposal is an open task that is never carried out unconfirmed', async () => {
+    const client = await setup();
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === 'upsert_coach_task')!.description!;
+    expect(description).toContain('A proposal is an open task with condition "athlete confirms"');
+    expect(description).toMatch(/never carried out unconfirmed/);
+    expect(description).toMatch(/close it with the outcome when the athlete answers/);
+  });
+});

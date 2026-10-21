@@ -77,7 +77,8 @@ export function registerCoachTools(server: McpServer, ctx: ToolContext): void {
         'Without id it creates an open task (title needed); with id it changes that task and only the fields you pass change (null clears due_on, condition or outcome). ' +
         `Close a task with status "done" (and an outcome of at most ${COACH_LIMITS.taskOutcome} characters saying what happened) or "dropped". ` +
         `title is at most ${COACH_LIMITS.taskTitle} characters, condition at most ${COACH_LIMITS.taskCondition}. ` +
-        'get_training_state lists the open tasks as coach_tasks, due first; due is true once due_on is today or past.',
+        'get_training_state lists the open tasks as coach_tasks, due first; due is true once due_on is today or past. ' +
+        'A proposal is an open task with condition "athlete confirms", never carried out unconfirmed; close it with the outcome when the athlete answers.',
       inputSchema: z.object({
         id: z.string().min(1).optional().describe('The task to change; omit to create one'),
         title: z.string().optional(),

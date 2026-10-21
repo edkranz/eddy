@@ -62,7 +62,7 @@ Where things live:
    - Respect exercise_settings: leave out exercises I avoid (avoided_exercise warns), favour ones I prefer. Plan around active limitations.
    - Don't add an exercise that needs an improvised setup (equipment my profile doesn't list); ask me once instead, as in step 9.
    - Vary exercises across the week. Do not repeat yesterday's session.
-   - Use only exercise ids from search_exercises, list_routines or get_workout_history. Use search_exercises(muscle=…, equipment=…) to find options that fit the equipment profile.
+   - Use only exercise ids from search_exercises, list_routines or get_workout_history. Use search_exercises(muscle=…, equipment_profile=<today's profile id>) to find options that fit the equipment profile (it counts equipment_alternatives).
    - Start with a short warm-up block (ramp sets for the first compound lift). Set rir_target only if my preferences have track_rir: true; otherwise leave it out (effort is described in notes if needed).
    - If nothing is recovered enough, plan an easy session, mobility or a rest day, and say why.
    - Every day gets a plan. Write a rest day explicitly with create_planned_workout(kind: "rest", rest: {note}); never leave a day empty. A rest day must be the only plan on its date (rest_conflict otherwise: update or delete the other plan).
