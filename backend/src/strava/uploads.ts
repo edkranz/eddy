@@ -48,8 +48,9 @@ import { WORKOUT_KINDS } from './visibility';
  * run learns the activity hides it from the stored decision without reading the preferences again. Create and upload
  * take no visibility: once the activity exists, a PUT /activities/:id hides it from followers' home feeds just before
  * the row is marked done, and `hidden` records 'done'. Eddy hides only an activity it made: not the one Strava names as
- * a duplicate of the file (it may be the athlete's own recording), and not a lookup match whose external_id is not
- * Eddy's (`hidden` stays NULL for both). A hide that fails never sends the workout again. The row keeps its activity id
+ * a duplicate of the file (it may be the athlete's own recording; `hidden` stays NULL), and not a lookup match whose
+ * external_id is not Eddy's (a manual activity carries none): that row ends done with `hidden` 'failed' and last_error
+ * "hide failed: match not Eddy's". A hide that fails never sends the workout again. The row keeps its activity id
  * (strava_activity_id) and stays pending, and the next attempt only hides: backed off and counted like any retry (a
  * 429 waits for Strava's window and is not counted). A 401, 403 or 404, a token the gateway no longer gives, or
  * running out of attempts or time ends the row 'done' with `hidden` 'failed' and last_error saying why ("hide failed:
@@ -344,17 +345,23 @@ const pause = (ms: number): Promise<void> => (ms > 0 ? new Promise((resolve) => 
 interface Send { db: D1Database; row: Claimed; token: GatewayToken; now: number; clock: () => number; hide: boolean }
 
 /**
- * Records a row as done, after hiding its activity from the home feed when `s.hide` asks for it (`mayHide` false: the
- * activity is not known to be Eddy's, as for a lookup match from another app). The activity Strava names as a duplicate
- * of the file is never hidden either: it may be the athlete's own recording. Returns the outcome: 'uploaded', or
+ * Records a row as done, after hiding its activity from the home feed when `s.hide` asks for it. `mayHide` false: the
+ * activity is not known to be Eddy's (a lookup match from another app, or a manual one): never hidden, and a row asked
+ * to hide it records `hidden` 'failed'. The activity Strava names as a duplicate of the file is never hidden either: it
+ * may be the athlete's own recording. Returns the outcome: 'uploaded', or
  * 'deferred' / 'stop' when the hide is to be tried again (see hideFailed).
  */
 async function finishDone(
   s: Send, fields: { activityId?: string | null; error?: string; dedupe?: string | null; sentAs?: 'file' | 'manual'; mayHide?: boolean },
 ): Promise<Outcome> {
   const { mayHide = true, ...done } = fields;
+  if (s.hide && done.activityId && !mayHide) {
+    // Asked to hide, but the activity is not provably Eddy's: never hidden, and recorded so.
+    await finish(s.db, s.row, 'done', { ...done, hidden: 'failed', error: "hide failed: match not Eddy's" });
+    return 'uploaded';
+  }
   let hidden: 'done' | undefined;
-  if (s.hide && done.activityId && mayHide && done.dedupe !== 'strava_duplicate') {
+  if (s.hide && done.activityId && done.dedupe !== 'strava_duplicate') {
     try {
       await hideActivity(s.token.access_token, done.activityId, s.now);
       hidden = 'done';

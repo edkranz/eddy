@@ -12,7 +12,7 @@ import {
 import { visibilityFor } from '../src/strava/visibility';
 import { createTestUser } from './helpers';
 import {
-  connect, FakeServices, gtgUploadRows, gtgUser, insertExercise, noKeyEnv, push, setAutoUpload, setVisibility, stravaEnv, uploadRow,
+  call, connect, FakeServices, gtgUploadRows, gtgUser, insertExercise, noKeyEnv, push, setAutoUpload, setVisibility, stravaEnv, uploadRow,
   workoutRows, type SetInput,
 } from './strava-helpers';
 
@@ -244,21 +244,52 @@ describe('hiding an activity that was uploaded', () => {
     expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched', last_error: null, hidden: 'done' });
   });
 
-  it('matched with a foreign external_id makes no PUT', async () => {
+  it("matched with a foreign external_id makes no PUT, and records the hide as failed: the match is not Eddy's", async () => {
     const { w, row } = await lostUpload();
     fake.activities[0]!.external_id = 'garmin_push_123456';   // the same start and name, but not Eddy's upload
     await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
     expect(fake.lookups).toHaveLength(1);
     expect(fake.hides).toHaveLength(0);
-    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched', hidden: null });
+    expect(await uploadRow(w.workoutId)).toMatchObject({
+      status: 'done', dedupe_check: 'matched', hide_from_home: 1, hidden: 'failed', last_error: "hide failed: match not Eddy's",
+    });
   });
 
-  it('matched with no external_id on the listing makes no PUT', async () => {
+  it('matched with no external_id on the listing (a manual activity has none) makes no PUT, and records the hide as failed', async () => {
     const { w, row } = await lostUpload();
     delete fake.activities[0]!.external_id;
     await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
     expect(fake.hides).toHaveLength(0);
-    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched', hidden: null });
+    expect(await uploadRow(w.workoutId)).toMatchObject({
+      status: 'done', dedupe_check: 'matched', hidden: 'failed', last_error: "hide failed: match not Eddy's",
+    });
+  });
+
+  it('a match that is not Eddy\'s on a row sent to the feed finishes quietly: nothing was asked', async () => {
+    const { u, w, row } = await lostUpload();
+    await env.DB.prepare('UPDATE strava_uploads SET hide_from_home = 0 WHERE workout_id = ?').bind(w.workoutId).run();
+    await setVisibility(u.userId, { strength: 'feed' });
+    delete fake.activities[0]!.external_id;
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(fake.hides).toHaveLength(0);
+    expect(await uploadRow(w.workoutId)).toMatchObject({ status: 'done', dedupe_check: 'matched', hidden: null, last_error: null });
+  });
+
+  it('disconnecting ends a row with only its hide left done, the hide failed; other pending rows are skipped', async () => {
+    const u = await connectedUser({ strength: 'hidden' });
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const hideLeft = strength(u);
+    await push(u.accessToken, hideLeft.changes);
+    expect(await uploadRow(hideLeft.workoutId)).toMatchObject({ status: 'pending', strava_activity_id: '9000000001' });
+    const queued = strength(u);
+    await push(u.accessToken, queued.changes, noKeyEnv);
+    await enqueueFinishedWorkouts(env.DB, u.userId, [queued.workoutId], { delayMs: 3_600_000 });
+    expect(await uploadRow(queued.workoutId)).toMatchObject({ status: 'pending' });
+    expect((await call(u.accessToken, '/v1/strava/link', { method: 'DELETE' })).status).toBe(204);
+    expect(await uploadRow(hideLeft.workoutId)).toMatchObject({
+      status: 'done', strava_activity_id: '9000000001', hidden: 'failed', last_error: 'hide failed: disconnected', next_attempt_at: null,
+    });
+    expect(await uploadRow(queued.workoutId)).toMatchObject({ status: 'skipped', hidden: null, last_error: 'disconnected', next_attempt_at: null });
   });
 
   it('a 5xx on the hide is retried on the next sweep, with no new upload, and then hides', async () => {
@@ -424,6 +455,19 @@ describe('GTG days', () => {
     await runCron(Date.parse('2026-11-02T06:00:00Z'));
     expect(fake.uploads).toHaveLength(1);
     expect(await gtgUploadRows(u.userId)).toEqual([expect.objectContaining({ status: 'done' })]);
+  });
+
+  it('the GTG enqueue reads only a live settings row: a deleted one\'s time zone gives way to the default', async () => {
+    const at = '2026-11-01T22:00:00Z';   // 09:00 Mon 2 Nov in Sydney, 12:00 Sun 1 Nov in Honolulu
+    const live = await gtgUser(fake, { sets: [{ at }] });
+    const deleted = await gtgUser(fake, { sets: [{ at }] });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE user_settings SET timezone = 'Pacific/Honolulu' WHERE id IN (?, ?)").bind(live.userId, deleted.userId),
+      env.DB.prepare('UPDATE user_settings SET deleted_at = ? WHERE id = ?').bind(new Date().toISOString(), deleted.userId),
+    ]);
+    await enqueueEndedGtgDays(env.DB, Date.parse('2026-11-03T12:00:00Z'));
+    expect((await gtgUploadRows(live.userId)).map((r) => r.gtg_day)).toEqual(['2026-11-01']);
+    expect((await gtgUploadRows(deleted.userId)).map((r) => r.gtg_day)).toEqual(['2026-11-02']);
   });
 
   it('hidden gtg uploads the day and hides it', async () => {

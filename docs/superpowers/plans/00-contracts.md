@@ -833,8 +833,11 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
     is known, whichever run learns it, `PUT /activities/:id` `{ hide_from_home: true }` (Strava's "mute") runs just
     before the row is marked done, from the stored `hide_from_home`, not the preferences. Eddy never hides the activity
     Strava names as a duplicate of the file (`dedupe_check` `strava_duplicate`), nor a lookup match whose
-    `external_id` is not Eddy's.
-  - `hidden` (column): `done`, `failed`, or NULL (not asked for, not Eddy's activity, or not yet). A hide that fails
+    `external_id` is not Eddy's (a manual activity has none): such a match on a row sent to be hidden ends done with
+    `hidden` `failed` and `last_error` `hide failed: match not Eddy's`.
+  - Disconnecting (`forgetConnection`) skips pending rows, but a row with only its hide left ends `done` with `hidden`
+    `failed` and `last_error` `hide failed: <reason>`.
+  - `hidden` (column): `done`, `failed`, or NULL (not asked for, Strava's duplicate, or not yet). A hide that fails
     with a 5xx or a network error keeps the row pending with its `strava_activity_id`; the next attempt only hides
     (counted and backed off; a 429 waits for Strava's window, uncounted). A 401, 403 or 404, a token the gateway no
     longer gives, `MAX_ATTEMPTS` or `MAX_AGE_MS` ends it `done` with `hidden` `failed` and `last_error`

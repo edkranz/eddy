@@ -94,19 +94,24 @@ async function saveLink(db: D1Database, userId: string, link: Extract<GatewayLin
   return row;
 }
 
-/** The user is no longer linked: forget the connection and stop their queued uploads. */
+/**
+ * The user is no longer linked: forget the connection and stop their queued uploads. A row with only its hide left
+ * (strava_activity_id set: the activity is on Strava) ends done with the hide failed, as uploads.ts's hide retry does;
+ * every other pending row is skipped.
+ */
 export async function forgetConnection(db: D1Database, userId: string, reason: string): Promise<void> {
   const at = nowIso();
+  const stop = (table: 'strava_uploads' | 'strava_gtg_uploads') => db.prepare(
+    `UPDATE ${table} SET status = CASE WHEN strava_activity_id IS NOT NULL THEN 'done' ELSE 'skipped' END,
+       hidden = CASE WHEN strava_activity_id IS NOT NULL THEN 'failed' ELSE hidden END,
+       last_error = CASE WHEN strava_activity_id IS NOT NULL THEN 'hide failed: ' || ?1 ELSE ?1 END,
+       next_attempt_at = NULL, updated_at = ?2
+     WHERE user_id = ?3 AND status = 'pending'`,
+  ).bind(reason, at, userId);
   await db.batch([
     db.prepare('DELETE FROM strava_connections WHERE user_id = ?').bind(userId),
-    db.prepare(
-      `UPDATE strava_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
-       WHERE user_id = ? AND status = 'pending'`,
-    ).bind(reason, at, userId),
-    db.prepare(
-      `UPDATE strava_gtg_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
-       WHERE user_id = ? AND status = 'pending'`,
-    ).bind(reason, at, userId),
+    stop('strava_uploads'),
+    stop('strava_gtg_uploads'),
   ]);
   clearTokenCache(userId);
 }
