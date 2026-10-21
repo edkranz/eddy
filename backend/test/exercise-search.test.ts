@@ -11,7 +11,9 @@ import { callJson, connectDirect } from './mcp-harness';
 import { createTestUser } from './helpers';
 
 interface Case { query: string; top: string[]; history?: Record<string, number> }
-interface PreferenceCase { query: string; preferences: Record<string, 'avoid' | 'prefer'>; top: string[]; absent?: string[] }
+interface PreferenceCase {
+  query: string; preferences: Record<string, 'avoid' | 'prefer'>; top: string[]; absent?: string[]; history?: Record<string, number>;
+}
 /** Test names travel in an HTTP header in the workers pool, so keep them ASCII. */
 const ascii = (s: string) => JSON.stringify(s).replace(/[^\x20-\x7e]/g, '?');
 
@@ -48,11 +50,12 @@ describe('exercise search preferences (shared fixture, real reference catalog)',
   for (const c of fixture.preferenceCases as unknown as PreferenceCase[]) {
     it(`search leaves avoided out unless include_avoided, ranks preferred first in its tier: ${ascii(c.query)} ${JSON.stringify(c.preferences)}`, () => {
       const preferences = new Map(Object.entries(c.preferences));
-      const found = searchCatalog(catalog, muscles, { q: c.query, limit: 50 }, new Map(), null, preferences);
+      const history = new Map(Object.entries(c.history ?? {}));
+      const found = searchCatalog(catalog, muscles, { q: c.query, limit: 50 }, history, null, preferences);
       expect(found.results.map((r) => r.exercise_id).slice(0, c.top.length)).toEqual(c.top);
       for (const id of c.absent ?? []) expect(found.results.map((r) => r.exercise_id)).not.toContain(id);
       if (c.absent) expect(found.note).toMatch(/avoided exercise.*include_avoided/);
-      const all = searchCatalog(catalog, muscles, { q: c.query, limit: 50, includeAvoided: true }, new Map(), null, preferences);
+      const all = searchCatalog(catalog, muscles, { q: c.query, limit: 50, includeAvoided: true }, history, null, preferences);
       for (const id of c.absent ?? []) {
         expect(all.results.find((r) => r.exercise_id === id)).toMatchObject({ preference: 'avoid' });
       }
@@ -63,6 +66,27 @@ describe('exercise search preferences (shared fixture, real reference catalog)',
     const preferences = new Map<string, 'avoid' | 'prefer'>([['zottman-curl', 'prefer']]);
     const r = searchCatalog(catalog, muscles, { muscle: 'biceps', limit: 50 }, new Map(), null, preferences);
     expect(r.results[0]).toMatchObject({ exercise_id: 'zottman-curl', preference: 'prefer' });
+  });
+
+  it('preferred beats history within a tier: a preferred curl with one log leads a non-preferred curl with five', () => {
+    const history = new Map([['hammer-curls', 5], ['zottman-curl', 1]]);
+    const ranked = rankExercises('curl', catalog, { history, preferred: new Set(['zottman-curl']) });
+    const byId = new Map(ranked.map((r) => [r.item.id, r.tier]));
+    expect(byId.get('zottman-curl')).toBe(byId.get('hammer-curls')); // both bumped to the same tier
+    expect(ranked.slice(0, 2).map((r) => r.item.id)).toEqual(['zottman-curl', 'hammer-curls']);
+    const without = rankExercises('curl', catalog, { history }).map((r) => r.item.id);
+    expect(without.slice(0, 2)).toEqual(['hammer-curls', 'zottman-curl']);
+  });
+
+  it('closest-name suggestions never offer an avoided exercise unless include_avoided', () => {
+    const only = catalog.filter((e) => e.id === 'hammer-curls');
+    const preferences = new Map<string, 'avoid' | 'prefer'>([['hammer-curls', 'avoid']]);
+    const hidden = searchCatalog(only, muscles, { q: 'hammer curls' }, new Map(), null, preferences);
+    expect(hidden.results).toEqual([]);
+    expect(hidden.note).not.toContain('hammer-curls');
+    expect(hidden.note).toMatch(/include_avoided/);
+    const shown = searchCatalog(only, muscles, { q: 'hammer curls', includeAvoided: true }, new Map(), null, preferences);
+    expect(shown.results.map((r) => r.exercise_id)).toEqual(['hammer-curls']);
   });
 
   it('history still orders within preferred and within the rest of a tier', () => {

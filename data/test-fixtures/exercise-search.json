@@ -1,5 +1,5 @@
 {
-  "about": "Shared exercise-search contract. Run by backend/test/exercise-search.test.ts (search_exercises) and ios/EddyTests/ExerciseSearchTests.swift (library + swap search) against the generated reference exercises. `normalize`: input → canonical text. `cases`: the first results for `query` must be exactly `top`, in order; `history` is exercise_id → times logged. `preferenceCases` (backend only): `preferences` is exercise_id → prefer|avoid; the results must start with `top`, and `absent` ids are left out unless avoided exercises are asked for.",
+  "about": "Shared exercise-search contract. Run by backend/test/exercise-search.test.ts (search_exercises) and ios/EddyTests/ExerciseSearchTests.swift (library + swap search) against the generated reference exercises. `normalize`: input → canonical text. `cases`: the first results for `query` must be exactly `top`, in order; `history` is exercise_id → times logged. `preferenceCases` (backend only): `preferences` is exercise_id → prefer|avoid and `history` (optional) is as in `cases`; the results must start with `top`, and `absent` ids are left out unless avoided exercises are asked for.",
   "normalize": [
     { "input": "Push-Ups", "expected": "push up" },
     { "input": "pushups", "expected": "push up" },
@@ -73,6 +73,7 @@
   "preferenceCases": [
     { "query": "curl", "preferences": { "barbell-curl": "prefer" }, "top": ["barbell-curl", "finger-curls"] },
     { "query": "push up", "preferences": { "knee-push-up": "prefer" }, "top": ["pushups", "push-up-wide"] },
+    { "query": "curl", "preferences": { "zottman-curl": "prefer" }, "history": { "hammer-curls": 5, "zottman-curl": 1 }, "top": ["zottman-curl", "hammer-curls"] },
     { "query": "curl", "preferences": { "finger-curls": "avoid" }, "top": ["hammer-curls", "spider-curl"], "absent": ["finger-curls"] }
   ]
 }

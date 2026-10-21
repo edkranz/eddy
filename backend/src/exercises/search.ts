@@ -88,7 +88,7 @@ export function searchCatalog(
     out.note = `${hiddenAvoided} avoided exercise${hiddenAvoided === 1 ? '' : 's'} left out; pass include_avoided to see ${hiddenAvoided === 1 ? 'it' : 'them'}`;
   }
   if (matches.length === 0 && query.q) {
-    const close = suggestExercises(all, query.q, 3);
+    const close = suggestExercises(query.includeAvoided ? all : all.filter((e) => preferences.get(e.id) !== 'avoid'), query.q, 3);
     const none = close.length
       ? `no exercise matches '${query.q}'; closest names: ${close.map((s) => `'${s.id}' (${s.name})`).join(', ')}`
       : `no exercise matches '${query.q}'; try fewer words or filter by muscle`;

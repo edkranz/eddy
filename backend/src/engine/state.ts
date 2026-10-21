@@ -69,6 +69,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     // #38 - Per-exercise rules: reasons the athlete switched off drop out, and are listed with the reason they gave.
     const off = new Set<string>(settings?.suppressWarnings.filter((c) => (SUPPRESSIBLE_CODES as readonly string[]).includes(c)) ?? []);
     const shown = reasons.filter((r) => !off.has(r));
+    // The write path always requires a reason, so '' only appears for rows written before that rule.
     const suppressed = reasons.filter((r) => off.has(r)).map((code) => ({ code, reason: settings?.reason ?? '' }));
     const entry: ExerciseNext = {
       exercise_id: id,
