@@ -31,6 +31,7 @@ struct CoachChangedBanner: View {
         var parts: [String] = []
         if notice.added > 0 { parts.append("\(notice.added) added") }
         if notice.removed > 0 { parts.append("\(notice.removed) removed") }
+        if parts.isEmpty { parts.append("Order changed") }
         return parts.joined(separator: ", ") + ". Exercises you've started stay as they are."
     }
 }

@@ -2,10 +2,11 @@ import Foundation
 
 /// A coach's change to a started plan, applied to the live workout (spec §13). Pure: it decides, the session acts.
 ///
-/// - An exercise the athlete touched (a set ticked, values typed, a hold running, swapped) or added by hand is kept
-///   as it is. A logged set is never lost and a touched exercise is never duplicated.
-/// - Every other plan exercise is replaced by the new doc's: removed, and the new doc's items inserted. One whose item
-///   the coach did not change stays.
+/// - An exercise the athlete touched (a set ticked, values typed, a hold running, swapped, a set count, rest,
+///   superset or RIR changed) or added by hand is kept as it is and keeps its place relative to the other kept ones. A
+///   logged set is never lost and a touched exercise is never duplicated.
+/// - Every other plan exercise follows the new doc: one the coach left as it was stays, the rest are removed and the
+///   new doc's items inserted, and all of them take the new doc's order.
 /// - A new-doc item that matches a kept exercise (same `exercise_id`) is not inserted again.
 enum PlanRevisionMerge {
     struct LiveItem: Equatable {
@@ -14,14 +15,18 @@ enum PlanRevisionMerge {
         /// Built from the plan's doc; false for an exercise the athlete added.
         let fromPlan: Bool
         let hasCompletedSet: Bool
-        /// Not ticked yet, but being worked on: values typed in a set, a hold or a note on it.
+        /// Not ticked yet, but the athlete worked on it: values typed in a set, a hold, a note, a changed set count, rest,
+        /// superset or RIR.
         var inProgress = false
+        /// The exercise's superset label.
+        var superset: String?
     }
 
+    /// The steps come in the merged order: kept exercises and inserts as they will stand, then the removals.
     enum MergeStep: Equatable {
         case keep(UUID)
         case remove(UUID)
-        /// `at` is the item's place in the workout after the merge (its index in the new doc).
+        /// `at` is the item's place in the workout after the merge.
         case insert(TemplateItem, at: Int, coachChanged: Bool)
     }
 
@@ -50,52 +55,106 @@ enum PlanRevisionMerge {
             if let i = firstUnused(old, oldUsed, item.exerciseId) { oldUsed.insert(i); source[item.id] = i }
         }
         // Kept exercises take their match in the new doc.
+        var keptMatch: [UUID: Int] = [:]
         for item in live where isKept(item) {
-            if let i = firstUnused(new, newUsed, item.exerciseId) { newUsed.insert(i) }
+            if let i = firstUnused(new, newUsed, item.exerciseId) { newUsed.insert(i); keptMatch[item.id] = i }
         }
-        // Untouched plan exercises: unchanged ones stay, the rest go.
-        var steps: [MergeStep] = []
+        // Untouched plan exercises: unchanged ones stay (at the new doc's place for them), the rest go.
+        var fixed: [UUID] = []                         // kept in the live order
+        var flexible: [(newIndex: Int, step: MergeStep)] = []
         var removed: [MergeStep] = []
         for item in live {
             if isKept(item) {
-                steps.append(.keep(item.id))
+                fixed.append(item.id)
             } else if let s = source[item.id],
                       let i = firstUnused(new, newUsed, item.exerciseId, where: { $0 == old[s] }) {
                 newUsed.insert(i)
-                steps.append(.keep(item.id))
+                flexible.append((i, .keep(item.id)))
             } else {
                 removed.append(.remove(item.id))
             }
         }
         // Old items nobody holds any more were removed by the athlete; an unchanged one is not brought back.
+        var skipped = Set<Int>()
         for i in old.indices where !oldUsed.contains(i) {
-            if let j = firstUnused(new, newUsed, old[i].exerciseId, where: { $0 == old[i] }) { newUsed.insert(j) }
+            if let j = firstUnused(new, newUsed, old[i].exerciseId, where: { $0 == old[i] }) {
+                newUsed.insert(j)
+                skipped.insert(j)
+            }
         }
-        let inserts: [MergeStep] = new.indices.filter { !newUsed.contains($0) }.map {
-            .insert(new[$0], at: $0, coachChanged: true)
+        // Superset labels the new doc's items share with exercises already in the workout are remapped.
+        let remap = supersetRemap(live: live, new: new, keptMatch: keptMatch, inserted: new.indices.filter { !newUsed.contains($0) },
+                                  taken: Set(live.compactMap(\.superset)))
+        for i in new.indices where !newUsed.contains(i) {
+            var item = new[i]
+            if let label = item.superset, let mapped = remap[label] { item.superset = mapped }
+            flexible.append((i, .insert(item, at: 0, coachChanged: true)))
         }
-        return steps + removed + inserts
+
+        // Each flexible exercise goes at the new doc's place for it, counted without the items nobody brings back; the
+        // kept ones fill the places left, in their own order. There are never more places taken than exist.
+        let present = new.indices.filter { !skipped.contains($0) }
+        let rank = Dictionary(uniqueKeysWithValues: present.enumerated().map { ($1, $0) })
+        let total = fixed.count + flexible.count
+        var slots = [MergeStep?](repeating: nil, count: total)
+        for entry in flexible.sorted(by: { $0.newIndex < $1.newIndex }) {
+            var place = min(rank[entry.newIndex] ?? total - 1, total - 1)
+            while slots[place] != nil { place = place > 0 ? place - 1 : (slots.firstIndex { $0 == nil } ?? 0) }
+            slots[place] = entry.step
+        }
+        var fixedIds = fixed.makeIterator()
+        var merged: [MergeStep] = []
+        for (index, slot) in slots.enumerated() {
+            switch slot {
+            case .insert(let item, _, let changed)?: merged.append(.insert(item, at: index, coachChanged: changed))
+            case let step?: merged.append(step)
+            case nil: if let id = fixedIds.next() { merged.append(.keep(id)) }
+            }
+        }
+        return merged + removed
     }
 
-    /// Whether the steps change the workout.
-    static func changes(_ steps: [MergeStep]) -> Bool {
-        steps.contains { if case .keep = $0 { false } else { true } }
+    /// New letters for the superset labels of inserted items that the workout's kept exercises already use. A label a
+    /// kept plan exercise holds for the same group in the new doc is not a collision: the insert joins its partner.
+    private static func supersetRemap(live: [LiveItem], new: [TemplateItem], keptMatch: [UUID: Int], inserted: [Int],
+                                      taken: Set<String>) -> [String: String] {
+        var collides = Set<String>()
+        for item in live where item.hasCompletedSet || item.inProgress || !item.fromPlan {
+            guard let label = item.superset else { continue }
+            if item.fromPlan, let i = keptMatch[item.id], new[i].superset == label { continue }
+            collides.insert(label)
+        }
+        var used = taken.union(new.compactMap(\.superset))
+        var map: [String: String] = [:]
+        for i in inserted {
+            guard let label = new[i].superset, collides.contains(label), map[label] == nil else { continue }
+            let free = SupersetGrouping.nextLabel(used: used)
+            used.insert(free)
+            map[label] = free
+        }
+        return map
     }
 
-    /// The merged order: the remaining `kept` exercises (in their order) fill the places the inserts leave.
-    static func order(of steps: [MergeStep], kept: [UUID]) -> [Placed] {
-        let inserts = steps.compactMap { step -> (TemplateItem, Int)? in
-            if case .insert(let item, let at, _) = step { return (item, at) }
-            return nil
+    /// Whether the steps change the workout: something removed or inserted, or the kept exercises in another order.
+    static func changes(_ steps: [MergeStep], live: [LiveItem]) -> Bool {
+        var keptOrder: [UUID] = []
+        for step in steps {
+            switch step {
+            case .remove, .insert: return true
+            case .keep(let id): keptOrder.append(id)
+            }
         }
-        let total = kept.count + inserts.count
-        var slots = [Placed?](repeating: nil, count: total)
-        for (item, at) in inserts.sorted(by: { $0.1 < $1.1 }) {
-            var index = min(at, total - 1)
-            while slots[index] != nil { index = (index + 1) % total }
-            slots[index] = .new(item)
+        return keptOrder != live.map(\.id)
+    }
+
+    /// The merged order.
+    static func order(of steps: [MergeStep]) -> [Placed] {
+        steps.compactMap { step -> Placed? in
+            switch step {
+            case .keep(let id): .live(id)
+            case .insert(let item, _, _): .new(item)
+            case .remove: nil
+            }
         }
-        var remaining = kept.makeIterator()
-        return slots.map { $0 ?? remaining.next().map { .live($0) } }.compactMap { $0 }
     }
 }

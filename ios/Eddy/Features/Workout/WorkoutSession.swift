@@ -17,7 +17,7 @@ final class WorkoutSession {
     let workout: Workout
     /// Bumped on every structural mutation so SwiftUI views re-read the fetched rows. A staged field edit does not
     /// bump it: the row's own (observed) property redraws the row.
-    private(set) var revision = 0
+    var revision = 0   // internal setter: WorkoutSession+PlanRevision.swift
     /// The workout's exercises, their sets and their library rows, fetched once per revision.
     @ObservationIgnored private var cache: Cache?
     /// Fetches made to fill `cache` (tests check a redraw does not fetch).
@@ -42,17 +42,17 @@ final class WorkoutSession {
     /// like the skipped sets; never synced.
     private(set) var workoutRestS: Int?
     /// Exercises a coach's change brought in, marked "Coach changed" until a set on them is ticked. In memory only.
-    private(set) var coachChangedIds: Set<UUID> = []
+    var coachChangedIds: Set<UUID> = []   // written by WorkoutSession+PlanRevision.swift
     /// What the last coach change did, for the banner on the live screen (nil once dismissed).
-    private(set) var coachChangeNotice: CoachChangeNotice?
+    var coachChangeNotice: CoachChangeNotice?   // written by WorkoutSession+PlanRevision.swift
     /// Called after every saved change, so the workout Live Activity follows the session.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
     /// Called with the ids of sets removed (a set, or an exercise's), so a hold on them goes.
     @ObservationIgnored var onSetsRemoved: (@MainActor (Set<UUID>) -> Void)?
     /// Called after a set is ticked or unticked and saved (live PR detection, `PRTracker`).
     @ObservationIgnored var onSetCompletionChanged: (@MainActor (WorkoutSet) -> Void)?
-    @ObservationIgnored private let defaults: UserDefaults
-    private let clock: () -> Date
+    @ObservationIgnored let defaults: UserDefaults   // internal: WorkoutSession+PlanRevision.swift
+    let clock: () -> Date
 
     init(workout: Workout, context: ModelContext, defaults: UserDefaults = .standard, clock: @escaping () -> Date = { .now },
          saveDelay: Duration = WorkoutSession.stagedSaveDelay) {
@@ -160,7 +160,7 @@ final class WorkoutSession {
     /// One template item as a workout exercise with its sets, each set's template values as targets. The plan's note is a
     /// cue kept apart from the athlete's own `notes`.
     @discardableResult
-    private func materialise(_ item: TemplateItem, fromPlan: Bool) throws -> WorkoutExercise {
+    func materialise(_ item: TemplateItem, fromPlan: Bool) throws -> WorkoutExercise {
         let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
         let wex = try insertExercise(item.exerciseId, restS: item.restS,
                                      superset: item.superset, notes: nil, planNotes: item.notes)
@@ -224,7 +224,7 @@ final class WorkoutSession {
     }
 
     /// Rows were inserted or deleted: the next read fetches again.
-    private func invalidate() {
+    func invalidate() {
         cache = nil
     }
 
@@ -508,103 +508,6 @@ final class WorkoutSession {
         revision += 1
     }
 
-    // MARK: - A coach's change to the plan
-
-    struct CoachChangeNotice: Equatable {
-        var added: Int
-        var removed: Int
-    }
-
-    enum PlanRefresh: Equatable {
-        case unchanged
-        case applied(added: Int, removed: Int)
-    }
-
-    func dismissCoachChangeNotice() {
-        guard coachChangeNotice != nil else { return }
-        coachChangeNotice = nil
-        revision += 1
-    }
-
-    private func rememberPlan(rev: Int, doc: TemplateDoc) {
-        defaults.set(rev, forKey: Self.planRevKey(workout.id))
-        if let data = try? JSONEncoder().encode(doc) { defaults.set(data, forKey: Self.planDocKey(workout.id)) }
-    }
-
-    /// Looks at the linked plan (after a sync, or a local edit): when its doc moved on since the workout was built or
-    /// last merged, applies `PlanRevisionMerge`. Exercises with a ticked set, typed values, a note or a running hold
-    /// (`protecting` holds the hold timer's set ids) and the athlete's own are kept; the other plan exercises are replaced
-    /// by the new doc's, marked "Coach changed".
-    @discardableResult
-    func refreshFromPlan(protecting protectedSetIds: Set<UUID> = []) throws -> PlanRefresh {
-        guard workout.endedAt == nil, let planId = workout.plannedWorkoutId,
-              let plan = try PlannedWorkout.find(id: planId, in: context), plan.deletedAt == nil,
-              let newDoc = plan.templateDoc else { return .unchanged }
-        // A workout from before this was tracked takes the plan as it is now.
-        guard let appliedRev = defaults.object(forKey: Self.planRevKey(workout.id)) as? Int else {
-            rememberPlan(rev: plan.docRev, doc: newDoc)
-            return .unchanged
-        }
-        guard plan.docRev > appliedRev else { return .unchanged }
-        let previous = defaults.data(forKey: Self.planDocKey(workout.id)).flatMap { try? JSONDecoder().decode(TemplateDoc.self, from: $0) }
-        rememberPlan(rev: plan.docRev, doc: newDoc)
-
-        let current = exercises
-        let live = current.map { wex -> PlanRevisionMerge.LiveItem in
-            let sets = self.sets(for: wex)
-            let inProgress = sets.contains { Self.hasInput($0) || protectedSetIds.contains($0.id) }
-                || !(wex.notes ?? "").isEmpty
-            return .init(id: wex.id, exerciseId: wex.exerciseId, fromPlan: wex.fromPlan,
-                         hasCompletedSet: sets.contains(where: \.isCompleted), inProgress: inProgress)
-        }
-        let steps = PlanRevisionMerge.apply(live: live, newDoc: newDoc, previousDoc: previous)
-        guard PlanRevisionMerge.changes(steps) else { return .unchanged }
-        Breadcrumbs.add(.workout, "Coach changed the plan")
-
-        let byId = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
-        var removedSetIds = Set<UUID>()
-        var removed = 0
-        for case .remove(let id) in steps {
-            guard let wex = byId[id] else { continue }
-            for s in sets(for: wex) { removedSetIds.insert(s.id); context.delete(s) }
-            context.delete(wex)
-            removed += 1
-        }
-        try context.save()
-        invalidate()
-        var inserted: [UUID: WorkoutExercise] = [:]   // by the template item's local id
-        var added = 0
-        for case .insert(let item, _, _) in steps {
-            let wex = try materialise(item, fromPlan: true)
-            inserted[item.id] = wex
-            coachChangedIds.insert(wex.id)
-            added += 1
-        }
-        let kept = steps.compactMap { step -> UUID? in if case .keep(let id) = step { id } else { nil } }
-        for (i, place) in PlanRevisionMerge.order(of: steps, kept: kept).enumerated() {
-            let wex: WorkoutExercise?
-            switch place {
-            case .live(let id): wex = byId[id]
-            case .new(let item): wex = inserted[item.id]
-            }
-            if let wex, wex.sort != i {
-                wex.sort = i
-                wex.touch(at: clock())
-            }
-        }
-        coachChangeNotice = CoachChangeNotice(added: (coachChangeNotice?.added ?? 0) + added,
-                                              removed: (coachChangeNotice?.removed ?? 0) + removed)
-        try commit()
-        if !removedSetIds.isEmpty { onSetsRemoved?(removedSetIds) }
-        return .applied(added: added, removed: removed)
-    }
-
-    /// A set the athlete has put values in, though not ticked yet.
-    private static func hasInput(_ s: WorkoutSet) -> Bool {
-        s.weightKg != nil || s.addedKg != nil || s.assistKg != nil || s.reps != nil || s.holdS != nil
-            || s.durationS != nil || s.distanceM != nil
-    }
-
     // MARK: - Private
 
     /// Per-side exercises log a left and a right row; everything else one row with no side.
@@ -612,7 +515,7 @@ final class WorkoutSession {
         tracking.isPerSide ? [.left, .right] : [nil]
     }
 
-    private func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?,
+    func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?,
                                 planNotes: String? = nil) throws -> WorkoutExercise {
         let sort = (exercises.last?.sort ?? -1) + 1
         let wex = WorkoutExercise(workoutId: workout.id, exerciseId: exerciseId, sort: sort, superset: superset,
@@ -631,7 +534,7 @@ final class WorkoutSession {
         }
     }
 
-    private func commit() throws {
+    func commit() throws {
         workout.updatedAt = clock()
         pendingSave?.cancel()   // this save writes the staged edits too
         pendingSave = nil

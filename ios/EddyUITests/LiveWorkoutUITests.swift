@@ -252,8 +252,9 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
-    /// The coach changes the plan two seconds into the workout (`-eddy-ui-plan-revision`): push-ups go and a curl comes
-    /// in, marked "Coach changed" under a banner. The bench press, with a set ticked, stays as it was.
+    /// The coach changes the plan two seconds into the workout (`-eddy-ui-plan-revision`): push-ups go, a curl comes in
+    /// and the bench press gets a fourth set. The bench press, with a set ticked, stays as it was: three sets, the tick
+    /// kept, no marker. The curl is marked "Coach changed" under a banner.
     func testCoachChangeMidWorkoutShowsTheBannerAndMarker() {
         let app = XCUIApplication()
         app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-ui-plan-revision"]
@@ -263,19 +264,25 @@ final class LiveWorkoutUITests: XCTestCase {
         start.tap()
         let tick = app.buttons["complete-0-0"]
         XCTAssertTrue(tick.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["exerciseName-0"].label, "Barbell Bench Press - Medium Grip")
         XCTAssertEqual(app.buttons["exerciseName-1"].label, "Pushups")
         tick.tap()
 
         let banner = app.otherElements["coachChangedBanner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 15))
-        // Bench stays first with its ticked set; push-ups are gone; the curl is last and marked.
+        // The touched bench stays as the athlete had it: its tick, three sets (not the coach's four), no marker.
+        XCTAssertEqual(app.buttons["exerciseName-0"].label, "Barbell Bench Press - Medium Grip")
         XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")
-        XCTAssertNotEqual(app.buttons["exerciseName-1"].label, "Pushups")
+        XCTAssertTrue(app.buttons["complete-0-2"].exists)
+        XCTAssertFalse(app.buttons["complete-0-3"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["coachChanged-0"].exists)
+        // Push-ups are gone: the untouched band exercise moved up.
+        XCTAssertEqual(app.buttons["exerciseName-1"].label, "Band Shoulder Dislocate")
         // The curl card is below the fold of the lazy list: scroll to it.
         let marker = app.descendants(matching: .any)["coachChanged-2"]
         for _ in 0..<4 where !marker.exists { app.swipeUp() }
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["coachChanged-0"].exists)
+        XCTAssertEqual(app.buttons["exerciseName-2"].label, "Dumbbell Bicep Curl")
 
         app.buttons["dismissCoachChanged"].tap()
         XCTAssertTrue(waitUntilGone(banner))

@@ -17,8 +17,9 @@ struct PlanRevisionMergeTests {
     }
 
     private func live(_ id: UUID = UUID(), _ exerciseId: String, fromPlan: Bool = true, done: Bool = false,
-                      inProgress: Bool = false) -> PlanRevisionMerge.LiveItem {
-        .init(id: id, exerciseId: exerciseId, fromPlan: fromPlan, hasCompletedSet: done, inProgress: inProgress)
+                      inProgress: Bool = false, superset: String? = nil) -> PlanRevisionMerge.LiveItem {
+        .init(id: id, exerciseId: exerciseId, fromPlan: fromPlan, hasCompletedSet: done, inProgress: inProgress,
+              superset: superset)
     }
 
     // MARK: - The pure merge
@@ -42,9 +43,10 @@ struct PlanRevisionMergeTests {
     @Test func noChangeWhenTheDocIsTheSame() {
         let a = UUID(), b = UUID()
         let same = doc(item("squat"), item("press"))
-        let steps = PlanRevisionMerge.apply(live: [live(a, "squat"), live(b, "press")], newDoc: same, previousDoc: same)
+        let items = [live(a, "squat"), live(b, "press")]
+        let steps = PlanRevisionMerge.apply(live: items, newDoc: same, previousDoc: same)
         #expect(steps == [.keep(a), .keep(b)])
-        #expect(!PlanRevisionMerge.changes(steps))
+        #expect(!PlanRevisionMerge.changes(steps, live: items))
     }
 
     @Test func aRemovedUntouchedExerciseGoes() {
@@ -97,7 +99,70 @@ struct PlanRevisionMergeTests {
             newDoc: doc(item("lunge"), item("squat"), item("dip")))
         #expect(steps.inserts.map(\.item.exerciseId) == ["lunge", "dip"])
         #expect(steps.inserts.map(\.index) == [0, 2])
-        #expect(PlanRevisionMerge.order(of: steps, kept: [squat, curl]).count == 4)
+        #expect(PlanRevisionMerge.order(of: steps).count == 4)
+        #expect(PlanRevisionMerge.order(of: steps).first == .new(steps.inserts[0].item))
+    }
+
+    @Test func insertsKeepTheirPlaceWhenTheAthleteDeletedAnUntouchedExercise() {
+        let a = UUID(), c = UUID()
+        // The athlete deleted B. The coach left B alone, changed C and added D: B's slot is no hole in the order.
+        let old = doc(item("a"), item("b"), item("c"))
+        let new = doc(item("a"), item("b"), item("c", sets: 4), item("d"))
+        let steps = PlanRevisionMerge.apply(live: [live(a, "a", done: true), live(c, "c")], newDoc: new, previousDoc: old)
+        #expect(steps.removedIds == [c])
+        let placed = PlanRevisionMerge.order(of: steps)
+        #expect(placed.count == 3)
+        #expect(placed[0] == .live(a))
+        #expect(placed[1] == .new(steps.inserts[0].item) && steps.inserts[0].item.exerciseId == "c")
+        #expect(placed[2] == .new(steps.inserts[1].item) && steps.inserts[1].item.exerciseId == "d")
+        #expect(steps.inserts.map(\.index) == [1, 2])
+    }
+
+    @Test func aCoachReorderOfUntouchedExercisesIsApplied() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let old = doc(item("squat"), item("press"), item("row"))
+        let items = [live(a, "squat"), live(b, "press"), live(c, "row")]
+        let steps = PlanRevisionMerge.apply(live: items, newDoc: doc(item("row"), item("squat"), item("press")),
+                                            previousDoc: old)
+        #expect(steps == [.keep(c), .keep(a), .keep(b)])
+        #expect(PlanRevisionMerge.changes(steps, live: items))   // only positions changed
+    }
+
+    @Test func touchedAndManualExercisesKeepTheirRelativeOrderWhileUntouchedOnesFollowTheNewDoc() {
+        let touched = UUID(), manual = UUID(), press = UUID(), row = UUID()
+        let old = doc(item("squat"), item("press"), item("row"))
+        let steps = PlanRevisionMerge.apply(
+            live: [live(touched, "squat", done: true), live(manual, "curl", fromPlan: false), live(press, "press"),
+                   live(row, "row")],
+            newDoc: doc(item("row"), item("press"), item("squat")), previousDoc: old)
+        let order = PlanRevisionMerge.order(of: steps).compactMap { place -> UUID? in
+            if case .live(let id) = place { id } else { nil }
+        }
+        #expect(order == [row, press, touched, manual])
+        #expect(order.firstIndex(of: touched)! < order.firstIndex(of: manual)!)
+    }
+
+    @Test func aSupersetLabelThatCollidesWithAnExistingOneIsRemapped() {
+        let m1 = UUID(), m2 = UUID()
+        let steps = PlanRevisionMerge.apply(
+            live: [live(m1, "curl", fromPlan: false, superset: "A"), live(m2, "dip", fromPlan: false, superset: "A")],
+            newDoc: doc(TemplateItem(exerciseId: "press", superset: "A", sets: item("press").sets),
+                        TemplateItem(exerciseId: "row", superset: "A", sets: item("row").sets),
+                        TemplateItem(exerciseId: "lunge", superset: "B", sets: item("lunge").sets)))
+        let labels = steps.inserts.map(\.item.superset)
+        #expect(labels[0] != "A" && labels[0] == labels[1])   // the pair stays a pair, under a free letter
+        #expect(labels[2] != "A" && labels[2] != labels[0])
+    }
+
+    @Test func aSupersetLabelThePlansOwnKeptPartnerHoldsIsKept() {
+        let squat = UUID()
+        let old = doc(TemplateItem(exerciseId: "squat", superset: "A", sets: item("squat").sets),
+                      TemplateItem(exerciseId: "lunge", superset: "A", sets: item("lunge").sets))
+        let new = doc(TemplateItem(exerciseId: "squat", superset: "A", sets: item("squat").sets),
+                      TemplateItem(exerciseId: "lunge", superset: "A", sets: item("lunge", sets: 5).sets))
+        let steps = PlanRevisionMerge.apply(live: [live(squat, "squat", done: true, superset: "A")], newDoc: new,
+                                            previousDoc: old)
+        #expect(steps.inserts.map(\.item.superset) == ["A"])   // still pairs with the kept squat
     }
 
     // MARK: - On the live workout
@@ -232,6 +297,56 @@ struct PlanRevisionMergeTests {
         #expect(lunge.coachChanged)
         try session.complete(session.sets(for: lunge)[0])
         #expect(!session.exercises[0].coachChanged)
+    }
+
+    @Test func theDocDifferingFromTheBaselineAppliesEvenAtTheSameRev() throws {
+        let context = try seeded()
+        let (session, plan) = try startPlan(context, doc(item("squat"), item("press")))
+        plan.docData = try JSONEncoder().encode(doc(item("squat"), item("row")))   // rev stays 1
+        #expect(try session.refreshFromPlan() == .applied(added: 1, removed: 1))
+        #expect(session.exercises.map(\.exerciseId) == ["squat", "row"])
+    }
+
+    @Test func aCoachReorderMovesUntouchedExercises() throws {
+        let context = try seeded()
+        let (session, plan) = try startPlan(context, doc(item("squat"), item("press"), item("row")))
+        let ids = session.exercises.map(\.id)
+        plan.editDoc(doc(item("row"), item("squat"), item("press")))
+        #expect(try session.refreshFromPlan() == .reordered)
+        #expect(session.exercises.map(\.id) == [ids[2], ids[0], ids[1]])
+        #expect(session.exercises.map(\.sort) == [0, 1, 2])
+        #expect(session.exercises.allSatisfy { !$0.coachChanged })
+    }
+
+    @Test func theBaselineIsRememberedOnceTheMergeIsSaved() throws {
+        let context = try seeded()
+        let (session, plan) = try startPlan(context, doc(item("squat"), item("press")))
+        let defaults = UserDefaults.standard
+        plan.editDoc(doc(item("squat"), item("press", sets: 4)))
+        _ = try session.refreshFromPlan()
+        #expect(defaults.integer(forKey: WorkoutSession.planRevKey(session.workout.id)) == plan.docRev)
+        let stored = defaults.data(forKey: WorkoutSession.planDocKey(session.workout.id))
+            .flatMap { try? JSONDecoder().decode(TemplateDoc.self, from: $0) }
+        #expect(stored == plan.templateDoc)
+    }
+
+    @Test(arguments: ["rir", "setCount", "rest", "superset", "excluded"])
+    func anExerciseTheAthleteChangedIsKept(_ edit: String) throws {
+        let context = try seeded()
+        let (session, plan) = try startPlan(context, doc(item("squat"), item("press"), item("row")))
+        let press = session.exercises[1]
+        switch edit {
+        case "rir": try session.update(session.sets(for: press)[0]) { $0.rir = 2 }
+        case "setCount": try session.addSet(to: press)
+        case "rest": try session.setRest(45, for: press)
+        case "superset": try session.setSuperset(press, members: [session.exercises[2].id])
+        default: press.excludeFromTrends = true; try context.save()
+        }
+        plan.editDoc(doc(item("squat"), item("press", sets: 5), item("row", sets: 5)))
+        _ = try session.refreshFromPlan()
+        #expect(session.exercises.contains { $0.id == press.id }, "\(edit)")
+        #expect(!(session.exercises.first { $0.id == press.id }?.coachChanged ?? true), "\(edit)")
+        #expect(session.exercises.filter { $0.exerciseId == "press" }.count == 1, "\(edit)")
     }
 }
 
