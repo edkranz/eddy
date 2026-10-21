@@ -326,6 +326,85 @@
       "inventory": null
     },
     {
+      "name": "loaded hold_per_side below cap adds 2 s and keeps 16 kg",
+      "why": "16 kg kettlebell holds [34,32,30], all below the 45 s cap -> shortest index 2 -> 30 + 2 = 32; the load stays 16.",
+      "exercise": {"id": "suitcase-hold", "category": "strength", "mechanic": "isolation", "equipment": ["kettlebell"], "trackingType": "hold_per_side", "muscles": [{"muscleId": "forearms", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 0, "weightKg": 16, "holdS": 34, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 1, "weightKg": 16, "holdS": 32, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 2, "weightKg": 16, "holdS": 30, "rir": 2}
+      ],
+      "expected": {"action": "add_hold", "weight_kg": 16, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [34, 32, 32], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "loaded hold at the 45 s cap increases load and resets to 35 s",
+      "why": "16 kg kettlebell holds [45,45,45] reach the 45 s cap -> 16 x 1.025 = 16.4 -> nearest 4 kg step = 16 (= current) -> next step 20; holds reset to 75% of 45 = 33.75 -> 35 s.",
+      "exercise": {"id": "suitcase-hold", "category": "strength", "mechanic": "isolation", "equipment": ["kettlebell"], "trackingType": "hold_per_side", "muscles": [{"muscleId": "forearms", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 0, "weightKg": 16, "holdS": 45, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 1, "weightKg": 16, "holdS": 45, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 2, "weightKg": 16, "holdS": 45, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [35, 35, 35], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "template hold_s 30 / hold_s_max 45 resets to 30",
+      "why": "the plan's hold_s_max 45 is the cap; holds [45,46,45] reach it -> load 16 -> 20 and the holds reset to the template hold_s, 30 s (not 35).",
+      "exercise": {"id": "suitcase-hold", "category": "strength", "mechanic": "isolation", "equipment": ["kettlebell"], "trackingType": "hold_per_side", "muscles": [{"muscleId": "forearms", "role": "primary"}]},
+      "template": {"repsMin": null, "repsMax": null, "holdS": 30, "holdSMax": 45, "rirTarget": null},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 0, "weightKg": 16, "holdS": 45, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 1, "weightKg": 16, "holdS": 46, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 2, "weightKg": 16, "holdS": 45, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [30, 30, 30], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "template"},
+      "inventory": null
+    },
+    {
+      "name": "loaded hold at the cap uses the exercise's own load step",
+      "why": "load_increment_kg 1 on a 16 kg hold at the cap: 16.4 -> nearest 1 kg step = 16 (= current) -> next step 17.",
+      "exercise": {"id": "suitcase-hold", "category": "strength", "mechanic": "isolation", "equipment": ["kettlebell"], "trackingType": "hold_per_side", "muscles": [{"muscleId": "forearms", "role": "primary"}]},
+      "settings": {"loadIncrementKg": 1},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 0, "weightKg": 16, "holdS": 45, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 1, "weightKg": 16, "holdS": 45, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 2, "weightKg": 16, "holdS": 45, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 17, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [35, 35, 35], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "template hold_s_max lifts the cap above 45 s",
+      "why": "hold_s_max 60 and holds [50,50,50] are below the 60 s cap -> shortest index 0 -> 52; the load stays 16.",
+      "exercise": {"id": "suitcase-hold", "category": "strength", "mechanic": "isolation", "equipment": ["kettlebell"], "trackingType": "hold_per_side", "muscles": [{"muscleId": "forearms", "role": "primary"}]},
+      "template": {"repsMin": null, "repsMax": null, "holdS": 40, "holdSMax": 60, "rirTarget": null},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 0, "weightKg": 16, "holdS": 50, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 1, "weightKg": 16, "holdS": 50, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "suitcase-hold", "sort": 2, "weightKg": 16, "holdS": 50, "rir": 2}
+      ],
+      "expected": {"action": "add_hold", "weight_kg": 16, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [52, 50, 50], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "template"},
+      "inventory": null
+    },
+    {
+      "name": "bodyweight hold unchanged",
+      "why": "a plank with no load and no equipment has no cap: holds [60,60,60] -> shortest index 0 -> 62, no weight_kg.",
+      "exercise": {"id": "plank", "category": "calisthenics", "mechanic": null, "equipment": [], "trackingType": "hold", "muscles": [{"muscleId": "abs", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 0, "holdS": 60, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 1, "holdS": 60, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 2, "holdS": 60, "rir": 2}
+      ],
+      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [62, 60, 60], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": null
+    },
+    {
       "name": "per-side dumbbell lunge: left/right rows pair into one set each, lower body +5%",
       "why": "6 rows (L/R x 3) of 20 kg x 10 @2 pair into 3 sets -> 20 (2 x 10) x 1.05 = 21 -> nearest 4 kg total step = 20 (= current) -> next step 24 (2 x 12); one reps entry per set.",
       "exercise": {

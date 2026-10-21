@@ -11,7 +11,8 @@ const SET_HELP =
   'Each set has type (warmup, normal, drop, failure, negative; default normal) and the values its exercise tracking_type needs ' +
   '(search_exercises shows tracking_type): weight_reps → weight_kg + reps; bodyweight_reps → reps, with added_kg (weighted) or assist_kg (band/machine), never weight_kg; ' +
   'hold → hold_s; reps_per_side / hold_per_side → reps or hold_s per side, with side left|right|both (omitted = both, which writes a left and a right row); ' +
-  'duration → duration_s; distance_duration → distance_m and/or duration_s. Optional: rir (0 = failure), rir_estimated, is_max_test (max reps or hold test), completed_at.';
+  'duration → duration_s; distance_duration → distance_m and/or duration_s. ' +
+  'A hold, hold_per_side or distance_duration set can also carry weight_kg (a weighted hold or carry): the app shows and records it, and next_target adds time up to a cap, then load. Optional: rir (0 = failure), rir_estimated, is_max_test (max reps or hold test), completed_at.';
 
 export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(

@@ -17,7 +17,7 @@ const fields = {
   name: z.string().trim().min(1).max(120),
   category: z.enum(EXERCISE_CATEGORIES),
   tracking_type: z.enum(TRACKING_TYPES)
-    .describe('weight_reps (loaded lifts), bodyweight_reps, hold, reps_per_side, hold_per_side, duration, distance_duration'),
+    .describe('weight_reps (loaded lifts), bodyweight_reps, hold, reps_per_side, hold_per_side, duration, distance_duration. Hold, hold_per_side and distance_duration sets can also record weight_kg (weighted holds and carries); the app shows and records it'),
   equipment: z.array(z.string().min(1).max(40)).max(10).describe(`From: ${EQUIPMENT.join(', ')}; [] = body weight only`),
   equipment_alternatives: z.array(z.array(z.string().min(1).max(40)).max(10)).max(6)
     .describe('Other equipment sets the exercise can be done with, each normalised like equipment; [] inside = body weight. Doable when equipment or any one set is owned'),

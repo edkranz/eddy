@@ -11,6 +11,12 @@ export const LOWER_LOAD_PCT = 0.05;
 export const BODYWEIGHT_ADD_KG = { upper: 2.5, lower: 5 } as const;
 export const ASSIST_STEP_KG = 2.5;
 export const HOLD_STEP_S = 2; // 1 rep ≈ 2 s isometric (Steven Low)
+/** A loaded hold adds time up to this cap (a template's hold_s_max overrides it), then adds load and starts again. */
+export const LOADED_HOLD_CAP_S = 45;
+/** Equipment that puts external weight in the hand or on the body; a pull-up bar, rings or a box does not. */
+const LOAD_EQUIPMENT: ReadonlySet<string> = new Set([
+  'barbell', 'ez_bar', 'dumbbell', 'kettlebell', 'cable', 'machine', 'trap_bar', 'landmine', 'sled', 'plate',
+]);
 export const LOWER_BODY_MUSCLES: ReadonlySet<string> = new Set([
   'glutes', 'quads', 'hamstrings', 'adductors', 'abductors', 'calves',
 ]);
@@ -164,6 +170,33 @@ function latestWorkingSets(ex: EngineExercise, sessions: ExerciseSession[]): Eng
 }
 
 /**
+ * A loaded hold (a weighted carry or hold) progresses like double progression with time as the reps: +2 s on the
+ * shortest hold until every top-load hold reaches the cap (the template's hold_s_max, else 45 s), then the load steps up
+ * on the exercise's load grid and the holds restart at the template's hold_s, else 75% of the cap rounded to 5 s.
+ */
+function loadedHoldTarget(
+  ex: EngineExercise, work: EngineSet[], template: TemplateTarget | undefined, inv: PlateInventory,
+  settings: ExerciseSettings | undefined, base: NextTarget, meetsRir: (s: EngineSet) => boolean,
+): NextTarget {
+  const topKg = Math.max(...work.map((s) => s.weightKg ?? 0));
+  const top = work.filter((s) => (s.weightKg ?? 0) === topKg);
+  const holds = top.map((s) => s.holdS ?? 0);
+  const cap = template?.holdSMax ?? Math.max(LOADED_HOLD_CAP_S, template?.holdS ?? 0);
+  const loadField = { weight_kg: topKg > 0 ? topKg : null };
+  if (holds.every((h) => h >= cap)) {
+    if (!top.every(meetsRir)) return { ...base, ...loadField, action: 'repeat', hold_s: holds };
+    const reset = template?.holdS != null && template.holdS < cap ? template.holdS : Math.round((cap * 0.75) / 5) * 5;
+    const pct = isLowerBody(ex) ? LOWER_LOAD_PCT : UPPER_LOAD_PCT;
+    const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv, settings));
+    return { ...base, action: 'increase_load', weight_kg: weight, hold_s: holds.map(() => reset) };
+  }
+  const next = [...holds];
+  const i = argmin(next);
+  next[i] = next[i]! + HOLD_STEP_S;
+  return { ...base, ...loadField, action: 'add_hold', hold_s: next };
+}
+
+/**
  * Spec §7.3 double progression, from the LATEST session's working (normal/failure) sets.
  * Returns null for duration/distance exercises or when there are no working sets.
  */
@@ -187,6 +220,8 @@ export function nextTarget(
   if (ex.trackingType === 'duration' || ex.trackingType === 'distance_duration') return null;
 
   if (isHoldTracking(ex)) {
+    const loaded = work.some((s) => (s.weightKg ?? 0) > 0) || ex.equipment.some((e) => LOAD_EQUIPMENT.has(e));
+    if (loaded) return loadedHoldTarget(ex, work, template, inv, settings, base, meetsRir);
     const holds = work.map((s) => s.holdS ?? 0);
     const goal = template?.holdS ?? null;
     if (goal !== null && work.every((s) => (s.holdS ?? 0) >= goal && meetsRir(s))) {

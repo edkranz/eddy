@@ -63,7 +63,10 @@ export interface EngineSet {
 }
 
 /** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */
-export interface TemplateTarget { repsMin: number | null; repsMax: number | null; holdS: number | null; rirTarget: number | null }
+/** holdSMax: the plan's hold_s_max, the time a loaded hold builds to before its load steps up (absent = the default cap). */
+export interface TemplateTarget {
+  repsMin: number | null; repsMax: number | null; holdS: number | null; holdSMax?: number; rirTarget: number | null;
+}
 
 /** user_settings.bar_kg, user_settings.plates (per-side counts) and user_settings.dumbbell_increment_kg (the step
  *  between the user's dumbbells, per dumbbell; default DEFAULT_DUMBBELL_INCREMENT_KG). cableIncrementKg and
