@@ -110,3 +110,26 @@ export const CoachTask = z
     }
   });
 export type CoachTask = z.infer<typeof CoachTask>;
+
+/** A stored limitation as the tools, GET /v1/coach and the plan rule see it. */
+export interface StoredLimitation {
+  id: string;
+  area: string;
+  muscle_ids: string[];
+  exercise_ids: string[];
+  status: (typeof LIMITATION_STATUSES)[number];
+  rule: string;
+  started_on: string;
+  resolved_on: string | null;
+}
+
+/** A stored coach task. `due` is added when the open tasks are listed. */
+export interface StoredCoachTask {
+  id: string;
+  title: string;
+  due_on: string | null;
+  condition: string | null;
+  status: (typeof TASK_STATUSES)[number];
+  outcome: string | null;
+  done_at: string | null;
+}

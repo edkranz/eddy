@@ -1,11 +1,13 @@
 import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
+import type { StoredLimitation } from '../shared/coach';
 import { SUPPRESSIBLE_CODES, type ExerciseSettings } from '../shared/exercise-settings';
 import type { TimeSource, Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
 import { gtgFatigueRule } from './gtg-rule';
+import { limitationRule } from './limitation-rule';
 import { interferenceRule, type PlannedSessionRef } from './interference';
 import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
@@ -47,6 +49,8 @@ export interface PlanValidationInput {
   otherPlanned?: PlannedSessionRef[];
   /** #38 - Per-exercise rules: the athlete's settings by exercise id. Defaults to `engine.exerciseSettings`. */
   exerciseSettings?: Map<string, ExerciseSettings>;
+  /** #40 - Limitations and coach tasks: the athlete's limitations. Only the limitation rule reads them (the `active` ones warn). */
+  limitations?: StoredLimitation[];
   timezone: string;
   /**
    * #34 - Training time per weekday: where `plan.at` came from. The time-based warnings (under_recovered, gtg_fatigue)
@@ -187,6 +191,7 @@ export const PLAN_RULES: PlanRule[] = [
   interferenceRule,
   gtgFatigueRule,
   avoidedExerciseRule,
+  limitationRule,
 ];
 
 /** Reconciliation R6: a muscle already warned `under_recovered` gets no duplicate `gtg_fatigue`. */
