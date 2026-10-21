@@ -62,14 +62,28 @@ describe('morning_plan prompt', () => {
     expect((r.messages[0]!.content as { text: string }).text).toContain('My saved preferences: {"goals":["front lever"],"session_minutes":45}');
   });
 
-  it('get_planning_instructions returns the same text as the prompt', async () => {
+  it('get_planning_instructions returns the same text as the prompt, plus a Coach notes check when the notes need one', async () => {
     const client = await setup();
     const prompt = await client.getPrompt({ name: 'morning_plan', arguments: { date: '2026-10-02' } });
+    const promptText = (prompt.messages[0]!.content as { text: string }).text;
     const tool = (await client.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
-    // The plan text is the first block; a second block carries the coach notes check.
-    expect(tool.content[0]).toEqual({ type: 'text', text: (prompt.messages[0]!.content as { text: string }).text });
-    expect(tool.content).toHaveLength(2);
+    // One text block, equal to the prompt when the notes are clean.
+    expect(tool.content).toEqual([{ type: 'text', text: promptText }]);
+
+    const { userId } = await createTestUser(env);
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: 'Left shoulder is sore after pressing.' } });
+    const flagged = await connectDirect(userId);
+    const flaggedPrompt = ((await flagged.getPrompt({ name: 'morning_plan', arguments: { date: '2026-10-02' } })).messages[0]!.content as { text: string }).text;
+    const flaggedTool = (await flagged.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
+    expect(flaggedTool.content).toHaveLength(1);
+    const text = (flaggedTool.content[0] as { text: string }).text;
+    expect(text.startsWith(flaggedPrompt)).toBe(true);
+    expect(text.slice(flaggedPrompt.length)).toContain('## Coach notes check');
+
+    const { tools } = await flagged.listTools();
+    expect(tools.find((t) => t.name === 'get_planning_instructions')!.description).toMatch(/Coach notes check/);
   });
+
 });
 
 // Spec §16 (#35 - Coach notes safety, #36 - Skill §6): every place that tells the coach how to work puts structured data first.

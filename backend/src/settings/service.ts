@@ -7,7 +7,7 @@ import { ApiError } from '../lib/errors';
 import { isHhMm, isLocalDate, localDateOf } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
 import { listEquipmentProfiles, resolveEquipmentProfile } from '../profiles/service';
-import { COACH_NOTES_MAX, COACH_NOTES_TOO_LONG } from './coach-notes-lint';
+import { COACH_NOTES_MAX, coachNotesTooLong, lintCoachNotes } from './coach-notes-lint';
 import { applyNotificationPatch, NotificationPrefsPatch, resolveNotificationPrefs, type NotificationPrefs } from './notifications';
 
 /** Same range as the app's Settings → Protein stepper (contracts §16). */
@@ -107,7 +107,10 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
   if (changes.preferences) {
     // Only a write is capped; stored notes over the cap still read and sync.
     const notes = changes.preferences.coach_notes;
-    if (typeof notes === 'string' && notes.length > COACH_NOTES_MAX) throw new ApiError(400, 'bad_request', COACH_NOTES_TOO_LONG);
+    if (notes !== undefined && notes !== null && typeof notes !== 'string') {
+      throw new ApiError(400, 'bad_request', 'preferences.coach_notes must be a string (null removes it)');
+    }
+    if (typeof notes === 'string' && notes.length > COACH_NOTES_MAX) throw new ApiError(400, 'bad_request', coachNotesTooLong(notes.length));
     const prefs = { ...objectOr(row.preferences) };
     for (const [k, v] of Object.entries(changes.preferences)) {
       if (v === null) delete prefs[k];
@@ -121,7 +124,10 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
     throw new ApiError(400, 'bad_request', `hr_rest (${hrRest}) must be below hr_max (${hrMax})`);
   }
   const saved = await writeSyncedRow(db, userId, 'user_settings', next);
-  return settingsView(db, userId, saved, now);
+  const view = await settingsView(db, userId, saved, now);
+  // A warning never blocks the write; it points at lines that belong in a structured field.
+  const written = changes.preferences?.coach_notes;
+  return typeof written === 'string' ? { ...view, coach_notes_warnings: lintCoachNotes(written) } : view;
 }
 
 /** The user's notification prefs with defaults applied; all defaults when the settings row has not synced yet. */

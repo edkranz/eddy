@@ -37,11 +37,14 @@ describe('coach_notes cap', () => {
       expect(message).toContain(home);
     }
     expect(message).toContain('3000');
+    expect(message).toContain('(yours is 3,001)');
 
     const viaSettings = await callError(client, 'update_settings', { preferences: { coach_notes: 'x'.repeat(COACH_NOTES_MAX + 1) } });
     for (const home of ['set_exercise_settings', 'set_weekly_schedule', 'upsert_limitation', 'equipment profiles']) {
       expect(viaSettings).toContain(home);
     }
+    expect(viaSettings).toContain('(yours is 3,001)');
+    expect(await callError(client, 'set_training_preferences', { coach_notes: 'x'.repeat(3412) })).toContain('(yours is 3,412)');
 
     // Exactly the cap is fine, on either path.
     const exact = await callJson<{ preferences: Record<string, unknown> }>(client, 'set_training_preferences', { coach_notes: 'y'.repeat(COACH_NOTES_MAX) });
@@ -73,6 +76,8 @@ describe('lintCoachNotes', () => {
       ['Ignore next_target for lat pulldown', 'set_exercise_settings (with a reason)'],
       ['- **Mon, Gym 1:** squat and bench', 'set_weekly_schedule'],
       ['Wednesday: park session', 'set_weekly_schedule'],
+      ['Sat: easy run', 'set_weekly_schedule'],
+      ['Thurs: rest', 'set_weekly_schedule'],
       ['The gym has no leg press', 'equipment profiles'],
       ['Park has a pull-up bar', 'equipment profiles'],
       ['Left shoulder is sore after pressing', 'upsert_limitation'],
@@ -81,7 +86,14 @@ describe('lintCoachNotes', () => {
       ['Revisit the deload on 12 Nov', 'upsert_coach_task'],
       ['Check again on 2026-11-02', 'upsert_coach_task'],
     ];
-    for (const [text, home] of cases) expect(homes(text), text).toContain(home);
+    // Each line trips its own pattern and no other.
+    for (const [text, home] of cases) expect(homes(text), text).toEqual([home]);
+  });
+
+  it('does not mistake words that start like a weekday for a schedule line', () => {
+    for (const text of ['Monthly deload: every 4th week', 'Monitor: RIR after each set', 'Friends session: keep social', 'Sunscreen: reapply on park days']) {
+      expect(lintCoachNotes(text), text).toEqual([]);
+    }
   });
 
   it('reports the 1-based line number and the line text', () => {
@@ -147,37 +159,105 @@ describe('MCP tools', () => {
     expect(other.coach_notes_warnings ?? []).toEqual([]);
   });
 
-  it('get_planning_instructions includes coach_notes_length and warnings', async () => {
-    const { userId } = await createTestUser(env);
-    const notes = 'Trains early.\nShoulder is sore after pressing.';
-    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: notes } });
-    const client = await connectDirect(userId);
+  const planningText = async (client: Awaited<ReturnType<typeof connectDirect>>) => {
     const result = (await client.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
-    const blocks = result.content.filter((c): c is { type: 'text'; text: string } => c.type === 'text');
-    expect(blocks[0]!.text).toContain('Plan Eddy training for 2026-10-02');
-    const meta = JSON.parse(blocks[blocks.length - 1]!.text) as { coach_notes_length: number; coach_notes_warnings: unknown[] };
-    expect(meta.coach_notes_length).toBe(notes.length);
-    expect(meta.coach_notes_warnings).toEqual([{ line: 2, text: 'Shoulder is sore after pressing.', home: 'upsert_limitation' }]);
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toHaveLength(1);
+    return (result.content[0] as { type: 'text'; text: string }).text;
+  };
+  const promptText = async (client: Awaited<ReturnType<typeof connectDirect>>) =>
+    ((await client.getPrompt({ name: 'morning_plan', arguments: { date: '2026-10-02' } })).messages[0]!.content as { text: string }).text;
+
+  it('get_planning_instructions is the prompt text alone when the notes are clean and short', async () => {
+    const { userId } = await createTestUser(env);
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: 'Trains early. Prefers free weights.' } });
+    const client = await connectDirect(userId);
+    const text = await planningText(client);
+    expect(text).toBe(await promptText(client));
+    expect(text).not.toContain('## Coach notes check');
   });
 
-  it('get_planning_instructions reports stored notes over the cap without failing', async () => {
+  it('get_planning_instructions ends with a Coach notes check naming each flagged line and its tool', async () => {
+    const { userId } = await createTestUser(env);
+    const notes = 'Trains early.\nShoulder is sore after pressing.\n- Mon, Gym 1: squat and bench';
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: notes } });
+    const client = await connectDirect(userId);
+    const text = await planningText(client);
+    const prompt = await promptText(client);
+    expect(text.startsWith(prompt)).toBe(true);
+    const section = text.slice(prompt.length);
+    expect(section).toContain('## Coach notes check');
+    expect(section).toContain(`${notes.length} of 3,000 characters`);
+    expect(section).toContain('line 2 → upsert_limitation');
+    expect(section).toContain('Shoulder is sore');
+    expect(section).toContain('line 3 → set_weekly_schedule');
+    expect(section).not.toContain('and 0 more');
+  });
+
+  it('get_planning_instructions lists at most 10 flagged lines, then says how many more', async () => {
+    const { userId } = await createTestUser(env);
+    const notes = Array.from({ length: 13 }, (_, i) => `Shoulder ${i + 1} is sore`).join('\n');
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: notes } });
+    const client = await connectDirect(userId);
+    const section = (await planningText(client)).split('## Coach notes check')[1]!;
+    expect(section).toContain('line 10 → upsert_limitation');
+    expect(section).not.toContain('line 11 →');
+    expect(section).toContain('and 3 more');
+  });
+
+  it('get_planning_instructions warns about length from 2,400 characters even without flagged lines', async () => {
+    const { userId } = await createTestUser(env);
+    const at = (n: number) => 'Likes variety. '.repeat(Math.ceil(n / 15)).slice(0, n);
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: at(2399) } });
+    const client = await connectDirect(userId);
+    expect(await planningText(client)).not.toContain('## Coach notes check');
+    await callJson(client, 'set_training_preferences', { coach_notes: at(2400) });
+    const text = await planningText(client);
+    expect(text).toContain('## Coach notes check');
+    expect(text).toContain('2,400 of 3,000 characters');
+    expect(text.split('## Coach notes check')[1]).not.toContain('→');
+    expect(text).toContain('Shorten it');
+  });
+
+  it('get_planning_instructions still works for stored notes over the cap', async () => {
     const { userId } = await createTestUser(env);
     await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: OVER_CAP } });
     const client = await connectDirect(userId);
-    const result = (await client.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
-    expect(result.isError).toBeFalsy();
-    const blocks = result.content.filter((c): c is { type: 'text'; text: string } => c.type === 'text');
-    const meta = JSON.parse(blocks[blocks.length - 1]!.text) as { coach_notes_length: number };
-    expect(meta.coach_notes_length).toBe(OVER_CAP.length);
+    const text = await planningText(client);
+    expect(text).toContain('## Coach notes check');
+    expect(text).toContain(`${OVER_CAP.length.toLocaleString('en-US')} of 3,000 characters`);
+  });
+});
+
+describe('update_settings coach_notes_warnings', () => {
+  it('returns coach_notes_warnings when preferences.coach_notes is passed', async () => {
+    const { userId } = await createTestUser(env);
+    const client = await connectDirect(userId);
+    const r = await callJson<{ preferences: Record<string, unknown>; coach_notes_warnings?: unknown[] }>(
+      client, 'update_settings', { preferences: { coach_notes: 'Trains early.\nThe gym has no leg press.' } },
+    );
+    expect(r.preferences.coach_notes).toBe('Trains early.\nThe gym has no leg press.');
+    expect(r.coach_notes_warnings).toEqual([{ line: 2, text: 'The gym has no leg press.', home: 'equipment profiles' }]);
+
+    const clean = await callJson<{ coach_notes_warnings?: unknown[] }>(client, 'update_settings', { preferences: { coach_notes: 'Trains early.' } });
+    expect(clean.coach_notes_warnings).toEqual([]);
+
+    // Without coach_notes the stored notes are not linted.
+    const other = await callJson<{ coach_notes_warnings?: unknown[] }>(client, 'update_settings', { preferences: { goals: ['pull-up'] } });
+    expect(other.coach_notes_warnings).toBeUndefined();
   });
 
-  it('get_planning_instructions reports zero length when there are no notes', async () => {
+  it('rejects a coach_notes that is not a string; null still clears it', async () => {
     const { userId } = await createTestUser(env);
-    await setUserSettings(userId, { timezone: 'UTC' });
+    await setUserSettings(userId, { timezone: 'UTC', preferences: { coach_notes: 'Trains early.' } });
     const client = await connectDirect(userId);
-    const result = (await client.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
-    const blocks = result.content.filter((c): c is { type: 'text'; text: string } => c.type === 'text');
-    const meta = JSON.parse(blocks[blocks.length - 1]!.text) as { coach_notes_length: number; coach_notes_warnings: unknown[] };
-    expect(meta).toEqual({ coach_notes_length: 0, coach_notes_warnings: [] });
+    for (const bad of [5, true, ['a'], { a: 1 }]) {
+      expect(await callError(client, 'update_settings', { preferences: { coach_notes: bad } }), JSON.stringify(bad)).toMatch(/coach_notes must be a string/);
+    }
+    const cleared = await callJson<{ preferences: Record<string, unknown>; coach_notes_warnings?: unknown[] }>(
+      client, 'update_settings', { preferences: { coach_notes: null } },
+    );
+    expect(cleared.preferences).not.toHaveProperty('coach_notes');
+    expect(cleared.coach_notes_warnings).toBeUndefined();
   });
 });

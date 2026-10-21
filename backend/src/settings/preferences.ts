@@ -2,14 +2,14 @@ import { z } from 'zod';
 import { readSyncedRow, writeSyncedRow } from '../db/server-write';
 import { ApiError } from '../lib/errors';
 import { isHhMm } from '../lib/zoned';
-import { COACH_NOTES_MAX, COACH_NOTES_TOO_LONG, lintCoachNotes } from './coach-notes-lint';
+import { COACH_NOTES_MAX, coachNotesTooLong, lintCoachNotes } from './coach-notes-lint';
 
 export const SetPreferencesInput = z.object({
   goals: z.array(z.string().trim().min(1).max(200)).max(20).optional().describe('Replaces the goal list, e.g. ["front lever", "bench 100 kg"]'),
   days_per_week: z.number().int().min(1).max(7).optional(),
   session_minutes: z.number().int().min(10).max(240).optional(),
   notes: z.string().max(4000).optional().describe('Free text for future planning (injuries, schedule, likes)'),
-  coach_notes: z.string().max(COACH_NOTES_MAX, { message: COACH_NOTES_TOO_LONG }).optional()
+  coach_notes: z.string().max(COACH_NOTES_MAX, { error: (issue) => coachNotesTooLong(String(issue.input).length) }).optional()
     .describe(`The coach's judgement that has no structured field and no deterministic check (markdown, at most ${COACH_NOTES_MAX} characters). Replaces the whole text: read it first, edit, write it back. Overrides generic planning rules. Per-exercise rules, the weekly schedule, limitations, dated follow-ups and equipment have their own tools; the result lists lines that look like them in coach_notes_warnings.`),
   preferred_training_time: z.string().refine(isHhMm, { message: 'must be a 24-hour time in HH:MM form, e.g. 06:30' }).optional(),
 });
