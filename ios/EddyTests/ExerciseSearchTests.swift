@@ -128,6 +128,21 @@ struct ExerciseSearchHistoryTests {
             == ["pushups", "diamond-push-up", "push-up-wide"])
     }
 
+    @Test func aPickerLeavesAvoidedExercisesOutAndTheLibraryKeepsThem() {
+        let list = [
+            Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db", aliases: ["Push Up"]),
+            Exercise(id: "push-up-wide", name: "Push-Up Wide", source: "free-exercise-db"),
+        ]
+        let avoided: [String: ExercisePreference] = ["push-up-wide": .avoid]
+        for query in [ExerciseQuery(), ExerciseQuery(text: "push up")] {
+            #expect(ExerciseFilter.apply(query, to: list, preferences: avoided, includeAvoided: false).map(\.id) == ["pushups"])
+            #expect(Set(ExerciseFilter.apply(query, to: list, preferences: avoided, includeAvoided: true).map(\.id))
+                == ["pushups", "push-up-wide"])
+        }
+        // Preferred ones are never dropped.
+        #expect(ExerciseFilter.apply(ExerciseQuery(), to: list, preferences: ["push-up-wide": .prefer], includeAvoided: false).count == 2)
+    }
+
     @Test func libraryKeepsAvoidedExercisesVisibleAndRanksPreferredFirst() {
         let list = [
             Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db", aliases: ["Push Up"]),

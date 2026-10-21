@@ -84,7 +84,7 @@ struct ExerciseSettingsSection: View {
             if let errorMessage {
                 EddyWarning(errorMessage, style: .caption)
             } else {
-                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of searches and suggestions; preferred ones come first.")
+                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of swaps and the exercise picker; the library still lists them, marked Avoid. Preferred ones come first.")
             }
         }
 

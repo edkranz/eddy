@@ -76,6 +76,8 @@ struct ExerciseSettingsStore {
         // A step of 0 or less is "no rule", not a zero step.
         target.loadIncrementKg = draft.loadIncrementKg.flatMap { $0 > 0 ? min(max($0, Self.loadStepRange.lowerBound), Self.loadStepRange.upperBound) : nil }
         target.preference = draft.preference
+        // The reason only explains a switch; with none on a stale one would be sent for nothing.
+        if !hasSwitch { target.reason = nil }
         target.maxTestIntervalDays = draft.maxTestIntervalDays.map {
             min(max($0, ExerciseSettings.maxTestIntervalRange.lowerBound), ExerciseSettings.maxTestIntervalRange.upperBound)
         }
@@ -84,7 +86,8 @@ struct ExerciseSettingsStore {
         return target
     }
 
-    /// "Clear" on "Ignores next target": the switch goes; the reason goes with the last switch.
+    /// "Clear" on "Ignores next target": the switch goes; the reason goes with the last switch (and a row whose
+    /// remaining switch has no reason loses both).
     func clearIgnoreNextTarget(_ exerciseId: String) throws {
         try clearSwitches(exerciseId) { $0.ignoreNextTarget = false }
     }
@@ -96,14 +99,14 @@ struct ExerciseSettingsStore {
 
     private func clearSwitches(_ exerciseId: String, _ edit: (ExerciseSettings) -> Void) throws {
         guard let row = try row(for: exerciseId) else { return }
-        let (ignore, suppressed) = (row.ignoreNextTarget, row.suppressWarnings)
         edit(row)
-        let hasSwitch = row.ignoreNextTarget || !row.suppressWarnings.isEmpty
-        // Never leave a row the server would refuse: a switch that stays on needs its reason.
-        guard row.hasRequiredReason else {
-            (row.ignoreNextTarget, row.suppressWarnings) = (ignore, suppressed)
-            throw ExerciseSettingsError.missingReason
+        // A switch left on without a reason is a row the server refuses, and the one Clear that could fix it would
+        // throw: so a clear that would leave one clears both switches (and, below, the reason).
+        if !row.hasRequiredReason {
+            row.ignoreNextTarget = false
+            row.suppressWarnings = []
         }
+        let hasSwitch = row.ignoreNextTarget || !row.suppressWarnings.isEmpty
         // The reason only explains a switch; with none left a stale one would be sent for nothing.
         if !hasSwitch { row.reason = nil }
         let ownFields = ExerciseSettingsDraft(exerciseId: exerciseId, row: row)

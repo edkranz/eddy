@@ -63,4 +63,37 @@ final class ExerciseSettingsUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertFalse(row.label.contains("Avoid") || row.label.contains("Prefer"), row.label)
     }
+
+    func testAnAvoidedExerciseStaysInTheLibraryButNotInThePicker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing"]
+        app.launch()
+
+        app.buttons["tab-train"].firstMatch.tap()
+        app.buttons["Library"].firstMatch.tap()
+        let row = libraryRow(app)
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let avoid = app.buttons["Avoid"].firstMatch
+        scrollTo(avoid, in: app)
+        avoid.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        // The library still lists it, marked.
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Avoid"), row.label)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Push-up (UI Test)'")).firstMatch.exists)
+
+        // The picker for adding an exercise to a workout does not.
+        app.buttons["Routines"].firstMatch.tap()
+        let routine = app.buttons["routine-Push Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        let add = app.buttons["addExercise"]
+        for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        XCTAssertTrue(app.buttons["pick-ui-push-up"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["pick-ui-bench-press"].exists)
+    }
 }

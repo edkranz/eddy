@@ -153,6 +153,39 @@ struct ExerciseSettingsStoreTests {
         #expect(row.deletedAt != nil && row.needsSync)
     }
 
+    @Test func clearingOneSwitchOfARowWithNoReasonClearsBothSoNothingGetsStuck() throws {
+        let context = try makeContext()
+        let row = ExerciseSettings(exerciseId: "squat", repsMin: 5, repsMax: 8, ignoreNextTarget: true,
+                                   suppressWarnings: ["rir_drift"], reason: nil)
+        context.insert(row)
+        #expect(!row.hasRequiredReason)
+        try makeStore(context).clearIgnoreNextTarget("squat")
+        #expect(!row.ignoreNextTarget && row.suppressWarnings.isEmpty && row.reason == nil)
+        #expect(row.hasRequiredReason && row.needsSync && row.deletedAt == nil && row.repsMin == 5)
+
+        let other = ExerciseSettings(exerciseId: "bench", ignoreNextTarget: true, suppressWarnings: ["e1rm_stall"], reason: " ")
+        context.insert(other)
+        try makeStore(context).clearSuppressedWarnings("bench")
+        #expect(!other.ignoreNextTarget && other.suppressWarnings.isEmpty && other.reason == nil)
+        #expect(other.deletedAt != nil)
+    }
+
+    @Test func savingDropsAStaleReasonWhenNoSwitchIsOn() throws {
+        let context = try makeContext()
+        let row = ExerciseSettings(exerciseId: "squat", repsMin: 5, repsMax: 8, reason: "Old switch")
+        context.insert(row)
+        var draft = ExerciseSettingsDraft(exerciseId: "squat", row: row)
+        draft.preference = .prefer
+        let saved = try #require(try makeStore(context).save(draft))
+        #expect(saved.reason == nil && saved.preference == .prefer)
+        // A reason that explains a live switch stays.
+        let coach = ExerciseSettings(exerciseId: "bench", ignoreNextTarget: true, reason: "Why")
+        context.insert(coach)
+        var other = ExerciseSettingsDraft(exerciseId: "bench", row: coach)
+        other.preference = .avoid
+        #expect(try makeStore(context).save(other)?.reason == "Why")
+    }
+
     @Test func clearingWithoutARowDoesNothing() throws {
         let context = try makeContext()
         try makeStore(context).clearIgnoreNextTarget("squat")

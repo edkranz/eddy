@@ -147,8 +147,8 @@ struct SwapExerciseView: View {
     @State private var search = ""
     /// Exercise id → times logged; the shared search ranks the user's own exercises higher.
     @State private var history: [String: Int] = [:]
-    /// The athlete's avoid / prefer markers: a preferred exercise leads its tier. An avoided one stays findable here
-    /// (the athlete may still want it today), but is never suggested.
+    /// The athlete's avoid / prefer markers: a preferred exercise leads its tier, and an avoided one is left out of the
+    /// list, the search and the suggestions (the library is where avoided exercises are managed).
     @State private var preferences: [String: ExercisePreference] = [:]
     /// The library as values (`ExerciseLibraryIndex`), and the last ranked search: the library screen's search, so a
     /// keystroke ranks ~1,000 exercises once, off the main actor after a pause, instead of rebuilding and ranking them
@@ -160,7 +160,8 @@ struct SwapExerciseView: View {
         let shown = library.orBuilt(from: exercises)
         let searching = !ExerciseSearch.tokens(search).isEmpty
         // While the first ranking of a search runs, the previous one (or the whole library) stays.
-        let matching = searching ? ranked?.ids ?? shown.candidates.map(\.id) : shown.candidates.map(\.id)
+        let allowed = ExerciseFilter.results(ExerciseQuery(), in: shown.candidates, preferences: preferences, includeAvoided: false)
+        let matching = searching ? ranked?.ids ?? allowed : allowed
         let byId = shown.byId
         let list = SwapList.make(suggested: items, matching: matching, current: exerciseId,
                                  searching: searching && ranked != nil)
@@ -192,7 +193,7 @@ struct SwapExerciseView: View {
                 if ExerciseSearch.tokens(search).isEmpty { ranked = nil; return }
                 let text = search
                 if let ids = await ExerciseRanking.rank(ExerciseQuery(text: text), in: library.candidates, history: history,
-                                                        preferences: preferences) {
+                                                        preferences: preferences, includeAvoided: false) {
                     ranked = (text, ids)
                 }
             }

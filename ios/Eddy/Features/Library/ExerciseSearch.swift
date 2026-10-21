@@ -7,7 +7,9 @@ import Synchronization
 /// Normalise (lowercase, no diacritics/punctuation, "push-ups"/"pushup" → "push up", simple plurals, rdl/ohp/db/…
 /// synonyms), then rank: exact name, id or alias › name starts with the query › every word a whole word › every word
 /// a word prefix › fuzzy (typos) › alias-only. Ties: preferred first, times logged, fewer words, easier level, shorter
-/// name. Exercises the athlete avoids (`user_exercise_settings.preference`) are left out unless asked for.
+/// name. `rank` leaves out exercises the athlete avoids (`user_exercise_settings.preference`) unless `includeAvoided`, as
+/// `search_exercises` does; the app's library passes true (it lists and marks them), and the pickers and the swap sheet
+/// drop them before they rank (`ExerciseFilter.results`).
 /// Lexical by design; semantic search would add a model for no gain on short, well-named exercises.
 enum ExerciseSearch {
     struct Candidate: Sendable, Equatable {

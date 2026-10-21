@@ -21,11 +21,16 @@ struct ExerciseListContent: View {
 
     /// The ids to list: the newest ranking while the next one runs; without text (or before the first ranking) the
     /// filtered library, which is cheap and needs no pause.
+    /// The library (browse and search) lists avoided exercises, marked; a picker, where the athlete chooses an exercise
+    /// for a workout, leaves them out.
+    private var includeAvoided: Bool { onSelect == nil }
+
     private func resultIds(_ library: ExerciseLibrarySnapshot, preferences: [String: ExercisePreference]) -> [String] {
         if !ExerciseSearch.tokens(query.text).isEmpty, let ranked, ranked.query.muscle == query.muscle,
            ranked.query.equipment == query.equipment, ranked.query.category == query.category { return ranked.ids }
         return ExerciseFilter.results(ExerciseQuery(muscle: query.muscle, equipment: query.equipment, category: query.category),
-                                      in: library.candidates, preferences: preferences)
+                                      in: library.candidates, preferences: preferences,
+                                      includeAvoided: includeAvoided)
     }
 
     var body: some View {
@@ -55,7 +60,8 @@ struct ExerciseListContent: View {
                                       preferences: preferences)) {
             if ExerciseSearch.tokens(query.text).isEmpty { ranked = nil; return }
             let q = query
-            if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history, preferences: preferences) {
+            if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history, preferences: preferences,
+                                                    includeAvoided: includeAvoided) {
                 ranked = (q, ids)
             }
         }

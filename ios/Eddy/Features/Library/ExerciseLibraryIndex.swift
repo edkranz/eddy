@@ -61,12 +61,14 @@ enum ExerciseRanking {
 
     /// The ids matching `query`, ranked, or nil when there is no search text or a newer keystroke cancelled this one.
     static func rank(_ query: ExerciseQuery, in candidates: [ExerciseFilter.Candidate],
-                     history: [String: Int], preferences: [String: ExercisePreference] = [:]) async -> [String]? {
+                     history: [String: Int], preferences: [String: ExercisePreference] = [:],
+                     includeAvoided: Bool = true) async -> [String]? {
         guard !ExerciseSearch.tokens(query.text).isEmpty else { return nil }
         try? await Task.sleep(for: debounce)
         guard !Task.isCancelled else { return nil }
         let ids = await Task.detached(priority: .userInitiated) {
-            ExerciseFilter.results(query, in: candidates, history: history, preferences: preferences)
+            ExerciseFilter.results(query, in: candidates, history: history, preferences: preferences,
+                                   includeAvoided: includeAvoided)
         }.value
         return Task.isCancelled ? nil : ids
     }
