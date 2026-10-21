@@ -66,6 +66,8 @@ export interface PlannedWorkoutDto {
   equipment_profile_id: string | null;
   variant_group: string | null;
   doc: PlanDoc;
+  /** Counts the coach's changes to doc (0 = never changed). Sync keeps the higher-numbered doc, so a stale push cannot undo a coach edit. */
+  doc_rev: number;
   engine_warnings: Warning[];
   /** Run plans: the matched (or hand-linked) activity, else null. */
   activity_id: string | null;

@@ -90,6 +90,7 @@ function toDto(row: WireRow, timezone: string): PlannedWorkoutDto {
     equipment_profile_id: (row.equipment_profile_id as string | null) ?? null,
     variant_group: (row.variant_group as string | null) ?? null,
     doc: row.doc as PlanDoc,
+    doc_rev: (row.doc_rev as number | null) ?? 0,
     engine_warnings: (row.engine_warnings as Warning[] | null) ?? [],
     activity_id: (row.activity_id as string | null) ?? null,
     match_locked: row.match_locked === 1 || row.match_locked === true,
@@ -104,7 +105,7 @@ function toDto(row: WireRow, timezone: string): PlannedWorkoutDto {
 function toRow(p: PlannedWorkoutDto): WireRow {
   return {
     id: p.id, date: p.date, name: p.name, status: p.status, created_by: p.created_by, rationale: p.rationale,
-    equipment_profile_id: p.equipment_profile_id, variant_group: p.variant_group, doc: p.doc, engine_warnings: p.engine_warnings,
+    equipment_profile_id: p.equipment_profile_id, variant_group: p.variant_group, doc: p.doc, doc_rev: p.doc_rev, engine_warnings: p.engine_warnings,
     start_time: p.start_time, remind_before_min: p.remind_before_min,
     kind: p.kind, activity_id: p.activity_id, match_locked: p.match_locked ? 1 : 0,
   };
@@ -292,7 +293,7 @@ export async function createPlannedWorkout(
   const id = uuidv7();
   let row = await writeSyncedRow(db, userId, 'planned_workouts', {
     id, date: input.date, name, status: 'planned', created_by: opts.createdBy, rationale: input.rationale,
-    equipment_profile_id: profile?.id ?? null, variant_group: input.variant_group ?? null, doc, engine_warnings: warnings,
+    equipment_profile_id: profile?.id ?? null, variant_group: input.variant_group ?? null, doc, doc_rev: 0, engine_warnings: warnings,
     start_time: startTime, remind_before_min: remindBeforeMin, kind, activity_id: null, match_locked: 0,
   });
   if (await matchAfterWrite(db, userId, [kind], [input.date])) row = (await readSyncedRow(db, userId, 'planned_workouts', id))!;
@@ -322,14 +323,22 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     : input.start_time === null || toRest ? null : current.remind_before_min;
   const changesTime = startTime !== current.start_time || remindBeforeMin !== current.remind_before_min;
   const changesDoc = input.doc !== undefined || input.run !== undefined || input.rest !== undefined || kindChanges;
-  const changesContent = changesDoc || input.date !== undefined || input.equipment_profile !== undefined || changesTime;
-  const locked = current.status === 'started' || current.status === 'done';
-  // The user's own progress is never undone: only started → done may follow once a plan is started.
+  // The user's own progress is never undone. A done plan is fully locked. A started plan keeps its date, kind, status,
+  // equipment profile, variant group, time and reminder, but the coach may still change the doc of a strength session
+  // (and its name and rationale): the app applies the new doc to the exercises with no logged sets.
+  // Only started → done may follow once a plan is started.
   const changesStatus = input.status !== undefined && input.status !== current.status
     && !(current.status === 'started' && input.status === 'done');
-  if (locked && (changesContent || changesStatus)) {
+  const changesVariant = input.variant_group !== undefined && input.variant_group !== current.variant_group;
+  const changesPlace = input.date !== undefined || kindChanges || input.equipment_profile !== undefined || changesVariant || changesTime;
+  const lockedStarted = current.status === 'started' && (changesPlace || changesStatus || (changesDoc && current.kind !== 'strength'));
+  const lockedDone = current.status === 'done'
+    && (changesPlace || changesStatus || changesDoc || input.name !== undefined || input.rationale !== undefined);
+  if (lockedStarted || lockedDone) {
     throw new ApiError(409, 'conflict',
-      `planned workout '${current.id}' is already ${current.status}; its status, kind, date, doc, equipment profile, start time and reminder can no longer change. Create a new plan instead.`);
+      current.status === 'done'
+        ? `planned workout '${current.id}' is already done; its status, kind, date, doc, equipment profile, start time and reminder can no longer change. Create a new plan instead.`
+        : `planned workout '${current.id}' is already started; its status, kind, date, equipment profile, variant group, start time and reminder can no longer change (its exercises, name and rationale can). Create a new plan instead.`);
   }
 
   const { doc, defaultName } = changesDoc ? resolveDoc(kind, input, current) : { doc: current.doc, defaultName: null };
@@ -357,6 +366,7 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     date: input.date ?? current.date,
     name,
     doc,
+    doc_rev: changesDoc ? current.doc_rev + 1 : current.doc_rev,
     rationale: input.rationale ?? current.rationale,
     variant_group: variantGroup,
     status: input.status ?? current.status,
@@ -382,6 +392,8 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     kind,
     planned_workout: toDto(row, timezone),
     warnings,
+    ...(current.status === 'started'
+      ? { note: 'The app applies this to exercises with no logged sets; exercises already started keep what was logged.' } : {}),
     ...(clearsReminder ? { note: 'start_time was cleared, so remind_before_min was cleared too: the plan is untimed and the app sends no reminder.' } : {}),
   };
 }
