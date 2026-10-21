@@ -108,6 +108,19 @@ export async function setExerciseSettings(
   }
   if (next.ignore_next_target == null) next.ignore_next_target = false;
   if (next.suppress_warnings == null) next.suppress_warnings = [];
+  next.suppress_warnings = [...new Set(next.suppress_warnings as SuppressibleCode[])];
+  if (typeof input.reason === 'string') next.reason = input.reason.trim() || null;
+
+  const before = current ? toSettings(current) : null;
+  const switchedOn = next.ignore_next_target === true || (next.suppress_warnings as string[]).length > 0;
+  if (!switchedOn && input.reason === undefined) next.reason = null; // nothing left to explain
+  // A switch turned on, or a code added, is a new decision: it needs the athlete's confirmation and its own reason.
+  const turnedOn = next.ignore_next_target === true && !before?.ignoreNextTarget;
+  const added = (next.suppress_warnings as SuppressibleCode[]).some((c) => !before?.suppressWarnings.includes(c));
+  if ((turnedOn || added) && (typeof input.reason !== 'string' || input.reason.trim().length === 0)) {
+    throw new ApiError(400, 'bad_request',
+      "reason is required in this call: turning on ignore_next_target or adding to suppress_warnings needs the athlete's confirmation and a reason naming why");
+  }
 
   const checked = ExerciseSettingsRow.safeParse(next);
   if (!checked.success) {

@@ -77,6 +77,48 @@ describe('exercise settings tools', () => {
     expect(await callError(client, 'set_exercise_settings', { exercise_id: ex.bench })).toMatch(/pass at least one/);
   });
 
+  it('does not reuse a stale reason for a later suppression', async () => {
+    const { client, ex } = await setup();
+    await callJson(client, 'set_exercise_settings', { exercise_id: ex.squat, reps_min: 5 });
+    await callJson(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['e1rm_stall'], reason: 'Athlete confirmed: returning from a layoff' });
+    const off = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: [] });
+    expect(off.settings).toMatchObject({ reps_min: 5, suppress_warnings: [], reason: null });
+    expect(await callError(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['rir_drift'] })).toMatch(/athlete's confirmation and a reason/);
+    expect(await callError(client, 'set_exercise_settings', { exercise_id: ex.squat, ignore_next_target: true })).toMatch(/athlete's confirmation and a reason/);
+  });
+
+  it('adding a second code needs a new reason', async () => {
+    const { client, ex } = await setup();
+    await callJson(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['e1rm_stall'], reason: 'Athlete confirmed: deliberate light block' });
+    expect(await callError(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['e1rm_stall', 'rir_drift'] })).toMatch(/athlete's confirmation and a reason/);
+    const ok = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['e1rm_stall', 'rir_drift'], reason: 'Athlete confirmed: RIR is hard to judge on this lift' });
+    expect(ok.settings).toMatchObject({ suppress_warnings: ['e1rm_stall', 'rir_drift'], reason: 'Athlete confirmed: RIR is hard to judge on this lift' });
+    // Removing a code adds no new decision, so it needs no reason and keeps the stored one.
+    const less = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['rir_drift'] });
+    expect(less.settings).toMatchObject({ suppress_warnings: ['rir_drift'], reason: 'Athlete confirmed: RIR is hard to judge on this lift' });
+  });
+
+  it('turning both switches off clears the reason', async () => {
+    const { client, ex } = await setup();
+    await callJson(client, 'set_exercise_settings', { exercise_id: ex.squat, reps_min: 4, ignore_next_target: true, suppress_warnings: ['no_deload_8w'], reason: 'Athlete confirmed: peaking block' });
+    const half = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, ignore_next_target: false });
+    expect(half.settings).toMatchObject({ suppress_warnings: ['no_deload_8w'], reason: 'Athlete confirmed: peaking block' });
+    const off = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: [] });
+    expect(off.settings).toMatchObject({ reps_min: 4, ignore_next_target: false, reason: null });
+  });
+
+  it('dedupes suppress codes', async () => {
+    const { client, ex } = await setup();
+    const res = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, suppress_warnings: ['rir_drift', 'rir_drift', 'e1rm_stall'], reason: 'Athlete confirmed: noisy RIR' });
+    expect(res.settings!.suppress_warnings).toEqual(['rir_drift', 'e1rm_stall']);
+  });
+
+  it('trims the reason', async () => {
+    const { client, ex } = await setup();
+    const res = await callJson<SetResult>(client, 'set_exercise_settings', { exercise_id: ex.squat, ignore_next_target: true, reason: '  Athlete confirmed: rehab  ' });
+    expect(res.settings!.reason).toBe('Athlete confirmed: rehab');
+  });
+
   it('clearing every field deletes the row', async () => {
     const { client, ex, userId } = await setup();
     await callJson(client, 'set_exercise_settings', { exercise_id: ex.bench, reps_min: 6, preference: 'avoid', suppress_warnings: ['equipment_missing'], reason: 'No bench at the gym' });

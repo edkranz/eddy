@@ -37,7 +37,7 @@ export function registerExerciseSettingsTools(server: McpServer, ctx: ToolContex
         'reps_min and reps_max set the rep range for double progression; load_increment_kg the smallest load step; preference "avoid" or "prefer" steers planning; ' +
         'max_test_interval_days (7-56) asks the app to remind the athlete to max-test it. ' +
         "ignore_next_target (stop showing a next target) and suppress_warnings (switch off a warning for this exercise) need the athlete's confirmation and a reason naming why: " +
-        'ask first, then pass reason (at most 300 characters), for example "Athlete confirmed: returning from a layoff, loads are deliberately light". ' +
+        'ask first, then pass reason (at most 300 characters) in the same call that turns ignore_next_target on or adds a suppressed code (an earlier reason is not reused), for example "Athlete confirmed: returning from a layoff, loads are deliberately light". ' +
         `Only these codes can be suppressed: ${SUPPRESSIBLE_CODES.join(', ')}. Safety warnings such as under_recovered and limitation cannot be suppressed. ` +
         'When every field is cleared the rule is removed. The result is the stored settings, or null with deleted true when the rule was removed.',
       inputSchema: SetExerciseSettingsInput,
