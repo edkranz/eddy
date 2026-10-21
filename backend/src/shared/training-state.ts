@@ -23,6 +23,8 @@ export const NextTarget = z.object({
   reps_min: z.number().int().nullable(),
   reps_max: z.number().int().nullable(),
   rir_target: z.number().int(),
+  // Where reps_min/reps_max came from: the athlete's exercise setting, the newest plan or routine doc, or the engine default.
+  rep_range_source: z.enum(['exercise_setting', 'template', 'default']),
 });
 export type NextTarget = z.infer<typeof NextTarget>;
 
@@ -42,6 +44,8 @@ export const ExerciseNext = z.object({
   last_performed_at: z.string(),
   e1rm_trend: z.enum(['up', 'flat', 'down']).nullable(),
   next_target: NextTarget.nullable(),
+  // With ignore_next_target set next_target is null and this carries the setting's reason.
+  next_target_note: z.string().optional(),
   deload_flag: z.object({ reasons: z.array(DeloadReason).min(1) }).optional(),
 });
 export type ExerciseNext = z.infer<typeof ExerciseNext>;

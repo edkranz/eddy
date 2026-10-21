@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeTrainingState } from '../../src/engine/state';
+import type { ExerciseSettings } from '../../src/shared/exercise-settings';
 import { TrainingState } from '../../src/shared/training-state';
 import fixture from '../../src/engine/__fixtures__/state.json';
 import { type FixtureInput, buildInput, ms } from './fixture-input';
@@ -38,5 +39,29 @@ describe('computeTrainingState', () => {
     }).flat();
     const state = computeTrainingState(buildInput({ ...(fixture.input as FixtureInput), sets }));
     expect(state.exercises_next[0]!.deload_flag).toEqual({ reasons: ['e1rm_stall', 'no_deload_8w'] });
+  });
+
+  describe('per-exercise settings', () => {
+    const settings = (over: Partial<ExerciseSettings>): ExerciseSettings => ({
+      exerciseId: 'barbell-bench-press', repsMin: null, repsMax: null, loadIncrementKg: null, ignoreNextTarget: false,
+      suppressWarnings: [], preference: null, maxTestIntervalDays: null, reason: null, ...over,
+    });
+    const stateWith = (e: ExerciseSettings) =>
+      computeTrainingState(buildInput({ ...(fixture.input as FixtureInput), exerciseSettings: [e] }));
+    const bench = (s: TrainingState) => s.exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')!;
+
+    it('ignore_next_target gives next_target null and the reason as next_target_note', () => {
+      const entry = bench(stateWith(settings({ ignoreNextTarget: true, reason: 'Follows the GTG policy' })));
+      expect(entry.next_target).toBeNull();
+      expect(entry.next_target_note).toBe('Follows the GTG policy');
+      expect(() => TrainingState.parse(stateWith(settings({ ignoreNextTarget: true, reason: 'x' })))).not.toThrow();
+    });
+
+    it('without the switch the target stays and there is no note', () => {
+      const entry = bench(stateWith(settings({ repsMin: 5, repsMax: 8, reason: null })));
+      expect(entry.next_target).not.toBeNull();
+      expect(entry.next_target!.rep_range_source).toBe('exercise_setting');
+      expect(entry).not.toHaveProperty('next_target_note');
+    });
   });
 });

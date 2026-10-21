@@ -17,7 +17,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 3}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -37,7 +37,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 9, "rir": 2}
       ],
-      "expected": {"action": "add_rep", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "add_rep", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -57,7 +57,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-squat", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-squat", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -77,7 +77,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 60, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 60, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 62.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 62.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -90,7 +90,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32, "reps": 15, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32, "reps": 15, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -103,7 +103,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32.5, "reps": 15, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32.5, "reps": 15, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 36, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 2}
     },
@@ -116,7 +116,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32, "reps": 15, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32, "reps": 15, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 34, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 34, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 1}
     },
@@ -129,7 +129,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 40, "reps": 15, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 40, "reps": 15, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 45, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 45, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": {"barKg": 20, "plates": [{"kg": 25, "count": 4}, {"kg": 1.25, "count": 2}], "dumbbellIncrementKg": 2.5}
     },
@@ -150,7 +150,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 12, "rir": 1},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 12, "rir": 1}
       ],
-      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [12, 12, 12], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 2},
+      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [12, 12, 12], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 2, "rep_range_source": "template"},
       "inventory": null
     },
     {
@@ -170,7 +170,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 12, "rir": 1},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 12, "rir": 1}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [8, 8, 8], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 1},
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [8, 8, 8], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 1, "rep_range_source": "template"},
       "inventory": null
     },
     {
@@ -191,7 +191,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -212,7 +212,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 105, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null
     },
     {
@@ -232,7 +232,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 2.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 2.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -253,7 +253,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "addedKg": 10},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "addedKg": 10}
       ],
-      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 12.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": null, "added_kg": 12.5, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -274,7 +274,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "assistKg": 14},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "assistKg": 14}
       ],
-      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": 11.5, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": 11.5, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -295,7 +295,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 1, "reps": 10, "rir": 2, "assistKg": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "pull-up", "sort": 2, "reps": 10, "rir": 2, "assistKg": 2}
       ],
-      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "reduce_assist", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -308,7 +308,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 1, "holdS": 35, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 2, "holdS": 30, "rir": 2}
       ],
-      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [40, 35, 32], "reps_min": null, "reps_max": null, "rir_target": 2},
+      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [40, 35, 32], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -322,7 +322,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 1, "holdS": 30, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "plank", "sort": 2, "holdS": 32, "rir": 2}
       ],
-      "expected": {"action": "next_progression", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [30, 30, 32], "reps_min": null, "reps_max": null, "rir_target": 2},
+      "expected": {"action": "next_progression", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [30, 30, 32], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "template"},
       "inventory": null
     },
     {
@@ -344,7 +344,7 @@
         {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
         {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 24, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 24, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -357,7 +357,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "type": "failure", "weightKg": 100, "reps": 10, "rir": null},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "type": "failure", "weightKg": 100, "reps": 10, "rir": null}
       ],
-      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "repeat", "weight_kg": 100, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -373,7 +373,7 @@
         {"id": "w2-4", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 4, "weightKg": 20, "reps": 10, "rir": 2, "side": "left"},
         {"id": "w2-5", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-lunges", "sort": 5, "weightKg": 20, "reps": 10, "rir": 2, "side": "right"}
       ],
-      "expected": {"action": "add_rep", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "add_rep", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [10, 10, 10], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -387,7 +387,7 @@
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 2, "holdS": 42, "rir": 2, "side": "left"},
         {"id": "w2-3", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "side-plank", "sort": 3, "holdS": 44, "rir": 2, "side": "right"}
       ],
-      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [42, 42], "reps_min": null, "reps_max": null, "rir_target": 2},
+      "expected": {"action": "add_hold", "weight_kg": null, "added_kg": null, "assist_kg": null, "reps": null, "hold_s": [42, 42], "reps_min": null, "reps_max": null, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -407,7 +407,7 @@
         {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "one-arm-kettlebell-swings", "sort": 1, "weightKg": 16, "reps": 10, "rir": 2},
         {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "one-arm-kettlebell-swings", "sort": 2, "weightKg": 16, "reps": 10, "rir": 2}
       ],
-      "expected": {"action": "increase_load", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2},
+      "expected": {"action": "increase_load", "weight_kg": 20, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
       "template": null,
       "inventory": null
     },
@@ -419,6 +419,100 @@
       "expected": null,
       "template": null,
       "inventory": null
+    },
+    {
+      "name": "plan rep range 8-12 holds at 30x10 (no increase)",
+      "why": "The plan says 8-12; the default 6-10 would have raised the load at 10 reps. 10 < 12 -> +1 rep on the lowest set, weight stays 30.",
+      "exercise": {"id": "barbell-row", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "lats", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-row", "sort": 0, "weightKg": 30, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-row", "sort": 1, "weightKg": 30, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-row", "sort": 2, "weightKg": 30, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "add_rep", "weight_kg": 30, "added_kg": null, "assist_kg": null, "reps": [11,10,10], "hold_s": null, "reps_min": 8, "reps_max": 12, "rir_target": 2, "rep_range_source": "template"},
+      "template": {"repsMin": 8, "repsMax": 12, "holdS": null, "rirTarget": null},
+      "inventory": null
+    },
+    {
+      "name": "cable at 20 kg with a 5 kg stack goes to 25",
+      "why": "20 x 1.025 = 20.5 -> nearest 5 kg step = 20 (= current) -> next step above current = 25 (never 22.5 on a 5 kg stack).",
+      "exercise": {"id": "cable-row", "category": "strength", "mechanic": "compound", "equipment": ["cable"], "trackingType": "weight_reps", "muscles": [{"muscleId": "lats", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "cable-row", "sort": 0, "weightKg": 20, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "cable-row", "sort": 1, "weightKg": 20, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "cable-row", "sort": 2, "weightKg": 20, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 25, "added_kg": null, "assist_kg": null, "reps": [6,6,6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [], "cableIncrementKg": 5}
+    },
+    {
+      "name": "machine step defaults to 2.5 and follows machineIncrementKg",
+      "why": "40 x 1.025 = 41 -> nearest 10 kg step = 40 (= current) -> next step above = 50.",
+      "exercise": {"id": "leg-press", "category": "strength", "mechanic": "compound", "equipment": ["machine"], "trackingType": "weight_reps", "muscles": [{"muscleId": "quads", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "leg-press", "sort": 0, "weightKg": 40, "reps": 10, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "leg-press", "sort": 1, "weightKg": 40, "reps": 10, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "leg-press", "sort": 2, "weightKg": 40, "reps": 10, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 50, "added_kg": null, "assist_kg": null, "reps": [6,6,6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [], "machineIncrementKg": 10}
+    },
+    {
+      "name": "exercise load step 2 kg overrides the dumbbell step",
+      "why": "32 x 1.025 = 32.8 -> nearest 2 kg step = 32 (= current) -> next step above = 34 (the dumbbell grid would give 36).",
+      "exercise": {"id": "dumbbell-bicep-curl", "category": "strength", "mechanic": "isolation", "equipment": ["dumbbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 0, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 1, "weightKg": 32, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "dumbbell-bicep-curl", "sort": 2, "weightKg": 32, "reps": 15, "rir": 2}
+      ],
+      "settings": {"loadIncrementKg": 2},
+      "expected": {"action": "increase_load", "weight_kg": 34, "added_kg": null, "assist_kg": null, "reps": [10,10,10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "exercise setting rep range beats the template",
+      "why": "Setting 5-8 beats the plan 8-12. All sets at 8 -> raise the load 2.5%: 100 -> 102.5, restart at 5.",
+      "exercise": {"id": "barbell-bench-press", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "chest", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2}
+      ],
+      "settings": {"repsMin": 5, "repsMax": 8},
+      "expected": {"action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [5,5,5], "hold_s": null, "reps_min": 5, "reps_max": 8, "rir_target": 2, "rep_range_source": "exercise_setting"},
+      "template": {"repsMin": 8, "repsMax": 12, "holdS": null, "rirTarget": null},
+      "inventory": null
+    },
+    {
+      "name": "ignore_next_target gives null with the reason as note",
+      "why": "The setting switches the target off; the training state carries the reason as next_target_note.",
+      "exercise": {"id": "barbell-bench-press", "category": "strength", "mechanic": "compound", "equipment": ["barbell"], "trackingType": "weight_reps", "muscles": [{"muscleId": "chest", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 0, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 1, "weightKg": 100, "reps": 8, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "barbell-bench-press", "sort": 2, "weightKg": 100, "reps": 8, "rir": 2}
+      ],
+      "settings": {"ignoreNextTarget": true, "reason": "Follows the GTG policy"},
+      "expected": null,
+      "template": null,
+      "inventory": null
+    },
+    {
+      "name": "ez_bar uses the plate step",
+      "why": "Smallest plate 0.5 -> 1 kg step. 30 x 1.025 = 30.75 -> nearest step 31 (the 2.5 default would give 32.5).",
+      "exercise": {"id": "ez-bar-curl", "category": "strength", "mechanic": "isolation", "equipment": ["ez_bar"], "trackingType": "weight_reps", "muscles": [{"muscleId": "biceps", "role": "primary"}]},
+      "sets": [
+        {"id": "w2-0", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "ez-bar-curl", "sort": 0, "weightKg": 30, "reps": 15, "rir": 2},
+        {"id": "w2-1", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "ez-bar-curl", "sort": 1, "weightKg": 30, "reps": 15, "rir": 2},
+        {"id": "w2-2", "workoutId": "w2", "workoutStartedAt": "2026-09-29T07:00:00.000Z", "exerciseId": "ez-bar-curl", "sort": 2, "weightKg": 30, "reps": 15, "rir": 2}
+      ],
+      "expected": {"action": "increase_load", "weight_kg": 31, "added_kg": null, "assist_kg": null, "reps": [10,10,10], "hold_s": null, "reps_min": 10, "reps_max": 15, "rir_target": 2, "rep_range_source": "default"},
+      "template": null,
+      "inventory": {"barKg": 20, "plates": [{"kg": 0.5, "count": 2},{"kg": 10, "count": 2}]}
     }
   ]
 }

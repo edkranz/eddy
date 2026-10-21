@@ -64,12 +64,14 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       reasons.push('recovery_not_rebounding');
     }
     if (noDeload) reasons.push('no_deload_8w');
+    const settings = input.exerciseSettings?.get(id);
     const entry: ExerciseNext = {
       exercise_id: id,
       last_performed_at: iso(latest.lastAt),
       e1rm_trend: e1rmTrend(bests),
-      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory),
+      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory, settings),
     };
+    if (settings?.ignoreNextTarget && settings.reason) entry.next_target_note = settings.reason;
     if (reasons.length > 0) entry.deload_flag = { reasons };
     exercisesNext.push(entry);
   }

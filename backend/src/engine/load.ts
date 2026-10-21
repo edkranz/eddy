@@ -6,6 +6,7 @@ import { isHhMm, isLocalDate } from '../lib/zoned';
 import { loadEngineSkillData } from '../skills/repo';
 import { parseStringSets } from '../lib/json';
 import { TemplateDoc } from '../shared/template-doc';
+import { loadExerciseSettingsMap } from '../exercises/settings';
 import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
 import { DEFAULT_DUMBBELL_INCREMENT_KG } from './progression';
@@ -20,6 +21,7 @@ interface SettingsRow {
   timezone: string; preferred_training_time: string | null; training_status: string; sex: string | null; birth_year: number | null;
   hr_rest: number | null; hr_max: number | null; protein_g_per_kg: number; bar_kg: number; plates: string;
   today_profile: string | null; dumbbell_increment_kg: number | null;
+  cable_increment_kg: number | null; machine_increment_kg: number | null;
 }
 interface MuscleRow { id: string; tau_h: number; capacity_c: number; weekly_target_min: number; weekly_target_max: number }
 interface OverrideRow {
@@ -37,7 +39,7 @@ export interface SetRow {
   assist_kg: number | null; reps: number | null; hold_s: number | null; duration_s: number | null;
   distance_m: number | null; rir: number | null; rir_estimated: number; completed_at: string | null;
   is_max_test: number; exercise_id: string; wex_sort: number; workout_id: string; started_at: string;
-  routine_id: string | null;
+  routine_id: string | null; planned_workout_id: string | null;
 }
 
 const D1_MAX_PARAMS = 90;
@@ -143,6 +145,26 @@ async function loadRoutineDocs(db: D1Database, userId: string, ids: string[]): P
 }
 
 /**
+ * Template docs of the plans workouts were started from (planned_workouts.doc), by plan id. A run or rest plan has no
+ * template doc, so it fails the parse and is left out, like a routine whose doc is malformed.
+ */
+async function loadPlanDocs(db: D1Database, userId: string, ids: string[]): Promise<Map<string, TemplateDoc>> {
+  const docs = new Map<string, TemplateDoc>();
+  for (let i = 0; i < ids.length; i += D1_MAX_PARAMS) {
+    const chunk = ids.slice(i, i + D1_MAX_PARAMS);
+    const { results } = await db
+      .prepare(`SELECT id, doc FROM planned_workouts WHERE user_id = ? AND kind = 'strength' AND id IN (${chunk.map(() => '?').join(',')})`)
+      .bind(userId, ...chunk)
+      .all<{ id: string; doc: string }>();
+    for (const r of results) {
+      const parsed = TemplateDoc.safeParse(parseJson<unknown>(r.doc, null));
+      if (parsed.success) docs.set(r.id, parsed.data);
+    }
+  }
+  return docs;
+}
+
+/**
  * M7: muscles targeted by the active flexibility goals (contracts §7 "Stretch dose"). Step exercises the user has
  * not logged are not in `exercises` (it holds logged ones only), so their muscles are read here.
  */
@@ -202,8 +224,9 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
   const from = new Date(now - LOAD_WINDOW_MS).toISOString();
   const to = new Date(now).toISOString();
 
-  const [settings, muscleRows, overrideRows, setRows, bodyweight, activities, profiles] = await Promise.all([
-    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates, today_profile, dumbbell_increment_kg
+  const [settings, muscleRows, overrideRows, setRows, bodyweight, activities, profiles, exerciseSettings] = await Promise.all([
+    db.prepare(`SELECT timezone, preferred_training_time, training_status, sex, birth_year, hr_rest, hr_max, protein_g_per_kg, bar_kg, plates, today_profile, dumbbell_increment_kg,
+                       cable_increment_kg, machine_increment_kg
                 FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL`)
       .bind(userId, userId).first<SettingsRow>(),
     db.prepare('SELECT id, tau_h, capacity_c, weekly_target_min, weekly_target_max FROM muscles ORDER BY id')
@@ -214,7 +237,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
       .bind(userId).all<OverrideRow>(),
     db.prepare(`SELECT s.id, s.sort, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s,
                        s.duration_s, s.distance_m, s.rir, s.rir_estimated, s.completed_at, s.is_max_test,
-                       we.exercise_id, we.sort AS wex_sort, w.id AS workout_id, w.started_at, w.routine_id
+                       we.exercise_id, we.sort AS wex_sort, w.id AS workout_id, w.started_at, w.routine_id, w.planned_workout_id
                 FROM sets s
                 JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
                 JOIN workouts w ON w.id = we.workout_id AND w.user_id = s.user_id
@@ -228,6 +251,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
       .bind(userId).first<{ value: number }>(),
     loadEngineActivities(db, userId, now),
     listEquipmentProfiles(db, userId),
+    loadExerciseSettingsMap(db, userId),
   ]);
 
   const reference: MuscleParams[] = muscleRows.results.map((m) => ({
@@ -252,23 +276,27 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     ...gtg.plannedSessions.flatMap((p) => p.mainExerciseIds),
   ])]);
 
-  const workouts = new Map<string, { startedAt: number; routineId: string | null; exerciseIds: Set<string> }>();
+  const workouts = new Map<string, {
+    startedAt: number; routineId: string | null; plannedWorkoutId: string | null; exerciseIds: Set<string>;
+  }>();
   for (const r of setRows.results) {
     const startedAt = Date.parse(r.started_at);
     if (!Number.isFinite(startedAt)) continue;
     let w = workouts.get(r.workout_id);
     if (!w) {
-      w = { startedAt, routineId: r.routine_id, exerciseIds: new Set() };
+      w = { startedAt, routineId: r.routine_id, plannedWorkoutId: r.planned_workout_id, exerciseIds: new Set() };
       workouts.set(r.workout_id, w);
     }
     w.exerciseIds.add(r.exercise_id);
   }
   const routineIds = [...new Set([...workouts.values()].map((w) => w.routineId).filter((id): id is string => !!id))];
-  const docs = await loadRoutineDocs(db, userId, routineIds);
+  const planIds = [...new Set([...workouts.values()].map((w) => w.plannedWorkoutId).filter((id): id is string => !!id))];
+  // A workout started from a plan has no routine (#31 - next_target rep range): its rep range is the plan's doc. One query each.
+  const [docs, planDocs] = await Promise.all([loadRoutineDocs(db, userId, routineIds), loadPlanDocs(db, userId, planIds)]);
   const sources: TemplateSource[] = [...workouts.values()].map((w) => ({
     startedAt: w.startedAt,
     exerciseIds: [...w.exerciseIds],
-    doc: w.routineId ? docs.get(w.routineId) ?? null : null,
+    doc: (w.plannedWorkoutId ? planDocs.get(w.plannedWorkoutId) : undefined) ?? (w.routineId ? docs.get(w.routineId) : undefined) ?? null,
   }));
 
   const plates = parseJson<{ kg: number; count: number }[]>(settings?.plates, []);
@@ -276,6 +304,8 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     barKg: settings?.bar_kg ?? 20,
     dumbbellIncrementKg: settings?.dumbbell_increment_kg ?? DEFAULT_DUMBBELL_INCREMENT_KG,
     plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
+    ...(settings?.cable_increment_kg != null ? { cableIncrementKg: settings.cable_increment_kg } : {}),
+    ...(settings?.machine_increment_kg != null ? { machineIncrementKg: settings.machine_increment_kg } : {}),
   };
   const skillData = await loadEngineSkillData(db, userId);
   const trainingStatus: TrainingStatus = settings?.training_status === 'untrained' ? 'untrained' : 'trained';
@@ -305,6 +335,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     ...skillData,
     templateTargets: templateTargets(sources),
     plateInventory,
+    exerciseSettings,
     flexibilityGoalMuscles: await loadFlexibilityGoalMuscles(db, userId, skillData.skillGoals, exercises),
     equipmentProfiles: profiles.map((p) => ({ id: p.id, defaultWeekdays: p.default_weekdays })),
     todayProfile: parseTodayProfile(settings?.today_profile),

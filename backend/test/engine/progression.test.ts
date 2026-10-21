@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nextTarget } from '../../src/engine/progression';
 import { exerciseSessions } from '../../src/engine/sessions';
 import type { PlateInventory, TemplateTarget } from '../../src/engine/types';
+import type { ExerciseSettings } from '../../src/shared/exercise-settings';
 import fixture from '../../src/engine/__fixtures__/progression.json';
 import { type FixtureExercise, type FixtureSet, buildInput } from './fixture-input';
 
@@ -15,10 +16,50 @@ describe('nextTarget', () => {
         ...(c.inventory ? { plateInventory: c.inventory as PlateInventory } : {}),
       });
       const sessions = exerciseSessions(input.sets, ex.id, input.now);
-      const actual = nextTarget(input.exercises.get(ex.id)!, sessions, (c.template ?? undefined) as TemplateTarget | undefined, input.plateInventory);
+      const settings = (c as { settings?: Partial<ExerciseSettings> }).settings;
+      const actual = nextTarget(
+        input.exercises.get(ex.id)!, sessions, (c.template ?? undefined) as TemplateTarget | undefined, input.plateInventory,
+        settings ? exerciseSettings(ex.id, settings) : undefined,
+      );
       expect(actual).toEqual(c.expected);
     });
   }
+});
+
+export function exerciseSettings(exerciseId: string, over: Partial<ExerciseSettings> = {}): ExerciseSettings {
+  return {
+    exerciseId, repsMin: null, repsMax: null, loadIncrementKg: null, ignoreNextTarget: false, suppressWarnings: [],
+    preference: null, maxTestIntervalDays: null, reason: null, ...over,
+  };
+}
+
+// A setting that sets only one bound keeps the other from the template (or the default).
+describe('nextTarget rep range from a partial exercise setting', () => {
+  const bench: FixtureExercise = {
+    id: 'barbell-bench-press', equipment: ['barbell'], muscles: [{ muscleId: 'chest', role: 'primary' }],
+  };
+  const run = (settings: Partial<ExerciseSettings>, template?: TemplateTarget) => {
+    const sets: FixtureSet[] = [0, 1, 2].map((i) => ({
+      id: `s${i}`, workoutId: 'w1', workoutStartedAt: '2026-09-29T07:00:00.000Z', exerciseId: bench.id, sort: i,
+      weightKg: 80, reps: 8, rir: 2,
+    }));
+    const input = buildInput({ now: fixture.now, exercises: [bench], sets });
+    const sessions = exerciseSessions(input.sets, bench.id, input.now);
+    return nextTarget(input.exercises.get(bench.id)!, sessions, template, input.plateInventory, exerciseSettings(bench.id, settings));
+  };
+
+  it('repsMax alone keeps the default minimum (6-12)', () => {
+    expect(run({ repsMax: 12 })).toMatchObject({ reps_min: 6, reps_max: 12, rep_range_source: 'exercise_setting' });
+  });
+
+  it('repsMin alone keeps the template maximum (7-12)', () => {
+    const t: TemplateTarget = { repsMin: 8, repsMax: 12, holdS: null, rirTarget: null };
+    expect(run({ repsMin: 7 }, t)).toMatchObject({ reps_min: 7, reps_max: 12, rep_range_source: 'exercise_setting' });
+  });
+
+  it('a lone bound that crosses the other lowers or lifts it (repsMin 12 against the default 6-10 gives 12-12)', () => {
+    expect(run({ repsMin: 12 })).toMatchObject({ reps_min: 12, reps_max: 12 });
+  });
 });
 
 // Hevy logs some negatives as timed sets (duration_s, no reps). Such sets carry no rep count, so they must not

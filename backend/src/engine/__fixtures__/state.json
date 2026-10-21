@@ -51,9 +51,9 @@
     ],
     "exercises_next": [
       { "exercise_id": "barbell-bench-press", "last_performed_at": "2026-09-29T08:00:00.000Z", "e1rm_trend": null,
-        "next_target": { "action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 } },
+        "next_target": { "action": "increase_load", "weight_kg": 102.5, "added_kg": null, "assist_kg": null, "reps": [6, 6, 6], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default" } },
       { "exercise_id": "pull-up", "last_performed_at": "2026-09-27T07:00:00.000Z", "e1rm_trend": "flat",
-        "next_target": { "action": "add_rep", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [9, 8, 8], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2 } }
+        "next_target": { "action": "add_rep", "weight_kg": null, "added_kg": 0, "assist_kg": null, "reps": [9, 8, 8], "hold_s": null, "reps_min": 6, "reps_max": 10, "rir_target": 2, "rep_range_source": "default" } }
     ],
     "skills": [],
     "activities_7d": { "run_km": 0, "run_min": 0, "last_hard_run_at": null },
