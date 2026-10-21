@@ -39,6 +39,14 @@ describe('gtgFatigueRule', () => {
     ]);
   });
 
+  it('carries projected_at and time_source and names the source when the caller says where the time came from', () => {
+    const [w] = gtgFatigueRule({ ...ctx('pullups'), timeSource: 'weekly_schedule' });
+    expect(w).toMatchObject({ code: 'gtg_fatigue', projected_at: '07:00', time_source: 'weekly_schedule' });
+    expect(w!.message).toContain('recovered at the session (07:00, weekly schedule) (GTG pullups');
+    // Without a source the message and fields are as before.
+    expect(gtgFatigueRule(ctx('pullups'))[0]).not.toHaveProperty('time_source');
+  });
+
   it('ignores warm-up-only exercises and unrelated main blocks', () => {
     expect(gtgFatigueRule(ctx('barbell-squat'))).toEqual([]);
   });

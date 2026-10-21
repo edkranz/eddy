@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { loadSlotTimes, slotTimeFor } from '../coach/schedule';
 import { decodeRow, readSyncedRow, writeSyncedRow, type WireRow } from '../db/server-write';
 import { SYNC_TABLES } from '../db/sync-tables';
 import { ApiError } from '../lib/errors';
@@ -113,6 +114,18 @@ function toRow(p: PlannedWorkoutDto): WireRow {
 
 const bad = (message: string) => new ApiError(400, 'bad_request', message);
 const reminderNeedsStart = () => bad(REMINDER_NEEDS_START_MESSAGE);
+
+/**
+ * #34 - Training time per weekday: the weekly schedule's time for an untimed strength or run plan that is still planned,
+ * so the coach can set it explicitly (start_time drives reminders, so it is never applied automatically).
+ */
+async function startTimeSuggestion(
+  db: D1Database, userId: string, plan: { kind: PlanKind; date: string; status: string; start_time: string | null },
+): Promise<{ start_time_suggestion: string } | Record<string, never>> {
+  if (plan.start_time !== null || plan.status !== 'planned' || plan.kind === 'rest') return {};
+  const time = slotTimeFor(await loadSlotTimes(db, userId), plan.date, plan.kind);
+  return time === null ? {} : { start_time_suggestion: time };
+}
 
 const round = (v: number, dp: number): number => Math.round(v * 10 ** dp) / 10 ** dp;
 
@@ -302,6 +315,7 @@ export async function createPlannedWorkout(
     kind,
     planned_workout: toDto(row, timezone),
     warnings,
+    ...(await startTimeSuggestion(db, userId, { kind, date: input.date, status: 'planned', start_time: startTime })),
     other_plans_on_date: others.map((p) => ({
       id: p.id, kind: p.kind, name: p.name, status: p.status, variant_group: p.variant_group, equipment_profile_id: p.equipment_profile_id,
       start_time: p.start_time,
@@ -392,6 +406,7 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     kind,
     planned_workout: toDto(row, timezone),
     warnings,
+    ...(await startTimeSuggestion(db, userId, next)),
     ...(current.status === 'started'
       ? { note: 'The app applies this to exercises with no logged sets; exercises already started keep what was logged.' } : {}),
     ...(clearsReminder ? { note: 'start_time was cleared, so remind_before_min was cleared too: the plan is untimed and the app sends no reminder.' } : {}),

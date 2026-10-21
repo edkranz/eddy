@@ -42,6 +42,11 @@ export function formatLocal(epoch: number, timeZone: string): string {
   }).format(new Date(epoch));
 }
 
+/** "07:00": the wall-clock time of `epoch` in the user's timezone, 24 h. */
+export function localHhMm(epoch: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(epoch));
+}
+
 /** 'HH:MM' (24h, two digits each) → minutes after midnight, else null. */
 export function parseHhmm(s: string): number | null {
   const match = HH_MM.exec(s);

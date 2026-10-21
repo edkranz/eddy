@@ -40,3 +40,15 @@ describe('run_leg_spacing (spec 3.4)', () => {
     expect(runLegSpacingForLegs({ at: T, legSets: 3 }, runs, 'UTC')).toEqual([]);
   });
 });
+
+describe('run_leg_spacing time source (#34 - Training time per weekday)', () => {
+  it('carries projected_at and time_source and names the source, for a run and for the legs', () => {
+    const run = runLegSpacingForRun({ at: T + 23 * H, type: 'intervals', timeSource: 'weekly_schedule' }, [legs(T)], 'UTC');
+    expect(run).toEqual([{ code: 'run_leg_spacing', message: expect.stringContaining('06:00 (weekly schedule) is 23.0 h'), projected_at: '06:00', time_source: 'weekly_schedule' }]);
+    const sessions = runLegSpacingForLegs({ at: T, legSets: 8, timeSource: 'start_time' }, [{ id: 'r', at: T + 23 * H, type: 'tempo' }], 'UTC');
+    expect(sessions).toEqual([{
+      code: 'run_leg_spacing', projected_at: '07:00', time_source: 'start_time',
+      message: expect.stringContaining('(8 hard leg sets), planned at 07:00 (plan start_time).'),
+    }]);
+  });
+});

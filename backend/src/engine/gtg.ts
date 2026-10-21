@@ -298,7 +298,7 @@ export function gtgSessionWarnings(
       out.push({
         programId: p.id, exerciseId: p.exerciseId, muscleId: m.muscleId, recoveryPct, recentSets, projectedSets,
         message:
-          `${m.muscleId} projected ${Math.round(recoveryPct)}% recovered at the session ` +
+          `${m.muscleId} projected ${Math.round(recoveryPct)}% recovered at the session${session.when ? ` (${session.when})` : ''} ` +
           `(GTG ${p.exerciseId}: ${recentSets} sets in the last 48h, ${projectedSets} more prompts before it). ` +
           'Pause the GTG program or skip prompts until after the session.',
       });

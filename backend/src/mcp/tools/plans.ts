@@ -11,7 +11,7 @@ import { run } from '../result';
 /** Notifications §6.4: when Claude should set a plan's time and reminder. */
 const PLAN_TIME_HELP =
   'Set start_time (local HH:MM) when you know when the user will train (their coach notes, preferences or what they told you), and remind_before_min ' +
-  'when they want a reminder. Eddy validates recovery at start_time (otherwise at preferred_training_time). Without start_time the app sends no reminder ' +
+  'when they want a reminder. Eddy validates recovery at start_time (otherwise at the weekly schedule time for that weekday, else at preferred_training_time; each time warning says which in time_source). When a plan has no start_time and the weekly schedule has a time for it, the response gives start_time_suggestion (HH:MM); it is not applied, so pass it as start_time if it is right. Without start_time the app sends no reminder ' +
   'and does not hold GTG prompts for the plan. The response shows starts_at and remind_at so you can confirm them.';
 
 /** Rest days and planned runs §3.4 and §4. */
@@ -40,7 +40,7 @@ export function registerPlanTools(server: McpServer, ctx: ToolContext): void {
     'create_planned_workout',
     {
       title: 'Create planned workout',
-      description: `Creates a plan that appears on the Eddy app's Today tab: a strength session (kind "strength", the default, with doc), a run (kind "run", with a run object) or a rest day (kind "rest", optional rest.note). ${PLAN_KIND_HELP} Eddy validates a strength session against projected recovery at the plan's start_time, otherwise at the user's preferred_training_time (including earlier planned sessions), weekly volume and the equipment profile, and returns warnings. Warnings never block the plan. The response gives kind, the plan (doc, starts_at, remind_at) and the warnings, and lists other_plans_on_date: if one of them is a plan you meant to replace, update or delete it instead of keeping both. Always write a rationale. For alternative strength plans for different equipment profiles on the same day, give each one the same variant_group. ${PLAN_TIME_HELP}\n\n${TEMPLATE_DOC_HELP}`,
+      description: `Creates a plan that appears on the Eddy app's Today tab: a strength session (kind "strength", the default, with doc), a run (kind "run", with a run object) or a rest day (kind "rest", optional rest.note). ${PLAN_KIND_HELP} Eddy validates a strength session against projected recovery at the plan's start_time, otherwise at the weekly schedule's time for that weekday, else the user's preferred_training_time (including earlier planned sessions), weekly volume and the equipment profile, and returns warnings. Warnings never block the plan. The response gives kind, the plan (doc, starts_at, remind_at) and the warnings, and lists other_plans_on_date: if one of them is a plan you meant to replace, update or delete it instead of keeping both. Always write a rationale. For alternative strength plans for different equipment profiles on the same day, give each one the same variant_group. ${PLAN_TIME_HELP}\n\n${TEMPLATE_DOC_HELP}`,
       inputSchema: CreatePlanInput,
     },
     async (args) => run(() => createPlannedWorkout(ctx.db, ctx.userId, args, { createdBy: 'claude', now: ctx.now() })),

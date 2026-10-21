@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getWeeklySchedule } from '../coach/schedule';
 import { readSyncedRow, writeSyncedRow, type WireRow } from '../db/server-write';
 import { parseTodayProfile } from '../engine/load';
 import { equipmentProfileToday } from '../engine/state';
@@ -65,7 +66,7 @@ function objectOr(v: unknown): Record<string, unknown> {
 
 /** Every settings field (wire form) plus today's equipment profile as the engine resolves it. */
 export async function settingsView(db: D1Database, userId: string, row: WireRow, now: number) {
-  const profiles = await listEquipmentProfiles(db, userId);
+  const [profiles, weeklySchedule] = await Promise.all([listEquipmentProfiles(db, userId), getWeeklySchedule(db, userId)]);
   const timezone = typeof row.timezone === 'string' && isTimeZone(row.timezone) ? row.timezone : DEFAULT_TIMEZONE;
   const today = equipmentProfileToday({
     now, timezone,
@@ -80,6 +81,7 @@ export async function settingsView(db: D1Database, userId: string, row: WireRow,
   out.notifications_note = NOTIFICATIONS_NOTE;
   return {
     ...out,
+    weekly_schedule: weeklySchedule,
     equipment_profile_today: today && profile ? { id: profile.id, name: profile.name, source: today.source } : null,
     updated_at: row.updated_at,
   };
