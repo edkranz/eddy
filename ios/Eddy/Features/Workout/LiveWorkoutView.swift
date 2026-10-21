@@ -115,6 +115,9 @@ struct LiveWorkoutView: View {
                     topBar
                     WorkoutStatsBar(startedAt: session.workout.startedAt, sets: exercises.flatMap { session.sets(for: $0) },
                                     exercises: exercises.count, formatter: rows.formatter)
+                    if let notice = session.coachChangeNotice {
+                        CoachChangedBanner(notice: notice) { session.dismissCoachChangeNotice() }
+                    }
                 }
                 .background(palette.paper)
             }
@@ -346,6 +349,9 @@ struct LiveWorkoutView: View {
                     // The reps boxes show each set's aim; the plan's range sits here.
                     if let range = SetAim.rangeText(sets.filter { $0.setType != .warmup }.map(\.targets)) {
                         Text(range).eddyText(.caption).foregroundStyle(.ink2)
+                    }
+                    if wex.coachChanged {
+                        CoachChangedMarker().accessibilityIdentifier("coachChanged-\(exIndex)")
                     }
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
                     SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])

@@ -33,7 +33,7 @@ enum SetTable {
     /// The equipment that carries a load, as the engine reads it (`LOAD_EQUIPMENT` in backend/src/engine/progression.ts).
     /// A pull-up bar or rings are not a load.
     static let loadEquipment: Set<String> = [
-        "barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "trap_bar", "landmine", "sled", "plate",
+        "barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "trap_bar", "landmine", "sled",
     ]
 
     /// Whether a set row has a kg field (spec §8). Always for weighted reps. For hold, hold-per-side and carry

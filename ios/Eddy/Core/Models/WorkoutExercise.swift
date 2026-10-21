@@ -16,6 +16,13 @@ final class WorkoutExercise {
     var excludeFromTrends: Bool = false
     /// The plan's cue for this exercise, kept apart from the athlete's own `notes` (migration 0026).
     var planNotes: String?
+    /// Local only (not a D1 column): built from the plan's doc, not added by the athlete. A coach's change to the plan
+    /// replaces untouched plan exercises and leaves the athlete's own. The default lets SwiftData add the column to
+    /// older stores; a workout from before it reads as all the athlete's, which no change touches.
+    var fromPlan: Bool = false
+    /// Not stored: a coach's change brought this exercise in ("Coach changed" on its card). `WorkoutSession` owns the
+    /// set of marked exercises and puts it back on every fetch; a tick on the exercise clears it.
+    @Transient var coachChanged: Bool = false
     /// Local only (not a D1 column): rest seconds for this exercise during a live workout.
     var restS: Int?
     var createdAt: Date

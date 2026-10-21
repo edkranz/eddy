@@ -330,6 +330,7 @@ final class AppModel {
             Breadcrumbs.add(.sync, "Sync done: pushed \(report.pushed), pulled \(report.pulled), rejected \(report.rejected.count)")
             lastSyncedAt = .now
             defaults.set(lastSyncedAt, forKey: Self.lastSyncedAtKey)
+            applyPlanChanges()   // the pull may have brought the coach's change to the plan being worked
             // The server recomputes recovery from what was just pushed (a fetch in flight may predate the push);
             // fetched while the plan-ready check runs. Only the app shows it: the background leaves it to the next
             // foreground refresh.

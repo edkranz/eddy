@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import Eddy
 
-/// Which input columns a set row has for a tracking type (spec §8): holds, carries and timed sets get an optional kg
-/// field when the exercise has equipment, the set's target has a weight, or the previous set had one.
+/// Which input columns a set row has for a tracking type (spec §8): holds and carries get an optional kg field when the
+/// exercise has load equipment, the set's target has a weight, or the previous set had one. Timed sets (rower, bike)
+/// never do: the server takes no weight there.
 @MainActor
 struct SetRowInputsTests {
     let kg = UnitFormatter(system: .metric)
@@ -26,7 +27,7 @@ struct SetRowInputsTests {
 
     /// The engine's load implements (`LOAD_EQUIPMENT`), not "any equipment": a dead hang or a ring hold is bodyweight.
     @Test func onlyLoadEquipmentOpensTheKgField() {
-        for item in ["barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "trap_bar", "landmine", "sled", "plate"] {
+        for item in ["barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "trap_bar", "landmine", "sled"] {
             #expect(SetTable.showsWeight(tracking: .holdPerSide, exerciseEquipment: [item], target: nil, previous: nil), "\(item)")
         }
         for item in ["pull_up_bar", "rings", "parallettes", "dip_bars", "bench", "bands", "box", "other"] {

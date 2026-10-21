@@ -252,6 +252,36 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
+    /// The coach changes the plan two seconds into the workout (`-eddy-ui-plan-revision`): push-ups go and a curl comes
+    /// in, marked "Coach changed" under a banner. The bench press, with a set ticked, stays as it was.
+    func testCoachChangeMidWorkoutShowsTheBannerAndMarker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-ui-plan-revision"]
+        app.launch()
+        let start = app.buttons["planStart"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let tick = app.buttons["complete-0-0"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["exerciseName-1"].label, "Pushups")
+        tick.tap()
+
+        let banner = app.otherElements["coachChangedBanner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        // Bench stays first with its ticked set; push-ups are gone; the curl is last and marked.
+        XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")
+        XCTAssertNotEqual(app.buttons["exerciseName-1"].label, "Pushups")
+        // The curl card is below the fold of the lazy list: scroll to it.
+        let marker = app.descendants(matching: .any)["coachChanged-2"]
+        for _ in 0..<4 where !marker.exists { app.swipeUp() }
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["coachChanged-0"].exists)
+
+        app.buttons["dismissCoachChanged"].tap()
+        XCTAssertTrue(waitUntilGone(banner))
+        XCTAssertTrue(marker.exists)   // the marker stays after the banner is dismissed
+    }
+
     private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
         return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
