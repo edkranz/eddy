@@ -75,11 +75,9 @@ enum PlanRevisionMerge {
             }
         }
         // Old items nobody holds any more were removed by the athlete; an unchanged one is not brought back.
-        var skipped = Set<Int>()
         for i in old.indices where !oldUsed.contains(i) {
             if let j = firstUnused(new, newUsed, old[i].exerciseId, where: { $0 == old[i] }) {
                 newUsed.insert(j)
-                skipped.insert(j)
             }
         }
         // Superset labels the new doc's items share with exercises already in the workout are remapped.
@@ -91,24 +89,33 @@ enum PlanRevisionMerge {
             flexible.append((i, .insert(item, at: 0, coachChanged: true)))
         }
 
-        // Each flexible exercise goes at the new doc's place for it, counted without the items nobody brings back; the
-        // kept ones fill the places left, in their own order. There are never more places taken than exist.
-        let present = new.indices.filter { !skipped.contains($0) }
-        let rank = Dictionary(uniqueKeysWithValues: present.enumerated().map { ($1, $0) })
-        let total = fixed.count + flexible.count
-        var slots = [MergeStep?](repeating: nil, count: total)
-        for entry in flexible.sorted(by: { $0.newIndex < $1.newIndex }) {
-            var place = min(rank[entry.newIndex] ?? total - 1, total - 1)
-            while slots[place] != nil { place = place > 0 ? place - 1 : (slots.firstIndex { $0 == nil } ?? 0) }
-            slots[place] = entry.step
+        // The flexible exercises (unchanged ones and inserts) follow the new doc's order. A kept exercise stays right
+        // after the exercise it followed in the live list (the nearest one still in the workout; first stays first), so
+        // a swapped, manual or touched exercise never moves because the others did.
+        let removedIds = Set(removed.compactMap { step -> UUID? in if case .remove(let id) = step { id } else { nil } })
+        let fixedIds = Set(fixed)
+        var anchored: [UUID?: [UUID]] = [:]
+        var previous: UUID?
+        for item in live where !removedIds.contains(item.id) {
+            if fixedIds.contains(item.id) { anchored[previous, default: []].append(item.id) }
+            previous = item.id
         }
-        var fixedIds = fixed.makeIterator()
         var merged: [MergeStep] = []
-        for (index, slot) in slots.enumerated() {
-            switch slot {
-            case .insert(let item, _, let changed)?: merged.append(.insert(item, at: index, coachChanged: changed))
-            case let step?: merged.append(step)
-            case nil: if let id = fixedIds.next() { merged.append(.keep(id)) }
+        func emitKept(after anchor: UUID?) {
+            for id in anchored[anchor] ?? [] {
+                merged.append(.keep(id))
+                emitKept(after: id)
+            }
+        }
+        emitKept(after: nil)
+        for entry in flexible.sorted(by: { $0.newIndex < $1.newIndex }) {
+            switch entry.step {
+            case .insert(let item, _, let changed):
+                merged.append(.insert(item, at: merged.count, coachChanged: changed))
+            case .keep(let id):
+                merged.append(.keep(id))
+                emitKept(after: id)
+            case .remove: break
             }
         }
         return merged + removed

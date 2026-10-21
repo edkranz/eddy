@@ -252,8 +252,8 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertFalse(resume.exists)
     }
 
-    /// The coach changes the plan two seconds into the workout (`-eddy-ui-plan-revision`): push-ups go, a curl comes in
-    /// and the bench press gets a fourth set. The bench press, with a set ticked, stays as it was: three sets, the tick
+    /// The coach changes the plan once the first set is ticked (`-eddy-ui-plan-revision`, no clock involved): push-ups
+    /// go, a curl comes in and the bench press gets a fourth set. The bench press, with a set ticked, stays as it was: three sets, the tick
     /// kept, no marker. The curl is marked "Coach changed" under a banner.
     func testCoachChangeMidWorkoutShowsTheBannerAndMarker() {
         let app = XCUIApplication()
