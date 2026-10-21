@@ -6,6 +6,9 @@ import SwiftData
 protocol TodayWorkoutHost: AnyObject {
     func startPlannedWorkout(name: String, template: TemplateDoc, plannedWorkoutId: UUID, equipmentProfileId: UUID?) throws
     func syncSoon()
+    /// Best-effort sync before a plan starts, so a coach's edit made minutes ago is what the athlete starts. Waits at
+    /// most `timeout` seconds, never throws, and does nothing visible when offline.
+    func pullBeforeStart(timeout: TimeInterval) async
 }
 
 enum TodayActionError: LocalizedError, Equatable {
@@ -47,8 +50,22 @@ enum TodayActionError: LocalizedError, Equatable {
 struct TodayActions {
     let host: any TodayWorkoutHost
 
-    /// Turns the plan into a live workout prefilled from its TemplateDoc, then marks the plan started.
-    func start(_ plan: PlannedWorkout) throws {
+    /// How long Start waits for the pull before it starts the doc on the phone.
+    static let pullTimeout: TimeInterval = 3
+
+    /// Plans whose Start is waiting on the pull: a second tap meanwhile is ignored.
+    private static var starting: Set<UUID> = []
+
+    /// Pulls (best-effort), then turns the plan into a live workout prefilled from its TemplateDoc, and marks the plan
+    /// started. The pull can bring the coach's newer doc, so the doc is read after it; the plan's state is checked
+    /// again too, since the pull may find it started or skipped elsewhere. A second call for the same plan while the
+    /// first is pulling returns without doing anything.
+    func start(_ plan: PlannedWorkout) async throws {
+        guard plan.statusValue == .planned, plan.kindValue == .strength else { throw TodayActionError.notStartable(plan.statusValue) }
+        let id = plan.id
+        guard Self.starting.insert(id).inserted else { return }
+        defer { Self.starting.remove(id) }
+        await host.pullBeforeStart(timeout: Self.pullTimeout)
         guard plan.statusValue == .planned, plan.kindValue == .strength else { throw TodayActionError.notStartable(plan.statusValue) }
         guard let template = plan.templateDoc else { throw TodayActionError.unreadablePlan }
         try host.startPlannedWorkout(name: plan.name, template: template, plannedWorkoutId: plan.id, equipmentProfileId: plan.equipmentProfileId)

@@ -365,6 +365,24 @@ final class AppModel {
         await refresh(force: true)
     }
 
+    /// `syncNow`, but only waited for up to `timeout` seconds (best-effort: Start pulls the coach's edits first). On
+    /// the timeout the sync carries on in the background, uncancelled, and this returns so the caller proceeds with
+    /// what is on the phone. Offline fails fast inside the sync, which records its error as usual.
+    func syncNow(timeout: TimeInterval) async {
+        let race = SyncRace()
+        let sync = Task { @MainActor in
+            await self.refresh(force: true)
+            race.finish()
+        }
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(timeout))
+            race.finish()
+        }
+        await race.wait()
+        timer.cancel()
+        _ = sync
+    }
+
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in
     /// flight gets a follow-up run, so the edit is pushed now rather than on the next foreground. It runs under a
     /// background-task assertion, so leaving the app right after the edit does not cut the push off.
@@ -568,5 +586,23 @@ final class AppModel {
         trainingState.clear()
         skillProgress.clear()
         PhotoDecoding.thumbnails.removeAll()   // decoded progress photos of the previous account
+    }
+}
+
+/// The first of "the sync finished" and "the timeout passed" resumes the waiter; the other is a no-op.
+@MainActor
+private final class SyncRace {
+    private var done = false
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    func finish() {
+        done = true
+        waiter?.resume()
+        waiter = nil
+    }
+
+    func wait() async {
+        if done { return }
+        await withCheckedContinuation { waiter = $0 }
     }
 }

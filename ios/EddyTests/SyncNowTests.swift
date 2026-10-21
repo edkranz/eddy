@@ -17,6 +17,20 @@ struct SyncNowTests {
         #expect(abs(at.timeIntervalSinceNow) < 5)
     }
 
+    /// Start's best-effort pull: a sync that finishes in time is the same sync; one that fails (offline) still returns.
+    @Test func syncNowWithATimeoutRunsTheSyncAndNeverThrows() async {
+        let api = FakeSyncAPI(responses: [SyncResponse(cursor: 1, hasMore: false, changes: [], rejected: [])])
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)
+        await app.syncNow(timeout: 3)
+        #expect(api.requests.count == 1)
+        #expect(app.lastSyncError == nil)
+
+        let offline = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: FakeSyncAPI(responses: []))
+        await offline.syncNow(timeout: 3)
+        #expect(offline.lastSyncError != nil)
+        #expect(offline.isSyncing == false)
+    }
+
     @Test func failedSyncReportsAReadableErrorAndKeepsTheLastSuccess() async {
         let api = FakeSyncAPI(responses: [])                          // throws APIError.transport
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)

@@ -13,4 +13,8 @@ extension AppModel: TodayWorkoutHost {
     func syncSoon() {
         requestSync()
     }
+
+    func pullBeforeStart(timeout: TimeInterval) async {
+        await syncNow(timeout: timeout)
+    }
 }

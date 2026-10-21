@@ -99,7 +99,7 @@ struct TodayView: View {
                                 profileNames: profileNames,
                                 formatter: formatter,
                                 onSelectProfile: { app.pickTodaysProfile($0) },
-                                onStart: perform { try start($0) },
+                                onStart: { plan in Task { await start(plan) } },
                                 onSkip: perform { try actions.skip($0) },
                                 onRestore: restDay ? nil : perform { try actions.restore($0) },
                                 onEditTime: { timeTarget = $0 }
@@ -172,8 +172,14 @@ struct TodayView: View {
         }
     }
 
-    private func start(_ plan: PlannedWorkout) throws {
-        try actions.start(plan)
+    /// Pulls first (the coach may have edited the plan), then starts; see `TodayActions.start`.
+    private func start(_ plan: PlannedWorkout) async {
+        do {
+            try await actions.start(plan)
+            try context.save()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// The suggested routine starts as a live workout (its holds use the hold timer).

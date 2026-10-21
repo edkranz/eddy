@@ -122,7 +122,7 @@ extension AppModel {
             return
         }
         do {
-            try TodayActions(host: self).start(plan)
+            try await TodayActions(host: self).start(plan)
             try? context.save()
         } catch {
             open(.today)   // not startable (already started elsewhere, or a workout is open): Today explains
