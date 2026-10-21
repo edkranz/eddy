@@ -160,11 +160,35 @@ describe('coach notes migration on unattended runs', () => {
       expect(text).toMatch(/Move it at once/);
       expect(text).toMatch(/Confirm first/);
       expect(text).toContain('condition "athlete confirms"');
-      expect(text).toContain('migrated from coach_notes; athlete agreed <date>');
-      expect(text).toMatch(/only when it is due or has changed/);
+      expect(text).toContain('<why, from the note> (from coach_notes; decided before <migration date>)');
+      expect(text).toMatch(/"agreed <date>" only when the note gives that date/);
+      expect(text).not.toContain('athlete agreed <date>');
+      expect(text).toMatch(/`?due_on`? about a week out/);
+      expect(text).toMatch(/if no, close it with that outcome/);
+      expect(text).toMatch(/GTG `?reps_per_set`?/);
       expect(text).toMatch(/rephrase it so it no longer matches/);
     }
     expect(SERVER_INSTRUCTIONS).toContain('condition "athlete confirms"');
+    expect(SERVER_INSTRUCTIONS).toMatch(/already made counts as confirmed/);
+    expect(SERVER_INSTRUCTIONS).toMatch(/close the task with the outcome when the athlete answers/);
+  });
+
+  it('a proposal task is never carried out unconfirmed: when due it is raised and its due date moves on', () => {
+    const step1 = plan.slice(plan.indexOf('1. Call get_training_state'), plan.indexOf('2. Call get_planned_workouts'));
+    const section4 = skill.slice(skill.indexOf('## 4. Decide today'), skill.indexOf('## 5.'));
+    for (const text of [step1, section4]) {
+      expect(text).toMatch(/condition "athlete confirms" is a proposal: never make that change yourself/);
+      expect(text).toMatch(/move its `?due_on`? about a week on/);
+    }
+  });
+
+  it('tables agree on GTG and recovery speed; progressions come from skill ladders first', () => {
+    for (const text of [plan, skill]) {
+      expect(text).toMatch(/reps_per_set: confirm first/);
+      expect(text).toContain('set_muscle_override');
+    }
+    expect(skill).toContain('skill goals and their ladders first, then the coach notes');
+    expect(skill.length).toBeLessThanOrEqual(21_500);
   });
 
   it('the plan table agrees with the skill table, and both keep preferences.notes to the athlete\'s words', () => {
@@ -193,6 +217,7 @@ describe('tool descriptions point at structured homes', () => {
       expect(describe(name)).toContain('the weekly schedule, start_time_suggestion, or what they told you');
       expect(describe(name)).not.toContain('coach notes, preferences');
     }
+    expect(describe('set_weekly_schedule')).toContain('Confirm the week with the athlete before changing it');
     const prefs = describe('set_training_preferences');
     expect(prefs).toMatch(/notes \(the athlete's own words only/);
     expect(prefs).not.toMatch(/Overrides generic planning rules/);

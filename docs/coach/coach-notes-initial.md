@@ -7,7 +7,7 @@
 > - the hypertrophy goal: `preferences.goals` (`set_training_preferences`);
 > - the template week and session times: the weekly schedule (`set_weekly_schedule`);
 > - what the gym and the park have: the equipment profiles;
-> - rep ranges, load steps, and the pull-up `next_target` exception (reason "migrated from coach_notes; athlete agreed <date>"): exercise settings (`set_exercise_settings`); lateral raises: preference "prefer";
+> - rep ranges, load steps, and the pull-up `next_target` exception (reason "submaximal volume replaces max singles (from coach_notes; decided before <migration date>)"): exercise settings (`set_exercise_settings`); lateral raises: preference "prefer";
 > - push-up and split-squat progressions: skill goals (`set_skill_goals`, the push-up and pistol-shrimp ladders);
 > - when to retest the lat pulldown: a coach task (`upsert_coach_task`);
 > - the one session logged per dumbbell: excluded from trends (`set_trend_exclusion`); logging dumbbells as the total of both is already how Eddy works;
