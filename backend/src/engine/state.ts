@@ -1,3 +1,4 @@
+import { SUPPRESSIBLE_CODES } from '../shared/exercise-settings';
 import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
 import {
   e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
@@ -57,6 +58,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     const latest = sessions.at(-1);
     if (!latest) continue;
     const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
+    const settings = input.exerciseSettings?.get(id);
     const reasons: DeloadReason[] = [];
     if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
     if (rirDrift(sessions)) reasons.push('rir_drift');
@@ -64,7 +66,10 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       reasons.push('recovery_not_rebounding');
     }
     if (noDeload) reasons.push('no_deload_8w');
-    const settings = input.exerciseSettings?.get(id);
+    // #38 - Per-exercise rules: reasons the athlete switched off drop out, and are listed with the reason they gave.
+    const off = new Set<string>(settings?.suppressWarnings.filter((c) => (SUPPRESSIBLE_CODES as readonly string[]).includes(c)) ?? []);
+    const shown = reasons.filter((r) => !off.has(r));
+    const suppressed = reasons.filter((r) => off.has(r)).map((code) => ({ code, reason: settings?.reason ?? '' }));
     const entry: ExerciseNext = {
       exercise_id: id,
       last_performed_at: iso(latest.lastAt),
@@ -72,7 +77,8 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory, settings),
     };
     if (settings?.ignoreNextTarget && settings.reason) entry.next_target_note = settings.reason;
-    if (reasons.length > 0) entry.deload_flag = { reasons };
+    if (shown.length > 0) entry.deload_flag = { reasons: shown };
+    if (suppressed.length > 0) entry.suppressed = suppressed;
     exercisesNext.push(entry);
   }
   exercisesNext.sort((a, b) =>

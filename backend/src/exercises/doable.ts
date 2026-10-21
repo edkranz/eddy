@@ -5,7 +5,7 @@
  */
 
 /** Spellings that mean "no equipment" (contracts §12.3). Nothing else is free, including the old catch-all `other`. */
-const BODYWEIGHT = new Set(['', 'body only', 'bodyweight', 'body weight', 'none']);
+export const BODYWEIGHT_EQUIPMENT: ReadonlySet<string> = new Set(['', 'body only', 'bodyweight', 'body weight', 'none']);
 
 export interface EquipmentNeeds {
   equipment: readonly string[];
@@ -23,7 +23,7 @@ function missingIn(set: readonly string[], available: ReadonlySet<string>): stri
   const out: string[] = [];
   for (const raw of set) {
     const e = norm(raw);
-    if (!BODYWEIGHT.has(e) && !available.has(e) && !out.includes(e)) out.push(e);
+    if (!BODYWEIGHT_EQUIPMENT.has(e) && !available.has(e) && !out.includes(e)) out.push(e);
   }
   return out;
 }

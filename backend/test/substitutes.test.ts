@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ExerciseRow } from '../src/exercises/repo';
 import { loadExercises } from '../src/exercises/repo';
 import { isDoable } from '../src/exercises/doable';
+import { setExerciseSettings } from '../src/exercises/settings';
 import { findSubstitutes } from '../src/exercises/substitutes';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
@@ -43,6 +44,30 @@ describe('findSubstitutes', () => {
   it('returns nothing for an exercise without primary muscles and caps at the limit', () => {
     expect(findSubstitutes(ex('x', {}), all, null)).toEqual([]);
     expect(findSubstitutes(bench, all, null, 2)).toHaveLength(2);
+  });
+});
+
+describe('substitutes skip avoided', () => {
+  const bench = ex('bench', { equipment: ['barbell'], muscles: [P('chest'), S('triceps')] });
+  const db = ex('db-bench', { equipment: ['dumbbell'], muscles: [P('chest'), S('triceps')] });
+  const fly = ex('fly', { mechanic: 'isolation', equipment: ['dumbbell'], muscles: [P('chest')] });
+  const all = [bench, db, fly];
+
+  it('never offers an avoided exercise', () => {
+    expect(findSubstitutes(bench, all, null).map((s) => s.exercise_id)).toEqual(['db-bench', 'fly']);
+    expect(findSubstitutes(bench, all, null, 10, new Set(['db-bench'])).map((s) => s.exercise_id)).toEqual(['fly']);
+  });
+
+  it('the route leaves out exercises marked avoid', async () => {
+    const u = await createTestUser();
+    const call = authed(api, u.accessToken);
+    const ids = async () => (await (await call('/v1/exercises/barbell-bench-press-medium-grip/substitutes')).json<{ substitutes: { exercise_id: string }[] }>())
+      .substitutes.map((s) => s.exercise_id);
+    expect(await ids()).toContain('dumbbell-bench-press');
+    await setExerciseSettings(env.DB, u.userId, { exercise_id: 'dumbbell-bench-press', preference: 'avoid' }, Date.now());
+    expect(await ids()).not.toContain('dumbbell-bench-press');
+    await setExerciseSettings(env.DB, u.userId, { exercise_id: 'dumbbell-bench-press', preference: 'prefer' }, Date.now());
+    expect(await ids()).toContain('dumbbell-bench-press');
   });
 });
 

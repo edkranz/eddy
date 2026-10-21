@@ -5,13 +5,17 @@ import { TemplateDoc } from './template-doc';
 
 export const WarningCode = z.enum([
   'under_recovered', 'over_weekly_max', 'equipment_missing', 'straight_arm_spacing', 'skill_step_jump', 'interference',
-  'gtg_fatigue', 'run_leg_spacing',
+  'gtg_fatigue', 'run_leg_spacing', 'avoided_exercise', 'limitation',
 ]);
 export const Warning = z.object({
   code: WarningCode,
   muscle_id: z.string().optional(),
   exercise_id: z.string().optional(),
   message: z.string(),
+  /** When a time-based check projected recovery or load (ISO instant), if the check says. */
+  projected_at: z.string().optional(),
+  /** Which time the check used: the plan's own start_time, else preferred_training_time, else now. */
+  time_source: z.string().optional(),
 });
 export type Warning = z.infer<typeof Warning>;
 

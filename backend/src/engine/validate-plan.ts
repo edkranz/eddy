@@ -1,5 +1,6 @@
 import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
+import { SUPPRESSIBLE_CODES, type ExerciseSettings } from '../shared/exercise-settings';
 import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
@@ -43,6 +44,8 @@ export interface PlanValidationInput {
    * variant group). Only the interference rule reads them; they never enter the fatigue projection.
    */
   otherPlanned?: PlannedSessionRef[];
+  /** #38 - Per-exercise rules: the athlete's settings by exercise id. Defaults to `engine.exerciseSettings`. */
+  exerciseSettings?: Map<string, ExerciseSettings>;
   timezone: string;
 }
 export interface PlanRuleContext extends PlanValidationInput {
@@ -145,6 +148,28 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
   return out;
 };
 
+/** #39 - Exercise preferences: one `avoided_exercise` warning per distinct avoided exercise in the plan. */
+export const avoidedExerciseRule: PlanRule = (ctx) => {
+  const settings = ctx.exerciseSettings ?? ctx.engine.exerciseSettings;
+  if (!settings || settings.size === 0) return [];
+  const seen = new Set<string>();
+  const out: Warning[] = [];
+  for (const block of ctx.plan.doc.blocks) {
+    for (const item of block.items) {
+      if (seen.has(item.exercise_id)) continue;
+      seen.add(item.exercise_id);
+      if (settings.get(item.exercise_id)?.preference !== 'avoid') continue;
+      const name = ctx.exercises.get(item.exercise_id)?.name ?? item.exercise_id;
+      out.push({
+        code: 'avoided_exercise',
+        exercise_id: item.exercise_id,
+        message: `${name} is on the athlete's avoid list. Pick another exercise, or clear the preference with set_exercise_settings if they want it back.`,
+      });
+    }
+  }
+  return out;
+};
+
 /** Plan checks. M5 appended straight-arm spacing and skill-step jumps; M6 interference; M8 GTG fatigue. */
 export const PLAN_RULES: PlanRule[] = [
   underRecoveredRule,
@@ -154,12 +179,27 @@ export const PLAN_RULES: PlanRule[] = [
   skillStepJumpRule,
   interferenceRule,
   gtgFatigueRule,
+  avoidedExerciseRule,
 ];
 
 /** Reconciliation R6: a muscle already warned `under_recovered` gets no duplicate `gtg_fatigue`. */
 function dropDuplicateGtgWarnings(warnings: Warning[]): Warning[] {
   const under = new Set(warnings.filter((w) => w.code === 'under_recovered').map((w) => w.muscle_id));
   return warnings.filter((w) => w.code !== 'gtg_fatigue' || !under.has(w.muscle_id));
+}
+
+const SUPPRESSIBLE: ReadonlySet<string> = new Set(SUPPRESSIBLE_CODES);
+
+/**
+ * #38 - Per-exercise rules: drops a warning when the athlete switched that code off for its exercise. Only
+ * suppressible codes count, so a safety code (under_recovered, limitation, ...) survives even if one was stored.
+ */
+export function dropSuppressed(warnings: Warning[], settings: ReadonlyMap<string, ExerciseSettings> | undefined): Warning[] {
+  if (!settings || settings.size === 0) return warnings;
+  return warnings.filter((w) => {
+    if (!w.exercise_id || !SUPPRESSIBLE.has(w.code)) return true;
+    return !(settings.get(w.exercise_id)?.suppressWarnings as string[] | undefined)?.includes(w.code);
+  });
 }
 
 /** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */
@@ -171,6 +211,8 @@ export function validatePlan(input: PlanValidationInput): Warning[] {
     eventsWithPlan: projectEvents(input.engine, [...input.earlierPlans, input.plan], at),
     trainedMuscles: trainedMuscles(input.plan.doc, input.exercises),
     muscleParams: new Map(input.engine.muscles.map((m) => [m.id, m])),
+    exerciseSettings: input.exerciseSettings ?? input.engine.exerciseSettings,
   };
-  return dropDuplicateGtgWarnings(PLAN_RULES.flatMap((rule) => rule(ctx)));
+  const warnings = dropDuplicateGtgWarnings(PLAN_RULES.flatMap((rule) => rule(ctx)));
+  return dropSuppressed(warnings, ctx.exerciseSettings);
 }

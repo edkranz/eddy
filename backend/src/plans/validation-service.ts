@@ -105,6 +105,7 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
     earlierPlans,
     laterPlans,
     otherPlanned,
+    exerciseSettings: engine.exerciseSettings,
     timezone: settings.timezone,
   });
   // Rest days and planned runs §3.4: hard planned runs within 24 h of this session's planned start.

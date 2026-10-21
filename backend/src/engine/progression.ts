@@ -229,7 +229,9 @@ export function nextTarget(
       const next = round2(Math.max(0, assist - ASSIST_STEP_KG));
       return { ...withRange, action: 'reduce_assist', assist_kg: next > 0 ? next : null, reps: restart };
     }
-    const step = lower ? BODYWEIGHT_ADD_KG.lower : BODYWEIGHT_ADD_KG.upper;
+    // Weighted bodyweight: the exercise's own load step, else 2.5 (upper) or 5 (lower). assist_kg keeps ASSIST_STEP_KG.
+    const own = settings?.loadIncrementKg;
+    const step = own != null && own > 0 ? own : lower ? BODYWEIGHT_ADD_KG.lower : BODYWEIGHT_ADD_KG.upper;
     return { ...withRange, action: 'increase_load', added_kg: round2(added + step), reps: restart };
   }
   if (allAtMax) return { ...withRange, action: 'repeat', reps };

@@ -57,6 +57,35 @@ describe('computeTrainingState', () => {
       expect(() => TrainingState.parse(stateWith(settings({ ignoreNextTarget: true, reason: 'x' })))).not.toThrow();
     });
 
+    it('drops e1rm_stall from deload reasons and lists it under suppressed', () => {
+      const now = '2026-09-30T08:00:00.000Z';
+      const sets = Array.from({ length: 8 }, (_, k) => {
+        const start = new Date(ms(now) - (k * 7 + 1) * 86_400_000).toISOString();
+        return [0, 1, 2].map((i) => ({
+          id: `w${k}-${i}`, workoutId: `w${k}`, workoutStartedAt: start, exerciseId: 'barbell-bench-press',
+          weightKg: 100, reps: 8, rir: 2,
+        }));
+      }).flat();
+      const stateOf = (e: ExerciseSettings[]) =>
+        computeTrainingState(buildInput({ ...(fixture.input as FixtureInput), sets, exerciseSettings: e }));
+      expect(bench(stateOf([])).deload_flag).toEqual({ reasons: ['e1rm_stall', 'no_deload_8w'] });
+      expect(bench(stateOf([])).suppressed).toBeUndefined();
+
+      const one = bench(stateOf([settings({ suppressWarnings: ['e1rm_stall'], reason: 'Deliberate maintenance block' })]));
+      expect(one.deload_flag).toEqual({ reasons: ['no_deload_8w'] });
+      expect(one.suppressed).toEqual([{ code: 'e1rm_stall', reason: 'Deliberate maintenance block' }]);
+
+      const both = bench(stateOf([settings({ suppressWarnings: ['e1rm_stall', 'no_deload_8w'], reason: 'Deliberate maintenance block' })]));
+      expect(both).not.toHaveProperty('deload_flag');
+      expect(both.suppressed!.map((s) => s.code)).toEqual(['e1rm_stall', 'no_deload_8w']);
+      expect(() => TrainingState.parse(stateOf([settings({ suppressWarnings: ['e1rm_stall'], reason: 'r' })]))).not.toThrow();
+    });
+
+    it('does not list a suppressed code that did not fire', () => {
+      const entry = bench(stateWith(settings({ suppressWarnings: ['rir_drift'], reason: 'r' })));
+      expect(entry).not.toHaveProperty('suppressed');
+    });
+
     it('without the switch the target stays and there is no note', () => {
       const entry = bench(stateWith(settings({ repsMin: 5, repsMax: 8, reason: null })));
       expect(entry.next_target).not.toBeNull();

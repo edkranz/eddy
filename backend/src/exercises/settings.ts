@@ -28,7 +28,7 @@ export const SetExerciseSettingsInput = z.object({
   max_test_interval_days: z.number().int().min(EXERCISE_MAX_TEST_INTERVAL.min).max(EXERCISE_MAX_TEST_INTERVAL.max).nullable().optional()
     .describe(`Days between max tests of this exercise (${EXERCISE_MAX_TEST_INTERVAL.min}-${EXERCISE_MAX_TEST_INTERVAL.max}; null = no reminder)`),
   reason: z.string().max(EXERCISE_SETTINGS_REASON_MAX).nullable().optional()
-    .describe(`Why (at most ${EXERCISE_SETTINGS_REASON_MAX} characters). Required, naming the cause, when ignore_next_target or suppress_warnings is set`),
+    .describe(`Why (at most ${EXERCISE_SETTINGS_REASON_MAX} characters). Required when turning on ignore_next_target or adding a suppress code (the athlete's confirmation and why); an earlier reason is not reused.`),
 });
 export type SetExerciseSettingsInput = z.infer<typeof SetExerciseSettingsInput>;
 

@@ -23,13 +23,15 @@ function jaccard(a: string[], b: string[]): number {
 /**
  * Substitutes for `target`: every target primary muscle must be a candidate primary muscle, the category family must
  * match (strength and calisthenics are interchangeable) and, when `available` is given, the candidate must be doable with it (its
- * equipment, or one of its alternative sets, fully in it; the same rule as the plan validator). Score = 0.6·J(primary) + 0.25·J(secondary) + 0.1·same mechanic + 0.05·same tracking type.
+ * equipment, or one of its alternative sets, fully in it; the same rule as the plan validator). Avoided exercises are left out. Score = 0.6·J(primary) + 0.25·J(secondary) + 0.1·same mechanic + 0.05·same tracking type.
  */
 export function findSubstitutes(
   target: ExerciseRow,
   all: readonly ExerciseRow[],
   available: readonly string[] | null,
   limit = 10,
+  /** Exercise ids the athlete avoids (#39 - Exercise preferences): never offered. */
+  avoided: ReadonlySet<string> = new Set(),
 ): Substitute[] {
   const tp = primaryMuscles(target);
   if (tp.length === 0) return [];
@@ -37,7 +39,7 @@ export function findSubstitutes(
   const have = available ? availableSet(available) : null;
   const out: Substitute[] = [];
   for (const c of all) {
-    if (c.id === target.id || family(c.category) !== family(target.category)) continue;
+    if (c.id === target.id || avoided.has(c.id) || family(c.category) !== family(target.category)) continue;
     const cp = primaryMuscles(c);
     if (!tp.every((m) => cp.includes(m))) continue;
     if (have && !isDoable({ equipment: c.equipment, equipmentAlternatives: c.equipment_alternatives }, have)) continue;
