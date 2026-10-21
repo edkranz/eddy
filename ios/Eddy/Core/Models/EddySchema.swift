@@ -8,7 +8,7 @@ enum EddySchema {
         RoutineFolder.self, Routine.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
         RejectedChange.self,
         BodyMeasurement.self, ProgressPhoto.self,
-        MuscleOverride.self,
+        MuscleOverride.self, ExerciseSettings.self,
         PlannedWorkout.self,
         Skill.self, SkillStep.self, SkillGoal.self, SkillMeasurement.self,
         ImportedActivity.self,

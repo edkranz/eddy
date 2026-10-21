@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { decodeRow, SYNC_TABLES } from '../db/sync-tables';
 import { ApiError, badRequest } from '../lib/errors';
-import { nowIso } from '../lib/time';
+import { nowIso, toIso } from '../lib/time';
 import { PLAN_KIND_CONTRACT } from '../sync/plans';
 import { MAX_PUSH, type SyncChange } from '../sync/protocol';
 import { applyChanges } from '../sync/service';
+import { CoachTask, Limitation, WeeklySlot } from '../shared/coach';
 import {
-  documentColumns, EXPORT_FORMAT, EXPORT_ONLY_SECTIONS, EXPORT_VERSION, HEADER_KEYS, MAX_IMPORT_ROWS, ROW_SECTIONS,
-  type RowSection, SECTION_PART_ROWS,
+  COACH_SECTION_COLUMNS, COACH_SECTIONS, type CoachSection, documentColumns, EXPORT_FORMAT, EXPORT_ONLY_SECTIONS,
+  EXPORT_VERSION, HEADER_KEYS, MAX_IMPORT_ROWS, ROW_SECTIONS, type RowSection, SECTION_PART_ROWS,
 } from './format';
 
 /** At most this many per-row errors are listed in the summary (the counts are always complete). */
@@ -30,10 +31,11 @@ export const ImportDocument = z.strictObject({
   settings: Settings.nullable().optional(),
   ...(Object.fromEntries(ROW_SECTIONS.map((s) => [s, z.array(Row).optional()])) as Record<RowSection, z.ZodOptional<z.ZodArray<typeof Row>>>),
   hevy_exercise_map: z.array(HevyMatch).optional(),
+  ...(Object.fromEntries(COACH_SECTIONS.map((s) => [s, z.array(Row).optional()])) as Record<CoachSection, z.ZodOptional<z.ZodArray<typeof Row>>>),
 });
 export type ImportDocument = z.infer<typeof ImportDocument>;
 
-const KNOWN_KEYS: ReadonlySet<string> = new Set([...HEADER_KEYS, ...ROW_SECTIONS, 'hevy_exercise_map']);
+const KNOWN_KEYS: ReadonlySet<string> = new Set([...HEADER_KEYS, ...ROW_SECTIONS, 'hevy_exercise_map', ...COACH_SECTIONS]);
 
 export interface SectionCounts {
   /** Rows of this section in the request. */
@@ -74,6 +76,7 @@ export function parseImportDocument(raw: unknown): ImportDocument {
   if (!parsed.success) throw badRequest('Not an Eddy export file', parsed.error.issues.slice(0, 20));
   const doc = parsed.data;
   const rows = ROW_SECTIONS.reduce((n, s) => n + (doc[s]?.length ?? 0), 0)
+    + COACH_SECTIONS.reduce((n, s) => n + (doc[s]?.length ?? 0), 0)
     + (doc.hevy_exercise_map?.length ?? 0) + (doc.settings ? 1 : 0);
   if (rows > MAX_IMPORT_ROWS) {
     throw new ApiError(413, 'too_large', `At most ${MAX_IMPORT_ROWS} rows per import request (this one has ${rows}); send the file in parts`);
@@ -226,6 +229,66 @@ async function importHevyMatches(db: D1Database, userId: string, rows: { hevy_na
   counts.skipped += valid.length - n;
 }
 
+const text = (v: unknown) => (typeof v === 'string' ? v : null);
+
+/** One coach record's check and its D1 values (JSON columns as text), or the reason it is refused. */
+function coachValues(section: CoachSection, row: Record<string, unknown>): { values: unknown[] } | { reason: string } {
+  const json = (v: unknown) => (v === null || v === undefined ? null : JSON.stringify(v));
+  if (section === 'weekly_schedule_slots') {
+    const slot = WeeklySlot.safeParse(row);
+    const weekday = row.weekday;
+    const sort = row.sort ?? 0;
+    if (!slot.success || typeof weekday !== 'number' || !Number.isInteger(weekday) || weekday < 1 || weekday > 7
+      || typeof sort !== 'number' || !Number.isInteger(sort)) return { reason: 'invalid_slot' };
+    const s = slot.data;
+    return { values: [weekday, s.kind, s.routine_id ?? null, json(s.run), s.start_time ?? null, s.note ?? null, sort] };
+  }
+  if (section === 'limitations') {
+    const lim = Limitation.safeParse(row);
+    if (!lim.success) return { reason: 'invalid_limitation' };
+    const l = lim.data;
+    return { values: [l.area, JSON.stringify(l.muscle_ids), JSON.stringify(l.exercise_ids), l.status, l.rule, l.started_on, l.resolved_on ?? null] };
+  }
+  const task = CoachTask.safeParse(row);
+  if (!task.success) return { reason: 'invalid_coach_task' };
+  const t = task.data;
+  return { values: [t.title, t.due_on ?? null, t.condition ?? null, t.status, t.outcome ?? null, text(row.done_at)] };
+}
+
+/**
+ * The coach's records: a row is new, newer than the account's copy (replaced), or no newer (skipped). An id that
+ * belongs to another account is refused and never touched. These tables are not synced, so there are no server_seqs.
+ */
+async function importCoachSection(db: D1Database, userId: string, section: CoachSection, rows: Record<string, unknown>[], tally: Tally): Promise<void> {
+  const counts = tally.counts(section);
+  counts.received += rows.length;
+  const { results } = await db
+    .prepare(`SELECT id, user_id, updated_at FROM ${section} WHERE id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(rows.map((r) => String(r.id))))
+    .all<{ id: string; user_id: string; updated_at: string }>();
+  const existing = new Map(results.map((r) => [r.id, r]));
+  const cols = COACH_SECTION_COLUMNS[section].columns.filter((c) => c !== 'id' && c !== 'created_at' && c !== 'updated_at' && c !== 'user_id');
+  const sql = `INSERT INTO ${section} (id, user_id, ${cols.join(', ')}, created_at, updated_at) VALUES (${Array.from({ length: cols.length + 4 }, () => '?').join(', ')}) ` +
+    `ON CONFLICT(id) DO UPDATE SET ${[...cols, 'updated_at'].map((c) => `${c} = excluded.${c}`).join(', ')} WHERE ${section}.user_id = excluded.user_id AND ${section}.updated_at < excluded.updated_at`;
+  const statements: D1PreparedStatement[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = String(row.id);
+    const owner = existing.get(id);
+    if (owner && owner.user_id !== userId) { tally.reject(section, id, 'id_used_by_another_account'); continue; }
+    const checked = coachValues(section, row);
+    if ('reason' in checked) { tally.reject(section, id, checked.reason); continue; }
+    const updatedAt = toIso(row.updated_at);
+    if (updatedAt === null) { tally.reject(section, id, 'invalid_updated_at'); continue; }
+    if ((owner && owner.updated_at >= updatedAt) || seen.has(id)) { counts.skipped++; continue; }
+    seen.add(id);
+    const createdAt = toIso(row.created_at) ?? updatedAt;
+    statements.push(db.prepare(sql).bind(id, userId, ...checked.values, createdAt, updatedAt));
+  }
+  if (statements.length > 0) await db.batch(statements);
+  counts.applied += statements.length;
+}
+
 /**
  * Merges an export document into the signed-in account (docs/export-format.md "Import"). Rows go through the sync
  * push (contracts §5) in its import mode: its validation, last-writer-wins on updated_at (ties skipped, so a second
@@ -241,5 +304,9 @@ export async function importDocument(db: D1Database, userId: string, doc: Import
     if (rows && rows.length > 0) await importSection(db, userId, section, rows, tally);
   }
   if (doc.hevy_exercise_map && doc.hevy_exercise_map.length > 0) await importHevyMatches(db, userId, doc.hevy_exercise_map, tally);
+  for (const section of COACH_SECTIONS) {
+    const rows = doc[section];
+    if (rows && rows.length > 0) await importCoachSection(db, userId, section, rows, tally);
+  }
   return tally.summary();
 }

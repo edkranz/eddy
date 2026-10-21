@@ -16,7 +16,7 @@ export const MUSCLES: MuscleParams[] = [
 
 export function ex(id: string, muscles: [string, 'primary' | 'secondary'][], category = 'calisthenics'): EngineExercise {
   return {
-    id, name: id, category, mechanic: 'compound', equipment: [], trackingType: 'bodyweight_reps', bwFactor: 1,
+    id, name: id, category, mechanic: 'compound', equipment: [], equipmentAlternatives: [], trackingType: 'bodyweight_reps', bwFactor: 1,
     eccentricHeavy: false, straightArm: false, muscles: muscles.map(([muscleId, role]) => ({ muscleId, role })),
   } as EngineExercise;
 }

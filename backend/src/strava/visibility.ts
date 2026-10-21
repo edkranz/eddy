@@ -18,6 +18,8 @@ export const VISIBILITY_PREF = 'strava_visibility';
  */
 export type StravaKind = 'strength' | 'mobility' | 'max_test' | 'gtg';
 export type StravaVisibility = 'feed' | 'hidden' | 'off';
+/** The kinds a workout can be: which one is known once its sets are read (activity.ts). */
+export const WORKOUT_KINDS: readonly StravaKind[] = ['strength', 'mobility', 'max_test'];
 
 const VISIBILITIES: readonly string[] = ['feed', 'hidden', 'off'];
 

@@ -57,7 +57,8 @@ struct WorkoutSessionTests {
         #expect(exercises[0].restS == 90)
         #expect(exercises[1].restS == nil)   // no rest of its own: the workout's default applies
         #expect(session.restSeconds(after: exercises[1], defaultRestS: 120) == 120)
-        #expect(exercises[0].notes == "pause")
+        #expect(exercises[0].notes == nil)           // the athlete's own note stays empty
+        #expect(exercises[0].planNotes == "pause")   // the plan's cue is kept apart
         let bench = session.sets(for: exercises[0])
         #expect(bench.map(\.setType) == [.warmup, .normal])
         #expect(bench[1].weightKg == nil)                 // targets are hints, not logged values
@@ -66,6 +67,36 @@ struct WorkoutSessionTests {
         #expect(bench[1].targetRepsMax == 8)
         #expect(bench[1].targetRir == 2)
         #expect(session.sets(for: exercises[1]).map(\.setSide) == [.left, .right])
+    }
+
+    @Test func planNotesGoToPlanNotesNotNotes() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", notes: "Pause on the chest", sets: [TemplateSet(repsMin: 6)]),
+            TemplateItem(exerciseId: "split-squat", sets: [TemplateSet(repsMin: 10)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Push", defaultRestS: 120, in: context, clock: clock)
+        let exercises = session.exercises
+        #expect(exercises[0].planNotes == "Pause on the chest")
+        #expect(exercises[0].notes == nil)
+        #expect(exercises[1].planNotes == nil && exercises[1].notes == nil)
+        // The athlete's note is theirs: editing it leaves the cue alone.
+        try session.setNotes("Felt heavy", for: exercises[0])
+        #expect(exercises[0].notes == "Felt heavy" && exercises[0].planNotes == "Pause on the chest")
+    }
+
+    @Test func maxTestTemplateSetStartsAsMaxTest() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 1, weightKg: 100, maxTest: true),
+                                                     TemplateSet(repsMin: 5, weightKg: 80),
+                                                     TemplateSet(repsMin: 5, weightKg: 80, maxTest: false)]),
+            TemplateItem(exerciseId: "split-squat", sets: [TemplateSet(repsMin: 10, maxTest: true)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Test day", defaultRestS: 120, in: context, clock: clock)
+        #expect(session.sets(for: session.exercises[0]).map(\.isMaxTest) == [true, false, false])
+        // Both sides of a per-side set are tests.
+        #expect(session.sets(for: session.exercises[1]).map(\.isMaxTest) == [true, true])
     }
 
     /// The tick logs what the plan aims for (the top of its rep range, its load), not last time's.

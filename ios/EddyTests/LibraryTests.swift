@@ -128,6 +128,28 @@ struct ExerciseDraftTests {
         #expect(try Exercise.fetchDirty(in: context).map(\.id) == [e.id])
     }
 
+    @Test func alternativeEquipmentSetsRoundTripThroughTheDraft() throws {
+        let context = try makeContext()
+        var d = ExerciseDraft(name: "Calf Raise")
+        d.roles = ["calves": .primary]
+        d.equipment = ["machine"]
+        d.alternatives = [["dumbbell", "box"], ["box"], [], ["box"], ["machine"]]
+        let e = try d.save(into: nil, userId: userId, in: context, now: t0)
+        // Sorted inside each set; a repeat or the main set is dropped; an empty set means bodyweight.
+        #expect(e.equipmentAlternatives == [["box", "dumbbell"], ["box"], []])
+        #expect(e.needsSync)
+        #expect(ExerciseDraft(exercise: e).alternatives == [["box", "dumbbell"], ["box"], []])
+        var edit = ExerciseDraft(exercise: e)
+        edit.alternatives.removeAll()
+        try edit.save(into: e, userId: userId, in: context, now: t0.addingTimeInterval(5))
+        #expect(e.equipmentAlternatives.isEmpty)
+    }
+
+    @Test func alternativeSetsDescribeThemselves() {
+        #expect(ExerciseDraft.describe(alternative: ["dumbbell", "box"]) == "Box or step, Dumbbell")
+        #expect(ExerciseDraft.describe(alternative: []) == "Bodyweight")
+    }
+
     @Test func editsExistingExercise() throws {
         let context = try makeContext()
         var d = ExerciseDraft(name: "Ring Row")

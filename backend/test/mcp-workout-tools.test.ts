@@ -75,7 +75,7 @@ describe('log_workout', () => {
     expect(rows!.seq).toBeGreaterThan(0);
 
     const history = await callJson<{ workouts: { id: string; exercises: { workout_exercise_id: string; sets: { id: string }[] }[] }[] }>(
-      client, 'get_workout_history', { from: '2026-10-04', to: '2026-10-04' });
+      client, 'get_workout_history', { from: '2026-10-04', to: '2026-10-04', format: 'full' });
     expect(history.workouts.map((h) => h.id)).toEqual([w.id]);
     expect(history.workouts[0]!.exercises[0]!.sets[0]!.id).toBe(bench!.sets[0]!.id);
     expect(history.workouts[0]!.exercises[0]!.workout_exercise_id).toBe(bench!.workout_exercise_id);

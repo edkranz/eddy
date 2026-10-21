@@ -186,6 +186,15 @@ struct EddySchemaTests {
         #expect(try context.fetchCount(FetchDescriptor<UserSettings>()) == 1)
         let wexId = try #require(try context.fetch(FetchDescriptor<WorkoutExercise>()).first?.id)
         #expect(try WorkoutSet.forExercise(wexId, in: context).count == 1)
+        // The backlog batch's new fields take their defaults on old rows (sync contract 6).
+        #expect(plan.docRev == 0)
+        let wex = try #require(try context.fetch(FetchDescriptor<WorkoutExercise>()).first)
+        #expect(wex.excludeFromTrends == false)
+        #expect(wex.fromPlan == false)
+        let exercises = try context.fetch(FetchDescriptor<Exercise>())
+        #expect(!exercises.isEmpty)
+        #expect(exercises.allSatisfy { $0.equipmentAlternatives.isEmpty })
+        #expect(try context.fetchCount(FetchDescriptor<ExerciseSettings>()) == 0)
 
         let indexed = try Self.indexedColumns(at: url)
         for (table, columns) in Self.indexedColumns {

@@ -25,7 +25,10 @@ final class SyncEngine {
     /// brings the ones it withheld.
     /// 5: GTG max-test reminders (gtg_programs.max_test_interval_days): a build before it dropped the column, so the
     /// re-pull brings intervals the coach set meanwhile.
-    nonisolated static let contractVersion = 5
+    /// 6: the backlog batch's columns and table (user_exercise_settings, exercises.equipment_alternatives,
+    /// workout_exercises.exclude_from_trends and plan_notes, planned_workouts.doc_rev, the cable and machine load
+    /// steps): a build before it dropped them, so the re-pull brings what the coach set meanwhile.
+    nonisolated static let contractVersion = 6
     nonisolated static let contractVersionKey = "eddy.sync.contractVersion"
     static let pushBatchSize = 500
 

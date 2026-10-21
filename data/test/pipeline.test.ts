@@ -153,6 +153,20 @@ describe('assignRefVersions', () => {
   it('starts at 1 with no previous build', () => {
     expect(assignRefVersions(null, muscles, []).version).toBe(1);
   });
+  it('bumps only rows whose equipment alternatives changed; a previous row without the column counts as []', () => {
+    const ref = buildReference(inputs());
+    const defs = ref.exercises as unknown as ExerciseDef[];
+    const legacy: Reference = {
+      ...ref,
+      exercises: ref.exercises.map(({ equipment_alternatives: _drop, ...rest }) => rest as unknown as (typeof ref.exercises)[number]),
+    };
+    expect(assignRefVersions(legacy, muscles, defs).version).toBe(ref.version);
+    const changed = defs.map((d) => (d.id === 'pullups' ? { ...d, equipment_alternatives: [['rings']] } : d));
+    const next = assignRefVersions(ref, muscles, changed);
+    expect(next.version).toBe(ref.version + 1);
+    expect(next.exerciseVersions.get('pullups')).toBe(ref.version + 1);
+    expect(next.exerciseVersions.get('barbell-squat')).toBe(ref.version);
+  });
 });
 
 describe('emit', () => {

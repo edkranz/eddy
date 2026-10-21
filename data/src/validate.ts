@@ -22,7 +22,22 @@ export function validateReference(ref: Reference): string[] {
     if (!SLUG.test(e.id)) errors.push(`${e.id}: id is not a slug`);
     if (!categories.has(e.category)) errors.push(`${e.id}: bad category ${e.category}`);
     if (!tracking.has(e.tracking_type)) errors.push(`${e.id}: bad tracking_type ${e.tracking_type}`);
-    for (const q of e.equipment) if (!equipment.has(q)) errors.push(`${e.id}: unknown equipment ${q}`);
+    for (const q of e.equipment) {
+      if (q === 'other') errors.push(`${e.id}: equipment "other" is not allowed in the catalogue; use real kit, an alternative set, or []`);
+      else if (!equipment.has(q)) errors.push(`${e.id}: unknown equipment ${q}`);
+    }
+    const alts: unknown = e.equipment_alternatives;
+    if (!Array.isArray(alts) || !alts.every((set) => Array.isArray(set) && set.every((q) => typeof q === 'string'))) {
+      errors.push(`${e.id}: equipment_alternatives must be an array of string arrays`);
+    } else {
+      const flagged = new Set<string>();
+      for (const q of (alts as string[][]).flat()) {
+        if (flagged.has(q)) continue;
+        flagged.add(q);
+        if (q === 'other') errors.push(`${e.id}: equipment_alternatives "other" is not allowed in the catalogue; use real kit, an alternative set, or []`);
+        else if (!equipment.has(q)) errors.push(`${e.id}: unknown equipment ${q} in equipment_alternatives`);
+      }
+    }
     if (!e.muscles.some((m) => m.role === 'primary')) errors.push(`${e.id}: no primary muscle`);
     const mids = e.muscles.map((m) => m.muscle_id);
     if (new Set(mids).size !== mids.length) errors.push(`${e.id}: muscle listed twice`);

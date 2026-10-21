@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { FOLLOWUP_QUERY_BUDGET, runImportFollowups } from '../src/account/followups';
-import { DOCUMENT_SECTIONS, EXPORT_PAGE_ROWS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, ROW_SECTIONS, SECTION_PART_ROWS } from '../src/account/format';
+import { COACH_SECTIONS, DOCUMENT_SECTIONS, EXPORT_CONTRACT, EXPORT_PAGE_ROWS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, ROW_SECTIONS, SECTION_PART_ROWS } from '../src/account/format';
 import { importDocument, parseImportDocument } from '../src/account/import';
 import { uuidv7 } from '../src/lib/ids';
 import { countQueries } from '../src/lib/query-count';
@@ -60,7 +60,7 @@ describe('GET /v1/account/export', () => {
     const { doc, pages } = await exportOf(u.accessToken);
 
     expect(doc).toMatchObject({ format: 'eddy-export', version: 1, user: { id: u.userId, email: null } });
-    expect(Object.keys(doc)).toEqual(['format', 'version', 'exported_at', 'user', 'settings', ...ROW_SECTIONS, 'hevy_exercise_map']);
+    expect(Object.keys(doc)).toEqual(['format', 'version', 'exported_at', 'user', 'settings', ...ROW_SECTIONS, 'hevy_exercise_map', ...COACH_SECTIONS]);
     expect(doc.settings).toMatchObject({ units: 'imperial', timezone: 'Europe/Berlin', default_rest_s: 150, preferences: { tracks_rir: true } });
     expect(doc.settings).not.toHaveProperty('id');
     // Sections come in document order, and empty ones are passed over without a page of their own.
@@ -90,6 +90,20 @@ describe('GET /v1/account/export', () => {
     expect(text).not.toContain(keyHash!);
     expect(text).not.toContain(other.userId);
     expect(text).not.toMatch(/refresh_hash|key_hash|access_token|refresh_token/);
+  });
+
+  it('an app from before export contracts gets only the sections it knows; one that sends the contract gets all', async () => {
+    const u = await createTestUser();
+    await seedEverything(u.userId);
+    const newer = ['user_exercise_settings', ...COACH_SECTIONS];
+    const old = await exportOf(u.accessToken, { contract: null });
+    expect(Object.keys(old.doc)).toEqual(['format', 'version', 'exported_at', 'user', 'settings', ...ROW_SECTIONS.filter((s) => !newer.includes(s)), 'hevy_exercise_map']);
+    expect(old.pages.map((p) => p.section).filter((s) => s !== null && newer.includes(s))).toEqual([]);
+    expect((await exportOf(u.accessToken, { contract: 1 })).doc).toEqual({ ...old.doc, exported_at: expect.any(String) });
+    const current = await exportOf(u.accessToken, { contract: EXPORT_CONTRACT });
+    for (const s of newer) expect((current.doc[s] as unknown[]).length, s).toBeGreaterThan(0);
+    // The contract rides in the cursor: page requests need not repeat it.
+    expect((await authed(api, u.accessToken)('/v1/account/export?contract=x')).status).toBe(400);
   });
 
   it('keeps the payload last in every body, so the app copies it into the file as sent', async () => {

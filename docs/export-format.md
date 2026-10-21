@@ -6,7 +6,7 @@ The same document is available over the API:
 
 | Endpoint | Contract |
 |---|---|
-| `GET /v1/account/export` | 200 `{"document": {format, version, exported_at, user, settings}, "next": cursor}`: the header and the first page cursor ([Export](#export)) |
+| `GET /v1/account/export?contract=2` | 200 `{"document": {format, version, exported_at, user, settings}, "next": cursor}`: the header and the first page cursor ([Export](#export)). `contract` is the app's export contract (absent: 1); 400 when it is not a positive integer |
 | `GET /v1/account/export?cursor=…` | 200 `{"section": name \| null, "rows": [...], "next": cursor \| null}`: one page. 400 for a cursor the server did not write |
 | `POST /v1/account/import` | Body: one part of an export document. 200 with an import summary ([Import](#import)). At most 500 rows (200 of `routines` or `planned_workouts`) and 2 MB per request |
 | `POST /v1/account/import/finish` | 200 `{"done": bool}`: works through what imports left for later; call until `done` ([Deferred work](#deferred-work)) |
@@ -34,8 +34,9 @@ The format name, version, section order and import limits are exported to
   "exercises": [], "foods": [], "routine_folders": [], "routines": [], "workouts": [], "workout_exercises": [],
   "sets": [], "body_measurements": [], "progress_photos": [], "user_muscle_overrides": [], "user_skill_goals": [],
   "skill_measurements": [], "activities": [], "planned_workouts": [], "gtg_programs": [], "gtg_sets": [],
-  "food_logs": [], "saved_meals": [],
-  "hevy_exercise_map": [ { "hevy_name": "Bench Press (Barbell)", "exercise_id": "barbell-bench-press-medium-grip" } ]
+  "food_logs": [], "saved_meals": [], "user_exercise_settings": [],
+  "hevy_exercise_map": [ { "hevy_name": "Bench Press (Barbell)", "exercise_id": "barbell-bench-press-medium-grip" } ],
+  "weekly_schedule_slots": [], "limitations": [], "coach_tasks": []
 }
 ```
 
@@ -52,6 +53,10 @@ The format name, version, section order and import limits are exported to
   `food_logs.food_id`, …). `exercise_id` values that are not UUIDs are Eddy's reference exercises (the same on every
   account).
 - `settings` is the account's settings row without its `id` (which is the account id).
+- `weekly_schedule_slots`, `limitations` and `coach_tasks` are the coach's records (contracts §21). They are not synced
+  tables: a row has its table's columns (less `user_id`) and `created_at` and `updated_at`, JSON columns (`run`,
+  `muscle_ids`, `exercise_ids`) are JSON values, and the sections are paged by `id`. An import adds a row the account
+  lacks, replaces one only when the file's `updated_at` is newer, and refuses an id of another account.
 - `exercises` and `foods` hold only the user's custom exercises and foods, not the reference library.
 - `progress_photos` lists photo metadata (`id`, `pose`, `at`). The images are not in the file, and an import skips
   this section.
@@ -67,8 +72,9 @@ The export is read a page per request, so no request reads, encodes or holds mor
 of CPU per row was measured, so a heavy account's history in one response would pass the Workers Free plan's 10 ms of
 CPU per request, and in time its 50 D1 queries.
 
-1. `GET /v1/account/export` returns `{"document": {…}, "next": "<cursor>"}`: the document's header keys (`format` to
-   `settings`) and a cursor. One D1 query (the user, the settings row and the account's sync counter, in one batch).
+1. `GET /v1/account/export?contract=2` returns `{"document": {…}, "next": "<cursor>"}`: the document's header keys
+   (`format` to `settings`) and a cursor. One D1 query (the user, the settings row and the account's sync counter, in
+   one batch). `contract` says which sections the client knows (see [Export contracts](#export-contracts)).
 2. `GET /v1/account/export?cursor=<next>` returns `{"section": "<name>", "rows": [ … ], "next": "<cursor>" | null}`:
    up to 1,000 rows of one section (200 of `routines` and `planned_workouts`, whose docs are larger), in document
    form. A section with no rows has no page: the server passes over empty sections within the request (one indexed
@@ -76,7 +82,7 @@ CPU per request, and in time its 50 D1 queries.
 3. The client writes the header, then each page's rows into its section in the order above (a section no page names
    is empty), until `next` is `null`.
 
-The cursor is opaque (base64url JSON: the section, the last row read, and the snapshot bound). Pages read rows on the
+The cursor is opaque (base64url JSON: the contract, the section, the last row read, and the snapshot bound). Pages read rows on the
 `(user_id, server_seq)` index with `deleted_at IS NULL` and `server_seq ≤` the account's sync counter when the export
 began. So the export never holds a row twice: a row rewritten while the export runs gets a new `server_seq` past the
 bound and is not read again (and, if its page had not been read yet, it is in the next export instead). Rows written
@@ -86,6 +92,21 @@ Both bodies keep their payload last (`document`, then `rows`), so the app copies
 the file as sent, byte for byte, and never holds more than a page in memory or parses and writes the rows out again.
 It assembles the file off the main thread and deletes it if any page fails or is cut off: never a file that misses
 rows.
+
+### Export contracts
+
+An app writes the file in the section order it knows and refuses a page of a section it does not know (rather than
+write a file it cannot describe). So the first request names the client's **export contract**, and the export holds
+only the sections that contract knows. The contract rides in the cursor; page requests do not repeat it.
+
+| `contract` | Sections |
+|---|---|
+| 1 (or absent: apps from before contracts) | `equipment_profiles` to `saved_meals`, then `hevy_exercise_map` |
+| 2 (the current app) | All of the sections above: adds `user_exercise_settings`, `weekly_schedule_slots`, `limitations` and `coach_tasks` |
+
+A higher contract than the server knows gets every section. The document `version` stays 1: a file from any contract
+is a valid version 1 document, and an import accepts any subset of the sections. The current contract is
+`export_contract` in `ios/EddyTests/Fixtures/account-export.json`.
 
 ## Import
 

@@ -32,6 +32,7 @@ export const ROW_SECTIONS = [
   'gtg_sets',
   'food_logs',
   'saved_meals',
+  'user_exercise_settings',
 ] as const;
 export type RowSection = (typeof ROW_SECTIONS)[number];
 
@@ -40,9 +41,51 @@ export const EXPORT_ONLY_SECTIONS: readonly RowSection[] = ['progress_photos'];
 
 /** The keys before the sections, in document order. */
 export const HEADER_KEYS = ['format', 'version', 'exported_at', 'user', 'settings'] as const;
-/** The sections after `settings`, in document (and import) order: the row sections, then the Hevy name matches. */
-export const DOCUMENT_SECTIONS = [...ROW_SECTIONS, 'hevy_exercise_map'] as const;
+/**
+ * The coach's server-only records (contracts §21, migration 0030). Not synced tables, so they have no server_seq and
+ * are paged by id like the Hevy matches. Their JSON columns are real JSON in the document, and a row's fields are its
+ * columns less `user_id`, in this order, ending with created_at and updated_at.
+ */
+export const COACH_SECTIONS = ['weekly_schedule_slots', 'limitations', 'coach_tasks'] as const;
+export type CoachSection = (typeof COACH_SECTIONS)[number];
+export const COACH_SECTION_COLUMNS: Readonly<Record<CoachSection, { columns: readonly string[]; json: readonly string[] }>> = {
+  weekly_schedule_slots: {
+    columns: ['id', 'weekday', 'kind', 'routine_id', 'run', 'start_time', 'note', 'sort', 'created_at', 'updated_at'],
+    json: ['run'],
+  },
+  limitations: {
+    columns: ['id', 'area', 'muscle_ids', 'exercise_ids', 'status', 'rule', 'started_on', 'resolved_on', 'created_at', 'updated_at'],
+    json: ['muscle_ids', 'exercise_ids'],
+  },
+  coach_tasks: {
+    columns: ['id', 'title', 'due_on', 'condition', 'status', 'outcome', 'done_at', 'created_at', 'updated_at'],
+    json: [],
+  },
+};
+
+/**
+ * The sections after `settings`, in document (and import) order: the row sections, the Hevy name matches, then the
+ * coach's records.
+ */
+export const DOCUMENT_SECTIONS = [...ROW_SECTIONS, 'hevy_exercise_map', ...COACH_SECTIONS] as const;
 export type DocumentSection = (typeof DOCUMENT_SECTIONS)[number];
+
+/**
+ * The export contract this server writes (GET /v1/account/export?contract=…, docs/export-format.md "Export"). An app
+ * writes the file in the section order it knows and refuses a page of a section it does not, so the server leaves
+ * out the sections a client's contract predates. 1 (no parameter: apps from before contracts) is the sections up to
+ * hevy_exercise_map; 2 adds user_exercise_settings and the coach's records.
+ */
+export const EXPORT_CONTRACT = 2;
+const SINCE_CONTRACT_2: readonly DocumentSection[] = ['user_exercise_settings', ...COACH_SECTIONS];
+
+/** The sections an export for `contract` holds, in document order. */
+export function exportSections(contract: number): readonly DocumentSection[] {
+  return contract >= 2 ? DOCUMENT_SECTIONS : DOCUMENT_SECTIONS.filter((s) => !SINCE_CONTRACT_2.includes(s));
+}
+
+/** Sections paged by their own key (id or name), not by server_seq: not synced tables. */
+export const KEYED_SECTIONS: readonly DocumentSection[] = ['hevy_exercise_map', ...COACH_SECTIONS];
 
 /**
  * Rows one import request may carry (settings and Hevy matches count). With the import mode of the sync push
@@ -81,6 +124,7 @@ export function accountExportContract() {
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
+    export_contract: EXPORT_CONTRACT,
     header_keys: [...HEADER_KEYS],
     sections: [...DOCUMENT_SECTIONS],
     export_only_sections: [...EXPORT_ONLY_SECTIONS],

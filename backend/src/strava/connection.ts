@@ -1,5 +1,6 @@
 import type { Env } from '../env';
 import { nowIso } from '../lib/time';
+import { parseJsonColumn } from '../lib/json';
 import { loadPreferences } from '../settings/preferences';
 import { clearTokenCache, gatewayConfig, getLink, type GatewayLink, UPLOAD_SCOPE } from './gateway';
 import { type StravaKind, type StravaVisibility, visibilityFor } from './visibility';
@@ -35,16 +36,42 @@ export function loadConnection(db: D1Database, userId: string): Promise<Connecti
   return db.prepare('SELECT * FROM strava_connections WHERE user_id = ?').bind(userId).first<ConnectionRow>();
 }
 
-/** The user's Strava upload settings: auto-upload, and the visibility of each kind (visibility.ts). */
+/**
+ * The connection and the user's preferences in ONE query (the sender reads both for every row): null without a
+ * connection, `preferences` {} without settings (or deleted ones), as loadPreferences reads them.
+ */
+export async function loadConnectionAndPreferences(
+  db: D1Database, userId: string,
+): Promise<{ conn: ConnectionRow; preferences: Record<string, unknown> } | null> {
+  const row = await db.prepare(
+    `SELECT c.*, s.preferences AS preferences_json FROM strava_connections c
+     LEFT JOIN user_settings s ON s.id = c.user_id AND s.user_id = c.user_id AND s.deleted_at IS NULL WHERE c.user_id = ?`,
+  ).bind(userId).first<ConnectionRow & { preferences_json: string | null }>();
+  if (!row) return null;
+  const { preferences_json: raw, ...conn } = row;
+  let preferences: unknown = null;
+  try {
+    preferences = raw === null ? null : parseJsonColumn<unknown>(raw);
+  } catch {
+    // unreadable preferences read as none
+  }
+  return { conn, preferences: preferences && typeof preferences === 'object' && !Array.isArray(preferences) ? (preferences as Record<string, unknown>) : {} };
+}
+
+/** The user's Strava upload settings: auto-upload (the master switch), and the visibility of each kind (visibility.ts). */
 export interface UploadSettings {
   auto: boolean;
   visibility(kind: StravaKind): StravaVisibility;
 }
 
+/** The upload settings the synced preferences give. */
+export function uploadSettingsOf(prefs: Record<string, unknown>): UploadSettings {
+  return { auto: prefs[AUTO_UPLOAD_PREF] !== false, visibility: (kind) => visibilityFor(prefs, kind) };
+}
+
 /** One read of the synced preferences. */
 export async function uploadSettings(db: D1Database, userId: string): Promise<UploadSettings> {
-  const prefs = await loadPreferences(db, userId);
-  return { auto: prefs[AUTO_UPLOAD_PREF] !== false, visibility: (kind) => visibilityFor(prefs, kind) };
+  return uploadSettingsOf(await loadPreferences(db, userId));
 }
 
 /** Saves what the gateway reported. needs_reconnect follows the granted scopes: a fresh connect clears it. */
@@ -67,19 +94,24 @@ async function saveLink(db: D1Database, userId: string, link: Extract<GatewayLin
   return row;
 }
 
-/** The user is no longer linked: forget the connection and stop their queued uploads. */
+/**
+ * The user is no longer linked: forget the connection and stop their queued uploads. A row with only its hide left
+ * (strava_activity_id set: the activity is on Strava) ends done with the hide failed, as uploads.ts's hide retry does;
+ * every other pending row is skipped.
+ */
 export async function forgetConnection(db: D1Database, userId: string, reason: string): Promise<void> {
   const at = nowIso();
+  const stop = (table: 'strava_uploads' | 'strava_gtg_uploads') => db.prepare(
+    `UPDATE ${table} SET status = CASE WHEN strava_activity_id IS NOT NULL THEN 'done' ELSE 'skipped' END,
+       hidden = CASE WHEN strava_activity_id IS NOT NULL THEN 'failed' ELSE hidden END,
+       last_error = CASE WHEN strava_activity_id IS NOT NULL THEN 'hide failed: ' || ?1 ELSE ?1 END,
+       next_attempt_at = NULL, updated_at = ?2
+     WHERE user_id = ?3 AND status = 'pending'`,
+  ).bind(reason, at, userId);
   await db.batch([
     db.prepare('DELETE FROM strava_connections WHERE user_id = ?').bind(userId),
-    db.prepare(
-      `UPDATE strava_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
-       WHERE user_id = ? AND status = 'pending'`,
-    ).bind(reason, at, userId),
-    db.prepare(
-      `UPDATE strava_gtg_uploads SET status = 'skipped', last_error = ?, next_attempt_at = NULL, updated_at = ?
-       WHERE user_id = ? AND status = 'pending'`,
-    ).bind(reason, at, userId),
+    stop('strava_uploads'),
+    stop('strava_gtg_uploads'),
   ]);
   clearTokenCache(userId);
 }

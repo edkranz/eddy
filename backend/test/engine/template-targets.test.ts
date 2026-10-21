@@ -41,6 +41,17 @@ describe('templateTargets', () => {
     expect(out.get('plank')).toEqual({ repsMin: null, repsMax: null, holdS: 45, rirTarget: null });
   });
 
+  it('reads hold_s_max as the loaded-hold cap, and leaves it off when the set has none', () => {
+    const out = templateTargets([
+      { startedAt: 1, exerciseIds: ['carry', 'plank'], doc: doc([
+        { exercise_id: 'carry', sets: [{ type: 'normal', hold_s: 30, hold_s_max: 45 }] },
+        { exercise_id: 'plank', sets: [{ type: 'normal', hold_s: 30 }] },
+      ]) },
+    ]);
+    expect(out.get('carry')).toEqual({ repsMin: null, repsMax: null, holdS: 30, holdSMax: 45, rirTarget: null });
+    expect(out.get('plank')).not.toHaveProperty('holdSMax');
+  });
+
   it('ignores sources without a doc and items with only warm-up sets', () => {
     const out = templateTargets([
       { startedAt: 2, exerciseIds: ['bench'], doc: null },

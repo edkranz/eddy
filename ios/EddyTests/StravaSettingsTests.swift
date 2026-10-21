@@ -243,39 +243,62 @@ struct StravaAutoUploadPreferenceTests {
 struct StravaVisibilityPreferenceTests {
     let userId = UUID(uuidString: "0192a000-0000-7000-8000-00000000000c")!
 
-    @Test func everyKindShowsInTheFeedByDefault() throws {
+    private func store(_ preferences: String? = nil) throws -> SettingsStore {
         let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
-        let s = try store.settings()
+        if let preferences { try store.update { $0.preferences = Data(preferences.utf8) } }
+        try store.update { $0.needsSync = false }
+        return store
+    }
+
+    @Test func everyKindShowsInTheFeedByDefault() throws {
+        let s = try store().settings()
         #expect(StravaKind.allCases.map { s.stravaVisibility($0) } == [.feed, .feed, .feed, .feed])
         #expect(StravaKind.allCases.map(\.rawValue) == ["strength", "mobility", "max_test", "gtg"])
     }
 
-    @Test func setsOneKindKeepingTheOthersAndUnknownKeys() throws {
-        let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
-        try store.update {
-            $0.preferences = Data(#"{"coach_notes":"x","strava_visibility":{"strength":"off","run":"hidden"}}"#.utf8)
-        }
-        try store.setStravaVisibility(.hidden, for: .gtg)
+    @Test func visibilityWritesPreferencesStravaVisibility() throws {
+        let store = try store(
+            #"{"track_rir":true,"future_key":{"a":[1]},"strava_visibility":{"strength":"off","gtg":"off","future_kind":"hidden"}}"#)
+        try store.setStravaVisibility(.hidden, for: .mobility)
         try store.setStravaVisibility(.off, for: .maxTest)
         let s = try store.settings()
-        #expect(s.needsSync)
-        #expect(s.stravaVisibility(.gtg) == .hidden)
-        #expect(s.stravaVisibility(.maxTest) == .off)
-        #expect(s.stravaVisibility(.strength) == .off)
-        #expect(s.stravaVisibility(.mobility) == .feed)
+        // Written under preferences.strava_visibility, keeping the other kinds, unknown kinds and unknown keys.
         #expect(s.toRow()["preferences"] == .object([
-            "coach_notes": .string("x"),
+            "track_rir": .bool(true),
+            "future_key": .object(["a": .array([.number(1)])]),
             "strava_visibility": .object([
-                "strength": .string("off"), "run": .string("hidden"), "gtg": .string("hidden"), "max_test": .string("off"),
+                "strength": .string("off"), "gtg": .string("off"), "future_kind": .string("hidden"),
+                "mobility": .string("hidden"), "max_test": .string("off"),
             ]),
         ]))
+        #expect(s.stravaVisibility(.mobility) == .hidden)
+        #expect(s.stravaVisibility(.maxTest) == .off)
+        #expect(s.stravaVisibility(.gtg) == .off)
+        #expect(s.stravaVisibility(.strength) == .off)
+        #expect(s.needsSync)          // marked for sync
+        #expect(s.updatedAt == t0)
     }
 
-    @Test func anUnknownValueShowsInTheFeed() throws {
-        let store = SettingsStore(context: try makeContext(), userId: userId, clock: { t0 })
-        try store.update { $0.preferences = Data(#"{"strava_visibility":{"gtg":"private","strength":3}}"#.utf8) }
-        let s = try store.settings()
-        #expect(s.stravaVisibility(.gtg) == .feed)
+    @Test func startsFromNothingAndReplacesABadValue() throws {
+        let fresh = try store()
+        try fresh.setStravaVisibility(.off, for: .strength)
+        #expect(try fresh.settings().toRow()["preferences"] == .object(["strava_visibility": .object(["strength": .string("off")])]))
+        let bad = try store(#"{"strava_visibility":"hidden"}"#)
+        try bad.setStravaVisibility(.hidden, for: .gtg)
+        #expect(try bad.settings().toRow()["preferences"] == .object(["strava_visibility": .object(["gtg": .string("hidden")])]))
+    }
+
+    @Test func unknownValuesReadAsFeed() throws {
+        let s = try store(#"{"strava_visibility":{"strength":"private","mobility":3,"max_test":null,"gtg":"hidden"}}"#).settings()
         #expect(s.stravaVisibility(.strength) == .feed)
+        #expect(s.stravaVisibility(.mobility) == .feed)
+        #expect(s.stravaVisibility(.maxTest) == .feed)
+        #expect(s.stravaVisibility(.gtg) == .hidden)
+    }
+
+    @Test func copy() {
+        #expect(StravaVisibility.allCases.map(\.title) == ["Show in feed", "Hide from home feed", "Don't upload"])
+        #expect(StravaKind.allCases.map(\.title) == ["Workouts", "Mobility and stretching", "Max tests", "Grease the groove"])
+        #expect(StravaSettingsSection.visibilityFooter == "Who can see your activities follows your Strava privacy setting.")
     }
 }

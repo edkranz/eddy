@@ -94,6 +94,10 @@ export const NotificationPrefs = z.object({
     /** Rest days and planned runs §5: no GTG prompts, snoozes or GTG day Live Activity on dates with a rest plan. */
     pause_on_rest_days: z.boolean().default(false),
   }).loose().prefault({}),
+  max_tests: z.object({
+    /** Saturday 09:00 local: "Max tests due" when get_training_state.max_tests has a due lift. */
+    weekend_reminder: z.boolean().default(true),
+  }).loose().prefault({}),
 }).loose();
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 
@@ -163,6 +167,9 @@ export const NotificationPrefsPatch = z.object({
       end: nullable(HhMm),
       interval_min: nullable(int('gtg.default_window.interval_min')),
     }).strict().optional().describe('Window that new GTG programs start with'),
+  }).strict().optional(),
+  max_tests: z.object({
+    weekend_reminder: nullable(z.boolean()).describe('Saturday 09:00 local reminder when a lift the athlete opted into max-testing is due (default on)'),
   }).strict().optional(),
 }).strict();
 export type NotificationPrefsPatch = z.infer<typeof NotificationPrefsPatch>;

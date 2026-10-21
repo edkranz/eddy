@@ -24,16 +24,16 @@ export interface TestSet {
 
 export async function insertWorkout(
   userId: string,
-  w: { startedAt: string; exerciseId: string; sets: TestSet[]; source?: string; routineId?: string },
+  w: { startedAt: string; exerciseId: string; sets: TestSet[]; source?: string; routineId?: string; plannedWorkoutId?: string },
 ): Promise<string> {
   const now = new Date().toISOString();
   const workoutId = crypto.randomUUID();
   const wexId = crypto.randomUUID();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO workouts (id, name, started_at, ended_at, routine_id, source, user_id, created_at, updated_at, server_seq)
-       VALUES (?, 'Test', ?, ?, ?, ?, ?, ?, ?, 1)`,
-    ).bind(workoutId, w.startedAt, w.startedAt, w.routineId ?? null, w.source ?? 'app', userId, now, now),
+      `INSERT INTO workouts (id, name, started_at, ended_at, routine_id, planned_workout_id, source, user_id, created_at, updated_at, server_seq)
+       VALUES (?, 'Test', ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    ).bind(workoutId, w.startedAt, w.startedAt, w.routineId ?? null, w.plannedWorkoutId ?? null, w.source ?? 'app', userId, now, now),
     env.DB.prepare(
       `INSERT INTO workout_exercises (id, workout_id, exercise_id, sort, user_id, created_at, updated_at, server_seq)
        VALUES (?, ?, ?, 0, ?, ?, ?, 1)`,
@@ -49,6 +49,15 @@ export async function insertWorkout(
       )),
   ]);
   return workoutId;
+}
+
+/** A planned_workouts row for the engine loader tests: `doc` is stored as given (a run or rest plan has no template doc). */
+export async function insertPlan(userId: string, id: string, doc: unknown, kind: 'strength' | 'run' | 'rest' = 'strength'): Promise<void> {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO planned_workouts (id, date, name, status, created_by, doc, kind, user_id, created_at, updated_at, server_seq)
+     VALUES (?, '2026-10-01', 'Test plan', 'started', 'claude', ?, ?, ?, ?, ?, 1)`,
+  ).bind(id, JSON.stringify(doc), kind, userId, now, now).run();
 }
 
 export async function insertOverride(

@@ -23,6 +23,11 @@ struct ReminderPlan: Equatable, Sendable {
     var restNote: String? = nil
     /// Distances in run copy.
     var units: UnitSystem = .metric
+    /// Exercises with a set the coach marked as a max test (`TemplateSet.maxTest`): the weekend max-test reminder is
+    /// skipped for them.
+    var maxTestExerciseIds: Set<String> = []
+    /// Exercises whose item note says "Max test" (how the coach schedules a GTG program's test).
+    var maxTestNotedExerciseIds: Set<String> = []
 
     /// The session in notification copy: the plan's name, "Easy run 8 km" for a run, "Rest day" for a rest day.
     var headline: String {
@@ -40,11 +45,14 @@ struct ReminderPlan: Equatable, Sendable {
 extension PlannedWorkout {
     func reminderPlan(profileName: String?, units: UnitSystem = .metric) -> ReminderPlan {
         let items = templateDoc?.allItems ?? []
+        let maxTested = items.filter { $0.sets.contains { $0.maxTest == true } }
         return ReminderPlan(id: id, name: name, date: date, status: statusValue, startTime: startTime,
                             remindBeforeMin: remindBeforeMin, variantGroup: variantGroup, rationale: rationale,
                             exerciseCount: items.count, setCount: items.reduce(0) { $0 + $1.sets.count },
                             profileName: profileName, kind: kindValue, run: runDoc, restNote: restDoc?.trimmedNote,
-                            units: units)
+                            units: units, maxTestExerciseIds: Set(maxTested.map(\.exerciseId)),
+                            maxTestNotedExerciseIds: Set(items.filter { $0.notes?.localizedCaseInsensitiveContains("max test") == true }
+                                .map(\.exerciseId)))
     }
 }
 

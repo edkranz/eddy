@@ -17,6 +17,15 @@ extension AppModel {
     }
 
     /// Hooks the session to the Live Activity and starts it (when the settings and iOS allow).
+    /// A coach's change to the plan the live workout came from (a sync pulled it, or the phone edited it): merged into
+    /// the workout. A running hold keeps its exercise. Nothing happens without a workout from a plan.
+    func applyPlanChanges() {
+        guard let session = activeSession else { return }
+        let state = holdTimer.state
+        let holding = state.isActive ? Set(state.segments.map(\.setId)) : []
+        _ = try? session.refreshFromPlan(protecting: holding)
+    }
+
     func attach(_ session: WorkoutSession) {
         session.onChange = { [weak self] in self?.refreshWorkoutActivity() }
         session.onSetsRemoved = { [weak self] in self?.holdTimer.discard(ifCovers: $0) }
@@ -122,7 +131,7 @@ extension AppModel {
             return
         }
         do {
-            try TodayActions(host: self).start(plan)
+            try await TodayActions(host: self).start(plan)
             try? context.save()
         } catch {
             open(.today)   // not startable (already started elsewhere, or a workout is open): Today explains

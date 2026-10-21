@@ -13,6 +13,9 @@ final class Exercise {
     var category: String
     /// Required equipment (JSON array). Empty means bodyweight.
     var equipment: [String]
+    /// Other sets of equipment that do the exercise instead (JSON `string[][]`; an empty set means bodyweight).
+    /// The default lets SwiftData add the column to stores created before contract 6.
+    var equipmentAlternatives: [[String]] = []
     var mechanic: String?
     var force: String?
     var level: String?
@@ -51,6 +54,14 @@ final class Exercise {
     var isCustom: Bool { userId != nil || source == "custom" }
     var tracking: TrackingType { TrackingType(rawValue: trackingType) ?? .weightReps }
     var categoryKind: ExerciseCategory { ExerciseCategory(rawValue: category) ?? .strength }
+    /// Whether the exercise can be done with `available` equipment (the backend's `isDoable`): bodyweight always;
+    /// otherwise its `equipment` set, or any alternative set, must be inside `available`. An empty alternative set
+    /// means bodyweight, and the bodyweight spellings ("body only", "none", ...) need nothing. `other` is an ordinary
+    /// item.
+    func isDoable(with available: Set<String>) -> Bool {
+        EquipmentCatalog.isDoable(equipment: equipment, alternatives: equipmentAlternatives, available: available)
+    }
+
     var primaryMuscleIds: [String] { muscles.filter { $0.role == .primary }.map(\.muscleId) }
     var secondaryMuscleIds: [String] { muscles.filter { $0.role == .secondary }.map(\.muscleId) }
 
@@ -75,7 +86,7 @@ final class Exercise {
         guard !list.isEmpty else { return [:] }
         let rows = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { list.contains($0.id) }))) ?? []
         return Dictionary(rows.map { ($0.id, ExerciseCard(name: $0.name, thumbnail: ExerciseThumbnail.url(for: $0.media),
-                                                          tracking: $0.tracking)) },
+                                                          tracking: $0.tracking, equipment: $0.equipment)) },
                           uniquingKeysWith: { first, _ in first })
     }
 
@@ -92,6 +103,7 @@ final class Exercise {
         } else if let single = row.string("equipment") {
             equipment = single == "body only" ? [] : [single]
         }
+        equipmentAlternatives = row.json("equipment_alternatives", as: [[String]].self) ?? []
         mechanic = row.string("mechanic")
         force = row.string("force")
         level = row.string("level")
@@ -139,6 +151,7 @@ extension Exercise: SyncRecord {
         row["source"] = .string(source)
         row["category"] = .string(category)
         row["equipment"] = .array(equipment.map(JSONValue.string))
+        row["equipment_alternatives"] = .array(equipmentAlternatives.map { .array($0.map(JSONValue.string)) })
         row["mechanic"] = .from(mechanic)
         row["force"] = .from(force)
         row["level"] = .from(level)
@@ -183,4 +196,6 @@ struct ExerciseCard: Equatable {
     var name: String
     var thumbnail: URL?
     var tracking: TrackingType
+    /// Its required equipment: a hold or carry with equipment is loaded (`SetTable.showsWeight`).
+    var equipment: [String] = []
 }

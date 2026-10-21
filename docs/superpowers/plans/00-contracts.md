@@ -522,7 +522,7 @@ Plans deliver code that runs and is tested locally, on the simulator with dev au
 
 1. **Tooling pin:** Vitest 3 requires `@cloudflare/vitest-pool-workers` 0.12.21 (the last Vitest 3 release). Its workerd is dated 2026-03-10, so `compatibility_date` is `2026-03-01`. Upgrading to Vitest 4 moves both.
 2. **Error code** `internal` (500) for unexpected exceptions.
-3. **Equipment vocabulary** (`exercises.equipment`, `equipment_profiles.equipment`): `barbell, ez_bar, dumbbell, kettlebell, cable, machine, bands, medicine_ball, exercise_ball, foam_roller, bench, pull_up_bar, dip_bars, rings, parallettes, other`. `[]` means bodyweight. `parallettes` was added for M5 (reconciliation R2). Source of truth: `data/src/vocab.ts`.
+3. **Equipment vocabulary** (`exercises.equipment`, `equipment_profiles.equipment`): `barbell, ez_bar, dumbbell, kettlebell, cable, machine, bands, medicine_ball, exercise_ball, foam_roller, bench, pull_up_bar, dip_bars, rings, parallettes, squat_rack, box, back_extension_bench, ghd, landmine, sled, trap_bar, suspension_trainer, other`. `[]` means bodyweight. `parallettes` was added for M5 (reconciliation R2); the eight before `other` were added by the backlog batch (#29 - Equipment model). Synonyms accepted by `normaliseEquipment`: `power_rack`/`rack` → `squat_rack`, `step`/`plyo_box` → `box`, `hyperextension`/`45_degree_bench` → `back_extension_bench`, `glute_ham` → `ghd`, `trx`/`suspension` → `suspension_trainer`. Source of truth: `data/src/vocab.ts`.
 4. **Reference rows** (`GET /v1/reference`, `reference.json`) carry every table column in wire format. Exercises include `user_id: null, created_at, updated_at, deleted_at: null, server_seq: 0`. Rows keep the `ref_version` in which they last changed.
 5. **Sync:**
    - A column missing from a pushed row is left unchanged on update (DEFAULT on insert).
@@ -821,4 +821,87 @@ Spec: [../specs/2026-10-05-eddy-v1.1-design.md](../specs/2026-10-05-eddy-v1.1-de
   grouped by exercise in first-set order, name "Grease the Groove: Pull-up 6×5, …", WeightTraining, 60 s per set
   (`GTG_SECONDS_PER_SET`), `external_id` `eddy-gtg-<YYYY-MM-DD>`, start = the first set. Auto-upload off at send time
   records the day as skipped. Sets logged after the upload are never added. Disconnecting skips pending GTG rows.
+- **Strava visibility per kind (migration 0024, #27 - Strava visibility per type; deployed from main).**
+  `user_settings.preferences.strava_visibility` is `{ strength, mobility, max_test, gtg }`, each `feed` | `hidden` |
+  `off`; a missing kind or an unknown value is `feed` (`visibilityFor`, `backend/src/strava/visibility.ts`;
+  `VISIBILITY_PREF`). A workout's kind is known once its sets are read (`buildWorkoutActivity`): `max_test` when every
+  working set (warm-ups aside) is a max test, `mobility` for an all-stretch session (sport type `Workout`), else
+  `strength`; a GTG day is `gtg`. `strava_auto_upload` false stays the master switch.
+  - `off`: the row is skipped when it comes up (`last_error` `<kind>_off`, e.g. `strength_off`, `gtg_off`); a workout
+    queued while all three workout kinds are off is recorded skipped at once (`visibility_off`).
+  - `hidden`: the row is sent with `hide_from_home` = 1 (the write before each send, with `sent_at`). Once the activity
+    is known, whichever run learns it, `PUT /activities/:id` `{ hide_from_home: true }` (Strava's "mute") runs just
+    before the row is marked done, from the stored `hide_from_home`, not the preferences. Eddy never hides the activity
+    Strava names as a duplicate of the file (`dedupe_check` `strava_duplicate`), nor a lookup match whose
+    `external_id` is not Eddy's (a manual activity has none): such a match on a row sent to be hidden ends done with
+    `hidden` `failed` and `last_error` `hide failed: match not Eddy's`.
+  - Disconnecting (`forgetConnection`) skips pending rows, but a row with only its hide left ends `done` with `hidden`
+    `failed` and `last_error` `hide failed: <reason>`.
+  - `hidden` (column): `done`, `failed`, or NULL (not asked for, Strava's duplicate, or not yet). A hide that fails
+    with a 5xx or a network error keeps the row pending with its `strava_activity_id`; the next attempt only hides
+    (counted and backed off; a 429 waits for Strava's window, uncounted). A 401, 403 or 404, a token the gateway no
+    longer gives, `MAX_ATTEMPTS` or `MAX_AGE_MS` ends it `done` with `hidden` `failed` and `last_error`
+    `hide failed: …`. Such a row is never `failed` and never sent again.
+  - Strava's API cannot make an activity "Only Me": who can see it follows the athlete's own Strava privacy setting.
+  - Budgets: `EXTERNAL_CALLS_PER_ROW` = 5 + `POLLS_AFTER_UPLOAD` (the PUT); `D1_QUERIES_PER_ROW` = 8 (the sender reads
+    the connection and the preferences in one query, and the hide adds none), so `CRON_BATCH` = 5 and `HOOK_BATCH` = 2.
 
+## 21. Backlog batch (docs/superpowers/specs/2026-10-21-backlog-batch-design.md)
+
+**Sync contract 6** (the app declares it; iOS `SyncEngine.contractVersion` 5 → 6). The server needs nothing from the
+number: a missing `doc_rev` is 0, new synced columns have defaults, and a column a push leaves out keeps its stored
+value (a null for a NOT NULL column with a default also keeps it). Older clients keep syncing on their contract; an
+older client ignores a table it does not know. Migrations, in this order (after `0024_strava_visibility.sql`, below), each with a header comment saying why:
+
+| Migration | Change |
+|---|---|
+| `0025_exercise_settings.sql` | synced table `user_exercise_settings` |
+| `0026_equipment_alternatives.sql` | `exercises.equipment_alternatives` TEXT JSON `string[][]` NOT NULL DEFAULT `'[]'`; synced |
+| `0027_workout_exercise_trends_notes.sql` | `workout_exercises.exclude_from_trends` INTEGER NOT NULL DEFAULT 0 (bool on the wire) and `plan_notes` TEXT; synced |
+| `0028_plan_doc_rev.sql` | `planned_workouts.doc_rev` INTEGER NOT NULL DEFAULT 0; synced |
+| `0029_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced. Sync refuses a value not above 0 or over 20 (`invalid_load_increment`) |
+| `0030_coach_structures.sql` | server-only `weekly_schedule_slots`, `limitations`, `coach_tasks` |
+
+**`user_exercise_settings`** (synced; `SYNC_TABLES`, validator `ROW_VALIDATORS.user_exercise_settings`, rejection
+`invalid_exercise_settings`). Columns: `id`, `exercise_id` (TEXT NOT NULL), `reps_min`, `reps_max` (INTEGER, null = no
+range), `load_increment_kg` (REAL, null), `ignore_next_target` (INTEGER 0/1 NOT NULL DEFAULT 0, `true`/`false` on the
+wire), `suppress_warnings` (TEXT JSON array NOT NULL DEFAULT `'[]'`), `preference` (`'avoid'` | `'prefer'` | null),
+`max_test_interval_days` (INTEGER, null = off), `reason` (TEXT, null), and the standard sync columns. One *live* row per
+user and exercise (a partial unique index on `(user_id, exercise_id)` where `deleted_at IS NULL`; the natural key
+`exercise_id`, live rows only, so a tombstone never blocks a new row).
+- Rules (`backend/src/shared/exercise-settings.ts` `ExerciseSettingsRow`): `reps_min` ≤ `reps_max` (each 1-100),
+  `load_increment_kg` > 0, `max_test_interval_days` a whole number 7-56, `reason` at most 300 characters and **required**
+  when `ignore_next_target` is true or `suppress_warnings` is not empty.
+- `suppress_warnings` holds only the suppressible codes `equipment_missing`, `e1rm_stall`, `rir_drift`, `no_deload_8w`
+  (`SUPPRESSIBLE_CODES`). A safety code such as `under_recovered` or `limitation` is refused.
+- Shared type `ExerciseSettings` (camelCase): `exerciseId`, `repsMin`, `repsMax`, `loadIncrementKg`, `ignoreNextTarget`,
+  `suppressWarnings`, `preference`, `maxTestIntervalDays`, `reason`.
+
+**Server-only coach records** (`backend/src/shared/coach.ts`; each has `user_id`, `created_at`, `updated_at`; an index
+on `user_id`; hard-deleted, no tombstones). In the account export and deleted with the account; the export pages them by
+`id`, and an import adds, updates (newer `updated_at` only) or refuses an id of another account.
+- `weekly_schedule_slots`: `id`, `weekday` (ISO 1-7), `kind` (`strength` | `run` | `rest`), `routine_id` (strength only),
+  `run` (JSON in the RunDoc fields, run only), `start_time` (`HH:MM`), `note` (at most 200 characters), `sort`
+  (default 0). A weekday may hold several sessions, but a `rest` slot is alone on its weekday (`WeeklySchedule`).
+- `limitations`: `id`, `area` (at most 80), `muscle_ids` (JSON, default `[]`), `exercise_ids` (JSON, default `[]`),
+  `status` (`watch` | `active` | `resolved`), `rule` (at most 300), `started_on` (date), `resolved_on` (date, null).
+- `coach_tasks`: `id`, `title` (at most 200), `due_on` (date, null), `condition` (at most 300, null), `status`
+  (`open` | `done` | `dropped`, default `open`), `outcome` (at most 300, null), `done_at`. At least one of `due_on` and
+  `condition` is required (`CoachTask`).
+- Account export: `DOCUMENT_SECTIONS` gains `user_exercise_settings` (a synced table, after `saved_meals`), then after
+  `hevy_exercise_map` the sections `weekly_schedule_slots`, `limitations`, `coach_tasks`. The iOS fixture
+  `account-export.json` lists them.
+
+**Values fixed by the spec**
+- Exercise max-test interval: 7-56 days, null = off. Weekend max-test reminder: Saturday 09:00 local, setting default on.
+- Strava visibility: `feed` | `hidden` | `off`, default `feed`, kinds `strength` | `mobility` | `max_test` | `gtg` (main's deployed
+  0024 and its max-test kind; see the Strava visibility bullet above §21).
+- Loaded-hold default cap 45 s; after a progression the hold resets to the template `hold_s`, else 75% of the cap
+  rounded to 5 s; the hold step is +2 s.
+- `coach_notes` is at most 3,000 characters on write (a stored longer text still reads). `reason` (at most 300) is
+  required when `ignore_next_target` or `suppress_warnings` is set.
+- New equipment ids: `squat_rack`, `box`, `back_extension_bench`, `ghd`, `landmine`, `sled`, `trap_bar`,
+  `suspension_trainer`.
+- New plan-warning codes: `avoided_exercise`, `limitation` (both outside `SUPPRESSIBLE_CODES`). New codes decode as
+  strings on iOS.
+- Snapshot path budget: `SNAPSHOT_QUERY_BUDGET` = 40 queries.

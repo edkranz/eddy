@@ -53,7 +53,8 @@ struct WorkoutSummary: Equatable, Sendable {
                               completedSets: completed, volumeKg: volume, prs: prs)
     }
 
-    /// Best historical e1RM per exercise from finished workouts other than `excluding`.
+    /// Best historical e1RM per exercise from finished workouts other than `excluding`. An entry left out of trends
+    /// doesn't count.
     @MainActor
     static func previousBest(exerciseIds: Set<String>, excluding workoutId: UUID, in context: ModelContext) throws -> [String: Double] {
         var out: [String: Double] = [:]
@@ -62,7 +63,7 @@ struct WorkoutSummary: Equatable, Sendable {
             uniquingKeysWith: { a, _ in a })
         for exerciseId in exerciseIds {
             let wexes = try context.fetch(FetchDescriptor<WorkoutExercise>(
-                predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil }))
+                predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil && !$0.excludeFromTrends }))
             for e in wexes where e.workoutId != workoutId {
                 guard let imported = finished[e.workoutId] else { continue }
                 for s in try WorkoutSet.forExercise(e.id, in: context) where (s.isCompleted || imported) && s.setType != .warmup {

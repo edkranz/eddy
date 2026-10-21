@@ -19,6 +19,17 @@ struct RoutineDraftTests {
         #expect(doc.blocks[0].items.map(\.exerciseId) == ["bench", "plank"])
     }
 
+    @Test func aCopiedSetIsNotAnotherMaxTest() {
+        var d = RoutineDraft()
+        d.addExercise("bench", tracking: .weightReps, restS: nil)
+        d.entries[0].item.sets[2].maxTest = true
+        d.addSet(to: 0)
+        #expect(d.entries[0].item.sets.count == 4)
+        #expect(d.entries[0].item.sets[2].maxTest == true)
+        #expect(d.entries[0].item.sets[3].maxTest == nil)
+        #expect(d.entries[0].item.sets[3].repsMax == 12)
+    }
+
     @Test func addToSupersetAndDissolve() {
         var d = RoutineDraft()
         d.addExercise("a", tracking: .weightReps, restS: nil)

@@ -6,7 +6,7 @@ import type { ExerciseDef, MuscleDef, MuscleRow, Reference } from './types';
 /** Stable content key: the def fields only, in a fixed order, ignoring ref_version and sync bookkeeping. */
 function exerciseKey(e: ExerciseDef): string {
   return JSON.stringify([
-    e.id, e.name, e.source, e.category, e.equipment, e.mechanic, e.force, e.level, e.instructions, e.tracking_type,
+    e.id, e.name, e.source, e.category, e.equipment, e.equipment_alternatives ?? [], e.mechanic, e.force, e.level, e.instructions, e.tracking_type,
     e.bw_factor, e.eccentric_heavy, e.straight_arm, e.muscles, e.media, e.aliases,
   ]);
 }

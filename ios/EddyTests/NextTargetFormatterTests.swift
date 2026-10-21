@@ -26,6 +26,15 @@ struct NextTargetFormatterTests {
         #expect(NextTargetFormatter.text(target(.addHold, hold: [40, 35, 32]), units: kg) == "Next: holds 40/35/32 s")
         #expect(NextTargetFormatter.text(target(.nextProgression, hold: [30]), units: kg) == "Next: move to the harder progression")
     }
+    @Test func loadedHoldsCarryTheirWeight() {
+        #expect(NextTargetFormatter.text(target(.addHold, weight: 16, hold: [32, 30]), units: kg) == "Next: 16 kg · holds 32/30 s")
+        #expect(NextTargetFormatter.text(target(.increaseLoad, weight: 18, hold: [35, 35, 35]), units: kg)
+                == "Next: 18 kg · holds 35/35/35 s")
+        #expect(NextTargetFormatter.text(target(.repeatSame, weight: 16, hold: [45, 45]), units: kg) == "Next: 16 kg · holds 45/45 s")
+    }
+    @Test func aLoadedHoldNeverShowsZeroKg() {
+        #expect(NextTargetFormatter.text(target(.addHold, weight: 0, hold: [32, 30]), units: kg) == "Next: holds 32/30 s")
+    }
     @Test func repeatWithoutRIRWhenEffortIsNotLogged() {
         #expect(NextTargetFormatter.text(target(.repeatSame, weight: 100, reps: [12, 12, 12]), units: kg, showRIR: false)
                 == "Next: 100 kg · 3 × 12")

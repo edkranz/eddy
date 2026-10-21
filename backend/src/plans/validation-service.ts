@@ -1,3 +1,4 @@
+import { listLimitations } from '../coach/limitations';
 import { decodeRow } from '../db/server-write';
 import { SYNC_TABLES } from '../db/sync-tables';
 import { HEAVY_LEG_SETS, legHardSets, loggedLegSessions } from '../engine/interference';
@@ -7,12 +8,12 @@ import { validatePlan, type PlanExercise, type PlanProfile, type ProjectedPlan }
 import { loadCatalog, type CatalogExercise } from '../exercises/catalog';
 import { assertKnownExercises, docExerciseIds } from '../exercises/resolve';
 import { localDate } from '../lib/time';
-import { addDays as addLocalDays, formatLocal, isHhMm, planStartEpoch } from '../lib/zoned';
+import { addDays as addLocalDays, formatLocal, planStartEpoch } from '../lib/zoned';
 import { RunDoc } from '../shared/plan-docs';
 import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { loadOtherPlanned } from './other-planned';
-import { loadPlanSettings } from './settings';
+import { loadPlanSettings, resolvePlanTime, type PlanSettings } from './settings';
 
 export interface ValidateArgs {
   date: string; doc: TemplateDoc; profile: PlanProfile | null; excludePlanId?: string;
@@ -26,7 +27,7 @@ export interface ValidationOutcome { warnings: Warning[]; at: number; timezone: 
 function toPlanExercises(catalog: Map<string, CatalogExercise>): Map<string, PlanExercise> {
   const out = new Map<string, PlanExercise>();
   for (const e of catalog.values()) {
-    out.set(e.id, { id: e.id, name: e.name, category: e.category, equipment: e.equipment, muscles: e.muscles, straightArm: e.straight_arm });
+    out.set(e.id, { id: e.id, name: e.name, category: e.category, equipment: e.equipment, equipmentAlternatives: e.equipmentAlternatives, muscles: e.muscles, straightArm: e.straight_arm });
   }
   return out;
 }
@@ -41,13 +42,14 @@ function addDays(date: string, n: number): string {
 /**
  * Planned sessions from `fromDate` to `toDate` (inclusive). Keeps one variant per variant_group per day, and leaves out
  * the candidate (`excludeId`) and its alternatives (its variant_group on its date). A started or done plan is left out:
- * its logged sets are already in the history. Each is placed at its own start_time, else at `fallbackTime`
- * (preferred_training_time); the caller keeps those before or after the candidate, so same-day plans count too.
+ * its logged sets are already in the history. Each is placed at its own start_time, else at the weekly schedule's time
+ * for its weekday, else at preferred_training_time (`settings.slotTime`); the caller keeps those before or after the
+ * candidate, so same-day plans count too.
  */
 async function plannedSessions(
   db: D1Database, userId: string, fromDate: string, toDate: string,
   candidate: { date: string; excludeId: string | undefined; variantGroup: string | null },
-  fallbackTime: string, timezone: string, now: number,
+  settings: PlanSettings, now: number,
 ): Promise<ProjectedPlan[]> {
   if (toDate < fromDate) return [];
   const { results } = await db
@@ -66,8 +68,8 @@ async function plannedSessions(
     const key = `${row.date as string}|${group ?? id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const time = typeof row.start_time === 'string' && isHhMm(row.start_time) ? row.start_time : fallbackTime;
-    out.push({ id, doc: row.doc as TemplateDoc, at: Math.max(planStartEpoch(row.date as string, time, timezone), now) });
+    const { time } = resolvePlanTime(settings, { date: row.date as string, kind: 'strength', startTime: row.start_time as string | null });
+    out.push({ id, doc: row.doc as TemplateDoc, at: Math.max(planStartEpoch(row.date as string, time, settings.timezone), now) });
   }
   return out;
 }
@@ -75,20 +77,22 @@ async function plannedSessions(
 export async function validatePlanForUser(db: D1Database, userId: string, args: ValidateArgs, now: number): Promise<ValidationOutcome> {
   const catalog = await loadCatalog(db, userId);
   assertKnownExercises(docExerciseIds(args.doc), catalog);
-  const settings = await loadPlanSettings(db, userId);
-  const plannedAt = planStartEpoch(args.date, args.startTime ?? settings.preferredTrainingTime, settings.timezone);
+  const settings = await loadPlanSettings(db, userId, { schedule: true });
+  // #34 - Training time per weekday: the plan's start_time, else the weekly schedule's time for its weekday, else preferred_training_time.
+  const placed = resolvePlanTime(settings, { date: args.date, kind: 'strength', startTime: args.startTime });
+  const plannedAt = planStartEpoch(args.date, placed.time, settings.timezone);
   const at = Math.max(plannedAt, now);
   const today = localDate(new Date(now).toISOString(), settings.timezone);
   const candidate = { date: args.date, excludeId: args.excludePlanId, variantGroup: args.variantGroup ?? null };
   const sessions = (from: string, to: string) =>
-    plannedSessions(db, userId, from, to, candidate, settings.preferredTrainingTime, settings.timezone, now);
+    plannedSessions(db, userId, from, to, candidate, settings, now);
   // Notifications §6.5: plans on the candidate's own date count too, on whichever side of its start they fall.
   const earlierPlans = (await sessions(today, args.date)).filter((p) => p.at < at);
   // M5 straight_arm_spacing looks 48 h ahead too: later sessions that day and on the next two (never fatigue-projected).
   const laterPlans = (await sessions(args.date, addDays(args.date, 2))).filter((p) => p.at > at);
   // M6 interference compares the candidate with planned sessions from the day before to the day after.
   const otherPlanned = await loadOtherPlanned(db, userId, args.date, {
-    excludeId: args.excludePlanId ?? null, variantGroup: args.variantGroup ?? null, now,
+    excludeId: args.excludePlanId ?? null, variantGroup: args.variantGroup ?? null, now, settings,
   });
   const engine = await loadEngineInput(db, userId, now);
   // M3 loads only the exercises in the logged sets; the projected and neighbouring sessions need theirs too.
@@ -105,17 +109,21 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
     earlierPlans,
     laterPlans,
     otherPlanned,
+    exerciseSettings: engine.exerciseSettings,
+    limitations: await listLimitations(db, userId, { includeResolved: false }),
     timezone: settings.timezone,
+    // A plan in the past is projected at now, not at the source's time: it then names no source.
+    timeSource: at === plannedAt ? placed.source : undefined,
   });
   // Rest days and planned runs §3.4: hard planned runs within 24 h of this session's planned start.
   const runs = await loadPlannedRuns(db, userId, args.date, args.excludePlanId ?? null, settings);
-  warnings.push(...runLegSpacingForLegs({ at: plannedAt, legSets: legHardSets(args.doc, engine.exercises) }, runs, settings.timezone));
+  warnings.push(...runLegSpacingForLegs({ at: plannedAt, legSets: legHardSets(args.doc, engine.exercises), timeSource: placed.source }, runs, settings.timezone));
   return { warnings, at, timezone: settings.timezone };
 }
 
-/** Run plans (planned or started) from the day before `date` to the day after, each at its start, else preferred_training_time. */
+/** Run plans (planned or started) from the day before `date` to the day after, each at its start, else the schedule's run time, else preferred_training_time. */
 async function loadPlannedRuns(
-  db: D1Database, userId: string, date: string, excludeId: string | null, settings: { timezone: string; preferredTrainingTime: string },
+  db: D1Database, userId: string, date: string, excludeId: string | null, settings: PlanSettings,
 ): Promise<PlannedRunRef[]> {
   const { results } = await db
     .prepare(`SELECT id, date, start_time, doc FROM planned_workouts
@@ -133,7 +141,7 @@ async function loadPlannedRuns(
     }
     const doc = RunDoc.safeParse(raw);
     if (!doc.success) continue;
-    const time = r.start_time && isHhMm(r.start_time) ? r.start_time : settings.preferredTrainingTime;
+    const { time } = resolvePlanTime(settings, { date: r.date, kind: 'run', startTime: r.start_time });
     out.push({ id: r.id, at: planStartEpoch(r.date, time, settings.timezone), type: doc.data.type });
   }
   return out;
@@ -146,10 +154,11 @@ export interface ValidateRunArgs { date: string; doc: RunDoc; startTime?: string
  * from the day before to the day after (at their planned starts) and the heavy leg sessions already logged.
  */
 export async function validateRunPlanForUser(db: D1Database, userId: string, args: ValidateRunArgs, now: number): Promise<ValidationOutcome> {
-  const settings = await loadPlanSettings(db, userId);
-  const at = planStartEpoch(args.date, args.startTime ?? settings.preferredTrainingTime, settings.timezone);
+  const settings = await loadPlanSettings(db, userId, { schedule: true });
+  const placed = resolvePlanTime(settings, { date: args.date, kind: 'run', startTime: args.startTime });
+  const at = planStartEpoch(args.date, placed.time, settings.timezone);
   if (!isHardRun(args.doc.type)) return { warnings: [], at, timezone: settings.timezone };
-  const planned = await loadOtherPlanned(db, userId, args.date, { excludeId: args.excludePlanId ?? null, variantGroup: null });
+  const planned = await loadOtherPlanned(db, userId, args.date, { excludeId: args.excludePlanId ?? null, variantGroup: null, settings });
   const engine = await loadEngineInput(db, userId, now);
   const missing = [...new Set(planned.flatMap((p) => docExerciseIds(p.doc)))].filter((id) => !engine.exercises.has(id));
   if (missing.length > 0) {
@@ -165,5 +174,5 @@ export async function validateRunPlanForUser(db: D1Database, userId: string, arg
   for (const s of loggedLegSessions(engine)) {
     sessions.push({ start: s.start, end: s.end, sets: s.sets, describe: `the heavy leg session logged at ${formatLocal(s.start, settings.timezone)}` });
   }
-  return { warnings: runLegSpacingForRun({ at, type: args.doc.type }, sessions, settings.timezone), at, timezone: settings.timezone };
+  return { warnings: runLegSpacingForRun({ at, type: args.doc.type, timeSource: placed.source }, sessions, settings.timezone), at, timezone: settings.timezone };
 }

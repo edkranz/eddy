@@ -4,6 +4,7 @@ import { ApiError } from '../lib/errors';
 import { localDate } from '../lib/time';
 import { addDays, isLocalDate } from '../lib/zoned';
 import { loadPlanSettings } from '../plans/settings';
+import { coachNotesCheck } from '../settings/coach-notes-lint';
 import { loadPreferences } from '../settings/preferences';
 import type { ToolContext } from './context';
 import { TRAINING_SCIENCE_MD } from './generated/training-science';
@@ -12,13 +13,20 @@ import { toolError } from './result';
 
 export const TRAINING_SCIENCE_URI = 'eddy://docs/training-science';
 
+/** The morning_plan prompt text. get_planning_instructions adds the Coach notes check to it. */
 export async function morningPlanText(ctx: ToolContext, date?: string): Promise<string> {
+  return (await morningPlan(ctx, date)).text;
+}
+
+/** The plan text, and a "Coach notes check" when the coach notes have lines that belong elsewhere or are near the cap (null otherwise). */
+async function morningPlan(ctx: ToolContext, date?: string): Promise<{ text: string; check: string | null }> {
   const { timezone } = await loadPlanSettings(ctx.db, ctx.userId);
   const preferences = await loadPreferences(ctx.db, ctx.userId);
   const today = localDate(new Date(ctx.now()).toISOString(), timezone);
   const target = date === undefined || date === '' ? today : date;
   if (!isLocalDate(target)) throw new ApiError(400, 'bad_request', `date '${date}' must be a local date in YYYY-MM-DD form`);
-  return buildMorningPlanPrompt(target, addDays(target, 6), target === today, preferences);
+  const notes = typeof preferences.coach_notes === 'string' ? preferences.coach_notes : '';
+  return { text: buildMorningPlanPrompt(target, addDays(target, 6), target === today, preferences), check: coachNotesCheck(notes) };
 }
 
 const DateArg = z.string().optional().describe('Local date YYYY-MM-DD; defaults to today in the user timezone');
@@ -49,13 +57,14 @@ export function registerDocsAndPrompts(server: McpServer, ctx: ToolContext): voi
     'get_planning_instructions',
     {
       title: 'Get planning instructions',
-      description: 'Returns the step-by-step planning procedure (the same text as the morning_plan prompt) for a date. Scheduled routines call this, then follow the steps.',
+      description: 'Returns the step-by-step planning procedure (the same text as the morning_plan prompt) for a date, plus an optional Coach notes check section when the coach notes have lines that belong in a structured field or are close to the 3,000 character limit. Scheduled routines call this, then follow the steps.',
       inputSchema: z.object({ date: DateArg }),
       annotations: { readOnlyHint: true },
     },
     async ({ date }) => {
       try {
-        return { content: [{ type: 'text', text: await morningPlanText(ctx, date) }] };
+        const { text, check } = await morningPlan(ctx, date);
+        return { content: [{ type: 'text', text: check ? `${text}\n\n${check}` : text }] };
       } catch (e) {
         if (e instanceof ApiError) return toolError(e.message);
         throw e;

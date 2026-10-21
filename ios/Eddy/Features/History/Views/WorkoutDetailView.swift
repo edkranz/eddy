@@ -8,6 +8,8 @@ struct WorkoutDetailView: View {
     @State private var loaded = false
     @State private var editing = false
     @State private var confirmingDelete = false
+    /// Why the last "Leave out of trends" did not save.
+    @State private var excludeError: String?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
@@ -22,15 +24,25 @@ struct WorkoutDetailView: View {
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }
                 ForEach(detail.blocks) { block in
-                    EddyListSection(block.exerciseName) {
+                    EddyListSection(block.exerciseName, content: {
                         ForEach(block.lines) { line in
                             Text(line.text).font(.eddy(.body))
+                        }
+                        if block.excludeFromTrends {
+                            Text("Not in trends").font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         if let notes = block.notes, !notes.isEmpty {
                             Text(notes).font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         NavigationLink("View progress") { ExerciseProgressView(exerciseId: block.exerciseId) }
-                    }
+                    }, trailing: {
+                        EddyMoreMenu("\(block.exerciseName) options") {
+                            Button(block.excludeFromTrends ? "Include in trends" : "Leave out of trends",
+                                   systemImage: block.excludeFromTrends ? "chart.line.uptrend.xyaxis" : "eye.slash") {
+                                setExcluded(!block.excludeFromTrends, workoutExerciseId: block.id)
+                            }
+                        }
+                    })
                 }
             }
         }
@@ -54,12 +66,23 @@ struct WorkoutDetailView: View {
         .eddySheet(isPresented: $editing, onDismiss: reload) {
             WorkoutEditView(workoutId: workoutId) { app.requestSync() }
         }
+        .eddyErrorAlert("Couldn't change trends", message: $excludeError)
         .confirmationDialog("Delete this workout?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete workout", role: .destructive) { deleteWorkout() }
         } message: {
             Text("Removed from history, PRs and exports on all devices.")
         }
         .task { reload() }
+    }
+
+    private func setExcluded(_ excluded: Bool, workoutExerciseId: UUID) {
+        do {
+            try WorkoutEditor.setExcludedFromTrends(excluded, workoutExerciseId: workoutExerciseId, workoutId: workoutId, in: context)
+            app.requestSync()
+        } catch {
+            excludeError = (error as? WorkoutEditError)?.message ?? "The change wasn't saved. Try again."
+        }
+        reload()
     }
 
     private func deleteWorkout() {

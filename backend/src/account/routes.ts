@@ -6,7 +6,7 @@ import type { AppEnv } from '../env';
 import { ApiError, badRequest } from '../lib/errors';
 import { readJson, readJsonWith } from '../lib/http';
 import { deleteAccount } from './delete';
-import { decodeCursor, exportHead, exportPage } from './export';
+import { decodeCursor, exportHead, exportPage, parseContract } from './export';
 import { runImportFollowups } from './followups';
 import { MAX_IMPORT_BYTES } from './format';
 import { importDocument, parseImportDocument } from './import';
@@ -16,7 +16,7 @@ import { importDocument, parseImportDocument } from './import';
  * deleting, exporting and importing everything are app-only actions.
  *
  *   DELETE /v1/account                 { "confirm": "DELETE" } → 200 AccountDeletion. Permanent.
- *   GET    /v1/account/export          → the document header and the first page cursor (account/export.ts)
+ *   GET    /v1/account/export          → the document header and the first page cursor (account/export.ts); ?contract=N
  *   GET    /v1/account/export?cursor=… → one page of rows and the next cursor
  *   POST   /v1/account/import          one part of an export document (format.ts limits) → 200 ImportSummary
  *   POST   /v1/account/import/finish   → 200 { done }: works through what the import left for later; call until done
@@ -43,7 +43,7 @@ accountRoutes.get('/export', async (c) => {
   const userId = c.get('userId');
   // Built as text so the payload is the last key: the app copies `document` and `rows` into its file as sent.
   const body = cursor === undefined
-    ? await exportHead(c.env.DB, userId).then((h) => `{"document":${JSON.stringify(h.document)},"next":${JSON.stringify(h.next)}}`)
+    ? await exportHead(c.env.DB, userId, parseContract(c.req.query('contract'))).then((h) => `{"document":${JSON.stringify(h.document)},"next":${JSON.stringify(h.next)}}`)
     : await exportPage(c.env.DB, userId, decodeCursor(cursor))
       .then((p) => `{"section":${JSON.stringify(p.section)},"rows":${JSON.stringify(p.rows)},"next":${JSON.stringify(p.next)}}`);
   return c.body(body, 200, { 'content-type': 'application/json; charset=utf-8' });

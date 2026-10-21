@@ -22,6 +22,14 @@ struct CoachNotesView: View {
                             .padding(.bottom, EddyLayout.sectionGap)
                             .accessibilityIdentifier("coachNotesUpdated")
                     }
+                    if let notes, let stillOver = CoachNotes.stillOverCaption(notes) {
+                        Text(stillOver)
+                            .eddyText(.caption)
+                            .foregroundStyle(.ink2)
+                            .padding(.horizontal, EddyLayout.gutter)
+                            .padding(.bottom, EddyLayout.sectionGap)
+                            .accessibilityIdentifier("coachNotesStillOver")
+                    }
                     if let rendered, rendered.source == notes {
                         ForEach(rendered.sections) { section in
                             EddySection(section.title) {
@@ -229,7 +237,7 @@ struct CoachNotesEditor: View {
     }
 
     private var length: Int { CoachNotes.length(draft) }
-    private var isOver: Bool { length > CoachNotes.maxLength }
+    private var isOver: Bool { !CoachNotes.fits(draft, openedWith: original) }
 
     var body: some View {
         NavigationStack {
@@ -255,8 +263,15 @@ struct CoachNotesEditor: View {
                         .accessibilityLabel("\(length) of \(CoachNotes.maxLength) characters")
                         .accessibilityIdentifier("coachNotesCount")
                 }
+                if let stillOver = CoachNotes.stillOverCaption(draft, openedWith: original) {
+                    Text(stillOver)
+                        .eddyText(.caption)
+                        .foregroundStyle(.ink2)
+                        .accessibilityIdentifier("coachNotesStillOver")
+                }
                 if isOver {
-                    EddyWarning("\((length - CoachNotes.maxLength).formatted()) characters over the limit", style: .caption)
+                    EddyWarning("\((length - max(CoachNotes.maxLength, CoachNotes.length(original ?? ""))).formatted()) characters over the limit",
+                                style: .caption)
                 }
                 if let saveError { EddyWarning(saveError, style: .caption) }
             }
@@ -289,7 +304,7 @@ struct CoachNotesEditor: View {
 
     private func save() {
         do {
-            try store.setCoachNotes(draft)
+            try store.setCoachNotes(draft, openedWith: original)
             onSave()
             dismiss()
         } catch {

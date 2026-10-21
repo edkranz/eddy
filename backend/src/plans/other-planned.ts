@@ -1,22 +1,22 @@
 import type { PlannedSessionRef } from '../engine/interference';
 import { localDate } from '../lib/time';
-import { addDays, isHhMm, planStartEpoch } from '../lib/zoned';
+import { addDays, planStartEpoch } from '../lib/zoned';
 import { TemplateDoc } from '../shared/template-doc';
-import { loadPlanSettings } from './settings';
+import { loadPlanSettings, resolvePlanTime, type PlanSettings } from './settings';
 
 /**
  * Planned strength sessions (status planned|started) on date−1..date+1 for the interference rule, excluding `excludeId` and
  * alternatives in the same variant group (only one variant of a day is ever done). Each `at` is its date at its own
- * start_time, else at preferred_training_time. With `now`, days before today are skipped and no session is placed before `now`
+ * start_time, else at the weekly schedule's strength time for its weekday, else at preferred_training_time. With `now`, days before today are skipped and no session is placed before `now`
  * (like M4's projection of earlier plans).
  */
 export async function loadOtherPlanned(
   db: D1Database,
   userId: string,
   date: string,
-  opts: { excludeId: string | null; variantGroup: string | null; now?: number },
+  opts: { excludeId: string | null; variantGroup: string | null; now?: number; settings?: PlanSettings },
 ): Promise<PlannedSessionRef[]> {
-  const settings = await loadPlanSettings(db, userId);
+  const settings = opts.settings ?? (await loadPlanSettings(db, userId, { schedule: true }));
   let from = addDays(date, -1);
   if (opts.now !== undefined) {
     const today = localDate(new Date(opts.now).toISOString(), settings.timezone);
@@ -42,7 +42,7 @@ export async function loadOtherPlanned(
     }
     const doc = TemplateDoc.safeParse(raw);
     if (!doc.success) continue;
-    const at = planStartEpoch(r.date, r.start_time && isHhMm(r.start_time) ? r.start_time : settings.preferredTrainingTime, settings.timezone);
+    const at = planStartEpoch(r.date, resolvePlanTime(settings, { date: r.date, kind: 'strength', startTime: r.start_time }).time, settings.timezone);
     out.push({ id: r.id, at: opts.now === undefined ? at : Math.max(at, opts.now), doc: doc.data });
   }
   return out;

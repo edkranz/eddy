@@ -9,6 +9,11 @@ struct LiveWorkoutViewTests {
         return types.enumerated().map { WorkoutSet(workoutExerciseId: wex, sort: $0.offset, type: $0.element) }
     }
 
+    @Test func aCueSaysWhetherItCameFromThePlanOrTheRoutine() {
+        #expect(LiveWorkoutView.cueText("Slow tempo", fromPlan: true) == "Plan · Slow tempo")
+        #expect(LiveWorkoutView.cueText("Slow tempo", fromPlan: false) == "Routine · Slow tempo")
+    }
+
     @Test func labelsNumberNormalSetsAndLetterTheRest() {
         let s = sets([.warmup, .normal, .drop, .normal, .failure])
         #expect(s.map { LiveWorkoutView.label(for: $0, in: s) } == ["W", "1", "D", "2", "F"])

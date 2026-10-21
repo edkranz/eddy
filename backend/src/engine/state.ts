@@ -1,3 +1,4 @@
+import { SUPPRESSIBLE_CODES } from '../shared/exercise-settings';
 import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
 import {
   e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
@@ -5,6 +6,7 @@ import {
 import { activitiesSummary7d } from './cardio';
 import { allEvents } from './events';
 import { gtgState } from './gtg';
+import { maxTestsState } from './max-tests';
 import { ENGINE_PARAMS_VERSION } from './params';
 import { nextTarget } from './progression';
 import { readyAt, recoveryAt } from './recovery';
@@ -48,29 +50,44 @@ export function computeTrainingState(input: EngineInput): TrainingState {
   // not the 8 weeks this rule compares, so they would inflate only the recent blocks. Activities add no hard sets.
   const noDeload = noDeloadIn8Weeks(setEvents(input), now);
 
+  // #41 - Exclude from trends: an excluded entry still counted for volume and recovery above, and the athlete did
+  // it, so it lists the exercise and moves last_performed_at; it must not move e1RM, the deload checks or
+  // next_target, so those read the sessions built without it.
+  const trendSets = input.sets.filter((s) => !s.excludeFromTrends);
   const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
   const exercisesNext: ExerciseNext[] = [];
   for (const id of exerciseIds) {
     const ex = input.exercises.get(id);
     if (!ex || !PROGRESSION_CATEGORIES.has(ex.category)) continue;
-    const sessions = exerciseSessions(input.sets, id, now);
-    const latest = sessions.at(-1);
+    const latest = exerciseSessions(input.sets, id, now).at(-1);
     if (!latest) continue;
+    const sessions = exerciseSessions(trendSets, id, now);
     const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
+    const settings = input.exerciseSettings?.get(id);
     const reasons: DeloadReason[] = [];
-    if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
-    if (rirDrift(sessions)) reasons.push('rir_drift');
-    if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
-      reasons.push('recovery_not_rebounding');
+    // With every session excluded there is nothing to judge a deload by.
+    if (sessions.length > 0) {
+      if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
+      if (rirDrift(sessions)) reasons.push('rir_drift');
+      if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
+        reasons.push('recovery_not_rebounding');
+      }
+      if (noDeload) reasons.push('no_deload_8w');
     }
-    if (noDeload) reasons.push('no_deload_8w');
+    // #38 - Per-exercise rules: reasons the athlete switched off drop out, and are listed with the reason they gave.
+    const off = new Set<string>(settings?.suppressWarnings.filter((c) => (SUPPRESSIBLE_CODES as readonly string[]).includes(c)) ?? []);
+    const shown = reasons.filter((r) => !off.has(r));
+    // The write path always requires a reason, so '' only appears for rows written before that rule.
+    const suppressed = reasons.filter((r) => off.has(r)).map((code) => ({ code, reason: settings?.reason ?? '' }));
     const entry: ExerciseNext = {
       exercise_id: id,
       last_performed_at: iso(latest.lastAt),
       e1rm_trend: e1rmTrend(bests),
-      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory),
+      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory, settings),
     };
-    if (reasons.length > 0) entry.deload_flag = { reasons };
+    if (settings?.ignoreNextTarget && settings.reason) entry.next_target_note = settings.reason;
+    if (shown.length > 0) entry.deload_flag = { reasons: shown };
+    if (suppressed.length > 0) entry.suppressed = suppressed;
     exercisesNext.push(entry);
   }
   exercisesNext.sort((a, b) =>
@@ -86,6 +103,9 @@ export function computeTrainingState(input: EngineInput): TrainingState {
     protein: proteinSummary(input),
     gtg: gtgState(input, events),
     equipment_profile_today: profileToday(input),
+    max_tests: maxTestsState(input.exerciseSettings ?? new Map(), input.sets, now, {
+      timezone: input.timezone, exercises: input.exercises, bodyweightKg: input.bodyweightKg,
+    }),
   };
 }
 

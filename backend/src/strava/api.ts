@@ -266,7 +266,7 @@ export const MATCH_WINDOW_S = 60;
 const ZONE_SLACK_S = 26 * 3600;
 const PER_PAGE = 200;
 
-interface ListedActivity { id?: unknown; name?: unknown; sport_type?: unknown; start_date?: unknown; start_date_local?: unknown }
+interface ListedActivity { id?: unknown; name?: unknown; sport_type?: unknown; start_date?: unknown; start_date_local?: unknown; external_id?: unknown }
 
 function near(a: unknown, b: number): boolean {
   if (typeof a !== 'string') return false;
@@ -288,9 +288,12 @@ export function isSameActivity(listed: ListedActivity, a: CreateActivity, starte
 /**
  * GET /athlete/activities (getLoggedInAthleteActivities; scope activity:read, and "Only Me" activities are left out
  * unless the token has activity:read_all; `after` / `before` are epoch seconds on the UTC start). Returns the id of
- * the activity matching `a`, or null. Throws StravaHttpError (never ambiguous: it only reads).
+ * the activity matching `a` with the external_id Strava lists for it (null when it lists none: a manual activity has no
+ * external_id, and an activity from another app carries that app's), or null. Throws StravaHttpError (never ambiguous:
+ * it only reads).
  */
-export async function findActivity(accessToken: string, a: CreateActivity, startedAtMs: number, now = Date.now()): Promise<string | null> {
+export interface FoundActivity { id: string; externalId: string | null }
+export async function findActivity(accessToken: string, a: CreateActivity, startedAtMs: number, now = Date.now()): Promise<FoundActivity | null> {
   const start = Math.floor(startedAtMs / 1000);
   const query = new URLSearchParams({
     after: String(start - MATCH_WINDOW_S - ZONE_SLACK_S),
@@ -309,5 +312,6 @@ export async function findActivity(accessToken: string, a: CreateActivity, start
   const list = (await res.json().catch(() => null)) as unknown;
   if (!Array.isArray(list)) throw new StravaHttpError(502, 'Strava list activities returned no list');
   const match = (list as ListedActivity[]).find((x) => isSameActivity(x, a, startedAtMs));
-  return match && (typeof match.id === 'number' || typeof match.id === 'string') ? String(match.id) : null;
+  if (!match || (typeof match.id !== 'number' && typeof match.id !== 'string')) return null;
+  return { id: String(match.id), externalId: typeof match.external_id === 'string' && match.external_id !== '' ? match.external_id : null };
 }

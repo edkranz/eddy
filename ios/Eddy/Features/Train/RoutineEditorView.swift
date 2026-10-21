@@ -135,7 +135,8 @@ struct RoutineEditorView: View {
             }
             ForEach(Array(entry.item.sets.enumerated()), id: \.offset) { setIndex, _ in
                 TemplateSetEditor(set: $draft.entries[index].item.sets[setIndex], tracking: tracking,
-                                  formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR)
+                                  formatter: app.formatter, index: setIndex, showRIR: app.tracksRIR,
+                                  equipment: exercise?.equipment ?? [])
                     .swipeActions {
                         Button("Delete", role: .destructive) { draft.removeSet(setIndex, from: index) }.eddySwipeTint()
                     }
@@ -180,6 +181,9 @@ struct TemplateSetEditor: View {
     let formatter: UnitFormatter
     let index: Int
     var showRIR = false
+    /// The exercise's equipment: a hold, timed or carry set of an exercise with equipment (or one that already has a
+    /// weight) gets a kg field (`SetTable.showsWeight`).
+    var equipment: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -214,7 +218,8 @@ struct TemplateSetEditor: View {
                     DoubleField(label: "sec", value: $set.durationS)
                     Text("s").foregroundStyle(.ink2)
                 }
-                if tracking == .weightReps {
+                if tracking == .weightReps || SetTable.showsWeight(tracking: tracking, exerciseEquipment: equipment,
+                                                                    target: SetTargets(set), previous: nil) {
                     WeightField(label: formatter.weightUnit, kg: $set.weightKg, formatter: formatter)
                     Text(formatter.weightUnit).foregroundStyle(.ink2)
                 }

@@ -10,6 +10,7 @@ import { toIso } from '../lib/time';
 import { isHhMm } from '../lib/zoned';
 import { validNotificationsColumn } from '../settings/notifications';
 import { isValidPlanDoc, PLAN_KINDS, type PlanKind } from '../shared/plan-docs';
+import { ExerciseSettingsRow } from '../shared/exercise-settings';
 import { TemplateDoc } from '../shared/template-doc';
 import { followupStatement } from '../account/followups';
 import { unauthorized } from '../lib/errors';
@@ -58,6 +59,15 @@ function validGtgMaxTestInterval(row: Record<string, unknown>): string | null {
   return typeof d === 'number' && Number.isInteger(d) && d >= GTG_MAX_TEST_INTERVAL.min && d <= GTG_MAX_TEST_INTERVAL.max
     ? null : 'invalid_max_test_interval';
 }
+/** #31 - next_target rep range: the cable and machine stack steps are above 0 and at most 20 kg, or null (the default). */
+function validLoadIncrements(row: Record<string, unknown>): string | null {
+  for (const col of ['cable_increment_kg', 'machine_increment_kg']) {
+    const v = row[col];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0 || v > 20) return 'invalid_load_increment';
+  }
+  return null;
+}
 /**
  * Rest days and planned runs §3: kind is one of PLAN_KINDS, match_locked 0/1, activity_id a string, and a doc pushed
  * with its kind must fit that kind. A doc pushed without kind (older builds) is checked against the stored kind by
@@ -77,9 +87,11 @@ function validPlanRow(row: Record<string, unknown>): string | null {
 const ROW_VALIDATORS: Record<string, (row: Record<string, unknown>) => string | null> = {
   routines: validDoc,
   planned_workouts: (row) => validPlanRow(row) ?? validPlanTime(row),
-  user_settings: (row) => !('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications',
+  user_settings: (row) => (!('notifications' in row) || validNotificationsColumn(row.notifications) ? null : 'invalid_notifications')
+    ?? validLoadIncrements(row),
   gtg_programs: (row) => validIso(row, 'paused_until') ? validGtgSchedule(row) ?? validGtgMaxTestInterval(row) : 'invalid_paused_until',
   gtg_sets: (row) => validIso(row, 'prompt_at') ? null : 'invalid_prompt_at',
+  user_exercise_settings: (row) => ExerciseSettingsRow.safeParse(row).success ? null : 'invalid_exercise_settings',
 };
 
 /** ISO-instant columns stored in one canonical form, so natural keys (gtg_sets.prompt_at) compare equal across devices. */
@@ -141,10 +153,8 @@ function encode(userId: string, change: SyncChange): Encoded {
   if (change.table === 'planned_workouts' && values.get('start_time') === null && !values.has('remind_before_min')) {
     values.set('remind_before_min', null);
   }
-  // Both columns are NOT NULL with defaults: a null from a build that does not model them yet keeps the stored value.
-  if (change.table === 'planned_workouts') {
-    for (const col of ['kind', 'match_locked']) if (values.get(col) === null) values.delete(col);
-  }
+  // A NOT NULL column with a default (def.defaults): a null from a build that does not model it yet keeps the stored value.
+  for (const col of Object.keys(def.defaults ?? {})) if (values.get(col) === null) values.delete(col);
   values.set('user_id', userId);
   values.set('created_at', createdAt);
   values.set('updated_at', updatedAt);

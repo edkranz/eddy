@@ -88,3 +88,21 @@ import Testing
         #expect(GTGProgramDraft().makeProgram() == nil)
     }
 }
+
+@MainActor
+struct GTGExercisePickerChoicesTests {
+    private let list = [
+        Exercise(id: "pullups", name: "Pullups", source: "free-exercise-db"),
+        Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db"),
+        Exercise(id: "chin-up", name: "Chin-Up", source: "free-exercise-db"),
+    ]
+
+    @Test func theGTGPickerLeavesAvoidedExercisesOut() {
+        let avoided: [String: ExercisePreference] = ["pullups": .avoid]
+        #expect(GTGExercisePicker.choices(list, search: "", preferences: avoided).map(\.id) == ["pushups", "chin-up"])
+        #expect(GTGExercisePicker.choices(list, search: "pull up", preferences: avoided).isEmpty)
+        #expect(GTGExercisePicker.suggested(list, preferences: avoided).map(\.id) == ["pushups", "chin-up"])
+        // Preferred and unmarked exercises stay.
+        #expect(GTGExercisePicker.choices(list, search: "", preferences: ["pullups": .prefer]).count == 3)
+    }
+}

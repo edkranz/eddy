@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 struct GTGProgramSnapshot: Sendable, Equatable, Identifiable {
     let id: UUID
@@ -224,5 +225,59 @@ extension GTGProgram {
     func activePause(now: Date = .now) -> Date? {
         guard let pausedUntil, pausedUntil > now else { return nil }
         return pausedUntil
+    }
+}
+
+// MARK: Weekend max-test reminder
+
+extension NotificationScheduler {
+    /// Where the weekend reminder fires: Saturday (Foundation's weekday 7) at 09:00 local.
+    static let weekendMaxTestWeekday = 7
+    static let weekendMaxTestHour = 9
+
+    /// Spec §6 (#16 - Max test reminders): one notification at Saturday 09:00 local (today's, while it is still before
+    /// 09:00) when a max test is due: `dueLifts`, lifts the athlete opted into, and `dueGTG`, GTG programs, both as
+    /// exercise ids. An item a plan dated that Saturday or the Sunday after already covers is left out, and when every
+    /// due item is covered there is no reminder. A lift is covered by a set marked as a max test; a GTG program also by
+    /// an item noted "Max test" (how the coach schedules it). Skipped plans cover nothing. `names` (exercise id to name)
+    /// is for the text. Pure: the caller decides whether the setting, permission and device allow it.
+    static func weekendMaxTestRequest(dueLifts: [String], dueGTG: [String], plans: [ReminderPlan], now: Date,
+                                      calendar: Calendar, names: [String: String] = [:]) -> UNNotificationRequest? {
+        guard !dueLifts.isEmpty || !dueGTG.isEmpty, let fire = weekendMaxTestFireDate(after: now, calendar: calendar) else { return nil }
+        let saturday = DayKey.string(fire, calendar: calendar)
+        let weekend: Set<String> = [saturday, TodayPlanner.addDays(saturday, 1)]
+        let covering = plans.filter { weekend.contains($0.date) && $0.status != .skipped }
+        let tested = covering.reduce(into: Set<String>()) { $0.formUnion($1.maxTestExerciseIds) }
+        let noted = covering.reduce(into: Set<String>()) { $0.formUnion($1.maxTestNotedExerciseIds) }
+        var wanted: [String] = []
+        for id in dueLifts where !tested.contains(id) && !wanted.contains(id) { wanted.append(id) }
+        for id in dueGTG where !tested.contains(id) && !noted.contains(id) && !wanted.contains(id) { wanted.append(id) }
+        guard !wanted.isEmpty else { return nil }
+
+        let labels = wanted.map { names[$0] ?? $0 }
+        let content = UNMutableNotificationContent()
+        content.title = labels.count == 1 ? "Max test due" : "Max tests due"
+        content.body = "\(naturalList(labels)) \(labels.count == 1 ? "is" : "are") due for a max test."
+        content.sound = .default
+        content.threadIdentifier = "maxtest"
+        content.interruptionLevel = .active
+        return UNNotificationRequest(identifier: NotificationIdentifiers.maxTestWeekend, content: content,
+                                     trigger: WorkoutReminderScheduler.calendarTrigger(at: fire, timeZone: calendar.timeZone))
+    }
+
+    /// The coming Saturday 09:00 in `calendar`'s zone (today's while it is still before 09:00).
+    static func weekendMaxTestFireDate(after now: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: weekendMaxTestHour, minute: 0, weekday: weekendMaxTestWeekday),
+                          matchingPolicy: .nextTime)
+    }
+
+    /// Plans from today this many days ahead can matter to the reminder: the coming Saturday is at most 7 days away
+    /// and the Sunday after it one more.
+    static let weekendLookaheadDays = 8
+
+    /// "A", "A and B", "A, B and C".
+    private static func naturalList(_ items: [String]) -> String {
+        guard items.count > 1, let last = items.last else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + " and " + last
     }
 }

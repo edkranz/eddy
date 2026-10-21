@@ -304,6 +304,29 @@ struct HoldRecordingTests {
         return (app, try #require(app.activeSession))
     }
 
+    /// A tick logs the weight the row shows from last time; a hold the timer logs does the same.
+    @Test func aTimerLoggedHoldTakesLastTimesWeight() throws {
+        let (app, session) = try app()
+        let wex = session.exercises[0]
+        let sets = session.sets(for: wex)
+        let past = Workout(name: "Last time", startedAt: t0, endedAt: t0.addingTimeInterval(1_800), needsSync: false)
+        let pastWex = WorkoutExercise(workoutId: past.id, exerciseId: "side-plank", sort: 0, needsSync: false)
+        app.context.insert(past); app.context.insert(pastWex)
+        for (i, side) in [SetSide.left, .right, .left, .right].enumerated() {
+            app.context.insert(WorkoutSet(workoutExerciseId: pastWex.id, sort: i, side: side, weightKg: 10 + Double(i),
+                                          holdS: 30, completedAt: t0, needsSync: false))
+        }
+        try app.context.save()
+        #expect(sets[1].weightKg == nil)
+        app.holdRecorded([.recorded(setId: sets[1].id, seconds: 28, atZero: false, at: .now)])
+        #expect(sets[1].holdS == 28)
+        #expect(sets[1].weightKg == 11)   // the second row's previous
+        // A weight typed in wins.
+        sets[0].weightKg = 14
+        app.holdRecorded([.recorded(setId: sets[0].id, seconds: 30, atZero: false, at: .now)])
+        #expect(sets[0].weightKg == 14)
+    }
+
     @Test func startingAHoldEndsTheRunningRestAndCoversBothSides() throws {
         let (app, session) = try app()
         let wex = session.exercises[0]

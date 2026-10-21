@@ -1,7 +1,7 @@
 // Fixtures for the account deletion / export / import tests: one valid row in every user-owned table.
 import { env } from 'cloudflare:test';
 import { expect } from 'vitest';
-import { DOCUMENT_SECTIONS } from '../src/account/format';
+import { EXPORT_CONTRACT, exportSections } from '../src/account/format';
 import { createApiKey } from '../src/apikeys/service';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
@@ -14,15 +14,19 @@ export interface ExportPageBody { section: string | null; rows: Row[]; next: str
 
 /**
  * Downloads the export the way the app does (docs/export-format.md "Export"): the header, then pages until `next` is
- * null, each page's rows appended to its section in DOCUMENT_SECTIONS order. Also returns every page as sent.
+ * null, each page's rows appended to its section in the contract's section order. Also returns every page as sent.
  */
-export async function exportOf(token: string): Promise<{ doc: Doc; pages: ExportPageBody[]; requests: number }> {
+export async function exportOf(
+  token: string, opts: { contract?: number | null } = {},
+): Promise<{ doc: Doc; pages: ExportPageBody[]; requests: number }> {
   const get = authed(api, token);
-  const head = await get('/v1/account/export');
+  // The current app sends its export contract; null is an app from before contracts (no parameter).
+  const contract = opts.contract === undefined ? EXPORT_CONTRACT : opts.contract;
+  const head = await get(contract === null ? '/v1/account/export' : `/v1/account/export?contract=${contract}`);
   expect(head.status).toBe(200);
   expect(head.headers.get('cache-control')).toBe('no-store');
   const { document, next } = await head.json<{ document: Doc; next: string }>();
-  const sections: Record<string, Row[]> = Object.fromEntries(DOCUMENT_SECTIONS.map((s) => [s, []]));
+  const sections: Record<string, Row[]> = Object.fromEntries(exportSections(contract ?? 1).map((s) => [s, []]));
   const pages: ExportPageBody[] = [];
   let cursor: string | null = next;
   let requests = 1;
@@ -91,6 +95,10 @@ export function oneOfEachRow(): SyncChange[] {
     ['gtg_sets', { id: id(), program_id: ids.program, exercise_id: 'pullups', reps: 5, status: 'done', at: T(90), prompt_at: T(89), ...sc(90) }],
     ['food_logs', { id: id(), at: T(100), food_id: ids.food, grams: 30, protein_g: 24, kcal: 114, note: null, ...sc(100) }],
     ['saved_meals', { id: id(), name: 'Breakfast', items: [{ food_id: ids.food, grams: 30 }], ...sc(101) }],
+    ['user_exercise_settings', {
+      id: id(), exercise_id: 'pullups', reps_min: 5, reps_max: 8, load_increment_kg: 1.25, ignore_next_target: true,
+      suppress_warnings: ['e1rm_stall'], preference: 'prefer', max_test_interval_days: 21, reason: 'Follows the GTG policy', ...sc(102),
+    }],
     // A tombstone: never exported.
     ['routine_folders', { id: id(), name: 'Old', sort: 2, created_at: T(5), updated_at: T(6), deleted_at: T(6) }],
   ];
@@ -125,6 +133,18 @@ export async function seedEverything(userId: string): Promise<SyncChange[]> {
       `INSERT INTO bug_reports (id, user_id, source, title, description, telemetry, status, attempts, created_at)
        VALUES (?, ?, 'app', 'Crash', 'It crashed', '{}', 'queued', 0, ?)`,
     ).bind(uuidv7(), userId, now),
+    env.DB.prepare(
+      `INSERT INTO weekly_schedule_slots (id, user_id, weekday, kind, routine_id, run, start_time, note, sort, created_at, updated_at)
+       VALUES (?, ?, 2, 'run', NULL, ?, '06:30', 'Easy', 0, ?, ?)`,
+    ).bind(uuidv7(), userId, '{"type":"easy","distance_km":6}', now, now),
+    env.DB.prepare(
+      `INSERT INTO limitations (id, user_id, area, muscle_ids, exercise_ids, status, rule, started_on, resolved_on, created_at, updated_at)
+       VALUES (?, ?, 'lower back', ?, ?, 'active', 'No loaded spinal flexion', '2026-10-01', NULL, ?, ?)`,
+    ).bind(uuidv7(), userId, '["erectors"]', '["deadlift"]', now, now),
+    env.DB.prepare(
+      `INSERT INTO coach_tasks (id, user_id, title, due_on, condition, status, outcome, done_at, created_at, updated_at)
+       VALUES (?, ?, 'Retest pull-up max', '2026-11-01', NULL, 'open', NULL, NULL, ?, ?)`,
+    ).bind(uuidv7(), userId, now, now),
     env.DB.prepare(
       `INSERT INTO strava_connections (user_id, athlete_id, athlete_name, scopes, connected_at, checked_at, updated_at)
        VALUES (?, '42', 'Eddie', 'activity:write', ?, 0, ?)`,

@@ -64,7 +64,7 @@ final class CoachNotesUITests: XCTestCase {
         XCTAssertTrue(edited.waitForExistence(timeout: 5))
     }
 
-    /// "123 of 20000 characters" → 123.
+    /// "123 of 3000 characters" → 123.
     private func characters(_ label: String) -> Int {
         Int(label.prefix { $0.isNumber }) ?? -1
     }

@@ -719,8 +719,9 @@ describe('concurrency and limits', () => {
 
   it('no path costs a row more than D1_QUERIES_PER_ROW queries, and the costliest costs exactly that', async () => {
     let n = 0;
-    async function due(sentAt = false) {
+    async function due(sentAt = false, visibility?: Record<string, string>) {
       const u = await connectedUser();
+      if (visibility) await setVisibility(u.userId, visibility);
       // The fake Strava is one account: distinct starts keep each duplicate check from matching another row's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, startedAt: new Date(Date.now() - 100 * 60_000 + n++ * 5 * 60_000).toISOString(),
         sets: [{ weight_kg: 50, reps: 5 }] });
@@ -745,6 +746,9 @@ describe('concurrency and limits', () => {
     cost.refusedThenManual = await rowQueries(await due());
     fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
     cost.checkRefusedThenManual = await rowQueries(await due(true));
+    // Hidden from the feed: the costliest path costs no more (see below).
+    fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
+    cost.refusedThenManualHidden = await rowQueries(await due(false, { strength: 'hidden' }));
     fake.processingPolls = POLLS_AFTER_UPLOAD;
     const slow = await due();
     cost.stillProcessing = await rowQueries(slow);
@@ -753,9 +757,25 @@ describe('concurrency and limits', () => {
     const refused = await due();
     await rowQueries(refused);
     cost.resumedPollThenManual = await rowQueries(refused, await at(refused));
+    // Hidden from the feed: the hide adds no query. hide_from_home rides on the mark before the send, `hidden` on the
+    // outcome, and a resumed row hides from its stored hide_from_home without reading the preferences or the workout.
+    fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
+    const hiddenSlow = await due(false, { strength: 'hidden', mobility: 'feed' });
+    await rowQueries(hiddenSlow);
+    cost.resumedPollThenManualHidden = await rowQueries(hiddenSlow, await at(hiddenSlow));
+    // A hide that failed (a 5xx) leaves the row pending with its activity: the retry only hides, and records the outcome.
+    fake.processingPolls = 0;
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const hideLeft = await due(false, { strength: 'hidden' });
+    cost.readyThenHideFailed = await rowQueries(hideLeft);
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    cost.hideRetryFailed = await rowQueries(hideLeft, await at(hideLeft));
+    cost.hideRetry = await rowQueries(hideLeft, await at(hideLeft));
+    expect(await uploadRow(hideLeft.w.workoutId)).toMatchObject({ status: 'done', hidden: 'done' });
     expect(cost).toEqual({
-      readyAfterPolls: 7, checkThenUpload: 7, refusedThenManual: 9, checkRefusedThenManual: 9, stillProcessing: 7, resumedPoll: 2,
-      resumedPollThenManual: 6,
+      readyAfterPolls: 6, checkThenUpload: 6, refusedThenManual: 8, checkRefusedThenManual: 8, stillProcessing: 6, resumedPoll: 2,
+      resumedPollThenManual: 6, refusedThenManualHidden: 8, resumedPollThenManualHidden: 6, readyThenHideFailed: 6,
+      hideRetryFailed: 1, hideRetry: 1,
     });
     expect(Math.max(...Object.values(cost))).toBe(D1_QUERIES_PER_ROW);
   });
@@ -764,7 +784,7 @@ describe('concurrency and limits', () => {
     const ids: string[] = [];
     for (let i = 0; i < CRON_BATCH + 3; i++) {
       const u = await connectedUser();
-      await setVisibility(u.userId, { strength: 'hidden' });
+      await setVisibility(u.userId, { strength: 'hidden' });   // the costliest row also hides its activity
       // The fake Strava is one account: keep each session distinct so no check matches another user's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, name: `Session ${i}`,
         startedAt: new Date(Date.now() - 100 * 60_000 + i * 3 * 60_000).toISOString(), sets: [{ weight_kg: 50, reps: 5 }] });

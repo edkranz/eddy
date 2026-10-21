@@ -7,8 +7,9 @@ import { enqueueEndedGtgDays, GTG_ENQUEUE_QUERIES } from './gtg-days';
 import {
   createActivity, findActivity, getUpload, hideActivity, isProcessing, READ_SCOPES, StravaHttpError, uploadActivity, type UploadStatus,
 } from './api';
-import { loadConnection, markNeedsReconnect, uploadSettings } from './connection';
+import { loadConnection, loadConnectionAndPreferences, markNeedsReconnect, uploadSettings, uploadSettingsOf } from './connection';
 import { accessToken, clearTokenCache, gatewayConfig, GatewayError, type GatewayConfig, type GatewayToken } from './gateway';
+import { WORKOUT_KINDS } from './visibility';
 
 /**
  * The Strava upload outbox. A sync push (or Claude's log_workout) that finishes a workout queues one `strava_uploads`
@@ -31,19 +32,29 @@ import { accessToken, clearTokenCache, gatewayConfig, GatewayError, type Gateway
  * A pending row is in one of these states:
  *   - nothing sent (sent_at NULL): the next attempt sends, as a file or (sent_as 'manual') as a manual activity;
  *   - sent, outcome unknown (sent_at set, no upload id): the next attempt looks for the activity first (below);
- *   - processing (strava_upload_id set; a done row keeps it): the next attempt polls the upload, and only that.
+ *   - processing (strava_upload_id set; a done row keeps it): the next attempt polls the upload, and only that;
+ *   - hide left (strava_activity_id set): the activity is on Strava and only its hide from the feed is left (below).
  * It ends 'done' (strava_activity_id, sent_as 'file' or 'manual'), 'failed' or 'skipped'.
- *
- * Visibility (#27 - Strava visibility per type, visibility.ts): a kind set to 'off' is skipped when it comes up to be
- * sent. One set to 'hidden' is sent with hide_from_home = 1 on its row (the write before the send), and once its
- * activity is known (whichever run learns it) a PUT hides it from followers' feeds just before the row is marked
- * done. The hide is tried once: 'hidden' records whether it went through, and a failure leaves the row done (the
- * activity is on Strava, only shown in the feed).
  *
  * Claims are leases: a worker moves next_attempt_at forward and stamps claim_id. Every write before a send, and every
  * write of intermediate state (the upload id, the switch to a manual activity), is conditional on that claim_id (the
  * one before a send also refreshes the lease), so a worker whose lease ran out never sends a row another worker has
  * since claimed. 'done' always lands: it is the truth, whoever holds the lease.
+ *
+ * Visibility per kind (#27 - Strava visibility per type, visibility.ts): strength, mobility, max_test (a workout whose
+ * every working set is a max test) and gtg. A kind set to 'off' is skipped when it comes up to be sent
+ * ('<kind>_off'; a workout queued while every workout kind is off is recorded skipped at once, 'visibility_off'). One
+ * set to 'hidden' is sent with hide_from_home = 1 on its row (the write before the send, with sent_at), so whichever
+ * run learns the activity hides it from the stored decision without reading the preferences again. Create and upload
+ * take no visibility: once the activity exists, a PUT /activities/:id hides it from followers' home feeds just before
+ * the row is marked done, and `hidden` records 'done'. Eddy hides only an activity it made: not the one Strava names as
+ * a duplicate of the file (it may be the athlete's own recording; `hidden` stays NULL), and not a lookup match whose
+ * external_id is not Eddy's (a manual activity carries none): that row ends done with `hidden` 'failed' and last_error
+ * "hide failed: match not Eddy's". A hide that fails never sends the workout again. The row keeps its activity id
+ * (strava_activity_id) and stays pending, and the next attempt only hides: backed off and counted like any retry (a
+ * 429 waits for Strava's window and is not counted). A 401, 403 or 404, a token the gateway no longer gives, or
+ * running out of attempts or time ends the row 'done' with `hidden` 'failed' and last_error saying why ("hide failed:
+ * …"): the workout is on Strava, so it is never 'failed' for this.
  *
  * Neither send has an idempotency key Eddy can rely on (createActivity takes none; an upload's external_id helps only
  * when Strava's duplicate check catches it). The write before each send sets sent_at; it is cleared only when Strava
@@ -75,7 +86,7 @@ export const POLLS_AFTER_UPLOAD = 2;
 export const POLL_INTERVAL_MS = 1_000;
 /**
  * Calls that leave the Worker for one row, at most: the gateway token, the duplicate check, the upload, its polls, the
- * manual activity a refused file falls back to, and the hide from the feed (#27 - Strava visibility per type).
+ * manual activity a refused file falls back to and the PUT that hides the activity.
  */
 export const EXTERNAL_CALLS_PER_ROW = 5 + POLLS_AFTER_UPLOAD;
 /**
@@ -85,11 +96,12 @@ export const EXTERNAL_CALLS_PER_ROW = 5 + POLLS_AFTER_UPLOAD;
 export const SUBREQUEST_BUDGET = 45;
 /**
  * D1 queries one row may make, at most, as src/lib/query-count.ts counts them. The costliest path (a file Strava
- * refuses after the polls, then the manual activity) reads four times (the connection, the preferences, the workout's
+ * refuses after the polls, then the manual activity) reads three times (the connection with the preferences, the workout's
  * batch and its PR history) and writes five (the mark before the upload, the upload id, the switch to a manual
- * activity, the mark before the create, the outcome). test/strava-uploads.test.ts measures every path against it.
+ * activity, the mark before the create, the outcome). The hide adds none: hide_from_home rides on the mark before the
+ * send, and `hidden` (or the hide's retry) on the outcome. test/strava-uploads.test.ts measures every path against it.
  */
-export const D1_QUERIES_PER_ROW = 9;
+export const D1_QUERIES_PER_ROW = 8;
 /**
  * D1 queries one cron sweep may make: the 15-minute run (src/cron.ts) has QUARTER_HOUR_QUERY_BUDGET = 48 for all its
  * jobs, and the deletion purges that run after the sweep need 1 + PURGES_PER_CRON = 4 (test/strava-uploads.test.ts
@@ -101,7 +113,7 @@ export const CLAIM_QUERIES = 2;
 /**
  * Rows one cron sweep claims and sends: every row may cost EXTERNAL_CALLS_PER_ROW calls (a token per user, a check, …)
  * and D1_QUERIES_PER_ROW queries, after the GTG enqueue (GTG_ENQUEUE_QUERIES) and the claims. The claims' LIMIT is
- * this, so no claimed row waits unsent. A GTG row costs at most 8 (it has no PR history to read).
+ * this, so no claimed row waits unsent. A GTG row costs at most 7 (it has no PR history to read).
  */
 export const CRON_BATCH = Math.min(
   Math.floor(SUBREQUEST_BUDGET / EXTERNAL_CALLS_PER_ROW),
@@ -161,7 +173,11 @@ export async function enqueueFinishedWorkouts(
     for (const r of results) if (Date.parse(r.ended_at) >= connectedAt) eligible.push(r.id);
   }
   if (eligible.length === 0) return [];
-  const { auto } = await uploadSettings(db, userId);
+  const settings = await uploadSettings(db, userId);
+  // A workout's kind (strength, mobility or max test) is known once its sets are read, at send time; with every workout
+  // kind off nothing of a workout can go, so it is recorded as skipped here.
+  const skip = !settings.auto ? 'auto_upload_off' : WORKOUT_KINDS.every((k) => settings.visibility(k) === 'off') ? 'visibility_off' : null;
+  const auto = skip === null;
   const now = opts.now ?? Date.now();
   const at = nowIso();
   const insert = db.prepare(
@@ -170,7 +186,7 @@ export async function enqueueFinishedWorkouts(
   );
   const results = await db.batch(eligible.map((id) => (auto
     ? insert.bind(uuidv7(), userId, id, 'pending', now + (opts.delayMs ?? 0), null, at, at)
-    : insert.bind(uuidv7(), userId, id, 'skipped', null, 'auto_upload_off', at, at))));
+    : insert.bind(uuidv7(), userId, id, 'skipped', null, skip, at, at))));
   return auto ? eligible.filter((_, i) => (results[i]?.meta.changes ?? 0) > 0) : [];
 }
 
@@ -194,10 +210,15 @@ export const GTG_OUTBOX: Outbox = {
 
 interface ClaimedRow {
   id: string; user_id: string; key: string; attempts: number; created_at: string; sent_at: number | null; claim_id: string;
-  strava_upload_id: string | null; sent_as: 'file' | 'manual' | null; hide_from_home: number;
+  strava_upload_id: string | null; sent_as: 'file' | 'manual' | null;
+  /** Set while the activity exists on Strava but its hide is still to be done. */
+  strava_activity_id: string | null;
+  /** 1 when the row was sent to be hidden from the feed (written with sent_at). */
+  hide_from_home: number;
 }
 interface Claimed extends ClaimedRow { outbox: Outbox }
-const claimColumns = (o: Outbox) => `id, user_id, ${o.key} AS key, attempts, created_at, sent_at, claim_id, strava_upload_id, sent_as, hide_from_home`;
+const claimColumns = (o: Outbox) =>
+  `id, user_id, ${o.key} AS key, attempts, created_at, sent_at, claim_id, strava_upload_id, sent_as, strava_activity_id, hide_from_home`;
 
 type Scope = { userId: string; workoutIds: string[]; limit?: number } | { limit?: number };
 
@@ -247,18 +268,32 @@ async function finish(
 }
 
 /**
+ * Ends a row whose activity is on Strava but whose hide could not be done (see the visibility note at the top): done,
+ * `hidden` 'failed', last_error saying why. 'done' lands whoever holds the row.
+ */
+async function hideGivenUp(db: D1Database, row: Claimed, reason: string): Promise<'uploaded'> {
+  await finish(db, row, 'done', { activityId: row.strava_activity_id, sentAs: row.sent_as ?? undefined, hidden: 'failed', error: `hide failed: ${reason}` });
+  return 'uploaded';
+}
+
+/**
  * Puts a row back in the queue, if this worker still holds it. `counted: false` (Strava or the gateway asked us to
  * wait, or Strava is still processing the file) gives the attempt back, so a long outage does not exhaust
  * MAX_ATTEMPTS; MAX_AGE_MS still ends it. `refused` means Strava definitely did not take the send, so the next attempt
  * needs no duplicate check. `forgetUpload` drops an upload id Strava no longer knows: the next attempt looks for the
- * activity (sent_at stays), then sends again.
+ * activity (sent_at stays), then sends again. A row with only its hide left never fails: out of attempts or time, it
+ * ends done with the hide failed ('done').
  */
 async function retryLater(
   db: D1Database, row: Claimed, next: number, error: string, counted: boolean, now: number,
   opts: { refused?: boolean; forgetUpload?: boolean } = {},
-): Promise<'retry' | 'failed'> {
+): Promise<'retry' | 'failed' | 'done'> {
   const attempts = counted ? row.attempts : row.attempts - 1;
   if ((counted && attempts >= MAX_ATTEMPTS) || now - Date.parse(row.created_at) > MAX_AGE_MS) {
+    if (row.strava_activity_id !== null) {
+      await hideGivenUp(db, row, error);
+      return 'done';
+    }
     await finish(db, row, 'failed', { error });
     return 'failed';
   }
@@ -288,7 +323,7 @@ export interface UploadReport { uploaded: number; skipped: number; failed: numbe
 
 type Outcome = keyof UploadReport | 'stop';
 
-const deferredOr = (r: 'retry' | 'failed'): Outcome => (r === 'failed' ? 'failed' : 'deferred');
+const deferredOr = (r: 'retry' | 'failed' | 'done'): Outcome => (r === 'failed' ? 'failed' : r === 'done' ? 'uploaded' : 'deferred');
 
 function rateLimited(err: StravaHttpError, now: number): number {
   rateLimitedUntil = err.retryAt ?? now + 15 * 60_000;
@@ -298,35 +333,77 @@ function rateLimited(err: StravaHttpError, now: number): number {
 /** The upload's external_id (and file name): one per workout, so Strava's duplicate check sees a file sent again. */
 export const externalId = (workoutId: string): string => `eddy-${workoutId}`;
 
+/** Strava lists an upload's external_id as given, or with the file's ".json" extension. */
+const isEddyExternalId = (listed: string | null, mine: string): boolean => listed !== null && (listed === mine || listed === `${mine}.json`);
+
 const pause = (ms: number): Promise<void> => (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
-/** One claimed row on its way, with the token for it, and whether its activity is to be hidden from the feed. */
+/**
+ * One claimed row on its way, with the token for it. `hide`: whether its activity goes off the home feed once it
+ * exists (the athlete's choice for its kind, or the row's stored hide_from_home once it has been sent).
+ */
 interface Send { db: D1Database; row: Claimed; token: GatewayToken; now: number; clock: () => number; hide: boolean }
 
 /**
- * Marks the row done with its activity, hiding the activity from the feed first when the row asks for it (tried once;
- * see the visibility note at the top). An activity deleted on Strava since has nothing to hide.
+ * Records a row as done, after hiding its activity from the home feed when `s.hide` asks for it. `mayHide` false: the
+ * activity is not known to be Eddy's (a lookup match from another app, or a manual one): never hidden, and a row asked
+ * to hide it records `hidden` 'failed'. The activity Strava names as a duplicate of the file is never hidden either: it
+ * may be the athlete's own recording. Returns the outcome: 'uploaded', or
+ * 'deferred' / 'stop' when the hide is to be tried again (see hideFailed).
  */
-async function done(
-  s: Send, fields: { activityId: string | null; dedupe?: string | null; sentAs: 'file' | 'manual'; error?: string },
-): Promise<'uploaded'> {
-  let hidden: 'done' | 'failed' | undefined;
-  let error = fields.error;
-  if (s.hide && fields.activityId !== null && error === undefined) {
+async function finishDone(
+  s: Send, fields: { activityId?: string | null; error?: string; dedupe?: string | null; sentAs?: 'file' | 'manual'; mayHide?: boolean },
+): Promise<Outcome> {
+  const { mayHide = true, ...done } = fields;
+  if (s.hide && done.activityId && !mayHide) {
+    // Asked to hide, but the activity is not provably Eddy's: never hidden, and recorded so.
+    await finish(s.db, s.row, 'done', { ...done, hidden: 'failed', error: "hide failed: match not Eddy's" });
+    return 'uploaded';
+  }
+  let hidden: 'done' | undefined;
+  if (s.hide && done.activityId && done.dedupe !== 'strava_duplicate') {
     try {
-      await hideActivity(s.token.access_token, fields.activityId, s.now);
+      await hideActivity(s.token.access_token, done.activityId, s.now);
       hidden = 'done';
     } catch (err) {
       if (!(err instanceof StravaHttpError)) throw err;
-      if (err.status === 429) rateLimited(err, s.now);
-      if (err.status === 401) clearTokenCache(s.row.user_id);
-      hidden = 'failed';
-      error = `hide failed: ${err.message}`;
-      console.warn(JSON.stringify({ msg: 'strava hide failed', [s.row.outbox.key]: s.row.key, error: err.message.slice(0, 200) }));
+      return hideFailed(s, done, err);
     }
   }
-  await finish(s.db, s.row, 'done', { ...fields, error, hidden });
+  await finish(s.db, s.row, 'done', { ...done, hidden });
   return 'uploaded';
+}
+
+/**
+ * A hide that failed. The activity is on Strava, so the row is never failed or sent again: a 401, 403 or 404 ends it done
+ * (retrying will not help), a 429 waits for Strava's window (uncounted, and the sweep stops), anything else is retried
+ * with the usual backoff. Running out of attempts or time ends it done too, `hidden` 'failed'. last_error says why
+ * ("hide failed: …") throughout.
+ */
+async function hideFailed(
+  s: Send, done: { activityId?: string | null; dedupe?: string | null; sentAs?: 'file' | 'manual' }, err: StravaHttpError,
+): Promise<Outcome> {
+  console.warn(JSON.stringify({ msg: 'strava hide failed', [s.row.outbox.key]: s.row.key, activity_id: done.activityId, error: err.message.slice(0, 200) }));
+  const error = `hide failed: ${err.message}`;
+  const giveUp = async (): Promise<Outcome> => {
+    await finish(s.db, s.row, 'done', { ...done, error, hidden: 'failed' });
+    return 'uploaded';
+  };
+  if (err.status === 401) clearTokenCache(s.row.user_id);
+  if (err.status === 401 || err.status === 403 || err.status === 404) return giveUp();
+  const limited = err.status === 429;
+  const next = limited ? rateLimited(err, s.now) : s.now + backoffMs(s.row.attempts);
+  const attempts = limited ? s.row.attempts - 1 : s.row.attempts;
+  if ((!limited && attempts >= MAX_ATTEMPTS) || s.now - Date.parse(s.row.created_at) > MAX_AGE_MS) {
+    const outcome = await giveUp();
+    return limited ? 'stop' : outcome;
+  }
+  await s.db.prepare(
+    `UPDATE ${s.row.outbox.table} SET strava_activity_id = ?, sent_as = COALESCE(?, sent_as), dedupe_check = COALESCE(?, dedupe_check),
+       hide_from_home = 1, next_attempt_at = ?, attempts = ?, last_error = ?, updated_at = ?
+     WHERE id = ? AND status = 'pending' AND claim_id = ?`,
+  ).bind(done.activityId, done.sentAs ?? null, done.dedupe ?? null, next, attempts, error.slice(0, 300), nowIso(), s.row.id, s.row.claim_id).run();
+  return limited ? 'stop' : 'deferred';
 }
 
 /** The user's token, or the outcome when the gateway gives none (the row is already recorded). */
@@ -337,10 +414,13 @@ async function tokenFor(db: D1Database, config: GatewayConfig, row: Claimed, now
     if (!(err instanceof GatewayError)) throw err;
     switch (err.code) {
       case 'not_connected':
-      case 'insufficient_scope':
-        await finish(db, row, 'skipped', { error: err.code });
+      case 'insufficient_scope': {
+        // A row with only its hide left is done either way: the workout is on Strava.
+        const outcome = row.strava_activity_id !== null ? await hideGivenUp(db, row, err.code) : 'skipped';
+        if (outcome === 'skipped') await finish(db, row, 'skipped', { error: err.code });
         await markNeedsReconnect(db, row.user_id, err.code);
-        return 'skipped';
+        return outcome;
+      }
       case 'strava_unavailable':
       case 'rate_limited': {
         const wait = (err.retryAfterS ?? DEFAULT_RETRY_AFTER_S) * 1000;
@@ -386,15 +466,16 @@ async function pollFailure(s: Send, err: unknown): Promise<Outcome> {
 /** Creates the manual activity (fenced by markSent). A plain refusal fails the row: there is nothing left to try. */
 async function sendManual(s: Send, p: PreparedWorkout, dedupe: string | null): Promise<Outcome> {
   if (!(await markSent(s, dedupe))) return 'deferred'; // another worker holds the row now
+  let activityId: string;
   try {
-    const activityId = await createActivity(s.token.access_token, p.activity, s.now);
-    return await done(s, { activityId, dedupe, sentAs: 'manual' });
+    activityId = await createActivity(s.token.access_token, p.activity, s.now);
   } catch (err) {
     const handled = await sendFailure(s, err);
     if (handled) return handled;
     await finish(s.db, s.row, 'failed', { error: (err as StravaHttpError).message });
     return 'failed';
   }
+  return finishDone(s, { activityId, dedupe, sentAs: 'manual' });
 }
 
 /**
@@ -422,7 +503,7 @@ async function settle(s: Send, status: UploadStatus, p: PreparedWorkout | null):
   if (status.error === null || status.duplicate) {
     // Ready, a duplicate, or made and since deleted on Strava: nothing to send again either way.
     const deleted = status.error === null && status.activityId === null;
-    return done(s, {
+    return finishDone(s, {
       activityId: status.activityId, sentAs: 'file', dedupe: status.duplicate ? 'strava_duplicate' : null,
       error: deleted ? 'deleted_on_strava' : undefined,
     });
@@ -472,11 +553,22 @@ async function sendFile(s: Send, p: PreparedWorkout, file: StrengthFile, dedupe:
 /** Sends one claimed row. Returns what happened; 'stop' means Strava rate-limited the app (the caller defers the rest). */
 async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: number, clock: () => number): Promise<Outcome> {
   const db = env.DB;
-  const conn = await loadConnection(db, row.user_id);
-  if (!conn) {
+  // The activity is on Strava and only its hide is left (an earlier attempt could not): no upload, no duplicate check, and
+  // no preference read, as the hide was decided when the activity was sent (hide_from_home). The gateway refusing a
+  // token, or running out of attempts or time, ends it done with the hide failed (tokenFor, retryLater).
+  if (row.strava_activity_id !== null) {
+    const token = await tokenFor(db, config, row, now);
+    if (typeof token === 'string') return token;
+    return finishDone({ db, row, token, now, clock, hide: row.hide_from_home === 1 }, {
+      activityId: row.strava_activity_id, sentAs: row.sent_as ?? undefined,
+    });
+  }
+  const loaded = await loadConnectionAndPreferences(db, row.user_id);
+  if (!loaded) {
     await finish(db, row, 'skipped', { error: 'not_connected' });
     return 'skipped';
   }
+  const settings = uploadSettingsOf(loaded.preferences);
   // Strava has the file and makes the activity whatever happens here (auto-upload turned off since, the workout
   // edited): only the outcome is left to learn, and the activity hidden if it was sent to be.
   if (row.strava_upload_id !== null) {
@@ -491,9 +583,13 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
     }
     return settle(s, status, null);
   }
-  const settings = await uploadSettings(db, row.user_id);
   if (!settings.auto) {
     await finish(db, row, 'skipped', { error: 'auto_upload_off' });
+    return 'skipped';
+  }
+  // A GTG day's kind is known without building it.
+  if (row.outbox === GTG_OUTBOX && settings.visibility('gtg') === 'off') {
+    await finish(db, row, 'skipped', { error: 'gtg_off' });
     return 'skipped';
   }
   const prepared = await row.outbox.build(db, row.user_id, row.key);
@@ -505,12 +601,12 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
     await retryLater(db, row, now + EMPTY_RETRY_MS, 'no working sets yet', true, now);
     return 'deferred';
   }
+  const { activity, startedAtMs } = prepared;
   const visibility = settings.visibility(prepared.kind);
   if (visibility === 'off') {
     await finish(db, row, 'skipped', { error: `${prepared.kind}_off` });
     return 'skipped';
   }
-  const { activity, startedAtMs } = prepared;
   const token = await tokenFor(db, config, row, now);
   if (typeof token === 'string') return token;
   const s: Send = { db, row, token, now, clock, hide: visibility === 'hidden' };
@@ -523,7 +619,14 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
     } else {
       try {
         const existing = await findActivity(token.access_token, activity, startedAtMs, now);
-        if (existing !== null) return await done(s, { activityId: existing, dedupe: 'matched', sentAs: row.sent_as ?? 'file' });
+        if (existing !== null) {
+          // An earlier send made it: hide it as that send was recorded (hide_from_home), and only if it is Eddy's (the
+          // lookup matches on the start and the name or sport, so it may be another app's).
+          const mine = isEddyExternalId(existing.externalId, row.outbox.externalId(row.key));
+          return await finishDone({ ...s, hide: row.hide_from_home === 1 }, {
+            activityId: existing.id, dedupe: 'matched', sentAs: row.sent_as ?? 'file', mayHide: mine,
+          });
+        }
         dedupe = 'not_found';
       } catch (err) {
         if (!(err instanceof StravaHttpError)) throw err;

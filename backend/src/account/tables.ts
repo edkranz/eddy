@@ -18,6 +18,9 @@ export const SERVER_ONLY_USER_TABLES = [
   'strava_connections', // the cached Strava link status
   'sync_counters', // the user's server_seq counter
   'import_followups', // duplicate rule and run matching an account import left for later (account/followups.ts)
+  'weekly_schedule_slots', // the coach's weekly schedule (shared/coach.ts); in the account export
+  'limitations', // what the athlete is working around; in the account export
+  'coach_tasks', // what the coach has to do later; in the account export
   'bug_reports', // bug reports and their GitHub issue numbers (bug-reports/service.ts); the issues on GitHub stay
 ] as const;
 

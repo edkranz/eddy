@@ -137,6 +137,8 @@ export interface Rankable {
 export interface RankOptions {
   /** exercise_id → times the user logged it. Logged exercises move up one tier (never to exact) and lead their tier. */
   history?: ReadonlyMap<string, number>;
+  /** Exercise ids the athlete prefers (#39 - Exercise preferences): they lead their tier, ahead of the history count. */
+  preferred?: ReadonlySet<string>;
 }
 
 export interface RankedExercise<T> {
@@ -148,14 +150,16 @@ export interface RankedExercise<T> {
 const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, expert: 2 };
 
 /**
- * Matching exercises, best first. Order: tier; within an exact match the name before an alias; then times logged,
+ * Matching exercises, best first. Order: tier; within an exact match the name before an alias; then preferred
+ * exercises (#39 - Exercise preferences); then times logged,
  * fewer name words, easier level (free-exercise-db beginner ≈ common), shorter name, name, id.
  */
 export function rankExercises<T extends Rankable>(query: string, items: Iterable<T>, options: RankOptions = {}): RankedExercise<T>[] {
   const q = prepare(query);
   if (q.tokens.length === 0) return [];
   const history = options.history;
-  const scored: { item: T; tier: number; sub: number; used: number; words: number; level: number; length: number; text: string }[] = [];
+  const preferred = options.preferred;
+  const scored: { item: T; tier: number; sub: number; pref: number; used: number; words: number; level: number; length: number; text: string }[] = [];
   for (const item of items) {
     const name = prepare(item.name);
     let tier: number | null = null;
@@ -181,13 +185,13 @@ export function rankExercises<T extends Rankable>(query: string, items: Iterable
     const used = history?.get(item.id) ?? 0;
     if (used > 0 && tier > 1) tier -= 1;
     scored.push({
-      item, tier, sub, used, words: name.tokens.length, level: LEVEL_RANK[item.level ?? ''] ?? 1, length: name.text.length, text: name.text,
+      item, tier, sub, pref: preferred?.has(item.id) ? 0 : 1, used, words: name.tokens.length, level: LEVEL_RANK[item.level ?? ''] ?? 1, length: name.text.length, text: name.text,
     });
   }
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   scored.sort(
     (a, b) =>
-      a.tier - b.tier || a.sub - b.sub || b.used - a.used || a.words - b.words || a.level - b.level || a.length - b.length ||
+      a.tier - b.tier || a.sub - b.sub || a.pref - b.pref || b.used - a.used || a.words - b.words || a.level - b.level || a.length - b.length ||
       cmp(a.text, b.text) || cmp(a.item.id, b.item.id),
   );
   return scored.map(({ item, tier }) => ({ item, tier }));

@@ -31,7 +31,10 @@ function targetFromDoc(doc: TemplateDoc, exerciseId: string): TemplateTarget | n
       if (!set) continue;
       const repsMin = set.reps_min ?? set.reps_max ?? null;
       const repsMax = set.reps_max ?? set.reps_min ?? null;
-      return { repsMin, repsMax, holdS: set.hold_s ?? null, rirTarget: set.rir_target ?? null };
+      return {
+        repsMin, repsMax, holdS: set.hold_s ?? null, ...(set.hold_s_max != null ? { holdSMax: set.hold_s_max } : {}),
+        rirTarget: set.rir_target ?? null,
+      };
     }
   }
   return null;

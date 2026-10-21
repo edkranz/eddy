@@ -1,20 +1,22 @@
+import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
-import type { Warning } from '../shared/plans';
+import type { StoredLimitation } from '../shared/coach';
+import { SUPPRESSIBLE_CODES, type ExerciseSettings } from '../shared/exercise-settings';
+import type { TimeSource, Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
 import { gtgFatigueRule } from './gtg-rule';
+import { limitationRule } from './limitation-rule';
 import { interferenceRule, type PlannedSessionRef } from './interference';
 import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
 import type { EngineInput, FatigueEvent, MuscleParams } from './types';
 import { isStretchExercise } from './stretch';
+import { timeFields, timeNote } from './time-source';
 
 export const UNDER_RECOVERED_PCT = 85;
 const WEEK_MS = 7 * 86_400_000;
-/** Equipment `[]` means body weight (contracts §12.3); these legacy strings are treated the same. */
-// 'other' is free-exercise-db's catch-all (inverted row, etc.): it names no real kit, so it can't be missing.
-const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none', 'other']);
 
 export interface PlanExercise {
   id: string;
@@ -22,6 +24,8 @@ export interface PlanExercise {
   /** M7: stretch/mobility items never make a muscle "trained" (spec §7.1). Absent means a training exercise. */
   category?: string;
   equipment: string[];
+  /** Other equipment sets that also work; `[]` inside means body weight. Absent means none. */
+  equipmentAlternatives?: string[][];
   muscles: { muscle_id: string; role: 'primary' | 'secondary' }[];
   straightArm: boolean;
 }
@@ -43,7 +47,16 @@ export interface PlanValidationInput {
    * variant group). Only the interference rule reads them; they never enter the fatigue projection.
    */
   otherPlanned?: PlannedSessionRef[];
+  /** #38 - Per-exercise rules: the athlete's settings by exercise id. Defaults to `engine.exerciseSettings`. */
+  exerciseSettings?: Map<string, ExerciseSettings>;
+  /** #40 - Limitations and coach tasks: the athlete's limitations. Only the limitation rule reads them (the `active` ones warn). */
+  limitations?: StoredLimitation[];
   timezone: string;
+  /**
+   * #34 - Training time per weekday: where `plan.at` came from. The time-based warnings (under_recovered, gtg_fatigue)
+   * then carry projected_at and time_source and name the source in their message; absent, they carry neither.
+   */
+  timeSource?: TimeSource;
 }
 export interface PlanRuleContext extends PlanValidationInput {
   /** History plus earlier planned sessions, excluding this plan (reconciliation R6). */
@@ -91,8 +104,9 @@ export const underRecoveredRule: PlanRule = (ctx) => {
       code: 'under_recovered',
       muscle_id: muscleId,
       message:
-        `${muscleId} projected ${Math.round(pct)}% recovered at ${formatLocal(at, ctx.timezone)} (below ${UNDER_RECOVERED_PCT}%)` +
+        `${muscleId} projected ${Math.round(pct)}% recovered at ${formatLocal(at, ctx.timezone)}${timeNote(ctx.timeSource)} (below ${UNDER_RECOVERED_PCT}%)` +
         (ready ? `; reaches ${UNDER_RECOVERED_PCT}% around ${formatLocal(ready, ctx.timezone)}` : ''),
+      ...timeFields(at, ctx.timezone, ctx.timeSource),
     });
   }
   return out;
@@ -121,7 +135,7 @@ export const overWeeklyMaxRule: PlanRule = (ctx) => {
 
 export const equipmentMissingRule: PlanRule = (ctx) => {
   if (!ctx.profile) return [];
-  const have = new Set(ctx.profile.equipment.map((e) => e.trim().toLowerCase()));
+  const have = availableSet(ctx.profile.equipment);
   const seen = new Set<string>();
   const out: Warning[] = [];
   for (const block of ctx.plan.doc.blocks) {
@@ -130,12 +144,37 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
       seen.add(item.exercise_id);
       const ex = ctx.exercises.get(item.exercise_id);
       if (!ex) continue;
-      const missing = ex.equipment.map((e) => e.trim().toLowerCase()).filter((e) => !ALWAYS_AVAILABLE.has(e) && !have.has(e));
-      if (missing.length === 0) continue;
+      const needs = { equipment: ex.equipment, equipmentAlternatives: ex.equipmentAlternatives ?? [] };
+      if (isDoable(needs, have)) continue;
+      const alt = alternativesMissingText(needs, have);
       out.push({
         code: 'equipment_missing',
         exercise_id: ex.id,
-        message: `${ex.name} needs ${missing.join(', ')}, which is not in the ${ctx.profile.name} profile`,
+        message:
+          `${ctx.profile.name} has no ${missingFor(needs, have).join(', ')}${alt ? ` (or ${alt})` : ''}. ` +
+          'Add it to the profile if the gym has one, or pick another exercise.',
+      });
+    }
+  }
+  return out;
+};
+
+/** #39 - Exercise preferences: one `avoided_exercise` warning per distinct avoided exercise in the plan. */
+export const avoidedExerciseRule: PlanRule = (ctx) => {
+  const settings = ctx.exerciseSettings ?? ctx.engine.exerciseSettings;
+  if (!settings || settings.size === 0) return [];
+  const seen = new Set<string>();
+  const out: Warning[] = [];
+  for (const block of ctx.plan.doc.blocks) {
+    for (const item of block.items) {
+      if (seen.has(item.exercise_id)) continue;
+      seen.add(item.exercise_id);
+      if (settings.get(item.exercise_id)?.preference !== 'avoid') continue;
+      const name = ctx.exercises.get(item.exercise_id)?.name ?? item.exercise_id;
+      out.push({
+        code: 'avoided_exercise',
+        exercise_id: item.exercise_id,
+        message: `${name} is on the athlete's avoid list. Pick another exercise, or clear the preference with set_exercise_settings if they want it back.`,
       });
     }
   }
@@ -151,12 +190,28 @@ export const PLAN_RULES: PlanRule[] = [
   skillStepJumpRule,
   interferenceRule,
   gtgFatigueRule,
+  avoidedExerciseRule,
+  limitationRule,
 ];
 
 /** Reconciliation R6: a muscle already warned `under_recovered` gets no duplicate `gtg_fatigue`. */
 function dropDuplicateGtgWarnings(warnings: Warning[]): Warning[] {
   const under = new Set(warnings.filter((w) => w.code === 'under_recovered').map((w) => w.muscle_id));
   return warnings.filter((w) => w.code !== 'gtg_fatigue' || !under.has(w.muscle_id));
+}
+
+const SUPPRESSIBLE: ReadonlySet<string> = new Set(SUPPRESSIBLE_CODES);
+
+/**
+ * #38 - Per-exercise rules: drops a warning when the athlete switched that code off for its exercise. Only
+ * suppressible codes count, so a safety code (under_recovered, limitation, ...) survives even if one was stored.
+ */
+export function dropSuppressed(warnings: Warning[], settings: ReadonlyMap<string, ExerciseSettings> | undefined): Warning[] {
+  if (!settings || settings.size === 0) return warnings;
+  return warnings.filter((w) => {
+    if (!w.exercise_id || !SUPPRESSIBLE.has(w.code)) return true;
+    return !(settings.get(w.exercise_id)?.suppressWarnings as string[] | undefined)?.includes(w.code);
+  });
 }
 
 /** Spec §7.7: projects recovery to the planned time, including earlier planned sessions, and returns warnings. Never throws for a valid plan. */
@@ -168,6 +223,8 @@ export function validatePlan(input: PlanValidationInput): Warning[] {
     eventsWithPlan: projectEvents(input.engine, [...input.earlierPlans, input.plan], at),
     trainedMuscles: trainedMuscles(input.plan.doc, input.exercises),
     muscleParams: new Map(input.engine.muscles.map((m) => [m.id, m])),
+    exerciseSettings: input.exerciseSettings ?? input.engine.exerciseSettings,
   };
-  return dropDuplicateGtgWarnings(PLAN_RULES.flatMap((rule) => rule(ctx)));
+  const warnings = dropDuplicateGtgWarnings(PLAN_RULES.flatMap((rule) => rule(ctx)));
+  return dropSuppressed(warnings, ctx.exerciseSettings);
 }

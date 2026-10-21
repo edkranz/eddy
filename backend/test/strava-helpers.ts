@@ -102,6 +102,7 @@ export class FakeServices {
   get lookups(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path === '/api/v3/athlete/activities'); }
   get uploads(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/uploads'); }
   get polls(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path.startsWith('/api/v3/uploads/')); }
+  /** Strava's PUT /activities/:id calls (hideActivity). */
   get hides(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'PUT' && c.path.startsWith('/api/v3/activities/')); }
   /** Both kinds of send: uploads and manual creates. */
   get sends(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST'); }

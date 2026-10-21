@@ -1,4 +1,4 @@
-import { parseJsonColumn } from '../lib/json';
+import { parseJsonColumn, parseStringSets } from '../lib/json';
 
 export interface ExerciseMuscle {
   muscle_id: string;
@@ -12,6 +12,8 @@ export interface ExerciseRow {
   source: string;
   category: string;
   equipment: string[];
+  /** Other equipment sets that also work (`[]` inside means bodyweight). Always an array of string arrays. */
+  equipment_alternatives: string[][];
   mechanic: string | null;
   force: string | null;
   level: string | null;
@@ -33,6 +35,7 @@ function toRow(r: Raw): ExerciseRow {
     source: r.source as string,
     category: r.category as string,
     equipment: parseJsonColumn<string[]>(r.equipment) ?? [],
+    equipment_alternatives: parseStringSets(r.equipment_alternatives),
     mechanic: (r.mechanic as string | null) ?? null,
     force: (r.force as string | null) ?? null,
     level: (r.level as string | null) ?? null,
@@ -49,7 +52,7 @@ function toRow(r: Raw): ExerciseRow {
 export async function loadExercises(db: D1Database, userId: string): Promise<ExerciseRow[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, user_id, name, source, category, equipment, mechanic, force, level, tracking_type, bw_factor,
+      `SELECT id, user_id, name, source, category, equipment, equipment_alternatives, mechanic, force, level, tracking_type, bw_factor,
               eccentric_heavy, straight_arm, muscles, aliases
        FROM exercises WHERE deleted_at IS NULL AND (user_id IS NULL OR user_id = ?)`,
     )

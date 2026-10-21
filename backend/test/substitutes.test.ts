@@ -2,6 +2,8 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRow } from '../src/exercises/repo';
 import { loadExercises } from '../src/exercises/repo';
+import { isDoable } from '../src/exercises/doable';
+import { setExerciseSettings } from '../src/exercises/settings';
 import { findSubstitutes } from '../src/exercises/substitutes';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
@@ -9,7 +11,7 @@ import { api, authed, createTestUser } from './helpers';
 
 function ex(id: string, over: Partial<ExerciseRow>): ExerciseRow {
   return {
-    id, user_id: null, name: id, source: 'curated', category: 'strength', equipment: [], mechanic: 'compound',
+    id, user_id: null, name: id, source: 'curated', category: 'strength', equipment: [], equipment_alternatives: [], mechanic: 'compound',
     force: 'push', level: 'beginner', tracking_type: 'weight_reps', bw_factor: null, eccentric_heavy: false,
     straight_arm: false, muscles: [], aliases: [], ...over,
   };
@@ -45,6 +47,45 @@ describe('findSubstitutes', () => {
   });
 });
 
+describe('substitutes skip avoided', () => {
+  const bench = ex('bench', { equipment: ['barbell'], muscles: [P('chest'), S('triceps')] });
+  const db = ex('db-bench', { equipment: ['dumbbell'], muscles: [P('chest'), S('triceps')] });
+  const fly = ex('fly', { mechanic: 'isolation', equipment: ['dumbbell'], muscles: [P('chest')] });
+  const all = [bench, db, fly];
+
+  it('never offers an avoided exercise', () => {
+    expect(findSubstitutes(bench, all, null).map((s) => s.exercise_id)).toEqual(['db-bench', 'fly']);
+    expect(findSubstitutes(bench, all, null, 10, new Set(['db-bench'])).map((s) => s.exercise_id)).toEqual(['fly']);
+  });
+
+  it('the route leaves out exercises marked avoid', async () => {
+    const u = await createTestUser();
+    const call = authed(api, u.accessToken);
+    const ids = async () => (await (await call('/v1/exercises/barbell-bench-press-medium-grip/substitutes')).json<{ substitutes: { exercise_id: string }[] }>())
+      .substitutes.map((s) => s.exercise_id);
+    expect(await ids()).toContain('dumbbell-bench-press');
+    await setExerciseSettings(env.DB, u.userId, { exercise_id: 'dumbbell-bench-press', preference: 'avoid' }, Date.now());
+    expect(await ids()).not.toContain('dumbbell-bench-press');
+    await setExerciseSettings(env.DB, u.userId, { exercise_id: 'dumbbell-bench-press', preference: 'prefer' }, Date.now());
+    expect(await ids()).toContain('dumbbell-bench-press');
+  });
+});
+
+describe('substitutes agree with the validator on alternatives', () => {
+  const target = ex('target-calf', { equipment: ['machine'], muscles: [P('calves')] });
+  const withAlt = ex('calf-box', { equipment: ['machine'], equipment_alternatives: [['dumbbell', 'box'], ['box']], muscles: [P('calves')] });
+  const noAlt = ex('calf-sled', { equipment: ['sled'], muscles: [P('calves')] });
+  const all = [target, withAlt, noAlt];
+
+  it('offers a candidate whose alternative set is available, and agrees with isDoable', () => {
+    for (const have of [['box'], ['dumbbell', 'box'], ['dumbbell'], ['machine'], ['sled'], []]) {
+      const ids = findSubstitutes(target, all, have).map((s) => s.exercise_id);
+      for (const c of [withAlt, noAlt]) expect(ids.includes(c.id)).toBe(isDoable({ equipment: c.equipment, equipmentAlternatives: c.equipment_alternatives }, new Set(have)));
+    }
+    expect(findSubstitutes(target, all, ['box']).map((s) => s.exercise_id)).toEqual(['calf-box']);
+  });
+});
+
 describe('GET /v1/exercises/:id/substitutes', () => {
   it('uses the seeded library and the profile equipment', async () => {
     const u = await createTestUser();
@@ -61,7 +102,7 @@ describe('GET /v1/exercises/:id/substitutes', () => {
     const all = new Map((await loadExercises(env.DB, u.userId)).map((e) => [e.id, e]));
     for (const s of substitutes) {
       const e = all.get(s.exercise_id)!;
-      expect(e.equipment.every((q) => ['dumbbell', 'bench'].includes(q))).toBe(true);
+      expect(isDoable({ equipment: e.equipment, equipmentAlternatives: e.equipment_alternatives }, new Set(['dumbbell', 'bench']))).toBe(true);
       expect(e.muscles.some((m) => m.muscle_id === 'chest' && m.role === 'primary')).toBe(true);
     }
   });

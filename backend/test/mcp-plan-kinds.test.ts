@@ -264,7 +264,7 @@ describe('run_leg_spacing on plans (spec 3.4)', () => {
     const near = await callJson<Written>(client, 'create_planned_workout', {
       date: isoDate(4), kind: 'run', run: { type: 'intervals', description: '6 x 800 m' }, start_time: '06:00', rationale: 'r',
     });
-    expect(near.warnings).toEqual([{ code: 'run_leg_spacing', message: expect.stringContaining('23.0 h from the heavy leg session in plan') }]);
+    expect(near.warnings).toEqual([{ code: 'run_leg_spacing', message: expect.stringContaining('23.0 h from the heavy leg session in plan'), projected_at: '06:00', time_source: 'start_time' }]);
     expect(near.planned_workout.engine_warnings.map((w) => w.code)).toEqual(['run_leg_spacing']);
     const far = await callJson<Written>(client, 'create_planned_workout', {
       date: isoDate(4), kind: 'run', run: { type: 'tempo', duration_min: 30 }, start_time: '08:00', rationale: 'r',
@@ -297,7 +297,7 @@ describe('run_leg_spacing on plans (spec 3.4)', () => {
       date: isoDate(4), kind: 'run', run: { type: 'tempo', duration_min: 40 }, start_time: '06:00', rationale: 'r',
     });
     const legs = await callJson<Written>(client, 'create_planned_workout', { date: isoDate(3), name: 'Legs', doc: heavyLegs(ex.squat), start_time: '07:00', rationale: 'r' });
-    expect(legs.warnings).toContainEqual({ code: 'run_leg_spacing', message: expect.stringContaining('tempo run (plan') });
+    expect(legs.warnings).toContainEqual({ code: 'run_leg_spacing', message: expect.stringContaining('tempo run (plan'), projected_at: '07:00', time_source: 'start_time' });
     const light = await callJson<Written>(client, 'create_planned_workout', { date: isoDate(3), name: 'Legs light', doc: planDoc(ex.squat, 3), start_time: '07:00', rationale: 'r' });
     expect(codes(light.warnings)).not.toContain('run_leg_spacing');
   });
@@ -313,7 +313,10 @@ describe('run_leg_spacing on plans (spec 3.4)', () => {
       date: at.toISOString().slice(0, 10), kind: 'run', run: { type: 'intervals', description: '8 x 400 m' },
       start_time: at.toISOString().slice(11, 16), rationale: 'r',
     });
-    expect(r.warnings).toEqual([{ code: 'run_leg_spacing', message: expect.stringContaining('the heavy leg session logged at') }]);
+    expect(r.warnings).toEqual([{
+      code: 'run_leg_spacing', message: expect.stringContaining('the heavy leg session logged at'),
+      projected_at: at.toISOString().slice(11, 16), time_source: 'start_time',
+    }]);
   });
 });
 

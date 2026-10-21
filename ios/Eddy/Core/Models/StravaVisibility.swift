@@ -14,10 +14,10 @@ enum StravaKind: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .strength: "Strength workouts"
-        case .mobility: "Mobility sessions"
+        case .strength: "Workouts"
+        case .mobility: "Mobility and stretching"
         case .maxTest: "Max tests"
-        case .gtg: "GTG days"
+        case .gtg: "Grease the groove"
         }
     }
 }
@@ -25,7 +25,7 @@ enum StravaKind: String, CaseIterable, Identifiable, Sendable {
 /// How one kind goes to Strava. Strava's API cannot make an activity private ("Only Me"): that follows the athlete's
 /// default privacy in Strava.
 enum StravaVisibility: String, CaseIterable, Identifiable, Sendable {
-    /// Uploaded and shown in followers' feeds.
+    /// Uploaded and shown in followers' feeds (the default).
     case feed
     /// Uploaded, then hidden from followers' home feeds (Strava's "mute"); still on the athlete's profile.
     case hidden
@@ -37,7 +37,7 @@ enum StravaVisibility: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .feed: "Show in feed"
-        case .hidden: "Hide from feed"
+        case .hidden: "Hide from home feed"
         case .off: "Don't upload"
         }
     }

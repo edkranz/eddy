@@ -63,6 +63,8 @@ enum PreviousPerformance {
     /// "60 kg × 8 @2", "+10 kg × 5", "−16 kg × 6", "BW × 12", "L 45s", "5.00 km · 25:00".
     static func describe(_ s: SetSnapshot, tracking: TrackingType, formatter: UnitFormatter, showRIR: Bool = true) -> String {
         let side = s.side.map { $0 == .left ? "L " : "R " } ?? ""
+        // A loaded hold or carry leads with its weight: "16 kg · 45 s". Bodyweight ones (no weight, or 0) read as before.
+        let loadPrefix = (s.weightKg ?? 0) > 0 ? "\(formatter.format(kg: s.weightKg ?? 0)) · " : ""
         let rir = (showRIR ? s.rir : nil).map { " @\($0 >= 5 ? "5+" : String($0))" } ?? ""
         switch tracking {
         case .weightReps:
@@ -75,12 +77,12 @@ enum PreviousPerformance {
             else { load = "BW" }
             return "\(side)\(load) × \(s.reps.map(String.init) ?? "–")\(rir)"
         case .hold, .holdPerSide:
-            return "\(side)\(s.holdS.map(TimeText.short) ?? "–")\(rir)"
+            return "\(side)\(loadPrefix)\(s.holdS.map(TimeText.short) ?? "–")\(rir)"
         case .duration:
-            return s.durationS.map(TimeText.short) ?? "–"
+            return s.durationS.map(TimeText.short) ?? "–"   // no weight: the server takes none on a timed set
         case .distanceDuration:
             let d = s.distanceM.map(formatter.distance(meters:)) ?? "–"
-            return "\(d) · \(s.durationS.map(TimeText.short) ?? "–")"
+            return "\(loadPrefix)\(d) · \(s.durationS.map(TimeText.short) ?? "–")"
         }
     }
 }

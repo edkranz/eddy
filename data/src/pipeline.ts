@@ -30,6 +30,9 @@ export interface BuildInputs {
   foods?: FoodSeed[];
 }
 
+/** Curated extras may omit equipment_alternatives; the catalogue column is always present. */
+const withAlternatives = (e: ExerciseDef): ExerciseDef => ({ ...e, equipment_alternatives: e.equipment_alternatives ?? [] });
+
 /** Pure: sources in, validated Reference out. Throws with every problem listed when validation fails. */
 export function buildReference(input: BuildInputs): Reference {
   const fedbMuscles = new Set(input.fedb.flatMap((e) => [...e.primaryMuscles, ...e.secondaryMuscles]));
@@ -39,7 +42,7 @@ export function buildReference(input: BuildInputs): Reference {
   const generated = input.fedb.map((e) => transformFedb(e, input.muscleMap));
   // Media is appended before versioning, so a new GIF or clip bumps only that row's ref_version.
   const defs = applyYoutubeMedia(
-    applyExerciseDbMedia(applyOverrides([...generated, ...input.extras], input.overrides), input.exerciseDbMatches ?? {}),
+    applyExerciseDbMedia(applyOverrides([...generated, ...input.extras.map(withAlternatives)], input.overrides), input.exerciseDbMatches ?? {}),
     input.youtubeClips ?? [],
   ).sort((a, b) => a.id.localeCompare(b.id));
   // M5: ladders are checked against the final exercise list (ids, tracking types), DAG and criterion schema.

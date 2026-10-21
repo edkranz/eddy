@@ -44,6 +44,7 @@ struct ExerciseDetailView: View {
                     LabeledContent(muscles.first { $0.id == m.muscleId }?.name ?? m.muscleId, value: m.role.rawValue.capitalized)
                 }
             }
+            ExerciseSettingsSection(exerciseId: exercise.id)
             if exercise.isCustom {
                 EddyListSection {
                     Button("Delete exercise", role: .destructive) {

@@ -14,6 +14,19 @@ describe('TemplateSet bounds', () => {
   });
 });
 
+// hold_s_max (the loaded-hold cap) is bounded exactly like hold_s; max_test marks a set the athlete tests to a max.
+describe('TemplateSet hold_s_max and max_test', () => {
+  it('bounds hold_s_max like hold_s', () => {
+    for (const bad of [1e20, -1, 36_001]) expect(TemplateSet.safeParse({ type: 'normal', hold_s_max: bad }).success).toBe(false);
+    expect(TemplateSet.parse({ type: 'normal', hold_s: 30, hold_s_max: 36_000 }).hold_s_max).toBe(36_000);
+  });
+  it('keeps max_test as an optional boolean', () => {
+    expect(TemplateSet.parse({ type: 'normal', max_test: true }).max_test).toBe(true);
+    expect(TemplateSet.parse({ type: 'normal' })).not.toHaveProperty('max_test');
+    expect(TemplateSet.safeParse({ type: 'normal', max_test: 'yes' }).success).toBe(false);
+  });
+});
+
 // A routine-level default rest: items without their own rest_s use it, before the user's default_rest_s.
 describe('TemplateDoc default rest', () => {
   const blocks = [{ kind: 'main' as const, items: [{ exercise_id: 'plank', sets: [{ type: 'normal' as const, hold_s: 30 }] }] }];

@@ -1,3 +1,4 @@
+import type { ExerciseSettings } from '../../src/shared/exercise-settings';
 import type {
   EngineExercise, EngineInput, EngineSet, FatigueEvent, MuscleParams, PlateInventory, SetType, TemplateTarget,
   TrainingStatus,
@@ -14,17 +15,19 @@ export interface FixtureSet {
   id: string; workoutId: string; workoutStartedAt: string; exerciseId: string; at?: string; sort?: number;
   type?: SetType; side?: 'left' | 'right' | null; weightKg?: number | null; addedKg?: number | null;
   assistKg?: number | null; reps?: number | null; holdS?: number | null; rir?: number | null; rirEstimated?: boolean;
+  excludeFromTrends?: boolean;
 }
 export interface FixtureInput {
   now: string; status?: TrainingStatus; muscles?: MuscleParams[]; exercises: FixtureExercise[]; sets: FixtureSet[];
   bodyweightKg?: number | null; templateTargets?: Record<string, TemplateTarget>; plateInventory?: PlateInventory;
+  exerciseSettings?: ExerciseSettings[];
 }
 export interface FixtureEvent { at: string; muscleId: string; poolA: number; poolB: number; hardSets: number }
 
 export function toExercise(f: FixtureExercise): EngineExercise {
   return {
     id: f.id, name: f.id, category: f.category ?? 'strength', mechanic: f.mechanic ?? 'compound',
-    equipment: f.equipment ?? [], trackingType: f.trackingType ?? 'weight_reps', bwFactor: f.bwFactor ?? null,
+    equipment: f.equipment ?? [], equipmentAlternatives: [], trackingType: f.trackingType ?? 'weight_reps', bwFactor: f.bwFactor ?? null,
     eccentricHeavy: f.eccentricHeavy ?? false, straightArm: false, muscles: f.muscles,
   };
 }
@@ -36,6 +39,7 @@ export function toSet(f: FixtureSet, index: number): EngineSet {
     weightKg: f.weightKg ?? null, addedKg: f.addedKg ?? null, assistKg: f.assistKg ?? null, reps: f.reps ?? null,
     holdS: f.holdS ?? null, durationS: null, distanceM: null, rir: f.rir ?? null,
     rirEstimated: f.rirEstimated ?? false, isMaxTest: false,
+    ...(f.excludeFromTrends ? { excludeFromTrends: true } : {}),
   };
 }
 
@@ -51,5 +55,6 @@ export function buildInput(f: FixtureInput): EngineInput {
     hrRest: null, hrMax: null, sex: null, proteinGPerKg: 1.6, foodLogs: [], skillGoals: [], skillMeasurements: [],
     templateTargets: new Map(Object.entries(f.templateTargets ?? {})),
     plateInventory: f.plateInventory ?? { barKg: 20, plates: [{ kg: 25, count: 4 }, { kg: 10, count: 2 }, { kg: 1.25, count: 2 }] },
+    exerciseSettings: new Map((f.exerciseSettings ?? []).map((e) => [e.exerciseId, e])),
   };
 }

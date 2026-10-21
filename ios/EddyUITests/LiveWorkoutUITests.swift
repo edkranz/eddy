@@ -162,6 +162,29 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertTrue(waitUntilGone(app.buttons["stopHold"]))
     }
 
+    /// A carry with equipment has a kg field before its distance and time; what is typed there is logged with the set.
+    func testLogWeightOnASuitcaseCarry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Carry Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        let weight = app.textFields["weight-0-0"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["previous-0-0"].label.contains("24 kg"))   // last time's carry, weight first
+        XCTAssertTrue(app.textFields["distance-0-0"].exists)
+        XCTAssertTrue(app.textFields["duration-0-0"].exists)
+        weight.tap()
+        weight.typeText("24")
+        app.buttons["complete-0-0"].tap()
+        XCTAssertTrue(app.buttons["skipRest"].waitForExistence(timeout: 5))
+        app.buttons["skipRest"].tap()
+        XCTAssertEqual(weight.value as? String, "24")   // the tick kept the weight typed in
+    }
+
     /// Settings › Hold countdown stepped down to Off: Start begins the hold at once.
     func testHoldCountdownOffStartsTheHoldAtOnce() {
         let app = XCUIApplication()
@@ -227,6 +250,45 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertEqual(app.textFields["weight-0-1"].value as? String, "70")
         XCTAssertTrue(app.otherElements["restTimer"].exists || app.staticTexts["restRemaining"].exists)
         XCTAssertFalse(resume.exists)
+    }
+
+    /// The coach changes the plan once the first set is ticked (`-eddy-ui-plan-revision`, no clock involved): push-ups
+    /// go, a curl comes in and the bench press gets a fourth set. The bench press, with a set ticked, stays as it was: three sets, the tick
+    /// kept, no marker. The curl is marked "Coach changed" under a banner.
+    func testCoachChangeMidWorkoutShowsTheBannerAndMarker() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-ui-plan-revision"]
+        app.launch()
+        let start = app.buttons["planStart"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 15))
+        start.tap()
+        let tick = app.buttons["complete-0-0"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["exerciseName-0"].label, "Barbell Bench Press - Medium Grip")
+        XCTAssertEqual(app.buttons["exerciseName-1"].label, "Pushups")
+        tick.tap()
+
+        let banner = app.otherElements["coachChangedBanner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        XCTAssertTrue(banner.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ==[c] %@", "Your coach updated this session")).firstMatch.exists)
+        // The touched bench stays as the athlete had it: its tick, three sets (not the coach's four), no marker.
+        XCTAssertEqual(app.buttons["exerciseName-0"].label, "Barbell Bench Press - Medium Grip")
+        XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")
+        XCTAssertTrue(app.buttons["complete-0-2"].exists)
+        XCTAssertFalse(app.buttons["complete-0-3"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["coachChanged-0"].exists)
+        // Push-ups are gone: the untouched band exercise moved up.
+        XCTAssertEqual(app.buttons["exerciseName-1"].label, "Band Shoulder Dislocate")
+        // The curl card is below the fold of the lazy list: scroll to it.
+        let marker = app.descendants(matching: .any)["coachChanged-2"]
+        for _ in 0..<4 where !marker.exists { app.swipeUp() }
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["exerciseName-2"].label, "Dumbbell Bicep Curl")
+
+        app.buttons["dismissCoachChanged"].tap()
+        XCTAssertTrue(waitUntilGone(banner))
+        XCTAssertTrue(marker.exists)   // the marker stays after the banner is dismissed
     }
 
     private func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {

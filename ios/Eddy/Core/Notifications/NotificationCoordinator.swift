@@ -118,6 +118,7 @@ final class NotificationCoordinator {
                 await Perf.interval("reschedule") {
                     await self.registerCategories()
                     await self.performReminders(now: job.now, requestPermissionIfNeeded: job.requestPermission)
+                    await self.performMaxTestReminder(now: job.now)
                     await self.gtg.performReschedule(now: job.now, requestPermissionIfNeeded: job.requestPermission,
                                                      registersCategories: false)
                 }
@@ -180,6 +181,40 @@ final class NotificationCoordinator {
         center.removePending(diff.remove)
         center.removePending(Self.gtgRoomForReminders(pending: pendingRequests.filter { pending.contains($0.identifier) },
                                                       removing: diff.remove, adding: diff.add))
+        await PendingRequestDiff.addAll(diff.add, to: center)
+    }
+
+    /// The Saturday 09:00 "max test due" reminder (#16 - Max test reminders): lifts the athlete opted into and GTG
+    /// programs that are due, unless a plan on that weekend covers them. It keeps its own identifier, so the other
+    /// schedulers count it as pending from elsewhere and size themselves around it.
+    private func performMaxTestReminder(now: Date) async {
+        let (prefs, timeZone) = settings()
+        let pendingRequests = await center.pendingRequests()
+        let ours = pendingRequests.filter { $0.identifier == NotificationIdentifiers.maxTestWeekend }
+        let status = await center.authorizationStatus()
+        var wanted: [UNNotificationRequest] = []
+        if (status == .authorized || status == .provisional), prefs.sendsMaxTestReminder,
+           NotificationDeviceSettings.deliversOnThisDevice(defaults) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            // Due is judged as of the reminder's own time: a lift that falls due between now and Saturday 09:00 counts.
+            // Only tests completed by now are tests.
+            let fire = NotificationScheduler.weekendMaxTestFireDate(after: now, calendar: calendar) ?? now
+            let lifts = LiftMaxTests.due(in: context, now: fire, timeZone: timeZone, testsUntil: now)
+            let programs = (try? context.fetch(FetchDescriptor<GTGProgram>(
+                predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? []
+            let gtg = programs.filter { $0.maxTestDue(now: fire) }.map(\.exerciseId)
+            if !lifts.isEmpty || !gtg.isEmpty {
+                let today = DayKey.string(now, timeZone: timeZone)
+                let plans = reminderPlans(from: today, to: TodayPlanner.addDays(today, NotificationScheduler.weekendLookaheadDays))
+                wanted = NotificationScheduler.weekendMaxTestRequest(
+                    dueLifts: lifts, dueGTG: gtg, plans: plans, now: now, calendar: calendar,
+                    names: Exercise.names(for: lifts + gtg, in: context)).map { [$0] } ?? []
+            }
+        }
+        let diff = PendingRequestDiff.plan(pending: ours, wanted: wanted)
+        center.removePending(diff.remove)
+        center.removePending(Self.gtgRoomForReminders(pending: pendingRequests, removing: diff.remove, adding: diff.add))
         await PendingRequestDiff.addAll(diff.add, to: center)
     }
 

@@ -3,15 +3,28 @@ import Foundation
 /// The coaching agent's notes: Markdown in the synced `user_settings.preferences.coach_notes`, written by the agent over
 /// MCP (`set_training_preferences`) and readable and editable in Settings › Agent › Coach notes.
 enum CoachNotes {
-    /// The server's limit (backend/src/settings/preferences.ts: `z.string().max(20000)`), counted like JavaScript's
-    /// `String.length`: in UTF-16 code units.
-    static let maxLength = 20_000
+    /// The server's cap on a write (backend/src/shared/coach.ts: `COACH_LIMITS.coachNotes`), counted like JavaScript's
+    /// `String.length`: in UTF-16 code units. Notes stored before the cap can be longer and still load.
+    static let maxLength = 3_000
     static let preferenceKey = "coach_notes"
 
     /// The length the server checks.
     static func length(_ text: String) -> Int { text.utf16.count }
 
-    static func fits(_ text: String) -> Bool { length(text) <= maxLength }
+    /// Whether `text` can be saved: within the cap, or no longer than the notes the editor opened with (so an old,
+    /// over-cap note can be trimmed without first getting under the cap).
+    static func fits(_ text: String, openedWith original: String? = nil) -> Bool {
+        let n = length(text)
+        return n <= maxLength || n <= length(original ?? "")
+    }
+
+    /// For notes that fit only because they are no longer than before (`fits`) but are still over the cap: the server
+    /// takes them from the app, but the coach's own writes are refused until they fit. Nil otherwise. Without
+    /// `openedWith`, `text` is the saved notes.
+    static func stillOverCaption(_ text: String, openedWith original: String? = nil) -> String? {
+        guard length(text) > maxLength, fits(text, openedWith: original ?? text) else { return nil }
+        return "Still over \(maxLength.formatted()): your coach can't save these notes until they fit."
+    }
 
     /// The notes in a preferences JSON object, or nil when there are none (missing, not a string, or blank).
     static func read(fromPreferences data: Data) -> String? {

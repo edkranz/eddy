@@ -32,6 +32,13 @@ describe('equipment classes', () => {
   it('ignores accessories on our side and maps ExerciseDB equipment onto our vocabulary', () => {
     expect([...ourLoad(['barbell', 'bench'])]).toEqual(['barbell']);
     expect([...ourLoad(['pull_up_bar', 'other'])]).toEqual([]);
+    // Props, not load: the box and straps hold the body; the rack, bench and landmine post hold a bar that is the load.
+    for (const prop of ['box', 'suspension_trainer', 'squat_rack', 'back_extension_bench', 'ghd', 'landmine']) {
+      expect([...ourLoad([prop])]).toEqual([]);
+    }
+    expect([...ourLoad(['trap_bar'])]).toEqual(['trap_bar']);
+    expect([...ourLoad(['sled'])]).toEqual(['sled']);
+    expect([...theirLoad(['trap bar'])]).toEqual(['trap_bar']);
     expect([...theirLoad(['bodyweight'])]).toEqual([]);
     expect([...theirLoad(['leverage machine'])]).toEqual(['machine']);
     expect([...theirLoad(['resistance band'])]).toEqual(['bands']);

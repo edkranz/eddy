@@ -4,6 +4,9 @@ import XCTest
 /// "Eddie" with `-eddy-ui-strava-connected`. Saves a screenshot of each state to `EDDY_SCREENSHOT_DIR` when set.
 @MainActor
 final class StravaSettingsUITests: XCTestCase {
+    /// StravaSettingsSection.autoUploadOffHint.
+    static let offHint = "Turn on automatic upload to choose."
+
     override func setUp() {
         continueAfterFailure = false
     }
@@ -62,18 +65,28 @@ final class StravaSettingsUITests: XCTestCase {
         let connected = app.staticTexts["stravaConnected"].firstMatch
         XCTAssertTrue(connected.waitForExistence(timeout: 5))
         XCTAssertEqual(connected.label, "Connected as Eddie")
+        let disconnect = app.buttons["stravaDisconnect"].firstMatch
         let toggle = app.switches["stravaAutoUpload"].firstMatch
         scrollTo(toggle, in: app)
         XCTAssertEqual(toggle.value as? String, "1")   // on by default once connected
         snap("strava-settings-connected")
 
         // The switch reads the synced preference back from the store, so its value can lag the tap by a moment.
+        let strength = app.descendants(matching: .any)["stravaVisibility-strength"].firstMatch
+        XCTAssertTrue(strength.exists)
+        XCTAssertTrue(strength.isEnabled)
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "0"), "auto-upload should turn off, is \(String(describing: toggle.value))")
+        // With nothing uploading, who sees the activities is not a choice yet.
+        XCTAssertFalse(strength.isEnabled)
+        let hint = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", StravaSettingsUITests.offHint)).firstMatch
+        for _ in 0..<4 where !hint.waitForExistence(timeout: 1) { app.swipeUp() }   // the footer, below the section
+        XCTAssertTrue(hint.exists)
+        for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.swipeDown() }
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "1"), "auto-upload should turn back on, is \(String(describing: toggle.value))")
+        XCTAssertTrue(strength.isEnabled)
 
-        let disconnect = app.buttons["stravaDisconnect"].firstMatch
         scrollTo(disconnect, in: app)
         disconnect.tap()
         let confirm = app.sheets.buttons["Disconnect"].firstMatch.exists
@@ -100,17 +113,20 @@ final class StravaSettingsUITests: XCTestCase {
         snap("strava-settings-visibility")
 
         gtg.tap()
-        let hide = app.buttons["Hide from feed"].firstMatch
+        let hide = app.buttons["Hide from home feed"].firstMatch
         XCTAssertTrue(hide.waitForExistence(timeout: 5))
         hide.tap()
-        let hidden = NSPredicate(format: "label CONTAINS %@", "Hide from feed")
+        let hidden = NSPredicate(format: "label CONTAINS %@", "Hide from home feed")
         expectation(for: hidden, evaluatedWith: gtg)
         waitForExpectations(timeout: 5)
 
-        // Turning auto-upload off hides the pickers: nothing uploads, whatever they say.
-        app.switches["stravaAutoUpload"].firstMatch.switches.firstMatch.tap()
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: app.buttons["stravaVisibility-gtg"].firstMatch)
-        waitForExpectations(timeout: 5)
+        // Turning auto-upload off disables the pickers: nothing uploads, whatever they say, and the choice is kept.
+        let toggle = app.switches["stravaAutoUpload"].firstMatch
+        for _ in 0..<6 where !(toggle.exists && toggle.isHittable) { app.swipeDown() }
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(waitForValue(toggle, "0"), "auto-upload should turn off, is \(String(describing: toggle.value))")
+        for _ in 0..<6 where !gtg.exists { app.swipeUp() }
+        XCTAssertFalse(gtg.isEnabled)
+        XCTAssertTrue(gtg.label.contains("Hide from home feed"), "the choice should stay, is \(gtg.label)")
     }
 }

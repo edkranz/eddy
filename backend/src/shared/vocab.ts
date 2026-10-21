@@ -7,10 +7,20 @@ import { rankByName } from '../lib/fuzzy';
  */
 export const EQUIPMENT = [
   'barbell', 'ez_bar', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bands', 'medicine_ball', 'exercise_ball',
-  'foam_roller', 'bench', 'pull_up_bar', 'dip_bars', 'rings', 'parallettes', 'other',
+  'foam_roller', 'bench', 'pull_up_bar', 'dip_bars', 'rings', 'parallettes',
+  'squat_rack', 'box', 'back_extension_bench', 'ghd', 'landmine', 'sled', 'trap_bar', 'suspension_trainer', 'other',
 ] as const;
 
 const BODYWEIGHT = new Set(['bodyweight', 'body weight', 'body only', 'none']);
+
+/** Common names for vocabulary items, keyed by slug (lower case, spaces and hyphens as underscores). */
+const SYNONYMS = new Map<string, string>([
+  ['power_rack', 'squat_rack'], ['rack', 'squat_rack'],
+  ['step', 'box'], ['plyo_box', 'box'],
+  ['hyperextension', 'back_extension_bench'], ['45_degree_bench', 'back_extension_bench'],
+  ['glute_ham', 'ghd'],
+  ['trx', 'suspension_trainer'], ['suspension', 'suspension_trainer'],
+]);
 
 /**
  * Normalises equipment names to the vocabulary ("Pull-up bar" → pull_up_bar; "bodyweight" is dropped) and dedupes.
@@ -23,7 +33,8 @@ export function normaliseEquipment(input: readonly string[]): string[] {
     const key = raw.trim().toLowerCase();
     if (BODYWEIGHT.has(key)) continue;
     const slug = key.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-    const hit = EQUIPMENT.find((e) => e === slug || e === slug.replace(/s$/, '') || e.replace(/s$/, '') === slug);
+    const hit = EQUIPMENT.find((e) => e === slug || e === slug.replace(/s$/, '') || e.replace(/s$/, '') === slug)
+      ?? SYNONYMS.get(slug) ?? SYNONYMS.get(slug.replace(/s$/, ''));
     if (hit) {
       out.add(hit);
       continue;
