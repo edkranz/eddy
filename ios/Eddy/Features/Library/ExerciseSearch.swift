@@ -6,7 +6,8 @@ import Synchronization
 ///
 /// Normalise (lowercase, no diacritics/punctuation, "push-ups"/"pushup" → "push up", simple plurals, rdl/ohp/db/…
 /// synonyms), then rank: exact name, id or alias › name starts with the query › every word a whole word › every word
-/// a word prefix › fuzzy (typos) › alias-only. Ties: times logged, fewer words, easier level, shorter name.
+/// a word prefix › fuzzy (typos) › alias-only. Ties: preferred first, times logged, fewer words, easier level, shorter
+/// name. Exercises the athlete avoids (`user_exercise_settings.preference`) are left out unless asked for.
 /// Lexical by design; semantic search would add a model for no gain on short, well-named exercises.
 enum ExerciseSearch {
     struct Candidate: Sendable, Equatable {
@@ -156,18 +157,23 @@ enum ExerciseSearch {
 
     /// Sort keys for one match, in comparison order.
     private struct Scored {
-        let index: Int, tier: Int, sub: Int, used: Int, words: Int, level: Int, length: Int
+        let index: Int, tier: Int, sub: Int, preferred: Bool, used: Int, words: Int, level: Int, length: Int
         let text: String, id: String
     }
 
-    /// Matching items, best first. `history`: exercise id → times logged.
+    /// Matching items, best first. `history`: exercise id → times logged. `preferences`: exercise id → avoid | prefer:
+    /// avoided exercises are dropped unless `includeAvoided`, and preferred ones lead their tier, ahead of times logged
+    /// (a preference never outranks a better tier).
     static func rank<Item>(_ query: String, _ items: [Item], history: [String: Int] = [:],
+                           preferences: [String: ExercisePreference] = [:], includeAvoided: Bool = false,
                            candidate: (Item) -> Candidate) -> [Ranked<Item>] {
         let q = Text(query)
         if q.tokens.isEmpty { return [] }
         var scored: [Scored] = []
         for (index, item) in items.enumerated() {
             let c = candidate(item)
+            let preference = preferences[c.id]
+            if preference == .avoid && !includeAvoided { continue }
             let name = label(c.name)
             var tier = labelTier(q, name)
             var sub = 0
@@ -185,12 +191,13 @@ enum ExerciseSearch {
             guard var t = tier else { continue }
             let used = history[c.id] ?? 0
             if used > 0 && t > 1 { t -= 1 }
-            scored.append(Scored(index: index, tier: t, sub: sub, used: used, words: name.tokens.count,
+            scored.append(Scored(index: index, tier: t, sub: sub, preferred: preference == .prefer, used: used, words: name.tokens.count,
                                  level: levelRank[c.level ?? ""] ?? 1, length: name.text.count, text: name.text, id: c.id))
         }
         scored.sort { a, b in
             if a.tier != b.tier { return a.tier < b.tier }
             if a.sub != b.sub { return a.sub < b.sub }
+            if a.preferred != b.preferred { return a.preferred }
             if a.used != b.used { return a.used > b.used }
             if a.words != b.words { return a.words < b.words }
             if a.level != b.level { return a.level < b.level }
@@ -201,7 +208,8 @@ enum ExerciseSearch {
         return scored.map { Ranked(item: items[$0.index], tier: $0.tier) }
     }
 
-    static func rank(_ query: String, _ candidates: [Candidate], history: [String: Int] = [:]) -> [Ranked<Candidate>] {
-        rank(query, candidates, history: history) { $0 }
+    static func rank(_ query: String, _ candidates: [Candidate], history: [String: Int] = [:],
+                     preferences: [String: ExercisePreference] = [:], includeAvoided: Bool = false) -> [Ranked<Candidate>] {
+        rank(query, candidates, history: history, preferences: preferences, includeAvoided: includeAvoided) { $0 }
     }
 }

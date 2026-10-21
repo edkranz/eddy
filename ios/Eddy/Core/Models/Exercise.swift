@@ -56,11 +56,10 @@ final class Exercise {
     var categoryKind: ExerciseCategory { ExerciseCategory(rawValue: category) ?? .strength }
     /// Whether the exercise can be done with `available` equipment (the backend's `isDoable`): bodyweight always;
     /// otherwise its `equipment` set, or any alternative set, must be inside `available`. An empty alternative set
-    /// means bodyweight. `other` is an ordinary item.
+    /// means bodyweight, and the bodyweight spellings ("body only", "none", ...) need nothing. `other` is an ordinary
+    /// item.
     func isDoable(with available: Set<String>) -> Bool {
-        if equipment.isEmpty { return true }
-        if Set(equipment).isSubset(of: available) { return true }
-        return equipmentAlternatives.contains { Set($0).isSubset(of: available) }
+        EquipmentCatalog.isDoable(equipment: equipment, alternatives: equipmentAlternatives, available: available)
     }
 
     var primaryMuscleIds: [String] { muscles.filter { $0.role == .primary }.map(\.muscleId) }

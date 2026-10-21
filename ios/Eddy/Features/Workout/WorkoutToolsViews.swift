@@ -147,6 +147,9 @@ struct SwapExerciseView: View {
     @State private var search = ""
     /// Exercise id → times logged; the shared search ranks the user's own exercises higher.
     @State private var history: [String: Int] = [:]
+    /// The athlete's avoid / prefer markers: a preferred exercise leads its tier. An avoided one stays findable here
+    /// (the athlete may still want it today), but is never suggested.
+    @State private var preferences: [String: ExercisePreference] = [:]
     /// The library as values (`ExerciseLibraryIndex`), and the last ranked search: the library screen's search, so a
     /// keystroke ranks ~1,000 exercises once, off the main actor after a pause, instead of rebuilding and ranking them
     /// on the main actor in every render.
@@ -185,10 +188,11 @@ struct SwapExerciseView: View {
             .background { ExerciseLibraryIndex(library: $library) }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .task(id: ExerciseRanking.Key(query: ExerciseQuery(text: search), generation: library.generation,
-                                          historyCount: history.count)) {
+                                          historyCount: history.count, preferences: preferences)) {
                 if ExerciseSearch.tokens(search).isEmpty { ranked = nil; return }
                 let text = search
-                if let ids = await ExerciseRanking.rank(ExerciseQuery(text: text), in: library.candidates, history: history) {
+                if let ids = await ExerciseRanking.rank(ExerciseQuery(text: text), in: library.candidates, history: history,
+                                                        preferences: preferences) {
                     ranked = (text, ids)
                 }
             }
@@ -198,6 +202,7 @@ struct SwapExerciseView: View {
             .toolbar { EddyCancelItem { dismiss() } }
             .task {
                 history = ExerciseFilter.historyCounts(in: context)
+                preferences = ExerciseSettingsStore.preferences(in: context)
                 let service = SubstitutesService(api: app.isUITesting ? nil : app.api, context: context)
                 items = await service.substitutes(for: exerciseId, profileId: profileId).items
                 loading = false

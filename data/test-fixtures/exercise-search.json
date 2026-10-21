@@ -68,6 +68,7 @@
     { "query": "deadlift", "top": ["barbell-deadlift"] },
     { "query": "bench", "history": { "dumbbell-bench-press": 3 }, "top": ["dumbbell-bench-press"] },
     { "query": "curl", "history": { "hammer-curls": 4 }, "top": ["hammer-curls"] },
-    { "query": "push up", "history": { "diamond-push-up": 9 }, "top": ["pushups", "diamond-push-up"] }
+    { "query": "push up", "history": { "diamond-push-up": 9 }, "top": ["pushups", "diamond-push-up"] },
+    { "query": "push up", "history": { "push-up-to-side-plank": 2 }, "preferences": { "pushups": "avoid", "push-up-wide": "avoid", "push-ups-with-feet-elevated": "prefer" }, "top": ["push-ups-with-feet-elevated", "push-up-to-side-plank", "push-ups-close-triceps-position"] }
   ]
 }

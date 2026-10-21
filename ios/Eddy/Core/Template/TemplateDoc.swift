@@ -115,7 +115,7 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
     var assistKg: Double?
     var holdS: Double?
     /// The top of a hold range (`holdS` is the bottom); the engine's cap for a loaded hold.
-    var holdSMax: Int?
+    var holdSMax: Double?
     /// The coach scheduled a max test: copied to `WorkoutSet.isMaxTest` when the plan or routine starts.
     var maxTest: Bool?
     var durationS: Double?
@@ -124,7 +124,7 @@ struct TemplateSet: Codable, Equatable, Hashable, Sendable {
 
     init(type: SetType = .normal, repsMin: Int? = nil, repsMax: Int? = nil, weightKg: Double? = nil,
          addedKg: Double? = nil, assistKg: Double? = nil, holdS: Double? = nil, durationS: Double? = nil,
-         distanceM: Double? = nil, rirTarget: Int? = nil, repsTarget: Int? = nil, holdSMax: Int? = nil,
+         distanceM: Double? = nil, rirTarget: Int? = nil, repsTarget: Int? = nil, holdSMax: Double? = nil,
          maxTest: Bool? = nil) {
         self.holdSMax = holdSMax; self.maxTest = maxTest
         self.type = type; self.repsMin = repsMin; self.repsMax = repsMax; self.repsTarget = repsTarget

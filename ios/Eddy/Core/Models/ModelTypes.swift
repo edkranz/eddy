@@ -192,6 +192,28 @@ enum EquipmentCatalog {
         }
     }
 
+    /// Spellings of "no equipment" the catalogue and old rows use; free inside any set (the backend's `doable.ts`).
+    private static let freeSpellings: Set<String> = ["", "body only", "bodyweight", "body weight", "none"]
+
+    /// An equipment item as the doable check compares it: trimmed and lower-case.
+    static func normalized(_ item: String) -> String {
+        item.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Whether `equipment`, or any alternative set, is fully inside `available` (the backend's `isDoable`). Each item is
+    /// normalised, and a bodyweight spelling needs nothing; so `[]`, `["body only"]` and an empty alternative are
+    /// always doable. `other` is an ordinary item.
+    static func isDoable(equipment: [String], alternatives: [[String]], available: Set<String>) -> Bool {
+        let have = Set(available.map(normalized))
+        func fits(_ set: [String]) -> Bool {
+            set.allSatisfy { item in
+                let n = normalized(item)
+                return freeSpellings.contains(n) || have.contains(n)
+            }
+        }
+        return fits(equipment) || alternatives.contains(where: fits)
+    }
+
     /// "Barbell, Bench" or "Bodyweight".
     static func describe(_ equipment: [String]) -> String {
         equipment.isEmpty ? "Bodyweight" : equipment.map(title).joined(separator: ", ")

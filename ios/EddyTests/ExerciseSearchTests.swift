@@ -6,7 +6,13 @@ import Testing
 /// data/test-fixtures/exercise-search.json, shared with backend/test/exercise-search.test.ts.
 private struct ExerciseSearchFixture: Decodable {
     struct Normalize: Decodable { let input: String; let expected: String }
-    struct Case: Decodable { let query: String; let top: [String]; let history: [String: Int]? }
+    struct Case: Decodable {
+        let query: String
+        let top: [String]
+        let history: [String: Int]?
+        /// exercise id → "avoid" | "prefer" (user_exercise_settings.preference).
+        let preferences: [String: String]?
+    }
     let normalize: [Normalize]
     let cases: [Case]
 
@@ -37,7 +43,8 @@ struct ExerciseSearchFixtureTests {
         let fixture = try ExerciseSearchFixture.load()
         #expect(fixture.cases.count >= 30)
         for c in fixture.cases {
-            let ids = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:]).map(\.item.id)
+            let preferences = (c.preferences ?? [:]).compactMapValues(ExercisePreference.init(rawValue:))
+            let ids = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:], preferences: preferences).map(\.item.id)
             #expect(Array(ids.prefix(c.top.count)) == c.top, "\(c.query)")
         }
     }
@@ -64,6 +71,30 @@ struct ExerciseSearchRankingTests {
     @Test func loggedExercisesMoveUpATierAndLeadIt() {
         #expect(ExerciseSearch.rank("push up", lib, history: ["decline-push-up": 1]).map(\.item.id)
             == ["pushups", "decline-push-up", "push-up-wide", "clock-push-up"])
+    }
+
+    @Test func avoidedExercisesAreLeftOutUnlessIncluded() {
+        let avoided: [String: ExercisePreference] = ["pushups": .avoid]
+        #expect(ExerciseSearch.rank("push up", lib, preferences: avoided).map(\.item.id)
+            == ["push-up-wide", "decline-push-up", "clock-push-up"])
+        #expect(ExerciseSearch.rank("push up", lib, preferences: avoided, includeAvoided: true).map(\.item.id)
+            == ["pushups", "push-up-wide", "decline-push-up", "clock-push-up"])
+    }
+
+    @Test func preferredLeadTheirTierBeforeTimesLogged() {
+        // Within tier 2, decline (logged once, so moved up a tier) is not displaced; clock is preferred and leads its tier.
+        let preferred: [String: ExercisePreference] = ["clock-push-up": .prefer]
+        #expect(ExerciseSearch.rank("push up", lib, preferences: preferred).map(\.item.id)
+            == ["pushups", "push-up-wide", "clock-push-up", "decline-push-up"])
+        // Logging adds a tier but never outranks a preference inside the same tier.
+        #expect(ExerciseSearch.rank("push up", lib, history: ["decline-push-up": 5], preferences: ["push-up-wide": .prefer])
+            .map(\.item.id) == ["pushups", "push-up-wide", "decline-push-up", "clock-push-up"])
+    }
+
+    @Test func aPreferenceNeverOutranksABetterMatch() {
+        let ranked = ExerciseSearch.rank("push up", lib, preferences: ["clock-push-up": .prefer])
+        #expect(ranked.first?.item.id == "pushups")
+        #expect(ranked.map(\.tier) == [0, 1, 2, 2])
     }
 
     @Test func blankQueryMatchesNothing() {
@@ -95,5 +126,20 @@ struct ExerciseSearchHistoryTests {
         #expect(ExerciseFilter.apply(ExerciseQuery(text: "push up"), to: list).map(\.id) == ["pushups", "push-up-wide", "diamond-push-up"])
         #expect(ExerciseFilter.apply(ExerciseQuery(text: "push up"), to: list, history: ["diamond-push-up": 3]).map(\.id)
             == ["pushups", "diamond-push-up", "push-up-wide"])
+    }
+
+    @Test func libraryKeepsAvoidedExercisesVisibleAndRanksPreferredFirst() {
+        let list = [
+            Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db", aliases: ["Push Up"]),
+            Exercise(id: "push-up-wide", name: "Push-Up Wide", source: "free-exercise-db"),
+            Exercise(id: "push-up-close", name: "Push-Up Close", source: "free-exercise-db"),
+        ]
+        let preferences: [String: ExercisePreference] = ["pushups": .avoid, "push-up-close": .prefer]
+        // The athlete's own library shows an avoided exercise (with its marker) so it can be found and changed; the
+        // preferred one leads the tier it is in (both of the others start with the query).
+        #expect(ExerciseFilter.apply(ExerciseQuery(text: "push up"), to: list, preferences: preferences).map(\.id)
+            == ["pushups", "push-up-close", "push-up-wide"])
+        // No search text: alphabetical, nothing hidden.
+        #expect(ExerciseFilter.apply(ExerciseQuery(), to: list, preferences: preferences).map(\.id).count == 3)
     }
 }

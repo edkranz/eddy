@@ -171,6 +171,22 @@ struct ExerciseSettingsSyncTests {
         #expect(odd.isDoable(with: ["other"]))
     }
 
+    @Test func doableNormalisesLikeTheBackend() {
+        // Whitespace and case do not matter, and the bodyweight spellings are free inside any set.
+        let body = Exercise(id: "pu", name: "Push-up", equipment: ["body only"])
+        #expect(body.isDoable(with: []))
+        for spelling in ["", "Body Only", " bodyweight ", "body weight", "None"] {
+            #expect(Exercise(id: "x", name: "X", equipment: [spelling]).isDoable(with: []), "\(spelling)")
+        }
+        let mixed = Exercise(id: "m", name: "M", equipment: ["Dumbbell", "body only"])
+        #expect(mixed.isDoable(with: ["dumbbell"]))
+        #expect(!mixed.isDoable(with: ["barbell"]))
+        let viaAlternative = Exercise(id: "a", name: "A", equipment: ["barbell"])
+        viaAlternative.equipmentAlternatives = [["body only"]]
+        #expect(viaAlternative.isDoable(with: []))
+        #expect(Exercise(id: "c", name: "C", equipment: [" Cable "]).isDoable(with: ["cable"]))
+    }
+
     // MARK: Trend flag, plan notes
 
     @Test func workoutExerciseCarriesTheTrendFlagAndPlanNotes() throws {
@@ -183,7 +199,8 @@ struct ExerciseSettingsSyncTests {
         #expect(row["exclude_from_trends"] == .bool(true))
         #expect(row["plan_notes"] == .string("Pause at the bottom"))
         row["server_seq"] = .number(2)
-        let other = WorkoutExercise(id: wex.id, workoutId: wex.workoutId, exerciseId: "squat", sort: 0)
+        // A synced local copy: an unsynced one made a moment after `wex` would win last-writer-wins and skip the row.
+        let other = WorkoutExercise(id: wex.id, workoutId: wex.workoutId, exerciseId: "squat", sort: 0, needsSync: false)
         context.insert(other)
         try WorkoutExercise.apply(row: row, in: context)
         #expect(other.excludeFromTrends)
@@ -265,7 +282,7 @@ struct ExerciseSettingsSyncTests {
     @Test func templateSetDecodesMaxTestAndHoldSMax() throws {
         let wire = #"{"type":"normal","hold_s":30,"hold_s_max":45,"weight_kg":16,"max_test":true}"#
         let set = try JSONDecoder().decode(TemplateSet.self, from: Data(wire.utf8))
-        #expect(set.holdS == 30 && set.holdSMax == 45 && set.maxTest == true)
+        #expect(set.holdS == 30 && set.holdSMax == 45.0 && set.maxTest == true)
         let text = String(data: try JSONEncoder().encode(set), encoding: .utf8) ?? ""
         #expect(text.contains(#""hold_s_max":45"#) && text.contains(#""max_test":true"#))
         // Both are optional and omitted when nil (zod .optional() rejects null).
