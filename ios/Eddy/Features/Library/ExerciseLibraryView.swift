@@ -4,6 +4,8 @@ import SwiftUI
 /// Searchable, filterable list of exercises. Used as the library screen and as a picker.
 struct ExerciseListContent: View {
     let onSelect: ((Exercise) -> Void)?
+    /// A picker that is not choosing an exercise for a workout (the Hevy import maps past history) still lists avoided ones.
+    var includesAvoided = false
     @Query(filter: #Predicate<Exercise> { $0.deletedAt == nil }, sort: \Exercise.name)
     private var exercises: [Exercise]
     @Query(sort: \Muscle.name) private var muscles: [Muscle]
@@ -23,7 +25,10 @@ struct ExerciseListContent: View {
     /// filtered library, which is cheap and needs no pause.
     /// The library (browse and search) lists avoided exercises, marked; a picker, where the athlete chooses an exercise
     /// for a workout, leaves them out.
-    private var includeAvoided: Bool { onSelect == nil }
+    private var includeAvoided: Bool { Self.listsAvoided(picking: onSelect != nil, includesAvoided: includesAvoided) }
+
+    /// The library lists avoided exercises; a picker leaves them out unless it asked to keep them.
+    static func listsAvoided(picking: Bool, includesAvoided: Bool) -> Bool { !picking || includesAvoided }
 
     private func resultIds(_ library: ExerciseLibrarySnapshot, preferences: [String: ExercisePreference]) -> [String] {
         if !ExerciseSearch.tokens(query.text).isEmpty, let ranked, ranked.query.muscle == query.muscle,
@@ -131,14 +136,16 @@ struct ExerciseLibraryView: View {
 
 /// Modal picker that returns one exercise and dismisses.
 struct ExercisePickerView: View {
+    /// True only where the pick is not for a workout (the Hevy import's mapping of past history).
+    var includesAvoided = false
     let onPick: (Exercise) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            ExerciseListContent { e in
+            ExerciseListContent(onSelect: { e in
                 onPick(e)
                 dismiss()
-            }
+            }, includesAvoided: includesAvoided)
             .navigationTitle("Add exercise")
             .diagnosticsScreen("Add exercise")
             .navigationBarTitleDisplayMode(.inline)

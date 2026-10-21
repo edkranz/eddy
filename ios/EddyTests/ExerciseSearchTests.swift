@@ -143,6 +143,21 @@ struct ExerciseSearchHistoryTests {
         #expect(ExerciseFilter.apply(ExerciseQuery(), to: list, preferences: ["push-up-wide": .prefer], includeAvoided: false).count == 2)
     }
 
+    @Test func theHevyMappingPickerKeepsAvoidedExercisesWhileWorkoutPickersDropThem() {
+        // Library: not a picker. Workout picker: a picker. Hevy mapping: a picker that asked to include them.
+        #expect(ExerciseListContent.listsAvoided(picking: false, includesAvoided: false))
+        #expect(!ExerciseListContent.listsAvoided(picking: true, includesAvoided: false))
+        #expect(ExerciseListContent.listsAvoided(picking: true, includesAvoided: true))
+        let list = [Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db"),
+                    Exercise(id: "push-up-wide", name: "Push-Up Wide", source: "free-exercise-db")]
+        let avoided: [String: ExercisePreference] = ["push-up-wide": .avoid]
+        for text in ["", "push up"] {
+            let shown = ExerciseFilter.apply(ExerciseQuery(text: text), to: list, preferences: avoided,
+                                             includeAvoided: ExerciseListContent.listsAvoided(picking: true, includesAvoided: true))
+            #expect(shown.map(\.id).contains("push-up-wide"), "\(text)")
+        }
+    }
+
     @Test func libraryKeepsAvoidedExercisesVisibleAndRanksPreferredFirst() {
         let list = [
             Exercise(id: "pushups", name: "Pushups", source: "free-exercise-db", aliases: ["Push Up"]),
