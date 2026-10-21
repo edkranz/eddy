@@ -39,6 +39,8 @@ export interface FakeLink { athlete_id: number; name: string | null; scopes: str
 export interface FakeActivity {
   id: number; name: string; sport_type: string; start_date: string; start_date_local: string; elapsed_time: number; manual: boolean;
   external_id?: string;
+  /** Set by PUT /activities/:id { hide_from_home: true }. */
+  hide_from_home?: boolean;
 }
 
 /** A file Strava took: it answers "still processing" `pollsLeft` more times, then ends with `error` or an activity. */
@@ -76,6 +78,8 @@ export class FakeServices {
   /** Files Strava took, by upload id. Upload ids start past 2^53, as Strava warns they will. */
   stravaUploads = new Map<string, FakeUpload>();
   nextUploadId = 9_007_199_254_740_993n;
+  /** One-off answers for Strava's PUT /activities/:id (hiding an activity from the home feed). */
+  hideOverrides: Answer[] = [];
   /** One-off answers for Strava's GET /athlete/activities (the duplicate check). */
   listOverrides: Answer[] = [];
   /** One-off answers for any other gateway route. */
@@ -98,6 +102,8 @@ export class FakeServices {
   get lookups(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path === '/api/v3/athlete/activities'); }
   get uploads(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST' && c.path === '/api/v3/uploads'); }
   get polls(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'GET' && c.path.startsWith('/api/v3/uploads/')); }
+  /** Strava's PUT /activities/:id calls (updateActivity). */
+  get hides(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'PUT' && c.path.startsWith('/api/v3/activities/')); }
   /** Both kinds of send: uploads and manual creates. */
   get sends(): Call[] { return this.calls.filter((c) => c.host === 'www.strava.com' && c.method === 'POST'); }
   /** Calls that leave the Worker (gateway and Strava): each one is a subrequest. */
@@ -273,6 +279,14 @@ export class FakeServices {
       const u = this.stravaUploads.get(call.path.slice('/api/v3/uploads/'.length));
       return u ? this.status(u) : Response.json({ message: 'Record Not Found' }, { status: 404 });
     }
+    if (call.method === 'PUT' && call.path.startsWith('/api/v3/activities/')) {
+      const override = this.hideOverrides.shift();
+      if (override) return override(call);
+      const a = this.activities.find((x) => String(x.id) === call.path.slice('/api/v3/activities/'.length));
+      if (!a) return Response.json({ message: 'Record Not Found' }, { status: 404 });
+      if (typeof call.json?.hide_from_home === 'boolean') a.hide_from_home = call.json.hide_from_home;
+      return Response.json({ id: a.id, name: a.name, hide_from_home: a.hide_from_home ?? false });
+    }
     const override = this.stravaOverrides.shift();
     if (override) return override(call);
     if (call.method === 'POST' && call.path === '/api/v3/activities') {
@@ -362,6 +376,14 @@ export function push(token: string, changes: Change[], e: Env = stravaEnv): Prom
 export async function setAutoUpload(userId: string, on: boolean): Promise<void> {
   const res = await applyChanges(env.DB, userId, [{ table: 'user_settings', row: {
     id: userId, updated_at: new Date().toISOString(), preferences: { track_rir: true, strava_auto_upload: on },
+  } }]);
+  if (res.rejected.length > 0) throw new Error(JSON.stringify(res.rejected));
+}
+
+/** Sets user_settings.preferences.strava_visibility (per kind: feed | hidden | off), as the app's Settings pickers sync it. */
+export async function setStravaVisibility(userId: string, visibility: Record<string, string>): Promise<void> {
+  const res = await applyChanges(env.DB, userId, [{ table: 'user_settings', row: {
+    id: userId, updated_at: new Date().toISOString(), preferences: { track_rir: true, strava_visibility: visibility },
   } }]);
   if (res.rejected.length > 0) throw new Error(JSON.stringify(res.rejected));
 }

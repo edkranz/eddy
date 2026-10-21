@@ -218,6 +218,26 @@ export async function uploadActivity(accessToken: string, u: UploadActivity, now
   return status;
 }
 
+/**
+ * PUT /activities/{id} (updateActivityById; scope activity:write; JSON body). Eddy sends only `hide_from_home`: Strava's
+ * create and upload calls take no visibility, so an activity the athlete chose to keep off the home feed is hidden once
+ * it exists. Idempotent. Throws StravaHttpError (never ambiguous: setting the flag again does no harm).
+ */
+export async function updateActivity(accessToken: string, activityId: string, fields: { hide_from_home: boolean }, now = Date.now()): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/activities/${encodeURIComponent(activityId)}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+      signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new StravaHttpError(0, `Strava update activity failed: ${err instanceof Error ? err.name : 'network error'}`);
+  }
+  if (!res.ok) throw await failure(res, 'update activity', now, false);
+}
+
 /** GET /uploads/:id: the upload's status now. Throws StravaHttpError (never ambiguous: it only reads). */
 export async function getUpload(accessToken: string, uploadId: string, now = Date.now()): Promise<UploadStatus> {
   let res: Response;

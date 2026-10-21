@@ -28,7 +28,7 @@ export function registerSettingsTools(server: McpServer, ctx: ToolContext): void
       description:
         'Changes Eddy settings; only the fields you pass change and the app picks them up on its next sync. timezone must be an IANA name; ' +
         'protein_g_per_kg is 1.2-2.2; dumbbell_increment_kg is kg per dumbbell (above 0, at most 10); cable_increment_kg and machine_increment_kg are the stack steps in kg (above 0, at most 20; null resets to 2.5); hr_rest 30-120 and hr_max 100-230 bpm (hr_rest below hr_max); plates and bands replace their lists; ' +
-        'preferences merge (null removes a key); notifications is a partial patch deep-merged into the current notification settings (a null leaf resets it to the default; ' +
+        'preferences merge (null removes a key); strava_visibility sets what is sent to Strava per kind of upload, {"strength":"feed","mobility":"feed","gtg":"feed"} with each value feed (shown, the default), hidden (uploaded, then hidden from the home feed) or off (not uploaded), and replaces the whole object; strava_auto_upload false stops all uploads; notifications is a partial patch deep-merged into the current notification settings (a null leaf resets it to the default; ' +
         'e.g. {"gtg":{"pause_lead_h":3}}). Confirm changes with the user before making them, notifications especially. Change today\'s equipment profile with set_today_equipment_profile.',
       inputSchema: UpdateSettingsInput,
       annotations: { idempotentHint: true },

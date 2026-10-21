@@ -754,8 +754,8 @@ describe('concurrency and limits', () => {
     await rowQueries(refused);
     cost.resumedPollThenManual = await rowQueries(refused, await at(refused));
     expect(cost).toEqual({
-      readyAfterPolls: 7, checkThenUpload: 7, refusedThenManual: 9, checkRefusedThenManual: 9, stillProcessing: 7, resumedPoll: 2,
-      resumedPollThenManual: 6,
+      readyAfterPolls: 7, checkThenUpload: 7, refusedThenManual: 9, checkRefusedThenManual: 9, stillProcessing: 7, resumedPoll: 3,
+      resumedPollThenManual: 7,   // a resumed row reads the preferences once it is done, to learn whether to hide the activity
     });
     expect(Math.max(...Object.values(cost))).toBe(D1_QUERIES_PER_ROW);
   });
