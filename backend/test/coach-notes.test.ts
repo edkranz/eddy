@@ -6,6 +6,7 @@ import { COACH_LIMITS } from '../src/shared/coach';
 import { createTestUser } from './helpers';
 import { setUserSettings } from './m4-fixtures';
 import { callError, callJson, connectDirect } from './mcp-harness';
+import leanSample from '../../docs/coach/coach-notes-initial.md?raw';
 
 const OVER_CAP = `Prefers heavy singles. ${'Pull-ups: sets of 5, never to failure. '.repeat(100)}`; // about 3.9k characters
 
@@ -112,6 +113,13 @@ describe('lintCoachNotes', () => {
       '- Dumbbell weights are logged as the total of both dumbbells; prescribe the total.',
     ].join('\n');
     expect(lintCoachNotes(lean)).toEqual([]);
+  });
+
+  it('the lean sample has no lint warnings and is under 3000 characters', () => {
+    // docs/coach/coach-notes-initial.md is the example of lean notes the skill points to (spec §16).
+    expect(leanSample.length).toBeGreaterThan(0);
+    expect(leanSample.length).toBeLessThan(COACH_NOTES_MAX);
+    expect(lintCoachNotes(leanSample)).toEqual([]);
   });
 
   it('returns nothing for empty text', () => {

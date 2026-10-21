@@ -4,6 +4,15 @@ import { createTestUser } from './helpers';
 import { connectDirect } from './mcp-harness';
 import { setUserSettings } from './m4-fixtures';
 import type { CallToolResult } from '@modelcontextprotocol/client';
+import { SERVER_INSTRUCTIONS } from '../src/mcp/instructions';
+import { buildMorningPlanPrompt } from '../src/mcp/morning-plan';
+import skill from '../../skills/eddy-coach/SKILL.md?raw';
+import scheduledPrompt from '../../docs/coach/scheduled-prompt.md?raw';
+import claudeSetup from '../../docs/claude-setup.md?raw';
+
+/** docs/coach/scheduled-prompt.md and the routine block in docs/claude-setup.md carry this text exactly. */
+const ROUTINE_PROMPT =
+  "Run the eddy-coach morning check-in for today. Use the Eddy connector for everything; Strava is not used. Follow the eddy-coach skill. If it isn't available, call get_planning_instructions and follow it. Write today's session into Eddy as a planned workout, or a rest plan, so it shows on the Today screen. Reply with the short output only.";
 
 async function setup() {
   const { userId } = await createTestUser(env);
@@ -60,5 +69,65 @@ describe('morning_plan prompt', () => {
     // The plan text is the first block; a second block carries the coach notes check.
     expect(tool.content[0]).toEqual({ type: 'text', text: (prompt.messages[0]!.content as { text: string }).text });
     expect(tool.content).toHaveLength(2);
+  });
+});
+
+// Spec §16 (#35 - Coach notes safety, #36 - Skill §6): every place that tells the coach how to work puts structured data first.
+const PRINCIPLE =
+  'Structured data first: if Eddy has a field or a check for it, put it there. coach_notes holds only judgement that has no field and no check.';
+
+describe('coach instructions put structured data first', () => {
+  const plan = buildMorningPlanPrompt('2026-10-08', '2026-10-14', true, { coach_notes: 'Prefers free weights.' });
+
+  it('server instructions carry the structured-first principle', () => {
+    expect(SERVER_INSTRUCTIONS).toContain(PRINCIPLE);
+    for (const tool of ['set_exercise_settings', 'set_weekly_schedule', 'upsert_limitation', 'upsert_coach_task', 'set_trend_exclusion']) {
+      expect(SERVER_INSTRUCTIONS).toContain(tool);
+    }
+  });
+
+  it('planning instructions no longer say coach notes override the rules', () => {
+    expect(plan).toContain(PRINCIPLE);
+    expect(plan).not.toMatch(/override the generic rules/i);
+    expect(plan).not.toMatch(/coach notes[^.\n]*override/i);
+    // The notes are still shown, as judgement.
+    expect(plan).toContain('Prefers free weights.');
+  });
+
+  it('planning instructions name weekly_schedule, exercise_settings, limitations, coach_tasks and max_tests', () => {
+    for (const field of ['weekly_schedule', 'exercise_settings', 'limitations', 'coach_tasks', 'max_tests']) {
+      expect(plan).toContain(field);
+    }
+    expect(plan).toContain('set_weekly_schedule');
+    expect(plan).toMatch(/get_workout_history[^\n]*format "summary"/);
+    expect(plan).toContain('3,000 characters');
+    expect(plan).toContain('coach_notes_warnings');
+  });
+
+  it('the skill carries the principle and the "Where things live" table, and notes no longer override it', () => {
+    expect(skill).toContain(PRINCIPLE);
+    expect(skill).toContain('Where things live');
+    expect(skill).not.toMatch(/Coach notes override/i);
+    expect(skill).not.toMatch(/progression milestone/i);
+    expect(skill).not.toMatch(/lives only in `?coach_notes/);
+    for (const tool of ['set_weekly_schedule', 'set_exercise_settings', 'upsert_limitation', 'upsert_coach_task', 'set_trend_exclusion']) {
+      expect(skill).toContain(tool);
+    }
+  });
+
+  it('the routine prompt is the short one', () => {
+    expect(scheduledPrompt.trim()).toBe(ROUTINE_PROMPT);
+    expect(claudeSetup).toContain(`\`\`\`text\n${ROUTINE_PROMPT}\n\`\`\``);
+  });
+});
+
+describe('get_training_state description', () => {
+  it('says max_tests[].last.weight_kg is the total load and hold max tests report hold_s', async () => {
+    const client = await setup();
+    const { tools } = await client.listTools();
+    const description = tools.find((t) => t.name === 'get_training_state')!.description!;
+    expect(description).toMatch(/weight_kg is the total load moved/);
+    expect(description).toMatch(/body weight \+ added − assist/);
+    expect(description).toMatch(/hold_s/);
   });
 });
