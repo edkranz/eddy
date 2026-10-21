@@ -17,8 +17,10 @@ const fields = {
   name: z.string().trim().min(1).max(120),
   category: z.enum(EXERCISE_CATEGORIES),
   tracking_type: z.enum(TRACKING_TYPES)
-    .describe('weight_reps (loaded lifts), bodyweight_reps, hold, reps_per_side, hold_per_side, duration, distance_duration'),
+    .describe('weight_reps (loaded lifts), bodyweight_reps, hold, reps_per_side, hold_per_side, duration, distance_duration. Hold, hold_per_side and distance_duration sets can also record weight_kg (weighted holds and carries); the app shows and records it'),
   equipment: z.array(z.string().min(1).max(40)).max(10).describe(`From: ${EQUIPMENT.join(', ')}; [] = body weight only`),
+  equipment_alternatives: z.array(z.array(z.string().min(1).max(40)).max(10)).max(6)
+    .describe('Other equipment sets the exercise can be done with, each normalised like equipment; [] inside = body weight. Doable when equipment or any one set is owned'),
   primary_muscles: MuscleIds.min(1).describe('Canonical muscle ids (search_exercises lists them), e.g. ["chest"]'),
   secondary_muscles: MuscleIds,
   instructions: z.array(z.string().trim().min(1).max(500)).max(12),
@@ -36,6 +38,7 @@ export const CreateCustomExerciseInput = z.object({
   category: fields.category,
   tracking_type: fields.tracking_type,
   equipment: fields.equipment.default([]),
+  equipment_alternatives: fields.equipment_alternatives.default([]),
   primary_muscles: fields.primary_muscles,
   secondary_muscles: fields.secondary_muscles.default([]),
   instructions: fields.instructions.default([]),
@@ -55,6 +58,7 @@ export const UpdateCustomExerciseInput = z.object({
   category: fields.category.optional(),
   tracking_type: fields.tracking_type.optional(),
   equipment: fields.equipment.optional(),
+  equipment_alternatives: fields.equipment_alternatives.optional(),
   primary_muscles: fields.primary_muscles.optional(),
   secondary_muscles: fields.secondary_muscles.optional(),
   instructions: fields.instructions.optional(),
@@ -91,7 +95,8 @@ function view(r: WireRow) {
   const muscles = Array.isArray(r.muscles) ? (r.muscles as { muscle_id: string; role: string }[]) : [];
   return {
     exercise_id: r.id as string, name: r.name as string, category: r.category as string, tracking_type: r.tracking_type as string,
-    equipment: r.equipment, primary_muscles: muscles.filter((m) => m.role === 'primary').map((m) => m.muscle_id),
+    equipment: r.equipment, equipment_alternatives: Array.isArray(r.equipment_alternatives) ? r.equipment_alternatives : [],
+    primary_muscles: muscles.filter((m) => m.role === 'primary').map((m) => m.muscle_id),
     secondary_muscles: muscles.filter((m) => m.role === 'secondary').map((m) => m.muscle_id), instructions: r.instructions, aliases: r.aliases,
     bw_factor: r.bw_factor ?? null, mechanic: r.mechanic ?? null, force: r.force ?? null, level: r.level ?? null,
     eccentric_heavy: r.eccentric_heavy === true, straight_arm: r.straight_arm === true, custom: true,
@@ -127,6 +132,7 @@ export async function createCustomExercise(db: D1Database, userId: string, input
   const muscles = musclesJson(await muscleIds(db), input.primary_muscles, input.secondary_muscles);
   const row = await writeSyncedRow(db, userId, 'exercises', {
     id: uuidv7(), name: input.name, source: 'custom', category: input.category, equipment: normaliseEquipment(input.equipment),
+    equipment_alternatives: input.equipment_alternatives.map((set) => normaliseEquipment(set)),
     mechanic: input.mechanic ?? null, force: input.force ?? null, level: input.level ?? null, instructions: input.instructions,
     tracking_type: input.tracking_type, bw_factor: input.bw_factor ?? null, eccentric_heavy: input.eccentric_heavy,
     straight_arm: input.straight_arm, muscles, media: [], aliases: input.aliases, ref_version: null,
@@ -141,9 +147,10 @@ export async function updateCustomExercise(db: D1Database, userId: string, input
   if (input.name !== undefined) await assertNameFree(db, userId, input.name, row.id);
   const current = view(row);
   const next: WireRow = { ...row };
-  const { exercise: _q, primary_muscles, secondary_muscles, equipment, ...rest } = input;
+  const { exercise: _q, primary_muscles, secondary_muscles, equipment, equipment_alternatives, ...rest } = input;
   for (const [k, v] of Object.entries(rest)) if (v !== undefined) next[k] = v;
   if (equipment) next.equipment = normaliseEquipment(equipment);
+  if (equipment_alternatives) next.equipment_alternatives = equipment_alternatives.map((set) => normaliseEquipment(set));
   if (primary_muscles || secondary_muscles) {
     next.muscles = musclesJson(await muscleIds(db), primary_muscles ?? current.primary_muscles, secondary_muscles ?? current.secondary_muscles);
   }

@@ -12,9 +12,13 @@ export const TemplateSet = z.object({
   assist_kg: z.number().optional(),
   // Bounded like logged sets (workouts/service.ts): the app turns these into Ints, and an unbounded one crashed it.
   hold_s: z.number().min(0).max(36_000).optional(),
+  // A loaded hold builds from hold_s up to this time, then its load steps up and the hold restarts at hold_s.
+  hold_s_max: z.number().min(0).max(36_000).optional(),
   duration_s: z.number().min(0).max(86_400).optional(),
   distance_m: z.number().min(0).max(1_000_000).optional(),
   rir_target: z.number().int().min(0).max(5).optional(),
+  // Marks a set as a max test (to the athlete's limit): the app logs it as one. Omitted when false.
+  max_test: z.boolean().optional(),
 });
 export const TemplateItem = z.object({
   exercise_id: z.string(),

@@ -6,7 +6,7 @@ const minimal = {
   muscles: [{ id: 'chest', recovery_pct: 82.3, ready_at: null, weekly_hard_sets: 3, target_min: 10, target_max: 20 }],
   exercises_next: [{ exercise_id: 'bench', last_performed_at: '2026-09-29T08:00:00.000Z', e1rm_trend: 'up',
     next_target: { action: 'add_rep', weight_kg: 100, added_kg: null, assist_kg: null, reps: [10, 10, 10],
-      hold_s: null, reps_min: 6, reps_max: 10, rir_target: 2 },
+      hold_s: null, reps_min: 6, reps_max: 10, rir_target: 2, rep_range_source: 'default' },
     deload_flag: { reasons: ['rir_drift'] } }],
   skills: [], activities_7d: null, protein: null, gtg: [], equipment_profile_today: null,
 };

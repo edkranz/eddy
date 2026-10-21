@@ -83,7 +83,7 @@ function token(s: SummarySet, trackingType: string, imperial: boolean): Token | 
     }
     case 'hold':
     case 'hold_per_side':
-      return s.hold_s == null ? null : { count: `${num(s.hold_s)} s${side}`, load: null };
+      return s.hold_s == null ? null : { count: `${num(s.hold_s)} s${side}`, load: s.weight_kg ? weight(s.weight_kg, imperial) : null };
     case 'duration':
       return s.duration_s == null ? null : { count: clock(s.duration_s), load: null };
     case 'distance_duration':
@@ -187,7 +187,9 @@ export function strengthSet(s: SummarySet, trackingType: string, exerciseType: s
     case 'hold':
     case 'hold_per_side':
       duration = whole(s.hold_s);
-      return duration === null ? null : { exercise_type: exerciseType, duration };
+      if (duration === null) return null;
+      weight = s.weight_kg === null ? null : kilos(s.weight_kg);
+      return weight === null ? { exercise_type: exerciseType, duration } : { exercise_type: exerciseType, duration, weight };
     case 'duration':
     case 'distance_duration':
       duration = whole(s.duration_s);

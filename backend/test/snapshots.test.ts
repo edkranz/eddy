@@ -11,7 +11,7 @@ import type { Env } from '../src/env';
 import config from '../wrangler.jsonc?raw';
 import { countQueries } from '../src/lib/query-count';
 import { createTestUser } from './helpers';
-import { hoursAgo, insertExercise, insertWorkout } from './recovery-fixtures';
+import { hoursAgo, insertExercise, insertPlan, insertWorkout } from './recovery-fixtures';
 
 async function runCron(scheduledTime: number, e: Env): Promise<void> {
   const ctrl = createScheduledController({ scheduledTime: new Date(scheduledTime), cron: '0 17 * * *' });
@@ -121,7 +121,12 @@ describe('writeRecoverySnapshot (#1 - Cloudflare free tier)', () => {
   it('fits the D1 budget of one invocation', async () => {
     const { userId } = await createTestUser(env);
     await insertExercise(userId, 'j2-budget', [{ muscle_id: 'chest', role: 'primary' }]);
-    await insertWorkout(userId, { startedAt: hoursAgo(10, Date.now()), exerciseId: 'j2-budget', sets: [{ weightKg: 80, reps: 8, rir: 2 }] });
+    // A workout that came from a strength plan, so the plan-docs query (the template targets) is counted too.
+    const planId = crypto.randomUUID();
+    await insertPlan(userId, planId, { v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'j2-budget', sets: [{ type: 'normal', reps_min: 6, reps_max: 10 }] }] }] });
+    await insertWorkout(userId, {
+      startedAt: hoursAgo(10, Date.now()), exerciseId: 'j2-budget', plannedWorkoutId: planId, sets: [{ weightKg: 80, reps: 8, rir: 2 }],
+    });
     const counted = countQueries(env.DB);
     await writeRecoverySnapshot(counted.db, { user_id: userId, at: new Date().toISOString() });
     expect(counted.queries).toBeLessThanOrEqual(SNAPSHOT_QUERY_BUDGET);

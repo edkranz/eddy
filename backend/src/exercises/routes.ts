@@ -6,6 +6,7 @@ import { parseJsonColumn } from '../lib/json';
 import { notFoundError } from '../lib/errors';
 import { getExerciseProgress } from './progress-service';
 import { loadExercises } from './repo';
+import { loadExerciseSettingsMap } from './settings';
 import { findSubstitutes } from './substitutes';
 
 export const exerciseRoutes = new Hono<AppEnv>();
@@ -36,7 +37,8 @@ exerciseRoutes.get('/:id/substitutes', async (c) => {
     if (!p) throw notFoundError(`Equipment profile '${profileId}' not found`);
     available = parseJsonColumn<string[]>(p.equipment) ?? [];
   }
-  return c.json({ substitutes: findSubstitutes(target, all, available) });
+  const avoided = new Set([...(await loadExerciseSettingsMap(c.env.DB, userId))].filter(([, s]) => s.preference === 'avoid').map(([k]) => k));
+  return c.json({ substitutes: findSubstitutes(target, all, available, 10, avoided) });
 });
 
 /** GET /v1/exercises/:id/progress */

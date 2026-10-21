@@ -56,6 +56,13 @@ describe('strength file', () => {
     expect(JSON.parse(JSON.stringify(file))).toEqual(file);
   });
 
+  it('a weighted hold sends its weight; an unloaded hold sends only its time', () => {
+    expect(strengthSet(set({ hold_s: 40.2, weight_kg: 16 }), 'hold_per_side', 'FARMERS_CARRY')).toEqual({ exercise_type: 'FARMERS_CARRY', duration: 40, weight: 16 });
+    expect(strengthSet(set({ hold_s: 40, weight_kg: 12.345 }), 'hold', 'X')).toEqual({ exercise_type: 'X', duration: 40, weight: 12.35 });
+    expect(strengthSet(set({ hold_s: 40, weight_kg: 0 }), 'hold', 'X')).toEqual({ exercise_type: 'X', duration: 40 });
+    expect(strengthSet(set({ hold_s: 40 }), 'hold', 'PLANK')).toEqual({ exercise_type: 'PLANK', duration: 40 });
+  });
+
   it('gives the UTC offset in force at the start, in seconds (negative west of UTC)', () => {
     const one = [{ exerciseType: 'CURL_GENERIC', trackingType: 'weight_reps', sets: [set({ weight_kg: 10, reps: 10 })] }];
     expect(strengthFile(one, '2026-07-15T08:30:00Z', 600, 'Australia/Sydney')!.utc_offset).toBe(10 * 3600);

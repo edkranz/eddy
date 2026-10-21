@@ -1,3 +1,4 @@
+import type { ExerciseSettings } from '../shared/exercise-settings';
 import type { NextTarget } from '../shared/training-state';
 import { effectiveRir } from './params';
 import { type ExerciseSession, isWorkingSet } from './sessions';
@@ -10,6 +11,12 @@ export const LOWER_LOAD_PCT = 0.05;
 export const BODYWEIGHT_ADD_KG = { upper: 2.5, lower: 5 } as const;
 export const ASSIST_STEP_KG = 2.5;
 export const HOLD_STEP_S = 2; // 1 rep ≈ 2 s isometric (Steven Low)
+/** A loaded hold adds time up to this cap (a template's hold_s_max overrides it), then adds load and starts again. */
+export const LOADED_HOLD_CAP_S = 45;
+/** Equipment that puts external weight in the hand or on the body; a pull-up bar, rings or a box does not. */
+const LOAD_EQUIPMENT: ReadonlySet<string> = new Set([
+  'barbell', 'ez_bar', 'dumbbell', 'kettlebell', 'cable', 'machine', 'trap_bar', 'landmine', 'sled', 'plate',
+]);
 export const LOWER_BODY_MUSCLES: ReadonlySet<string> = new Set([
   'glutes', 'quads', 'hamstrings', 'adductors', 'abductors', 'calves',
 ]);
@@ -23,16 +30,31 @@ export function isLowerBody(ex: EngineExercise): boolean {
 /** user_settings.dumbbell_increment_kg default: dumbbells usually step 2 kg apart. */
 export const DEFAULT_DUMBBELL_INCREMENT_KG = 2;
 
+/** The step of a loaded bar: 2 × the smallest plate the user owns (a plate goes on each side), 2.5 with no plates. */
+function plateStep(inv: PlateInventory): number {
+  const sizes = inv.plates.filter((p) => p.count > 0 && p.kg > 0).map((p) => p.kg);
+  return sizes.length > 0 ? 2 * Math.min(...sizes) : 2.5;
+}
+
+/** user_settings.cable_increment_kg / machine_increment_kg default: a stack steps 2.5 kg. */
+export const DEFAULT_STACK_INCREMENT_KG = 2.5;
+
 /**
- * Load grid for rounding: barbell = bar + 2 × smallest plate steps; dumbbell = 2 × the per-dumbbell increment, because
- * dumbbell weights are logged as the total of both dumbbells (16 + 16 = 32 → 36 with 2 kg steps); kettlebell 4; else 2.5.
+ * Load grid for rounding, first match wins:
+ * 1. the exercise's own `load_increment_kg` (a step on the logged total; a barbell still starts from the bar);
+ * 2. cable → the user's cable step (2.5); machine → the user's machine step (2.5);
+ * 3. ez_bar → the barbell's plate step, from 0 because an EZ bar's own weight is not the Olympic bar's;
+ * 4. barbell = bar + 2 × smallest plate steps; dumbbell = 2 × the per-dumbbell increment, because dumbbell weights are
+ *    logged as the total of both dumbbells (16 + 16 = 32 → 36 with 2 kg steps); kettlebell 4; else 2.5.
  */
-export function loadGrid(ex: EngineExercise, inv: PlateInventory): { base: number; step: number } {
-  if (ex.equipment.includes('barbell')) {
-    const sizes = inv.plates.filter((p) => p.count > 0 && p.kg > 0).map((p) => p.kg);
-    const step = sizes.length > 0 ? 2 * Math.min(...sizes) : 2.5;
-    return { base: inv.barKg, step };
+export function loadGrid(ex: EngineExercise, inv: PlateInventory, settings?: ExerciseSettings): { base: number; step: number } {
+  if (settings?.loadIncrementKg != null && settings.loadIncrementKg > 0) {
+    return { base: ex.equipment.includes('barbell') ? inv.barKg : 0, step: settings.loadIncrementKg };
   }
+  if (ex.equipment.includes('cable')) return { base: 0, step: inv.cableIncrementKg ?? DEFAULT_STACK_INCREMENT_KG };
+  if (ex.equipment.includes('machine')) return { base: 0, step: inv.machineIncrementKg ?? DEFAULT_STACK_INCREMENT_KG };
+  if (ex.equipment.includes('ez_bar') && !ex.equipment.includes('barbell')) return { base: 0, step: plateStep(inv) };
+  if (ex.equipment.includes('barbell')) return { base: inv.barKg, step: plateStep(inv) };
   if (ex.equipment.includes('dumbbell')) {
     const inc = inv.dumbbellIncrementKg;
     return { base: 0, step: 2 * (inc !== undefined && inc > 0 ? inc : DEFAULT_DUMBBELL_INCREMENT_KG) };
@@ -100,9 +122,35 @@ export function pairSides(sets: EngineSet[]): EngineSet[] {
   return out;
 }
 
-function repRange(ex: EngineExercise, t: TemplateTarget | undefined): { min: number; max: number } {
-  if (t && t.repsMin !== null && t.repsMax !== null) return { min: t.repsMin, max: t.repsMax };
-  return ex.mechanic === 'isolation' ? DEFAULT_REP_RANGE.isolation : DEFAULT_REP_RANGE.compound;
+type RepRangeSource = NextTarget['rep_range_source'];
+
+/**
+ * Rep range precedence (spec §9): the exercise's own setting, then the newest plan or routine doc, then the default.
+ * A setting that sets one bound only takes the other bound from the lower sources; when that crosses, the bound the
+ * athlete set wins and the other follows it.
+ */
+function repRange(
+  ex: EngineExercise, t: TemplateTarget | undefined, settings: ExerciseSettings | undefined,
+): { min: number; max: number; source: RepRangeSource } {
+  let range: { min: number; max: number };
+  let source: RepRangeSource;
+  if (t && t.repsMin !== null && t.repsMax !== null) {
+    range = { min: t.repsMin, max: t.repsMax };
+    source = 'template';
+  } else {
+    range = ex.mechanic === 'isolation' ? DEFAULT_REP_RANGE.isolation : DEFAULT_REP_RANGE.compound;
+    source = 'default';
+  }
+  const setMin = settings?.repsMin ?? null;
+  const setMax = settings?.repsMax ?? null;
+  if (setMin === null && setMax === null) return { ...range, source };
+  let min = setMin ?? range.min;
+  let max = setMax ?? range.max;
+  if (min > max) {
+    if (setMin !== null) max = min;
+    else min = max;
+  }
+  return { min, max, source: 'exercise_setting' };
 }
 
 const isHoldTracking = (ex: EngineExercise) => ex.trackingType === 'hold' || ex.trackingType === 'hold_per_side';
@@ -122,25 +170,58 @@ function latestWorkingSets(ex: EngineExercise, sessions: ExerciseSession[]): Eng
 }
 
 /**
+ * A loaded hold (a weighted carry or hold) progresses like double progression with time as the reps: +2 s on the
+ * shortest hold until every top-load hold reaches the cap (the template's hold_s_max, else 45 s), then the load steps up
+ * on the exercise's load grid and the holds restart at the template's hold_s, else 75% of the cap rounded to 5 s.
+ */
+function loadedHoldTarget(
+  ex: EngineExercise, work: EngineSet[], template: TemplateTarget | undefined, inv: PlateInventory,
+  settings: ExerciseSettings | undefined, base: NextTarget, meetsRir: (s: EngineSet) => boolean,
+): NextTarget {
+  const topKg = Math.max(...work.map((s) => s.weightKg ?? 0));
+  const top = work.filter((s) => (s.weightKg ?? 0) === topKg);
+  const holds = top.map((s) => s.holdS ?? 0);
+  const cap = template?.holdSMax ?? Math.max(LOADED_HOLD_CAP_S, template?.holdS ?? 0);
+  const loadField = { weight_kg: topKg > 0 ? topKg : null };
+  if (holds.every((h) => h >= cap)) {
+    if (!top.every(meetsRir)) return { ...base, ...loadField, action: 'repeat', hold_s: holds };
+    const reset = template?.holdS != null && template.holdS < cap ? template.holdS : Math.round((cap * 0.75) / 5) * 5;
+    const pct = isLowerBody(ex) ? LOWER_LOAD_PCT : UPPER_LOAD_PCT;
+    const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv, settings));
+    return { ...base, action: 'increase_load', weight_kg: weight, hold_s: holds.map(() => reset) };
+  }
+  const next = [...holds];
+  const i = argmin(next);
+  next[i] = next[i]! + HOLD_STEP_S;
+  return { ...base, ...loadField, action: 'add_hold', hold_s: next };
+}
+
+/**
  * Spec §7.3 double progression, from the LATEST session's working (normal/failure) sets.
  * Returns null for duration/distance exercises or when there are no working sets.
  */
 export function nextTarget(
   ex: EngineExercise, sessions: ExerciseSession[], template: TemplateTarget | undefined, inv: PlateInventory,
+  settings?: ExerciseSettings,
 ): NextTarget | null {
+  if (settings?.ignoreNextTarget) return null;
   if (sessions.length === 0) return null;
   const work = latestWorkingSets(ex, sessions);
   if (work.length === 0) return null;
   const rirTarget = template?.rirTarget ?? DEFAULT_RIR_TARGET;
   const meetsRir = (s: EngineSet) => effectiveRir(s.rir, s.type) >= rirTarget;
+  const range = repRange(ex, template, settings);
   const base: NextTarget = {
     action: 'repeat', weight_kg: null, added_kg: null, assist_kg: null, reps: null, hold_s: null,
     reps_min: null, reps_max: null, rir_target: rirTarget,
+    rep_range_source: isHoldTracking(ex) ? (template?.holdS != null ? 'template' : 'default') : range.source,
   };
 
   if (ex.trackingType === 'duration' || ex.trackingType === 'distance_duration') return null;
 
   if (isHoldTracking(ex)) {
+    const loaded = work.some((s) => (s.weightKg ?? 0) > 0) || ex.equipment.some((e) => LOAD_EQUIPMENT.has(e));
+    if (loaded) return loadedHoldTarget(ex, work, template, inv, settings, base, meetsRir);
     const holds = work.map((s) => s.holdS ?? 0);
     const goal = template?.holdS ?? null;
     if (goal !== null && work.every((s) => (s.holdS ?? 0) >= goal && meetsRir(s))) {
@@ -152,7 +233,6 @@ export function nextTarget(
     return { ...base, action: 'add_hold', hold_s: next };
   }
 
-  const range = repRange(ex, template);
   const lower = isLowerBody(ex);
   const external = ex.trackingType === 'weight_reps' || work.some((s) => s.weightKg !== null);
   let top: EngineSet[];
@@ -177,14 +257,16 @@ export function nextTarget(
     const restart = top.map(() => range.min);
     if (external) {
       const pct = lower ? LOWER_LOAD_PCT : UPPER_LOAD_PCT;
-      const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv));
+      const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv, settings));
       return { ...withRange, action: 'increase_load', weight_kg: weight, reps: restart };
     }
     if (assist > 0) {
       const next = round2(Math.max(0, assist - ASSIST_STEP_KG));
       return { ...withRange, action: 'reduce_assist', assist_kg: next > 0 ? next : null, reps: restart };
     }
-    const step = lower ? BODYWEIGHT_ADD_KG.lower : BODYWEIGHT_ADD_KG.upper;
+    // Weighted bodyweight: the exercise's own load step, else 2.5 (upper) or 5 (lower). assist_kg keeps ASSIST_STEP_KG.
+    const own = settings?.loadIncrementKg;
+    const step = own != null && own > 0 ? own : lower ? BODYWEIGHT_ADD_KG.lower : BODYWEIGHT_ADD_KG.upper;
     return { ...withRange, action: 'increase_load', added_kg: round2(added + step), reps: restart };
   }
   if (allAtMax) return { ...withRange, action: 'repeat', reps };

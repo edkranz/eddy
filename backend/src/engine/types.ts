@@ -1,5 +1,6 @@
 // Engine contracts (00-contracts.md §7). Pure types: no I/O, no runtime code.
 // SetType and TrackingType are M2's (engine/e1rm.ts), re-exported so the engine has one vocabulary.
+import type { ExerciseSettings } from '../shared/exercise-settings';
 import type { Criterion } from '../shared/skills';
 import type { SetType, TrackingType } from './e1rm';
 
@@ -62,11 +63,18 @@ export interface EngineSet {
 }
 
 /** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */
-export interface TemplateTarget { repsMin: number | null; repsMax: number | null; holdS: number | null; rirTarget: number | null }
+/** holdSMax: the plan's hold_s_max, the time a loaded hold builds to before its load steps up (absent = the default cap). */
+export interface TemplateTarget {
+  repsMin: number | null; repsMax: number | null; holdS: number | null; holdSMax?: number; rirTarget: number | null;
+}
 
 /** user_settings.bar_kg, user_settings.plates (per-side counts) and user_settings.dumbbell_increment_kg (the step
- *  between the user's dumbbells, per dumbbell; default DEFAULT_DUMBBELL_INCREMENT_KG). */
-export interface PlateInventory { barKg: number; plates: { kg: number; count: number }[]; dumbbellIncrementKg?: number }
+ *  between the user's dumbbells, per dumbbell; default DEFAULT_DUMBBELL_INCREMENT_KG). cableIncrementKg and
+ *  machineIncrementKg are the steps of the user's cable and machine stacks (absent = 2.5). */
+export interface PlateInventory {
+  barKg: number; plates: { kg: number; count: number }[]; dumbbellIncrementKg?: number;
+  cableIncrementKg?: number; machineIncrementKg?: number;
+}
 
 // ---- M8 grease the groove ----
 export interface EngineGtgSet {
@@ -192,6 +200,8 @@ export interface EngineInput {
   // M3 additions to the §7 contract (documented deviation):
   templateTargets: Map<string, TemplateTarget>;
   plateInventory: PlateInventory;
+  /** The athlete's per-exercise settings by exercise id (rep range, load step, ignore_next_target). Absent = none. */
+  exerciseSettings?: Map<string, ExerciseSettings>;
   /** M7: muscles targeted by the user's active flexibility skill goals (filled by engine/load.ts). */
   flexibilityGoalMuscles?: string[];
   // M8 (optional so earlier milestones' fixtures still compile)

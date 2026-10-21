@@ -6,15 +6,19 @@ import Testing
 /// data/test-fixtures/exercise-search.json, shared with backend/test/exercise-search.test.ts.
 private struct ExerciseSearchFixture: Decodable {
     struct Normalize: Decodable { let input: String; let expected: String }
-    struct Case: Decodable {
+    struct Case: Decodable { let query: String; let top: [String]; let history: [String: Int]? }
+    /// Results must start with `top`; `preferences` is exercise id → "avoid" | "prefer"; `absent` ids are left out
+    /// unless avoided exercises are asked for.
+    struct PreferenceCase: Decodable {
         let query: String
-        let top: [String]
+        let preferences: [String: String]
         let history: [String: Int]?
-        /// exercise id → "avoid" | "prefer" (user_exercise_settings.preference).
-        let preferences: [String: String]?
+        let top: [String]
+        let absent: [String]?
     }
     let normalize: [Normalize]
     let cases: [Case]
+    let preferenceCases: [PreferenceCase]
 
     static func load() throws -> ExerciseSearchFixture {
         let url = RepoFixtures.repoRoot.appending(path: "data/test-fixtures/exercise-search.json")
@@ -43,9 +47,26 @@ struct ExerciseSearchFixtureTests {
         let fixture = try ExerciseSearchFixture.load()
         #expect(fixture.cases.count >= 30)
         for c in fixture.cases {
-            let preferences = (c.preferences ?? [:]).compactMapValues(ExercisePreference.init(rawValue:))
-            let ids = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:], preferences: preferences).map(\.item.id)
+            let ids = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:]).map(\.item.id)
             #expect(Array(ids.prefix(c.top.count)) == c.top, "\(c.query)")
+        }
+    }
+}
+
+extension ExerciseSearchFixtureTests {
+    @Test func ranksPreferencesLikeTheBackend() throws {
+        let catalog = try referenceCandidates()
+        let fixture = try ExerciseSearchFixture.load()
+        #expect(!fixture.preferenceCases.isEmpty)
+        for c in fixture.preferenceCases {
+            let preferences = c.preferences.compactMapValues(ExercisePreference.init(rawValue:))
+            #expect(preferences.count == c.preferences.count, "\(c.query): unknown preference")
+            let ids = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:], preferences: preferences).map(\.item.id)
+            #expect(Array(ids.prefix(c.top.count)) == c.top, "\(c.query) \(c.preferences)")
+            for id in c.absent ?? [] { #expect(!ids.contains(id), "\(c.query): \(id) should be left out") }
+            let withAvoided = ExerciseSearch.rank(c.query, catalog, history: c.history ?? [:], preferences: preferences,
+                                                  includeAvoided: true).map(\.item.id)
+            for id in c.absent ?? [] { #expect(withAvoided.contains(id), "\(c.query): \(id) should return with includeAvoided") }
         }
     }
 }

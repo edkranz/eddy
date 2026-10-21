@@ -34,6 +34,23 @@ describe('custom exercise tools', () => {
     expect(after.results.map((r) => r.exercise_id)).not.toContain(exercise.exercise_id);
   });
 
+  it('custom exercise stores normalised equipment_alternatives', async () => {
+    const { client } = await setup();
+    const { exercise } = await callJson<{ exercise: Ex & { equipment_alternatives: string[][] } }>(client, 'create_custom_exercise', {
+      ...base, name: 'Alt Equipment Row X', equipment: ['barbell', 'Squat Rack'], equipment_alternatives: [['Rings'], ['TRX'], ['bodyweight']],
+    });
+    expect(exercise.equipment).toEqual(['barbell', 'squat_rack']);
+    expect(exercise.equipment_alternatives).toEqual([['rings'], ['suspension_trainer'], []]);
+    const row = await env.DB.prepare('SELECT equipment_alternatives FROM exercises WHERE id = ?').bind(exercise.exercise_id).first<{ equipment_alternatives: string }>();
+    expect(JSON.parse(row!.equipment_alternatives)).toEqual([['rings'], ['suspension_trainer'], []]);
+    const upd = await callJson<{ exercise: Ex & { equipment_alternatives: string[][] } }>(client, 'update_custom_exercise', {
+      exercise: 'Alt Equipment Row X', equipment_alternatives: [['pull_up_bar']],
+    });
+    expect(upd.exercise.equipment_alternatives).toEqual([['pull_up_bar']]);
+    expect(upd.exercise.equipment).toEqual(['barbell', 'squat_rack']);
+    expect(await callError(client, 'create_custom_exercise', { ...base, name: 'Bad Alt X', equipment_alternatives: [['barbel']] })).toMatch(/did you mean 'barbell'/);
+  });
+
   it('validates muscles, equipment, names and reference exercises', async () => {
     const { client } = await setup();
     expect(await callError(client, 'create_custom_exercise', { ...base, primary_muscles: ['hamstring'] })).toMatch(/unknown muscle 'hamstring'; did you mean 'hamstrings'/);

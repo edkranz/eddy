@@ -1,5 +1,5 @@
 {
-  "about": "Shared exercise-search contract. Run by backend/test/exercise-search.test.ts (search_exercises) and ios/EddyTests/ExerciseSearchTests.swift (library + swap search) against the generated reference exercises. `normalize`: input → canonical text. `cases`: the first results for `query` must be exactly `top`, in order; `history` is exercise_id → times logged.",
+  "about": "Shared exercise-search contract. Run by backend/test/exercise-search.test.ts (search_exercises) and ios/EddyTests/ExerciseSearchTests.swift (library + swap search) against the generated reference exercises. `normalize`: input → canonical text. `cases`: the first results for `query` must be exactly `top`, in order; `history` is exercise_id → times logged. `preferenceCases` (backend and iOS): `preferences` is exercise_id → prefer|avoid and `history` (optional) is as in `cases`; the results must start with `top`, and `absent` ids are left out unless avoided exercises are asked for.",
   "normalize": [
     { "input": "Push-Ups", "expected": "push up" },
     { "input": "pushups", "expected": "push up" },
@@ -68,7 +68,13 @@
     { "query": "deadlift", "top": ["barbell-deadlift"] },
     { "query": "bench", "history": { "dumbbell-bench-press": 3 }, "top": ["dumbbell-bench-press"] },
     { "query": "curl", "history": { "hammer-curls": 4 }, "top": ["hammer-curls"] },
-    { "query": "push up", "history": { "diamond-push-up": 9 }, "top": ["pushups", "diamond-push-up"] },
+    { "query": "push up", "history": { "diamond-push-up": 9 }, "top": ["pushups", "diamond-push-up"] }
+  ],
+  "preferenceCases": [
+    { "query": "curl", "preferences": { "barbell-curl": "prefer" }, "top": ["barbell-curl", "finger-curls"] },
+    { "query": "push up", "preferences": { "knee-push-up": "prefer" }, "top": ["pushups", "push-up-wide"] },
+    { "query": "curl", "preferences": { "zottman-curl": "prefer" }, "history": { "hammer-curls": 5, "zottman-curl": 1 }, "top": ["zottman-curl", "hammer-curls"] },
+    { "query": "curl", "preferences": { "finger-curls": "avoid" }, "top": ["hammer-curls", "spider-curl"], "absent": ["finger-curls"] },
     { "query": "push up", "history": { "push-up-to-side-plank": 2 }, "preferences": { "pushups": "avoid", "push-up-wide": "avoid", "push-ups-with-feet-elevated": "prefer" }, "top": ["push-ups-with-feet-elevated", "push-up-to-side-plank", "push-ups-close-triceps-position"] }
   ]
 }

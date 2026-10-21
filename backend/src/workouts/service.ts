@@ -21,7 +21,7 @@ const IsoDateTime = z.string().datetime({ offset: true });
 export const SetTypeInput = z.enum(['warmup', 'normal', 'drop', 'failure', 'negative']);
 
 const setFields = {
-  weight_kg: z.number().min(0).max(1000).describe('External load in kg for weight_reps lifts (and optional for per-side lifts)'),
+  weight_kg: z.number().min(0).max(1000).describe('External load in kg for weight_reps lifts (optional for per-side lifts, and for hold, hold_per_side and distance_duration sets such as a weighted hold or carry)'),
   added_kg: z.number().min(0).max(500).describe('Extra load on a bodyweight exercise (weighted pull-ups, dips)'),
   assist_kg: z.number().min(0).max(500).describe('Assistance on a bodyweight exercise (band or machine)'),
   reps: z.number().int().min(0).max(1000),

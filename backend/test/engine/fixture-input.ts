@@ -1,3 +1,4 @@
+import type { ExerciseSettings } from '../../src/shared/exercise-settings';
 import type {
   EngineExercise, EngineInput, EngineSet, FatigueEvent, MuscleParams, PlateInventory, SetType, TemplateTarget,
   TrainingStatus,
@@ -18,6 +19,7 @@ export interface FixtureSet {
 export interface FixtureInput {
   now: string; status?: TrainingStatus; muscles?: MuscleParams[]; exercises: FixtureExercise[]; sets: FixtureSet[];
   bodyweightKg?: number | null; templateTargets?: Record<string, TemplateTarget>; plateInventory?: PlateInventory;
+  exerciseSettings?: ExerciseSettings[];
 }
 export interface FixtureEvent { at: string; muscleId: string; poolA: number; poolB: number; hardSets: number }
 
@@ -51,5 +53,6 @@ export function buildInput(f: FixtureInput): EngineInput {
     hrRest: null, hrMax: null, sex: null, proteinGPerKg: 1.6, foodLogs: [], skillGoals: [], skillMeasurements: [],
     templateTargets: new Map(Object.entries(f.templateTargets ?? {})),
     plateInventory: f.plateInventory ?? { barKg: 20, plates: [{ kg: 25, count: 4 }, { kg: 10, count: 2 }, { kg: 1.25, count: 2 }] },
+    exerciseSettings: new Map((f.exerciseSettings ?? []).map((e) => [e.exerciseId, e])),
   };
 }

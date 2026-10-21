@@ -28,6 +28,10 @@ export const UpdateSettingsInput = z.object({
   bar_kg: z.number().min(0).max(50).optional().describe('Barbell weight used for plate maths'),
   dumbbell_increment_kg: z.number().positive().max(10).optional()
     .describe('Step between the user\'s dumbbells, per dumbbell (default 2). Dumbbell weights are logged as the total of both, so load targets step by twice this'),
+  cable_increment_kg: z.number().positive().max(20).nullable().optional()
+    .describe('Step between the weights on the cable stack (null = the default 2.5). Cable load targets round to this'),
+  machine_increment_kg: z.number().positive().max(20).nullable().optional()
+    .describe('Step between the weights on the selectorised machines (null = the default 2.5). Machine load targets round to this'),
   plates: z.array(Plate).max(30).optional().describe('Plates per side of the bar, replaces the list: [{"kg":25,"count":2}, ...]'),
   bands: z.array(Band).max(20).optional().describe('Resistance bands, replaces the list: [{"color":"red","kg":8}, ...]'),
   default_rest_s: z.number().int().min(0).max(900).optional().describe('Default rest timer in seconds (0-900)'),
@@ -40,7 +44,7 @@ export type UpdateSettingsInput = z.infer<typeof UpdateSettingsInput>;
 
 const SETTINGS_FIELDS = [
   'units', 'timezone', 'sex', 'birth_year', 'training_status', 'preferred_training_time', 'hr_rest', 'hr_max', 'protein_g_per_kg',
-  'bar_kg', 'dumbbell_increment_kg', 'plates', 'bands', 'default_rest_s', 'preferences', 'today_profile',
+  'bar_kg', 'dumbbell_increment_kg', 'cable_increment_kg', 'machine_increment_kg', 'plates', 'bands', 'default_rest_s', 'preferences', 'today_profile',
 ] as const;
 
 /** Shown next to the prefs: the server stores them, but whether a notification arrives is up to the phone. */

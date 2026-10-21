@@ -179,6 +179,8 @@ describe('workout to Strava activity text', () => {
     expect(describeSets([8, 8, 6].map((reps) => set({ weight_kg: 62.5, reps })), 'weight_reps', false)).toBe('8/8/6 @ 62.5 kg');
     expect(describeSets([set({ reps: 5, assist_kg: 15 })], 'bodyweight_reps', false)).toBe('5 @ −15 kg assist');
     expect(describeSets([set({ weight_kg: 100, reps: 5 })], 'weight_reps', true)).toBe('5 @ 220.5 lb');
+    expect(describeSets([30, 30, 30].map((hold_s) => set({ hold_s, weight_kg: 16 })), 'hold_per_side', false)).toBe('3×30 s/side @ 16 kg');
+    expect(describeSets([set({ hold_s: 60 })], 'hold', false)).toBe('60 s');
     const sides = [set({ side: 'left', reps: 10, weight_kg: 20 }), set({ side: 'right', reps: 10, weight_kg: 20 })];
     expect(workingSets(sides)).toHaveLength(1);
   });

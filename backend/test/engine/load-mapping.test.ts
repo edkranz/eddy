@@ -41,7 +41,7 @@ describe('D1 row mapping', () => {
       id: 's', sort: 2, type: 'normal', side: 'left', weight_kg: 20, added_kg: null, assist_kg: null, reps: 10,
       hold_s: null, duration_s: null, distance_m: null, rir: null, rir_estimated: 1, completed_at: null,
       is_max_test: 0, exercise_id: 'e', wex_sort: 3, workout_id: 'w', started_at: '2026-09-29T07:00:00.000Z',
-      routine_id: null,
+      routine_id: null, planned_workout_id: null,
     };
     const s = toEngineSet(row)!;
     expect(s.at).toBe(Date.parse('2026-09-29T07:00:00.000Z'));
@@ -58,7 +58,7 @@ describe('D1 row mapping', () => {
       id: 's', sort: 0, type: 'normal', side: null, weight_kg: 20, added_kg: null, assist_kg: null, reps: 10,
       hold_s: null, duration_s: null, distance_m: null, rir: 2, rir_estimated: 0, completed_at: 'yesterday',
       is_max_test: 0, exercise_id: 'e', wex_sort: 0, workout_id: 'w', started_at: '2026-09-29T07:00:00.000Z',
-      routine_id: null,
+      routine_id: null, planned_workout_id: null,
     };
     expect(toEngineSet(row)?.at).toBe(Date.parse('2026-09-29T07:00:00.000Z'));
     expect(toEngineSet({ ...row, started_at: 'not a date' })).toBeNull();
