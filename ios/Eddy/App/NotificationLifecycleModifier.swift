@@ -18,6 +18,9 @@ struct NotificationLifecycleModifier: ViewModifier {
     /// Plans from the day before yesterday on (`planSignature` reads from yesterday in the settings time zone).
     @Query private var plans: [PlannedWorkout]
     @Query private var settings: [UserSettings]
+    /// The max-test intervals: the Saturday reminder follows which lifts are opted in (#16 - Max test reminders).
+    @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil && $0.maxTestIntervalDays != nil })
+    private var maxTestSettings: [ExerciseSettings]
     /// `settingsSignature` of the last settings rows seen, so a body re-run decodes and re-encodes nothing.
     @State private var settingsMemo = SettingsSignatureMemo()
 
@@ -115,6 +118,9 @@ struct NotificationLifecycleModifier: ViewModifier {
             }
             .onChange(of: planSignature) {
                 reschedule("plans")
+            }
+            .onChange(of: maxTestSettings.map { "\($0.exerciseId)|\($0.maxTestIntervalDays ?? 0)" }) {
+                reschedule("max tests")
             }
             .onChange(of: settingsSignature) {
                 reschedule("settings")

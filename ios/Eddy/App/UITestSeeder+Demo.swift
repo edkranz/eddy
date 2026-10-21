@@ -13,6 +13,10 @@ extension UITestSeeder {
     /// card has no more prompts but is not done.
     static let gtgClosedArgument = "-eddy-demo-gtg-closed"
 
+    /// With `-eddy-demo-data`: the bench press is opted into max-test reminders every 14 days and was never tested, so
+    /// Today shows its "Max test due" row (#16 - Max test reminders).
+    static let maxTestDueArgument = "-eddy-demo-max-test-due"
+
     @MainActor
     static func seedDemo(_ context: ModelContext, reference: ReferenceLoader, now: Date = .now) throws {
         _ = try? reference.loadBundledIfNeeded()
@@ -107,6 +111,9 @@ extension UITestSeeder {
                                   at: now - minutes * 60))
         }
         context.insert(GTGProgram(exerciseId: "pushups", repsPerSet: 10, active: false, now: now - 6 * day))
+        if ProcessInfo.processInfo.arguments.contains(maxTestDueArgument) {
+            context.insert(ExerciseSettings(exerciseId: benchId, maxTestIntervalDays: 14, now: now))
+        }
         let today = DayKey.string(now, timeZone: .current)
         let planKinds = planKindsVariant()
         if planKinds != "rest" {   // a rest day has no other plan

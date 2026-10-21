@@ -109,6 +109,8 @@ struct TodayView: View {
                             )
                         }
                     }
+                    // Lifts the athlete opted into max-testing and is due for (spec §6).
+                    MaxTestDueSection()
                     if let suggestion = mobilitySuggestion {
                         EddySection("Stretch dose") {
                             MobilitySuggestionCard(

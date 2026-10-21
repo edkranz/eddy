@@ -30,6 +30,10 @@ enum NotificationIdentifiers {
     /// "Plan ready": `plan.ready.<plan id>`.
     static let planReady = "plan.ready."
 
+    // MARK: Max tests
+    /// The Saturday 09:00 "max test due" reminder (#16 - Max test reminders). One at a time.
+    static let maxTestWeekend = "eddy.maxtest.weekend"
+
     /// "Send a test notification" in Settings: `eddy.test.<uuid>`.
     static let test = "eddy.test."
 
@@ -40,7 +44,7 @@ enum NotificationIdentifiers {
     static let planReminderDayBeforeCategory = "PLAN_REMINDER.day_before"
 
     static let allPrefixes = [
-        restTimer, holdTimer, personalRecord, gtgPrompt, gtgRetry, gtgTest, gtgSnooze, gtgHold, planReminder, planReady, test,
+        restTimer, holdTimer, personalRecord, gtgPrompt, gtgRetry, gtgTest, gtgSnooze, gtgHold, planReminder, planReady, maxTestWeekend, test,
     ]
 
     /// Any identifier Eddy schedules (sign-out removes all of them, pending and delivered).
