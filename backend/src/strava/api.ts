@@ -234,6 +234,26 @@ export async function getUpload(accessToken: string, uploadId: string, now = Dat
   return status;
 }
 
+/**
+ * PUT /activities/:id (updateActivityById; scope activity:write, and activity:read_all for an "Only Me" activity) with
+ * hide_from_home: Strava's "mute", which keeps the activity on the athlete's profile and out of followers' home feeds
+ * (#27 - Strava visibility per type). Neither an upload nor a create takes it. Throws StravaHttpError (never
+ * ambiguous: hiding twice is harmless).
+ */
+export async function hideActivity(accessToken: string, activityId: string, now = Date.now()): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/activities/${encodeURIComponent(activityId)}`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hide_from_home: true }), signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new StravaHttpError(0, `Strava hide activity failed: ${err instanceof Error ? err.name : 'network error'}`);
+  }
+  if (!res.ok) throw await failure(res, 'hide activity', now, false);
+  await body(res);
+}
+
 /** Scopes that let a token list the athlete's activities (activity:read_all also sees "Only Me" ones). */
 export const READ_SCOPES: readonly string[] = ['activity:read', 'activity:read_all'];
 /** Two starts within this many seconds are the same start. */

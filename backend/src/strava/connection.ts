@@ -2,6 +2,7 @@ import type { Env } from '../env';
 import { nowIso } from '../lib/time';
 import { loadPreferences } from '../settings/preferences';
 import { clearTokenCache, gatewayConfig, getLink, type GatewayLink, UPLOAD_SCOPE } from './gateway';
+import { type StravaKind, type StravaVisibility, visibilityFor } from './visibility';
 
 /** Synced preferences key (user_settings.preferences): false turns auto-upload off. Absent = on. */
 export const AUTO_UPLOAD_PREF = 'strava_auto_upload';
@@ -34,8 +35,16 @@ export function loadConnection(db: D1Database, userId: string): Promise<Connecti
   return db.prepare('SELECT * FROM strava_connections WHERE user_id = ?').bind(userId).first<ConnectionRow>();
 }
 
-export async function autoUploadEnabled(db: D1Database, userId: string): Promise<boolean> {
-  return (await loadPreferences(db, userId))[AUTO_UPLOAD_PREF] !== false;
+/** The user's Strava upload settings: auto-upload, and the visibility of each kind (visibility.ts). */
+export interface UploadSettings {
+  auto: boolean;
+  visibility(kind: StravaKind): StravaVisibility;
+}
+
+/** One read of the synced preferences. */
+export async function uploadSettings(db: D1Database, userId: string): Promise<UploadSettings> {
+  const prefs = await loadPreferences(db, userId);
+  return { auto: prefs[AUTO_UPLOAD_PREF] !== false, visibility: (kind) => visibilityFor(prefs, kind) };
 }
 
 /** Saves what the gateway reported. needs_reconnect follows the granted scopes: a fresh connect clears it. */

@@ -61,11 +61,9 @@ final class StravaSettingsUITests: XCTestCase {
         let app = openSettings(["-eddy-ui-strava-connected"])
         let connected = app.staticTexts["stravaConnected"].firstMatch
         XCTAssertTrue(connected.waitForExistence(timeout: 5))
-        let disconnect = app.buttons["stravaDisconnect"].firstMatch
-        scrollTo(disconnect, in: app)
         XCTAssertEqual(connected.label, "Connected as Eddie")
         let toggle = app.switches["stravaAutoUpload"].firstMatch
-        XCTAssertTrue(toggle.exists)
+        scrollTo(toggle, in: app)
         XCTAssertEqual(toggle.value as? String, "1")   // on by default once connected
         snap("strava-settings-connected")
 
@@ -75,13 +73,44 @@ final class StravaSettingsUITests: XCTestCase {
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "1"), "auto-upload should turn back on, is \(String(describing: toggle.value))")
 
+        let disconnect = app.buttons["stravaDisconnect"].firstMatch
+        scrollTo(disconnect, in: app)
         disconnect.tap()
         let confirm = app.sheets.buttons["Disconnect"].firstMatch.exists
             ? app.sheets.buttons["Disconnect"].firstMatch
             : app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Disconnect", "stravaDisconnect")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(app.buttons["stravaConnect"].firstMatch.waitForExistence(timeout: 5))
+        // The section shrinks back above where the list is scrolled: look for Connect on the way up.
+        let connect = app.buttons["stravaConnect"].firstMatch
+        for _ in 0..<6 where !connect.waitForExistence(timeout: 1) { app.swipeDown() }
+        XCTAssertTrue(connect.exists)
         XCTAssertFalse(app.staticTexts["stravaConnected"].exists)
+    }
+
+    func testConnectedSetsTheVisibilityOfEachKind() {
+        let app = openSettings(["-eddy-ui-strava-connected"])
+        XCTAssertTrue(app.staticTexts["stravaConnected"].firstMatch.waitForExistence(timeout: 5))
+        // The list is lazy: each picker is checked once scrolled into view, top to bottom.
+        for kind in ["strength", "mobility", "max_test", "gtg"] {
+            scrollTo(app.buttons["stravaVisibility-\(kind)"].firstMatch, in: app)
+        }
+        let gtg = app.buttons["stravaVisibility-gtg"].firstMatch
+        XCTAssertTrue(gtg.label.contains("Show in feed"), "GTG days should show in the feed by default, is \(gtg.label)")
+        snap("strava-settings-visibility")
+
+        gtg.tap()
+        let hide = app.buttons["Hide from feed"].firstMatch
+        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        hide.tap()
+        let hidden = NSPredicate(format: "label CONTAINS %@", "Hide from feed")
+        expectation(for: hidden, evaluatedWith: gtg)
+        waitForExpectations(timeout: 5)
+
+        // Turning auto-upload off hides the pickers: nothing uploads, whatever they say.
+        app.switches["stravaAutoUpload"].firstMatch.switches.firstMatch.tap()
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.buttons["stravaVisibility-gtg"].firstMatch)
+        waitForExpectations(timeout: 5)
     }
 }

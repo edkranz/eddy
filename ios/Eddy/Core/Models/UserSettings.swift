@@ -85,6 +85,17 @@ final class UserSettings {
 
     static let stravaAutoUploadKey = "strava_auto_upload"
 
+    /// Settings › Strava visibility of `kind`: `preferences.strava_visibility[kind]`, shown in the feed unless set.
+    /// The server reads the same key before it uploads (or skips, or hides) an activity.
+    func stravaVisibility(_ kind: StravaKind) -> StravaVisibility {
+        guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: preferences),
+              case .object(let map)? = prefs[Self.stravaVisibilityKey],
+              case .string(let raw)? = map[kind.rawValue] else { return .feed }
+        return StravaVisibility(rawValue: raw) ?? .feed
+    }
+
+    static let stravaVisibilityKey = "strava_visibility"
+
     /// Settings › Workout "Hold countdown": `preferences.hold_countdown_s`, the seconds to get ready after Start on a
     /// timed set before its hold starts (0: off). 5 unless set; clamped to `holdCountdownRange`.
     var holdCountdownS: Int {
