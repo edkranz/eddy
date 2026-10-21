@@ -80,7 +80,7 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
     {
       title: 'Update set',
       description:
-        'Changes one logged set (id from get_workout_history or log_workout). Only the fields you pass change; null clears a value. ' +
+        'Changes one logged set (id from get_workout_history with format "full", or log_workout). Only the fields you pass change; null clears a value. ' +
         'The result must still fit the exercise tracking_type.',
       inputSchema: UpdateSetInput,
       annotations: { idempotentHint: true },
@@ -93,7 +93,7 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
     {
       title: 'Delete set',
       description: 'Deletes one logged set. When it was the last set of its exercise entry, the entry is removed from the workout too.',
-      inputSchema: z.object({ set_id: z.string().min(1).describe('Set id from get_workout_history') }),
+      inputSchema: z.object({ set_id: z.string().min(1).describe('Set id from get_workout_history (format "full")') }),
       annotations: { destructiveHint: true },
     },
     async ({ set_id }) => run(() => deleteSet(ctx.db, ctx.userId, set_id)),
