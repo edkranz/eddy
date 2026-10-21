@@ -1,12 +1,12 @@
 import { daysBetween, localDateOf } from '../lib/zoned';
 import type { ExerciseSettings } from '../shared/exercise-settings';
 import type { MaxTestEntry } from '../shared/training-state';
-import { e1rm, type LoadContext } from './e1rm';
+import { e1rm, effectiveLoad, type LoadContext } from './e1rm';
 import type { EngineExercise, EngineSet } from './types';
 
 export interface MaxTestsOptions {
-  /** The user's IANA zone: "N days since" counts local calendar days. Defaults to UTC. */
-  timezone?: string;
+  /** The user's IANA zone: "N days since" counts local calendar days. */
+  timezone: string;
   exercises?: ReadonlyMap<string, EngineExercise>;
   bodyweightKg?: number | null;
 }
@@ -21,9 +21,9 @@ const round1 = (v: number) => Math.round(v * 10) / 10;
  * "never tested", which is also due.
  */
 export function maxTestsState(
-  settings: ReadonlyMap<string, ExerciseSettings>, sets: readonly EngineSet[], now: number, opts: MaxTestsOptions = {},
+  settings: ReadonlyMap<string, ExerciseSettings>, sets: readonly EngineSet[], now: number, opts: MaxTestsOptions,
 ): MaxTestEntry[] {
-  const timezone = opts.timezone ?? 'UTC';
+  const { timezone } = opts;
   const newest = new Map<string, EngineSet>();
   for (const s of sets) {
     if (!s.isMaxTest || s.excludeFromTrends || s.type === 'warmup' || s.at > now) continue;
@@ -43,12 +43,17 @@ export function maxTestsState(
     const ex = opts.exercises?.get(row.exerciseId);
     const ctx: LoadContext = { trackingType: ex?.trackingType ?? 'weight_reps', bwFactor: ex?.bwFactor ?? null, bodyweightKg: opts.bodyweightKg ?? null };
     const est = e1rm(set, ctx);
+    // The load that was moved: the logged weight, else the effective load (body weight plus added, minus assist).
+    const loadKg = set.weightKg ?? effectiveLoad(set, ctx)?.kg ?? null;
     out.push({
       exercise_id: row.exerciseId,
       interval_days: interval,
       last_tested_at: new Date(set.at).toISOString(),
-      // A max hold has no reps: reps is 0 there.
-      last: { weight_kg: set.weightKg, reps: set.reps ?? 0, e1rm: est === null ? null : round1(est.value) },
+      // A max hold has no reps (reps is 0) and carries hold_s instead.
+      last: {
+        weight_kg: loadKg === null ? null : round1(loadKg), reps: set.reps ?? 0, e1rm: est === null ? null : round1(est.value),
+        ...(set.holdS != null ? { hold_s: set.holdS } : {}),
+      },
       due: daysBetween(localDateOf(set.at, timezone), today) >= interval,
     });
   }

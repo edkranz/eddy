@@ -3,7 +3,7 @@ import { maxTestsState } from '../../src/engine/max-tests';
 import { computeTrainingState } from '../../src/engine/state';
 import type { ExerciseSettings } from '../../src/shared/exercise-settings';
 import { TrainingState } from '../../src/shared/training-state';
-import { buildInput, ms, toSet, type FixtureSet } from './fixture-input';
+import { buildInput, ms, toExercise, toSet, type FixtureSet } from './fixture-input';
 
 const NOW = ms('2026-10-21T02:00:00.000Z'); // 13:00 Wednesday in Australia/Sydney (UTC+11)
 const DAY = 86_400_000;
@@ -70,6 +70,36 @@ describe('maxTestsState', () => {
     const excluded = { ...maxSet(2), excludeFromTrends: true };
     const out = maxTestsState(map(settings('squat', 14)), [ordinary, other, excluded], NOW, { timezone: TZ });
     expect(out[0]).toMatchObject({ last_tested_at: null, last: null, due: true });
+  });
+
+  it('ignores a future set and a warm-up set marked max test', () => {
+    const future = { ...maxSet(0), at: NOW + DAY };
+    const warmup = maxSet(2, { type: 'warmup' });
+    const out = maxTestsState(map(settings('squat', 14)), [future, warmup], NOW, { timezone: TZ });
+    expect(out[0]).toMatchObject({ last_tested_at: null, last: null, due: true });
+  });
+
+  it('a hold max test reports hold_s', () => {
+    const hold = maxSet(3, { weightKg: null, reps: null, holdS: 62, rir: null });
+    const exercises = new Map([['plank', toExercise({ id: 'plank', trackingType: 'hold', muscles: [] })]]);
+    const [entry] = maxTestsState(map(settings('plank', 14)), [{ ...hold, exerciseId: 'plank' }], NOW, { timezone: TZ, exercises });
+    expect(entry!.last).toEqual({ weight_kg: null, reps: 0, e1rm: null, hold_s: 62 });
+    expect(entry!.due).toBe(false);
+  });
+
+  it('a weighted pull-up reports the effective weight, consistent with e1rm', () => {
+    const set = maxSet(3, { weightKg: null, addedKg: 10, reps: 5, rir: 0, exerciseId: 'pull-up' });
+    const exercises = new Map([['pull-up', toExercise({ id: 'pull-up', category: 'calisthenics', trackingType: 'bodyweight_reps', bwFactor: 1, muscles: [] })]]);
+    const [entry] = maxTestsState(map(settings('pull-up', 14)), [set], NOW, { timezone: TZ, exercises, bodyweightKg: 80 });
+    // 80 kg body weight + 10 kg added = 90 kg; Epley with RIR 0: 90 * (1 + 5/30) = 105
+    expect(entry!.last).toEqual({ weight_kg: 90, reps: 5, e1rm: 105 });
+  });
+
+  it('an assisted pull-up reports the effective (reduced) load', () => {
+    const set = maxSet(3, { weightKg: null, assistKg: 20, reps: 5, rir: 0, exerciseId: 'pull-up' });
+    const exercises = new Map([['pull-up', toExercise({ id: 'pull-up', category: 'calisthenics', trackingType: 'bodyweight_reps', bwFactor: 1, muscles: [] })]]);
+    const [entry] = maxTestsState(map(settings('pull-up', 14)), [set], NOW, { timezone: TZ, exercises, bodyweightKg: 80 });
+    expect(entry!.last!.weight_kg).toBe(60);
   });
 
   it('a max set without an e1rm (over 10 reps) still reports weight and reps', () => {
