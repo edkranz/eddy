@@ -22,6 +22,7 @@ import Testing
         return Fixture(context: context, workout: workout)
     }
 
+    @discardableResult
     func optIn(_ f: Fixture, _ exerciseId: String, every days: Int?) -> ExerciseSettings {
         let row = ExerciseSettings(exerciseId: exerciseId, maxTestIntervalDays: days)
         f.context.insert(row)
@@ -132,16 +133,33 @@ import Testing
     /// The store lookup behind Today and the weekend reminder: it skips sets of a deleted workout.
     @Test func theStoreLookupIgnoresTestsInADeletedWorkout() throws {
         let f = try fixture()
-        _ = optIn(f, "squat", every: 14)
-        _ = optIn(f, "bench", every: 14)
+        optIn(f, "squat", every: 14)
+        optIn(f, "bench", every: 14)
         test(f, "squat", at: "2026-10-20T01:00:00Z")
-        let (_, benchSet) = test(f, "bench", at: "2026-10-20T01:00:00Z")
-        _ = benchSet
+        test(f, "bench", at: "2026-10-20T01:00:00Z")
         try f.context.save()
         #expect(LiftMaxTests.due(in: f.context, now: now, timeZone: tz) == [])
 
         f.workout.markDeleted()
         try f.context.save()
         #expect(LiftMaxTests.due(in: f.context, now: now, timeZone: tz) == ["bench", "squat"])
+    }
+
+    /// Due as of a later day (the Saturday reminder), counting only tests completed before now.
+    @Test func dueAsOfALaterDayCountsOnlyTestsDoneByNow() throws {
+        let f = try fixture()
+        let squat = optIn(f, "squat", every: 28)
+        // Tested Sat 26 Sep: 25 days before now, 28 days before Sat 24 Oct.
+        let (wex, set) = test(f, "squat", at: "2026-09-26T01:00:00Z")
+        // A test dated after now (clock skew, or a planned one) is no test.
+        let (futureWex, future) = test(f, "squat", at: "2026-10-23T01:00:00Z")
+        try f.context.save()
+        let saturday = GTGTestSupport.utc("2026-10-23T22:00:00Z")
+
+        #expect(LiftMaxTests.due(settings: [squat], sets: [set], now: saturday, exercises: [wex], timeZone: tz,
+                                 testsUntil: now) == ["squat"])
+        #expect(LiftMaxTests.due(settings: [squat], sets: [set], now: now, exercises: [wex], timeZone: tz).isEmpty)
+        #expect(LiftMaxTests.due(settings: [squat], sets: [set, future], now: saturday, exercises: [wex, futureWex],
+                                 timeZone: tz, testsUntil: now) == ["squat"])
     }
 }

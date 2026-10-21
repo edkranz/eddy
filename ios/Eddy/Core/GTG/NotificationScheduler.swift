@@ -243,10 +243,7 @@ extension NotificationScheduler {
     /// is for the text. Pure: the caller decides whether the setting, permission and device allow it.
     static func weekendMaxTestRequest(dueLifts: [String], dueGTG: [String], plans: [ReminderPlan], now: Date,
                                       calendar: Calendar, names: [String: String] = [:]) -> UNNotificationRequest? {
-        guard !dueLifts.isEmpty || !dueGTG.isEmpty,
-              let fire = calendar.nextDate(after: now, matching: DateComponents(hour: weekendMaxTestHour, minute: 0,
-                                                                                weekday: weekendMaxTestWeekday),
-                                           matchingPolicy: .nextTime) else { return nil }
+        guard !dueLifts.isEmpty || !dueGTG.isEmpty, let fire = weekendMaxTestFireDate(after: now, calendar: calendar) else { return nil }
         let saturday = DayKey.string(fire, calendar: calendar)
         let weekend: Set<String> = [saturday, TodayPlanner.addDays(saturday, 1)]
         let covering = plans.filter { weekend.contains($0.date) && $0.status != .skipped }
@@ -267,6 +264,16 @@ extension NotificationScheduler {
         return UNNotificationRequest(identifier: NotificationIdentifiers.maxTestWeekend, content: content,
                                      trigger: WorkoutReminderScheduler.calendarTrigger(at: fire, timeZone: calendar.timeZone))
     }
+
+    /// The coming Saturday 09:00 in `calendar`'s zone (today's while it is still before 09:00).
+    static func weekendMaxTestFireDate(after now: Date, calendar: Calendar) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: weekendMaxTestHour, minute: 0, weekday: weekendMaxTestWeekday),
+                          matchingPolicy: .nextTime)
+    }
+
+    /// Plans from today this many days ahead can matter to the reminder: the coming Saturday is at most 7 days away
+    /// and the Sunday after it one more.
+    static let weekendLookaheadDays = 8
 
     /// "A", "A and B", "A, B and C".
     private static func naturalList(_ items: [String]) -> String {

@@ -113,6 +113,19 @@ import UserNotifications
 
     let docData = Data(#"{"v":1,"blocks":[{"kind":"main","items":[{"exercise_id":"squat","sets":[{"type":"normal"}]}]}]}"#.utf8)
 
+    /// A finished workout with a max-test squat set `days` days before Wednesday noon.
+    func addSquatTest(_ context: ModelContext, daysBefore days: Int) throws {
+        let at = wednesday.addingTimeInterval(-Double(days) * 86_400)
+        let workout = Workout(name: "Test", startedAt: at, endedAt: at)
+        context.insert(workout)
+        let wex = WorkoutExercise(workoutId: workout.id, exerciseId: "squat", sort: 0)
+        context.insert(wex)
+        let set = WorkoutSet(workoutExerciseId: wex.id, sort: 0, type: .failure, reps: 3, completedAt: at)
+        set.isMaxTest = true
+        context.insert(set)
+        try context.save()
+    }
+
     func make(maxTestReminders: Bool? = nil) throws -> (NotificationCoordinator, FakeGTGCenter, ModelContext) {
         let context = try GTGTestSupport.container().mainContext
         let settings = UserSettings(id: UUID())
@@ -215,6 +228,37 @@ import UserNotifications
         try context.save()
         await coordinator.rescheduleAll(now: wednesday)
         #expect(weekend(center).isEmpty)
+    }
+
+    /// Due is judged on Saturday, not at the reschedule: a 28-day lift tested Sat 26 Sep is 25 days on Wednesday and
+    /// falls due at midnight on Sat 24 Oct.
+    @Test func aLiftThatFallsDueBeforeSaturdayGetsTheReminder() async throws {
+        let (coordinator, center, context) = try make()
+        for row in try context.fetch(FetchDescriptor<ExerciseSettings>()) { row.maxTestIntervalDays = 28 }
+        try addSquatTest(context, daysBefore: 25)
+        await coordinator.rescheduleAll(now: wednesday)
+        #expect(weekend(center).count == 1)
+        #expect(weekend(center).first?.content.body == "Back Squat is due for a max test.")
+    }
+
+    @Test func aLiftTestedTwoDaysAgoGetsNoReminder() async throws {
+        let (coordinator, center, context) = try make()
+        for row in try context.fetch(FetchDescriptor<ExerciseSettings>()) { row.maxTestIntervalDays = 28 }
+        try addSquatTest(context, daysBefore: 2)
+        await coordinator.rescheduleAll(now: wednesday)
+        #expect(weekend(center).isEmpty)
+    }
+
+    @Test func aGTGProgramThatFallsDueBeforeSaturdayGetsTheReminder() async throws {
+        let (coordinator, center, context) = try make()
+        for row in try context.fetch(FetchDescriptor<ExerciseSettings>()) { row.deletedAt = wednesday }
+        context.insert(Exercise(id: "pullups", name: "Pull-ups", source: "curated"))
+        // Tested 12 days ago on a 14-day interval: not due now, due by Saturday (the 15th day).
+        context.insert(GTGProgram(exerciseId: "pullups", repsPerSet: 5, currentMax: 10,
+                                  maxTestedAt: wednesday.addingTimeInterval(-12 * 86_400), now: wednesday))
+        try context.save()
+        await coordinator.rescheduleAll(now: wednesday)
+        #expect(weekend(center).first?.content.body == "Pull-ups is due for a max test.")
     }
 
     @Test func signOutClearsIt() async throws {

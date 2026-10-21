@@ -195,16 +195,18 @@ final class NotificationCoordinator {
         var wanted: [UNNotificationRequest] = []
         if (status == .authorized || status == .provisional), prefs.sendsMaxTestReminder,
            NotificationDeviceSettings.deliversOnThisDevice(defaults) {
-            let lifts = LiftMaxTests.due(in: context, now: now, timeZone: timeZone)
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            // Due is judged as of the reminder's own time: a lift that falls due between now and Saturday 09:00 counts.
+            // Only tests completed by now are tests.
+            let fire = NotificationScheduler.weekendMaxTestFireDate(after: now, calendar: calendar) ?? now
+            let lifts = LiftMaxTests.due(in: context, now: fire, timeZone: timeZone, testsUntil: now)
             let programs = (try? context.fetch(FetchDescriptor<GTGProgram>(
                 predicate: #Predicate { $0.active == true && $0.deletedAt == nil }))) ?? []
-            let gtg = programs.filter { $0.maxTestDue(now: now) }.map(\.exerciseId)
+            let gtg = programs.filter { $0.maxTestDue(now: fire) }.map(\.exerciseId)
             if !lifts.isEmpty || !gtg.isEmpty {
-                var calendar = Calendar(identifier: .gregorian)
-                calendar.timeZone = timeZone
                 let today = DayKey.string(now, timeZone: timeZone)
-                // The coming Saturday is at most 7 days away, and its Sunday one more.
-                let plans = reminderPlans(from: today, to: TodayPlanner.addDays(today, 8))
+                let plans = reminderPlans(from: today, to: TodayPlanner.addDays(today, NotificationScheduler.weekendLookaheadDays))
                 wanted = NotificationScheduler.weekendMaxTestRequest(
                     dueLifts: lifts, dueGTG: gtg, plans: plans, now: now, calendar: calendar,
                     names: Exercise.names(for: lifts + gtg, in: context)).map { [$0] } ?? []

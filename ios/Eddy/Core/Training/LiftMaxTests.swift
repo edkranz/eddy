@@ -11,16 +11,19 @@ import SwiftData
 /// that are deleted are ignored. The engine reads 8 weeks of sets, the longest interval, so a test older than that
 /// reads as "never tested", which is also due.
 enum LiftMaxTests {
-    /// The exercise ids that are due, sorted. `exercises` maps `sets` to their exercise (`WorkoutSet.workoutExerciseId`):
-    /// pass the live rows of the workouts the sets belong to.
+    /// The exercise ids that are due on the local day of `now`, sorted. `exercises` maps `sets` to their exercise
+    /// (`WorkoutSet.workoutExerciseId`): pass the live rows of the workouts the sets belong to. `testsUntil`: only sets
+    /// completed by then count (default `now`). A later `now` with `testsUntil` the real time answers "due by then"
+    /// (the Saturday reminder).
     static func due(settings: [ExerciseSettings], sets: [WorkoutSet], now: Date, exercises: [WorkoutExercise],
-                    timeZone: TimeZone = .current) -> [String] {
+                    timeZone: TimeZone = .current, testsUntil: Date? = nil) -> [String] {
+        let cutoff = testsUntil ?? now
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let rows = Dictionary(exercises.filter { $0.deletedAt == nil }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var newest: [String: Date] = [:]
         for set in sets where set.isMaxTest && set.deletedAt == nil && set.setType != .warmup {
-            guard let at = set.completedAt, at <= now,
+            guard let at = set.completedAt, at <= cutoff,
                   let row = rows[set.workoutExerciseId], !row.excludeFromTrends else { continue }
             if let current = newest[row.exerciseId], current >= at { continue }
             newest[row.exerciseId] = at
@@ -42,7 +45,8 @@ enum LiftMaxTests {
     /// The lifts due now, read from the store: the opted-in exercises, their max-test sets, and those sets' live
     /// exercise rows in live workouts.
     @MainActor
-    static func due(in context: ModelContext, now: Date = .now, timeZone: TimeZone = .current) -> [String] {
+    static func due(in context: ModelContext, now: Date = .now, timeZone: TimeZone = .current,
+                    testsUntil: Date? = nil) -> [String] {
         let settings = (try? context.fetch(FetchDescriptor<ExerciseSettings>(
             predicate: #Predicate { $0.deletedAt == nil && $0.maxTestIntervalDays != nil }))) ?? []
         guard !settings.isEmpty else { return [] }
@@ -55,6 +59,7 @@ enum LiftMaxTests {
         let liveWorkouts = Set(((try? context.fetch(FetchDescriptor<Workout>(
             predicate: #Predicate { $0.deletedAt == nil && workoutIds.contains($0.id) }))) ?? []).map(\.id))
         return due(settings: settings, sets: sets, now: now,
-                   exercises: rows.filter { liveWorkouts.contains($0.workoutId) }, timeZone: timeZone)
+                   exercises: rows.filter { liveWorkouts.contains($0.workoutId) }, timeZone: timeZone,
+                   testsUntil: testsUntil)
     }
 }
