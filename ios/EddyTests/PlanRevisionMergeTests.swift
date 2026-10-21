@@ -184,6 +184,41 @@ struct PlanRevisionMergeTests {
         #expect(!PlanRevisionMerge.changes(steps, live: items))
     }
 
+    @Test func aKeptExerciseStaysAfterTheReplacementOfAChangedPredecessor() {
+        let squat = UUID(), bench = UUID(), row = UUID(), curl = UUID()
+        let old = doc(item("squat"), item("bench"), item("row"))
+        let steps = PlanRevisionMerge.apply(
+            live: [live(squat, "squat", done: true), live(bench, "bench"), live(row, "row"), live(curl, "curl", fromPlan: false)],
+            newDoc: doc(item("squat"), item("bench"), item("row", sets: 4)), previousDoc: old)
+        #expect(steps.removedIds == [row])
+        let placed = PlanRevisionMerge.order(of: steps)
+        #expect(placed.count == 4)
+        #expect(placed[0] == .live(squat) && placed[1] == .live(bench))
+        #expect(placed[2] == .new(steps.inserts[0].item) && steps.inserts[0].item.exerciseId == "row")
+        #expect(placed[3] == .live(curl))
+    }
+
+    @Test func aKeptExerciseStaysAfterAnUntouchedPredecessorTheCoachChanged() {
+        let squat = UUID(), dip = UUID(), row = UUID()
+        let old = doc(item("squat"), item("press"), item("row"))
+        let steps = PlanRevisionMerge.apply(
+            live: [live(squat, "squat"), live(dip, "dip", fromPlan: false, done: true), live(row, "row")],
+            newDoc: doc(item("squat", sets: 4), item("press"), item("row")), previousDoc: old)
+        let placed = PlanRevisionMerge.order(of: steps)
+        #expect(placed.count == 3)
+        #expect(placed[0] == .new(steps.inserts[0].item) && steps.inserts[0].item.exerciseId == "squat")
+        #expect(placed[1] == .live(dip) && placed[2] == .live(row))
+    }
+
+    @Test func twoPlanItemsOfOneExerciseKeepTheirOwnMatchOnARevOnlyBump() {
+        let first = UUID(), second = UUID()
+        let same = doc(item("squat", sets: 3), item("squat", sets: 5))   // working sets, then a back-off
+        let items = [live(first, "squat"), live(second, "squat", done: true)]
+        let steps = PlanRevisionMerge.apply(live: items, newDoc: same, previousDoc: same)
+        #expect(steps == [.keep(first), .keep(second)])
+        #expect(!PlanRevisionMerge.changes(steps, live: items))
+    }
+
     @Test func aKeptFirstExerciseStaysFirst() {
         let curl = UUID(), squat = UUID()
         let same = doc(item("squat"))
@@ -250,22 +285,36 @@ struct PlanRevisionMergeTests {
         plan.editDoc(doc(item("squat", sets: 5), item("lunge", notes: "slow"), item("press", sets: 4)))
         #expect(try session.refreshFromPlan() == .applied(added: 2, removed: 2))
 
-        #expect(session.exercises.map(\.exerciseId) == ["squat", "curl", "lunge", "press"])
+        #expect(session.exercises.map(\.exerciseId) == ["squat", "lunge", "press", "curl"])
         // The squat keeps its three sets and the logged one.
         #expect(session.exercises[0].id == squat.id)
         #expect(session.sets(for: squat).count == 3)
         #expect(session.sets(for: squat)[0].isCompleted && session.sets(for: squat)[0].weightKg == 100)
-        #expect(session.exercises[1].id == manual.id)   // stays right after the exercise it followed
+        #expect(session.exercises[3].id == manual.id)   // stays after the replacement of the exercise it followed
         // The inserted exercises carry the new doc's sets and cue, are marked, and are plan exercises.
-        let lunge = session.exercises[2]
+        let lunge = session.exercises[1]
         #expect(lunge.planNotes == "slow" && lunge.fromPlan && lunge.coachChanged)
         #expect(session.sets(for: lunge).count == 3)
-        #expect(session.exercises[3].coachChanged && session.sets(for: session.exercises[3]).count == 4)
+        #expect(session.exercises[2].coachChanged && session.sets(for: session.exercises[2]).count == 4)
         #expect(!squat.coachChanged && !manual.coachChanged)
         #expect(session.exercises.map(\.sort) == [0, 1, 2, 3])
         #expect(session.coachChangeNotice == .init(added: 2, removed: 2))
         // The row exercise had no sets logged and went; nothing is left of it.
-        #expect(try WorkoutExercise.forWorkout(session.workout.id, in: context).map(\.exerciseId) == ["squat", "curl", "lunge", "press"])
+        #expect(try WorkoutExercise.forWorkout(session.workout.id, in: context).map(\.exerciseId) == ["squat", "lunge", "press", "curl"])
+    }
+
+    @Test func successiveRevisionsDoNotMoveAKeptExerciseUp() throws {
+        let context = try seeded()
+        let (session, plan) = try startPlan(context, doc(item("squat"), item("press"), item("row")))
+        try session.complete(session.sets(for: session.exercises[0])[0])
+        try session.addExercise("curl")
+        let order = ["squat", "press", "row", "curl"]
+        for sets in [4, 5, 6] {
+            plan.editDoc(doc(item("squat"), item("press"), item("row", sets: sets)))
+            _ = try session.refreshFromPlan()
+            #expect(session.exercises.map(\.exerciseId) == order, "after \(sets) sets")
+            #expect(session.sets(for: session.exercises[2]).count == sets)
+        }
     }
 
     @Test func theSameRevisionIsNotAppliedTwice() throws {
