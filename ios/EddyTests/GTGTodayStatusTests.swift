@@ -199,14 +199,14 @@ import Testing
         #expect(done.next == nil)
         #expect(done.done)
         #expect(done.targetMet)
-        #expect(GTGTodayCard.dayOver(isDone: done.done, done: done.setsDone, planned: done.setsPlanned) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: done.done, done: done.setsDone, planned: done.setsPlanned, programCount: 1) == "Done for today")
         #expect(done.nextByProgram[id] == nil)
         var undone = input
         undone.recentSets = Array(sets(9).dropLast())
         let back = GTGTodayLookups.compute(input: undone, now: fridayTenThirty, programIds: [id], perProgram: true)
         #expect(back.next == GTGTestSupport.utc("2026-10-02T01:10:00Z"))
         #expect(!back.done)
-        #expect(GTGTodayCard.dayOver(isDone: back.done, done: back.setsDone, planned: back.setsPlanned) == nil)
+        #expect(GTGTodayCard.dayOver(isDone: back.done, done: back.setsDone, planned: back.setsPlanned, programCount: 1) == nil)
     }
 
     /// Spec §4 C: once the window closes short of the plan the header says how many were done out of how many planned.
@@ -219,8 +219,13 @@ import Testing
         #expect(!closed.targetMet)
         #expect(closed.setsDone == 3)
         #expect(closed.setsPlanned == 9)
-        #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned)
+        #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned, programCount: 2)
                 == "Done for today · 3 of 9 planned")
+        // One program: the header stays short and the row says "3 of 9 planned".
+        #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned, programCount: 1)
+                == "Done for today")
+        #expect(GTGTodayCard.plannedSuffix(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned,
+                                           programCount: 1) == " · 3 of 9 planned")
         #expect(closed.targets[id] == 9)   // the row still reads "3/9 sets"
     }
 
