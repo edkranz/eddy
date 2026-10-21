@@ -835,7 +835,7 @@ older client ignores a table it does not know. Migrations, in this order, each w
 | `0025_equipment_alternatives.sql` | `exercises.equipment_alternatives` TEXT JSON `string[][]` NOT NULL DEFAULT `'[]'`; synced |
 | `0026_workout_exercise_trends_notes.sql` | `workout_exercises.exclude_from_trends` INTEGER NOT NULL DEFAULT 0 (bool on the wire) and `plan_notes` TEXT; synced |
 | `0027_plan_doc_rev.sql` | `planned_workouts.doc_rev` INTEGER NOT NULL DEFAULT 0; synced |
-| `0028_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced |
+| `0028_load_increments.sql` | `user_settings.cable_increment_kg` and `machine_increment_kg` REAL, nullable (null = the engine's default); synced. Sync refuses a value not above 0 or over 20 (`invalid_load_increment`) |
 | `0029_coach_structures.sql` | server-only `weekly_schedule_slots`, `limitations`, `coach_tasks` |
 
 **`user_exercise_settings`** (synced; `SYNC_TABLES`, validator `ROW_VALIDATORS.user_exercise_settings`, rejection

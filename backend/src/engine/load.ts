@@ -307,8 +307,9 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     barKg: settings?.bar_kg ?? 20,
     dumbbellIncrementKg: settings?.dumbbell_increment_kg ?? DEFAULT_DUMBBELL_INCREMENT_KG,
     plates: Array.isArray(plates) ? plates.filter((p) => typeof p?.kg === 'number' && typeof p?.count === 'number') : [],
-    ...(settings?.cable_increment_kg != null ? { cableIncrementKg: settings.cable_increment_kg } : {}),
-    ...(settings?.machine_increment_kg != null ? { machineIncrementKg: settings.machine_increment_kg } : {}),
+    // Only a step above 0 counts: 0 would make the load grid NaN.
+    ...(settings?.cable_increment_kg != null && settings.cable_increment_kg > 0 ? { cableIncrementKg: settings.cable_increment_kg } : {}),
+    ...(settings?.machine_increment_kg != null && settings.machine_increment_kg > 0 ? { machineIncrementKg: settings.machine_increment_kg } : {}),
   };
   const skillData = await loadEngineSkillData(db, userId);
   const trainingStatus: TrainingStatus = settings?.training_status === 'untrained' ? 'untrained' : 'trained';

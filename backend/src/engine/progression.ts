@@ -51,8 +51,10 @@ export function loadGrid(ex: EngineExercise, inv: PlateInventory, settings?: Exe
   if (settings?.loadIncrementKg != null && settings.loadIncrementKg > 0) {
     return { base: ex.equipment.includes('barbell') ? inv.barKg : 0, step: settings.loadIncrementKg };
   }
-  if (ex.equipment.includes('cable')) return { base: 0, step: inv.cableIncrementKg ?? DEFAULT_STACK_INCREMENT_KG };
-  if (ex.equipment.includes('machine')) return { base: 0, step: inv.machineIncrementKg ?? DEFAULT_STACK_INCREMENT_KG };
+  // A step must be above 0: 0 would make the grid NaN (sync refuses one, but a stored row may predate that check).
+  const stack = (kg: number | undefined) => (kg !== undefined && kg > 0 ? kg : DEFAULT_STACK_INCREMENT_KG);
+  if (ex.equipment.includes('cable')) return { base: 0, step: stack(inv.cableIncrementKg) };
+  if (ex.equipment.includes('machine')) return { base: 0, step: stack(inv.machineIncrementKg) };
   if (ex.equipment.includes('ez_bar') && !ex.equipment.includes('barbell')) return { base: 0, step: plateStep(inv) };
   if (ex.equipment.includes('barbell')) return { base: inv.barKg, step: plateStep(inv) };
   if (ex.equipment.includes('dumbbell')) {

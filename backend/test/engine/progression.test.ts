@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextTarget } from '../../src/engine/progression';
+import { DEFAULT_STACK_INCREMENT_KG, loadGrid, nextTarget } from '../../src/engine/progression';
 import { exerciseSessions } from '../../src/engine/sessions';
 import type { PlateInventory, TemplateTarget } from '../../src/engine/types';
 import type { ExerciseSettings } from '../../src/shared/exercise-settings';
@@ -109,5 +109,15 @@ describe('nextTarget ignores sets without reps or hold', () => {
       set('b', 'w2', '2026-09-09T20:54:00.000Z', { holdS: 0 }),
     ]);
     expect(actual?.hold_s).toEqual([22]);
+  });
+});
+
+describe('loadGrid: a cable or machine step of 0 falls back to the default', () => {
+  const ex = (equipment: string[]) => ({ id: 'x', equipment } as unknown as Parameters<typeof loadGrid>[0]);
+  const inv: PlateInventory = { barKg: 20, plates: [], cableIncrementKg: 0, machineIncrementKg: 0 };
+  it('never divides by a zero step', () => {
+    expect(loadGrid(ex(['cable']), inv)).toEqual({ base: 0, step: DEFAULT_STACK_INCREMENT_KG });
+    expect(loadGrid(ex(['machine']), inv)).toEqual({ base: 0, step: DEFAULT_STACK_INCREMENT_KG });
+    expect(loadGrid(ex(['cable']), { ...inv, cableIncrementKg: 5 })).toEqual({ base: 0, step: 5 });
   });
 });

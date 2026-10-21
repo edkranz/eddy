@@ -108,13 +108,16 @@ describe('computeTrainingState', () => {
       computeTrainingState(buildInput({ ...(fixture.input as FixtureInput), now, sets: sets.map((s) => ({ ...s })) }));
     const bench = (s: TrainingState) => s.exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')!;
 
-    it('an excluded session does not move next_target or e1rm_trend', () => {
+    it('an excluded session does not move next_target or e1rm_trend, but moves last_performed_at', () => {
       const without = bench(stateOf(base));
       const withExcluded = bench(stateOf([...base, ...light]));
-      expect(withExcluded).toEqual(without);
-      // The same session, not excluded, does change what the engine reads.
       const counted = bench(stateOf([...base, ...light.map(({ excludeFromTrends: _x, ...s }) => s)]));
+      expect({ ...withExcluded, last_performed_at: without.last_performed_at }).toEqual(without);
+      // The athlete did the session, so it is the last time they performed the lift.
+      expect(withExcluded.last_performed_at).toBe(counted.last_performed_at);
       expect(counted.last_performed_at).not.toBe(without.last_performed_at);
+      // Counted, the same session does change what the engine reads.
+      expect(counted.next_target).not.toEqual(without.next_target);
     });
 
     it('excluded sets still count in weekly_hard_sets and recovery', () => {
@@ -125,8 +128,10 @@ describe('computeTrainingState', () => {
       expect(muscles(excluded).weekly_hard_sets).toBeGreaterThan(muscles(stateOf(base)).weekly_hard_sets);
     });
 
-    it('an exercise whose every session is excluded has no next-target entry', () => {
-      expect(stateOf(light).exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')).toBeUndefined();
+    it('an exercise whose every session is excluded is listed with last_performed_at and no trend, target or deload flag', () => {
+      expect(stateOf(light).exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')).toEqual({
+        exercise_id: 'barbell-bench-press', last_performed_at: expect.any(String), e1rm_trend: null, next_target: null,
+      });
     });
   });
 });

@@ -310,7 +310,8 @@ Code references come from a read of `main` at `38a78be`. Paths are relative to t
   - server progress (`progress-service.ts`);
   - iOS progress and PRs (`HistoryStore.progressSets`, `PRDetector`, `LivePRDetector`).
 
-  They still count for recovery, volume and fatigue.
+  They still count for recovery, volume and fatigue, and they still list the exercise in `exercises_next` and set
+  its `last_performed_at` (the athlete did the session).
 - **MCP.** `set_trend_exclusion({ workout_exercise_ids?, exercise_id?, from?, to?, exclude })` takes a list or an
   exercise plus a date range, e.g. calf raises before 2026-10-13. `get_workout_history` shows the flag.
 - **App.** In workout detail, an exercise's menu gains **Leave out of trends** (a toggle). Excluded entries show a small

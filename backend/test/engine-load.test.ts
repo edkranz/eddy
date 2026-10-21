@@ -155,6 +155,14 @@ describe('loadEngineInput (D1)', () => {
     expect(input.exerciseSettings?.get('g2-any')).toMatchObject({ repsMin: 5, repsMax: 8, loadIncrementKg: 2 });
   });
 
+  it('leaves out a cable or machine step that is not above 0 (a stored 0 would make every grid NaN)', async () => {
+    const { userId } = await createTestUser(env);
+    await env.DB.prepare('UPDATE user_settings SET cable_increment_kg = 0, machine_increment_kg = -1 WHERE id = ?').bind(userId).run();
+    const input = await loadEngineInput(env.DB, userId, Date.now());
+    expect(input.plateInventory.cableIncrementKg).toBeUndefined();
+    expect(input.plateInventory.machineIncrementKg).toBeUndefined();
+  });
+
   it('reads only the reference exercises the sets name, and none for a user with no history (#1 - Cloudflare free tier)', async () => {
     const ref = await env.DB.prepare('SELECT id FROM exercises WHERE user_id IS NULL ORDER BY id LIMIT 1').first<{ id: string }>();
     const total = await env.DB.prepare('SELECT COUNT(*) AS n FROM exercises WHERE user_id IS NULL').first<{ n: number }>();

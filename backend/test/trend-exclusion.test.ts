@@ -123,12 +123,26 @@ describe('what an excluded entry still does', () => {
     await setTrendExclusion(env.DB, userId, { workout_exercise_ids: [await wexOf(light)], exclude: true }, NOW);
     const excluded = await stateOf();
 
+    // The athlete still did the session: it moves last_performed_at, only not the trend.
     expect(bench(counted).last_performed_at).toBe(new Date(Date.parse(iso(1)) + 3 * 180_000).toISOString());
-    expect(bench(excluded).last_performed_at).toBe(new Date(Date.parse(iso(6)) + 3 * 180_000).toISOString());
+    expect(bench(excluded).last_performed_at).toBe(bench(counted).last_performed_at);
     expect(bench(excluded).next_target).not.toEqual(bench(counted).next_target);
     const chest = (s: Awaited<ReturnType<typeof stateOf>>) => s.muscles.find((m) => m.id === 'chest')!;
     expect(chest(excluded)).toEqual(chest(counted));
     expect(chest(excluded).weekly_hard_sets).toBeGreaterThan(0);
+  });
+
+  it('an exercise whose only session is excluded still appears, with last_performed_at and no trend or target', async () => {
+    const { userId, ex } = await setup();
+    const only = await insertWorkout(userId, { startedAt: iso(2), exerciseId: ex.bench, sets: sets(80, 8) });
+    await setTrendExclusion(env.DB, userId, { workout_exercise_ids: [await wexOf(only)], exclude: true }, NOW);
+    const state = computeTrainingState(await loadEngineInput(env.DB, userId, NOW));
+    expect(state.exercises_next.find((e) => e.exercise_id === ex.bench)).toEqual({
+      exercise_id: ex.bench,
+      last_performed_at: new Date(Date.parse(iso(2)) + 3 * 180_000).toISOString(),
+      e1rm_trend: null,
+      next_target: null,
+    });
   });
 
   it('history shows excluded: true', async () => {

@@ -175,6 +175,16 @@ describe('the batch\'s other synced columns', () => {
     expect(rows[`user_settings:${userId}`]).toMatchObject({ cable_increment_kg: 2.5, machine_increment_kg: 5 });
   });
 
+  it('refuses a cable or machine step that is not above 0 or is over 20 kg; null resets it', async () => {
+    const { userId } = await createTestUser();
+    const push = (row: Record<string, unknown>, at: string) => applyChanges(env.DB, userId, [{ table: 'user_settings', row: { id: userId, updated_at: at, ...row } }]);
+    for (const [i, bad] of [{ cable_increment_kg: 0 }, { machine_increment_kg: -2.5 }, { cable_increment_kg: 25 }, { machine_increment_kg: 'x' }].entries()) {
+      expect((await push(bad, `2030-01-0${i + 1}T00:00:00.000Z`)).rejected, JSON.stringify(bad))
+        .toEqual([{ table: 'user_settings', id: userId, reason: 'invalid_load_increment' }]);
+    }
+    expect((await push({ cable_increment_kg: 20, machine_increment_kg: null }, '2030-02-01T00:00:00.000Z')).rejected).toEqual([]);
+  });
+
   it('defaults the NOT NULL columns, and a null from an older build keeps the stored value', async () => {
     const { userId } = await createTestUser();
     const folder = uuidv7();

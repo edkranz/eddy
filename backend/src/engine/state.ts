@@ -50,26 +50,30 @@ export function computeTrainingState(input: EngineInput): TrainingState {
   // not the 8 weeks this rule compares, so they would inflate only the recent blocks. Activities add no hard sets.
   const noDeload = noDeloadIn8Weeks(setEvents(input), now);
 
-  // #41 - Exclude from trends: an excluded entry still counted for volume and recovery above, but it must not move
-  // e1RM, the deload checks or next_target, so it is dropped before the sessions are built.
+  // #41 - Exclude from trends: an excluded entry still counted for volume and recovery above, and the athlete did
+  // it, so it lists the exercise and moves last_performed_at; it must not move e1RM, the deload checks or
+  // next_target, so those read the sessions built without it.
   const trendSets = input.sets.filter((s) => !s.excludeFromTrends);
-  const exerciseIds = [...new Set(trendSets.map((s) => s.exerciseId))];
+  const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
   const exercisesNext: ExerciseNext[] = [];
   for (const id of exerciseIds) {
     const ex = input.exercises.get(id);
     if (!ex || !PROGRESSION_CATEGORIES.has(ex.category)) continue;
-    const sessions = exerciseSessions(trendSets, id, now);
-    const latest = sessions.at(-1);
+    const latest = exerciseSessions(input.sets, id, now).at(-1);
     if (!latest) continue;
+    const sessions = exerciseSessions(trendSets, id, now);
     const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
     const settings = input.exerciseSettings?.get(id);
     const reasons: DeloadReason[] = [];
-    if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
-    if (rirDrift(sessions)) reasons.push('rir_drift');
-    if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
-      reasons.push('recovery_not_rebounding');
+    // With every session excluded there is nothing to judge a deload by.
+    if (sessions.length > 0) {
+      if (e1rmStalled(sessions.map((s) => sessionPerformance(s, ex, input.bodyweightKg)))) reasons.push('e1rm_stall');
+      if (rirDrift(sessions)) reasons.push('rir_drift');
+      if (ex.muscles.some((m) => m.role === 'primary' && notRebounding.has(m.muscleId))) {
+        reasons.push('recovery_not_rebounding');
+      }
+      if (noDeload) reasons.push('no_deload_8w');
     }
-    if (noDeload) reasons.push('no_deload_8w');
     // #38 - Per-exercise rules: reasons the athlete switched off drop out, and are listed with the reason they gave.
     const off = new Set<string>(settings?.suppressWarnings.filter((c) => (SUPPRESSIBLE_CODES as readonly string[]).includes(c)) ?? []);
     const shown = reasons.filter((r) => !off.has(r));
