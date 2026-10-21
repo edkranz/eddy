@@ -54,7 +54,7 @@ export async function getExerciseProgress(db: D1Database, userId: string, exerci
        FROM sets s
        JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
        JOIN workouts w ON w.id = we.workout_id AND w.user_id = s.user_id
-       WHERE s.user_id = ?1 AND we.exercise_id = ?2
+       WHERE s.user_id = ?1 AND we.exercise_id = ?2 AND we.exclude_from_trends = 0
          AND s.deleted_at IS NULL AND we.deleted_at IS NULL AND w.deleted_at IS NULL
        ORDER BY w.started_at, we.sort, s.sort`,
     ).bind(userId, exerciseId),

@@ -1,4 +1,5 @@
 // M8: D1 reads for grease-the-groove programs and sets, and the engine's GTG inputs.
+import { loadSlotTimes, NO_SLOT_TIMES, slotTimeFor } from '../coach/schedule';
 import type { GtgScheduleMode } from '../engine/gtg-schedule';
 import type { EngineGtgProgram, EngineGtgSet, EnginePlannedSession } from '../engine/types';
 import { parseJsonColumn } from '../lib/json';
@@ -108,7 +109,11 @@ export async function listMaxTests(db: D1Database, userId: string): Promise<MaxT
   return results;
 }
 
-/** Planned strength sessions (runs never hold GTG prompts) in the next 2 local days, each at its own start_time (notifications §6.5), else at `preferredTime`. */
+/**
+ * Planned strength sessions (runs never hold GTG prompts) in the next 2 local days, each at its own start_time (notifications §6.5),
+ * else at the weekly schedule's strength time for its weekday (#34 - Training time per weekday), else at `preferredTime`.
+ * The schedule is only read when a session has no start_time.
+ */
 async function listUpcomingPlannedSessions(
   db: D1Database, userId: string, now: number, tz: string, preferredTime: string,
 ): Promise<EnginePlannedSession[]> {
@@ -117,6 +122,8 @@ async function listUpcomingPlannedSessions(
     .prepare(`SELECT id, date, start_time, doc FROM planned_workouts
               WHERE user_id = ?1 AND deleted_at IS NULL AND status = 'planned' AND kind = 'strength' AND date >= ?2 AND date <= ?3`)
     .bind(userId, today, addDays(today, 2)).all<{ id: string; date: string; start_time: string | null; doc: string }>();
+  const needsFallback = results.some((r) => !(r.start_time && isHhMm(r.start_time)));
+  const slots = needsFallback ? await loadSlotTimes(db, userId) : NO_SLOT_TIMES;
   const out: EnginePlannedSession[] = [];
   for (const r of results) {
     let raw: unknown = null;
@@ -127,7 +134,7 @@ async function listUpcomingPlannedSessions(
     }
     const parsed = TemplateDoc.safeParse(raw);
     if (!parsed.success) continue;
-    const at = planStartEpoch(r.date, r.start_time && isHhMm(r.start_time) ? r.start_time : preferredTime, tz);
+    const at = planStartEpoch(r.date, r.start_time && isHhMm(r.start_time) ? r.start_time : (slotTimeFor(slots, r.date, 'strength') ?? preferredTime), tz);
     const mainExerciseIds = parsed.data.blocks
       .filter((b) => b.kind === 'main')
       .flatMap((b) => b.items.filter((i) => i.sets.some((s) => s.type !== 'warmup')).map((i) => i.exercise_id));

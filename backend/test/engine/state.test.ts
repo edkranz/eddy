@@ -93,4 +93,40 @@ describe('computeTrainingState', () => {
       expect(entry).not.toHaveProperty('next_target_note');
     });
   });
+
+  describe('exclude from trends (#41 - Exclude from trends)', () => {
+    const now = '2026-09-30T08:00:00.000Z';
+    const session = (id: string, daysAgo: number, weightKg: number, reps: number, excludeFromTrends = false) =>
+      [0, 1, 2].map((i) => ({
+        id: `${id}-${i}`, workoutId: id, workoutStartedAt: new Date(ms(now) - daysAgo * 86_400_000).toISOString(),
+        exerciseId: 'barbell-bench-press', weightKg, reps, rir: 2, ...(excludeFromTrends ? { excludeFromTrends } : {}),
+      }));
+    const base = [...session('a', 12, 80, 8), ...session('b', 8, 82.5, 8)];
+    // A deliberately light session (a sick day, a deload by choice) that must not drag the progression down.
+    const light = session('c', 2, 50, 12, true);
+    const stateOf = (sets: ReturnType<typeof session>) =>
+      computeTrainingState(buildInput({ ...(fixture.input as FixtureInput), now, sets: sets.map((s) => ({ ...s })) }));
+    const bench = (s: TrainingState) => s.exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')!;
+
+    it('an excluded session does not move next_target or e1rm_trend', () => {
+      const without = bench(stateOf(base));
+      const withExcluded = bench(stateOf([...base, ...light]));
+      expect(withExcluded).toEqual(without);
+      // The same session, not excluded, does change what the engine reads.
+      const counted = bench(stateOf([...base, ...light.map(({ excludeFromTrends: _x, ...s }) => s)]));
+      expect(counted.last_performed_at).not.toBe(without.last_performed_at);
+    });
+
+    it('excluded sets still count in weekly_hard_sets and recovery', () => {
+      const muscles = (s: TrainingState) => s.muscles.find((m) => m.id === 'chest')!;
+      const counted = stateOf([...base, ...light.map(({ excludeFromTrends: _x, ...s }) => s)]);
+      const excluded = stateOf([...base, ...light]);
+      expect(muscles(excluded)).toEqual(muscles(counted));
+      expect(muscles(excluded).weekly_hard_sets).toBeGreaterThan(muscles(stateOf(base)).weekly_hard_sets);
+    });
+
+    it('an exercise whose every session is excluded has no next-target entry', () => {
+      expect(stateOf(light).exercises_next.find((e) => e.exercise_id === 'barbell-bench-press')).toBeUndefined();
+    });
+  });
 });

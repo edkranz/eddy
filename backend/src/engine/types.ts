@@ -60,6 +60,8 @@ export interface EngineSet {
   rir: number | null;
   rirEstimated: boolean;
   isMaxTest: boolean;
+  /** The entry is left out of e1RM, deload checks and next targets (workout_exercises.exclude_from_trends). Recovery and volume still count it. */
+  excludeFromTrends?: boolean;
 }
 
 /** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */
@@ -113,6 +115,8 @@ export interface EnginePlannedSession {
   id: string;
   at: number;               // epoch ms of the planned start (date + start_time, else preferred_training_time)
   mainExerciseIds: string[];
+  /** Plan validation: the time and where it came from ("18:00 (weekly schedule)"), named in the warning. */
+  when?: string;
 }
 
 // ---- Placeholders filled by later milestones (M9). ----

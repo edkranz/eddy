@@ -1,7 +1,7 @@
 import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
 import { SUPPRESSIBLE_CODES, type ExerciseSettings } from '../shared/exercise-settings';
-import type { Warning } from '../shared/plans';
+import type { TimeSource, Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
 import { readyAt, recoveryAt } from './recovery';
 import { allEvents } from './events';
@@ -11,6 +11,7 @@ import { planToEngineSets } from './plan-sets';
 import { skillStepJumpRule, straightArmSpacingRule } from './skill-rules';
 import type { EngineInput, FatigueEvent, MuscleParams } from './types';
 import { isStretchExercise } from './stretch';
+import { timeFields, timeNote } from './time-source';
 
 export const UNDER_RECOVERED_PCT = 85;
 const WEEK_MS = 7 * 86_400_000;
@@ -47,6 +48,11 @@ export interface PlanValidationInput {
   /** #38 - Per-exercise rules: the athlete's settings by exercise id. Defaults to `engine.exerciseSettings`. */
   exerciseSettings?: Map<string, ExerciseSettings>;
   timezone: string;
+  /**
+   * #34 - Training time per weekday: where `plan.at` came from. The time-based warnings (under_recovered, gtg_fatigue)
+   * then carry projected_at and time_source and name the source in their message; absent, they carry neither.
+   */
+  timeSource?: TimeSource;
 }
 export interface PlanRuleContext extends PlanValidationInput {
   /** History plus earlier planned sessions, excluding this plan (reconciliation R6). */
@@ -94,8 +100,9 @@ export const underRecoveredRule: PlanRule = (ctx) => {
       code: 'under_recovered',
       muscle_id: muscleId,
       message:
-        `${muscleId} projected ${Math.round(pct)}% recovered at ${formatLocal(at, ctx.timezone)} (below ${UNDER_RECOVERED_PCT}%)` +
+        `${muscleId} projected ${Math.round(pct)}% recovered at ${formatLocal(at, ctx.timezone)}${timeNote(ctx.timeSource)} (below ${UNDER_RECOVERED_PCT}%)` +
         (ready ? `; reaches ${UNDER_RECOVERED_PCT}% around ${formatLocal(ready, ctx.timezone)}` : ''),
+      ...timeFields(at, ctx.timezone, ctx.timeSource),
     });
   }
   return out;

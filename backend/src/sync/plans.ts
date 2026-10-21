@@ -19,7 +19,7 @@ export interface PlanCheckContext {
 }
 
 interface StoredPlan {
-  id: string; user_id: string; kind: string; doc: string; date: string; variant_group: string | null; activity_id: string | null;
+  id: string; user_id: string; kind: string; doc: string; doc_rev: number | null; date: string; variant_group: string | null; activity_id: string | null;
   status: string; deleted_at: string | null; updated_at: string;
 }
 interface StoredActivity { id: string; user_id: string; type: string | undefined; started_at: string | undefined; deleted_at: string | null }
@@ -50,6 +50,27 @@ function after(v: Map<string, unknown>, col: string, stored: unknown): unknown {
 const isTombstone = (r: PushedRow) => typeof r.values.get('deleted_at') === 'string';
 
 /**
+ * Backlog batch §13 (#33 - Edit a started plan): plan rows sync whole-row last-writer-wins, so a phone that started a
+ * plan before it pulled the coach's new doc would push the old doc back with `status: started`. A row whose doc_rev
+ * (absent = 0) is below the stored one keeps the stored doc and doc_rev, with the name and rationale that explain that
+ * doc; every other field of the row still applies. The pull then hands the revised doc to the phone.
+ * The guard applies only when the pushed kind equals the stored kind (or the row has no kind): a phone that pushes a
+ * different kind is doing what it says, so its whole row wins.
+ * Edits `values` of the rows in place, so the checks and the write below see the merged row.
+ */
+function keepNewerDocs(rows: PushedRow[], stored: Map<string, StoredPlan>): void {
+  for (const r of rows) {
+    const cur = stored.get(r.id);
+    if (!cur) continue;
+    const incoming = r.values.get('doc_rev');
+    if ((typeof incoming === 'number' ? incoming : 0) >= (cur.doc_rev ?? 0)) continue;
+    const kind = r.values.get('kind');
+    if (kind !== undefined && kind !== null && kind !== cur.kind) continue;
+    for (const col of ['doc', 'doc_rev', 'name', 'rationale']) r.values.delete(col);
+  }
+}
+
+/**
  * Checks pushed planned_workouts rows against the stored row they update (§3.4, §6). Returns id → rejection reason:
  * - `invalid_kind`: a client below contract 4 (which never pulls run or rest plans) changes or deletes a stored run or
  *   rest plan, e.g. from a stale strength copy of a plan Claude turned into a run;
@@ -62,6 +83,8 @@ const isTombstone = (r: PushedRow) => typeof r.values.get('deleted_at') === 'str
  *   date with another live plan, and one of the two is a rest day. Edits to a plan that was already live on that date
  *   are accepted, so the phone's offline changes are never stranded.
  * Rows of other users (rejected as forbidden by the caller) and rows that lose last-writer-wins are not checked.
+ * A row with a lower doc_rev than the stored one, of the same kind, first keeps the stored doc, name and rationale (see
+ * keepNewerDocs).
  */
 export async function checkPlannedRows(
   db: D1Database, userId: string, rows: PushedRow[], ctx: PlanCheckContext = { contract: PLAN_KIND_CONTRACT, activities: [] },
@@ -69,13 +92,14 @@ export async function checkPlannedRows(
   const out = new Map<string, string>();
   if (rows.length === 0) return out;
   const stored = new Map((await loadByIds<StoredPlan>(db,
-    (ph) => `SELECT id, user_id, kind, doc, date, variant_group, activity_id, status, deleted_at, updated_at FROM planned_workouts WHERE id IN (${ph})`,
+    (ph) => `SELECT id, user_id, kind, doc, doc_rev, date, variant_group, activity_id, status, deleted_at, updated_at FROM planned_workouts WHERE id IN (${ph})`,
     rows.map((r) => r.id))).map((p) => [p.id, p]));
   // The rows the write applies: the user's own, and not older than the stored copy (older ones are skipped silently).
   const applied = rows.filter((r) => {
     const cur = stored.get(r.id);
     return !cur || (cur.user_id === userId && String(r.values.get('updated_at')) >= cur.updated_at);
   });
+  keepNewerDocs(applied, stored);
 
   const linked = applied.filter((r) => {
     const v = r.values.get('activity_id');

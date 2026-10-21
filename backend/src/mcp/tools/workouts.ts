@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AddSetsInput, addSets, deleteSet, deleteWorkout, LogWorkoutInput, logWorkout, UpdateSetInput, updateSet, UpdateWorkoutInput, updateWorkout,
 } from '../../workouts/service';
+import { SetTrendExclusionInput, setTrendExclusion } from '../../workouts/trends';
 import { afterWorkoutLogged } from '../../strava/hooks';
 import type { ToolContext } from '../context';
 import { run } from '../result';
@@ -12,7 +13,7 @@ const SET_HELP =
   '(search_exercises shows tracking_type): weight_reps → weight_kg + reps; bodyweight_reps → reps, with added_kg (weighted) or assist_kg (band/machine), never weight_kg; ' +
   'hold → hold_s; reps_per_side / hold_per_side → reps or hold_s per side, with side left|right|both (omitted = both, which writes a left and a right row); ' +
   'duration → duration_s; distance_duration → distance_m and/or duration_s. ' +
-  'A hold, hold_per_side or distance_duration set can also carry weight_kg (a weighted hold or carry): the app shows and records it, and next_target adds time up to a cap, then load. Optional: rir (0 = failure), rir_estimated, is_max_test (max reps or hold test), completed_at.';
+  'A hold, hold_per_side or distance_duration set can also carry weight_kg (a weighted hold or carry): the app shows and records it. For hold and hold_per_side, next_target adds time up to a cap, then load. Optional: rir (0 = failure), rir_estimated, is_max_test (max reps or hold test), completed_at.';
 
 export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void {
   server.registerTool(
@@ -79,7 +80,7 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
     {
       title: 'Update set',
       description:
-        'Changes one logged set (id from get_workout_history or log_workout). Only the fields you pass change; null clears a value. ' +
+        'Changes one logged set (id from get_workout_history with format "full", or log_workout). Only the fields you pass change; null clears a value. ' +
         'The result must still fit the exercise tracking_type.',
       inputSchema: UpdateSetInput,
       annotations: { idempotentHint: true },
@@ -92,9 +93,25 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
     {
       title: 'Delete set',
       description: 'Deletes one logged set. When it was the last set of its exercise entry, the entry is removed from the workout too.',
-      inputSchema: z.object({ set_id: z.string().min(1).describe('Set id from get_workout_history') }),
+      inputSchema: z.object({ set_id: z.string().min(1).describe('Set id from get_workout_history (format "full")') }),
       annotations: { destructiveHint: true },
     },
     async ({ set_id }) => run(() => deleteSet(ctx.db, ctx.userId, set_id)),
+  );
+
+  server.registerTool(
+    'set_trend_exclusion',
+    {
+      title: 'Set trend exclusion',
+      description:
+        'Leaves logged exercise entries out of trends, or counts them again. An excluded entry no longer feeds progress, e1RM, PRs, deload checks or next_target ' +
+        '(use it for a deliberately light day, a test run, a rehab session or a mis-logged load); its sets still count toward recovery and weekly volume. ' +
+        'Pass workout_exercise_ids (from get_workout_history, which shows excluded: true on flagged entries), or exercise_id with an optional from/to range of local dates ' +
+        'to flag every entry of that exercise in the range. exclude false counts them again. Returns how many entries changed (entries already in that state are skipped). ' +
+        "Ask the athlete before excluding entries they did not mention.",
+      inputSchema: SetTrendExclusionInput,
+      annotations: { idempotentHint: true },
+    },
+    async (args) => run(() => setTrendExclusion(ctx.db, ctx.userId, args, ctx.now())),
   );
 }

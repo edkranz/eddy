@@ -56,27 +56,31 @@ export const WeeklySlot = z
 export type WeeklySlot = z.infer<typeof WeeklySlot>;
 
 /**
- * The whole week, as set_weekly_schedule takes it. A weekday appears once; it can hold several sessions, but a rest
- * slot must be alone on its weekday.
+ * The whole week's shape: a weekday appears once, with one to four sessions. `WeeklySchedule` adds the cross-day rules;
+ * set_weekly_schedule takes this shape and the service checks them, so a rest day with another session fails as
+ * `rest_conflict` rather than as an invalid-arguments error.
  */
-export const WeeklySchedule = z
-  .object({
-    days: z
-      .array(z.object({ weekday: Weekday, sessions: z.array(WeeklySlot).min(1).max(4) }))
-      .max(7),
-  })
-  .superRefine((schedule, ctx) => {
-    const seen = new Set<number>();
-    schedule.days.forEach((day, i) => {
-      if (seen.has(day.weekday)) {
-        ctx.addIssue({ code: 'custom', path: ['days', i, 'weekday'], message: `weekday ${day.weekday} appears twice` });
-      }
-      seen.add(day.weekday);
-      if (day.sessions.some((s) => s.kind === 'rest') && day.sessions.length > 1) {
-        ctx.addIssue({ code: 'custom', path: ['days', i, 'sessions'], message: 'rest must be the only session on its weekday' });
-      }
-    });
+export const WeeklyScheduleShape = z.object({
+  days: z
+    .array(z.object({ weekday: Weekday, sessions: z.array(WeeklySlot).min(1).max(4) }))
+    .max(7),
+});
+
+/**
+ * The whole week. A weekday appears once; it can hold several sessions, but a rest slot must be alone on its weekday.
+ */
+export const WeeklySchedule = WeeklyScheduleShape.superRefine((schedule, ctx) => {
+  const seen = new Set<number>();
+  schedule.days.forEach((day, i) => {
+    if (seen.has(day.weekday)) {
+      ctx.addIssue({ code: 'custom', path: ['days', i, 'weekday'], message: `weekday ${day.weekday} appears twice` });
+    }
+    seen.add(day.weekday);
+    if (day.sessions.some((s) => s.kind === 'rest') && day.sessions.length > 1) {
+      ctx.addIssue({ code: 'custom', path: ['days', i, 'sessions'], message: 'rest must be the only session on its weekday' });
+    }
   });
+});
 export type WeeklySchedule = z.infer<typeof WeeklySchedule>;
 
 /** A limitation as upsert_limitation takes it (without id on create). */

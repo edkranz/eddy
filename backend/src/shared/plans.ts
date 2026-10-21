@@ -7,14 +7,21 @@ export const WarningCode = z.enum([
   'under_recovered', 'over_weekly_max', 'equipment_missing', 'straight_arm_spacing', 'skill_step_jump', 'interference',
   'gtg_fatigue', 'run_leg_spacing', 'avoided_exercise', 'limitation',
 ]);
+/**
+ * Which time a time-based check used for a plan (#34 - Training time per weekday): the plan's own start_time, else the
+ * weekly schedule's time for that weekday and kind, else preferred_training_time.
+ */
+export const TIME_SOURCES = ['start_time', 'weekly_schedule', 'preferred_training_time'] as const;
+export type TimeSource = (typeof TIME_SOURCES)[number];
+
 export const Warning = z.object({
   code: WarningCode,
   muscle_id: z.string().optional(),
   exercise_id: z.string().optional(),
   message: z.string(),
-  /** When a time-based check projected recovery or load (ISO instant), if the check says. */
+  /** under_recovered, run_leg_spacing and gtg_fatigue: the local time (HH:MM) the check projected the session at. */
   projected_at: z.string().optional(),
-  /** Which time the check used: the plan's own start_time, else preferred_training_time, else now. */
+  /** Which time that was: one of TIME_SOURCES (a string, so an older app build still decodes a newer value). */
   time_source: z.string().optional(),
 });
 export type Warning = z.infer<typeof Warning>;
@@ -66,6 +73,8 @@ export interface PlannedWorkoutDto {
   equipment_profile_id: string | null;
   variant_group: string | null;
   doc: PlanDoc;
+  /** Counts the coach's changes to doc (0 = never changed). Sync keeps the higher-numbered doc, so a stale push cannot undo a coach edit. */
+  doc_rev: number;
   engine_warnings: Warning[];
   /** Run plans: the matched (or hand-linked) activity, else null. */
   activity_id: string | null;

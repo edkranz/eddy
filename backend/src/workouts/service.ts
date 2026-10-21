@@ -88,7 +88,7 @@ export const AddSetsInput = z.object({
 export type AddSetsInput = z.infer<typeof AddSetsInput>;
 
 export const UpdateSetInput = z.object({
-  set_id: z.string().min(1).describe('Set id from get_workout_history or log_workout'),
+  set_id: z.string().min(1).describe('Set id from get_workout_history (format "full") or log_workout'),
   type: SetTypeInput.optional(),
   side: z.enum(['left', 'right']).nullable().optional(),
   weight_kg: setFields.weight_kg.nullable().optional(),
@@ -109,7 +109,7 @@ const PER_SIDE = new Set(['reps_per_side', 'hold_per_side']);
 const iso = (v: string) => new Date(v).toISOString();
 const bad = (message: string) => new ApiError(400, 'bad_request', message);
 const workoutNotFound = (id: string) => new ApiError(404, 'not_found', `workout '${id}' not found; call get_workout_history(from, to) to list workout ids`);
-const setNotFound = (id: string) => `set '${id}' not found; call get_workout_history(from, to) to list set ids`;
+const setNotFound = (id: string) => `set '${id}' not found; call get_workout_history(from, to, format "full") to list set ids`;
 
 /** The measured values a set row carries (side and bookkeeping excluded). */
 interface SetValues {

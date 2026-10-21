@@ -13,7 +13,8 @@ export function registerSettingsTools(server: McpServer, ctx: ToolContext): void
         "The user's Eddy settings: units, timezone, sex, birth_year, training_status, preferred_training_time, hr_rest, hr_max, protein_g_per_kg, " +
         'bar_kg, dumbbell_increment_kg (per dumbbell; dumbbell weights are logged as the total of both), cable_increment_kg and machine_increment_kg (the stack steps next loads round to; null = 2.5), plates (per side), bands, default_rest_s, preferences, today_profile (the profile picked for a date), equipment_profile_today ' +
         '({ id, name, source: picked|weekday } or null), and notifications (the app\'s notification settings with defaults applied: master switch, workout_reminders, plan_ready, live_workout, gtg including the GTG hold before timed sessions and its timings) with notifications_note. ' +
-        'preferred_training_time is only the fallback time for recovery checks of plans without a start_time; no notification uses it.',
+        'weekly_schedule is the coach\'s template week (set it with set_weekly_schedule). ' +
+        'preferred_training_time is only the last fallback time for recovery checks of plans without a start_time (the weekly schedule\'s time for that weekday comes first); no notification uses it.',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
