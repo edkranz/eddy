@@ -9,7 +9,7 @@ import { seedTestExercises } from './m4-fixtures';
 
 const ex = (id: string, name: string, extra: Partial<CatalogExercise> = {}): CatalogExercise => ({
   id, name, category: 'strength', equipment: ['barbell'], muscles: [{ muscle_id: 'chest', role: 'primary' }],
-  aliases: [], tracking_type: 'weight_reps', straight_arm: false, custom: false, ...extra,
+  equipmentAlternatives: [], aliases: [], tracking_type: 'weight_reps', straight_arm: false, custom: false, ...extra,
 });
 const catalog = new Map(
   [
@@ -104,5 +104,18 @@ describe('loadCatalog', () => {
     expect(bench?.equipment).toEqual(['barbell']);
     expect(bench?.muscles[0]).toEqual({ muscle_id: 'chest', role: 'primary' });
     expect(bench?.custom).toBe(true);
+  });
+
+  it('reads equipment_alternatives, treating anything but an array of string arrays as none', async () => {
+    const { userId } = await createTestUser(env);
+    const ids = await seedTestExercises(userId);
+    const set = (v: string) => env.DB.prepare(`UPDATE exercises SET equipment_alternatives = ? WHERE id = ?`).bind(v, ids.bench).run();
+    await set('[["ghd"],[]]');
+    expect((await loadCatalog(env.DB, userId)).get(ids.bench)?.equipmentAlternatives).toEqual([['ghd'], []]);
+    await set('["ghd"]');
+    expect((await loadCatalog(env.DB, userId)).get(ids.bench)?.equipmentAlternatives).toEqual([]);
+    await set('not json');
+    expect((await loadCatalog(env.DB, userId)).get(ids.bench)?.equipmentAlternatives).toEqual([]);
+    expect((await loadCatalog(env.DB, userId)).get('hyperextensions-back-extensions')?.equipmentAlternatives).toBeDefined();
   });
 });

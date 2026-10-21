@@ -21,7 +21,9 @@ const FEDB_EQUIPMENT: Record<string, string[]> = {
   'medicine ball': ['medicine_ball'],
   'exercise ball': ['exercise_ball'],
   'foam roll': ['foam_roller'],
-  other: ['other'],
+  // The catalogue never uses the catch-all `other`: each such exercise is given real kit, an alternative set or [] by
+  // data/curated/exercise-overrides.json, and validateReference rejects any that slips through.
+  other: [],
 };
 
 export function mapEquipment(equipment: string | null): string[] {
@@ -117,18 +119,21 @@ export function applyNameRules(ex: ExerciseDef): ExerciseDef {
 /** Converts one free-exercise-db record into an ExerciseDef (before curated overrides). */
 export function transformFedb(e: FedbExercise, map: FedbMuscleMap): ExerciseDef {
   const equipment = mapEquipment(e.equipment);
-  const category = mapCategory(e.category, equipment);
+  // Category and tracking were always inferred from "has kit at all"; free-exercise-db's `other` is kit, so keep that.
+  const kit = e.equipment === 'other' ? ['other'] : equipment;
+  const category = mapCategory(e.category, kit);
   const base: ExerciseDef = {
     id: slugify(e.id),
     name: e.name,
     source: 'free-exercise-db',
     category,
     equipment,
+    equipment_alternatives: [],
     mechanic: e.mechanic,
     force: e.force,
     level: e.level,
     instructions: e.instructions,
-    tracking_type: inferTrackingType(e, category, equipment),
+    tracking_type: inferTrackingType(e, category, kit),
     bw_factor: null,
     eccentric_heavy: false,
     straight_arm: false,

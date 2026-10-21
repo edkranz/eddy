@@ -37,7 +37,7 @@ function upsert(table: string, key: string, row: Record<string, unknown>): strin
 }
 
 const EXERCISE_COLUMNS = [
-  'id', 'user_id', 'name', 'source', 'category', 'equipment', 'mechanic', 'force', 'level', 'instructions',
+  'id', 'user_id', 'name', 'source', 'category', 'equipment', 'equipment_alternatives', 'mechanic', 'force', 'level', 'instructions',
   'tracking_type', 'bw_factor', 'eccentric_heavy', 'straight_arm', 'muscles', 'media', 'aliases', 'ref_version',
   'created_at', 'updated_at', 'deleted_at', 'server_seq',
 ] as const;

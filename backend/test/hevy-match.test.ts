@@ -5,7 +5,7 @@ import { gunzipBase64, gzipBase64 } from '../src/lib/compress';
 
 function ex(id: string, name: string, aliases: string[] = [], equipment: string[] = []): ExerciseRow {
   return {
-    id, user_id: null, name, source: 'curated', category: 'strength', equipment, mechanic: null, force: null,
+    id, user_id: null, name, source: 'curated', category: 'strength', equipment, equipment_alternatives: [], mechanic: null, force: null,
     level: null, tracking_type: 'weight_reps', bw_factor: null, eccentric_heavy: false, straight_arm: false,
     muscles: [{ muscle_id: 'chest', role: 'primary' }], aliases,
   };

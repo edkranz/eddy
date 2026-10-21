@@ -9,7 +9,7 @@ import { api, authed, createTestUser } from './helpers';
 
 function ex(id: string, over: Partial<ExerciseRow>): ExerciseRow {
   return {
-    id, user_id: null, name: id, source: 'curated', category: 'strength', equipment: [], mechanic: 'compound',
+    id, user_id: null, name: id, source: 'curated', category: 'strength', equipment: [], equipment_alternatives: [], mechanic: 'compound',
     force: 'push', level: 'beginner', tracking_type: 'weight_reps', bw_factor: null, eccentric_heavy: false,
     straight_arm: false, muscles: [], aliases: [], ...over,
   };

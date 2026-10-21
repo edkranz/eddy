@@ -176,6 +176,13 @@ describe('custom exercises', () => {
       .toBe('RUNNING');
   });
 
+  it.each([['box'], ['suspension_trainer'], ['pull_up_bar']])(
+    'treats %s as bodyweight kit, so a jump squat on it is still the bodyweight variant',
+    (kit) => {
+      expect(stravaExerciseType(custom('Jump Squat', { equipment: [kit], muscles: primary('quads') }))).toBe('BODY_WEIGHT_JUMP_SQUAT');
+    },
+  );
+
   it.each([
     ['chest', [], 'PUSH_UP_GENERIC'],
     ['chest', ['barbell'], 'BENCH_PRESS_GENERIC'],

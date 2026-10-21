@@ -37,6 +37,11 @@ describe('equipment and category', () => {
     expect(mapEquipment('e-z curl bar')).toEqual(['ez_bar']);
     expect(() => mapEquipment('trampoline')).toThrow(/unknown/);
   });
+  it('maps nothing to the catch-all other, yet still treats an other exercise as loaded kit', () => {
+    expect(mapEquipment('other')).toEqual([]);
+    const sled = transformFedb(fedb({ id: 'Sled_Push', name: 'Sled Push', equipment: 'other' }), map);
+    expect(sled).toMatchObject({ equipment: [], equipment_alternatives: [], category: 'strength', tracking_type: 'weight_reps' });
+  });
   it('maps categories', () => {
     expect(mapCategory('stretching', [])).toBe('stretch');
     expect(mapCategory('cardio', ['machine'])).toBe('cardio');
@@ -119,6 +124,7 @@ describe('transformFedb', () => {
       source: 'free-exercise-db',
       category: 'strength',
       equipment: ['barbell'],
+      equipment_alternatives: [],
       mechanic: 'compound',
       force: 'push',
       level: 'beginner',

@@ -53,6 +53,8 @@ export interface ExerciseDef {
   source: 'free-exercise-db' | 'curated';
   category: Category;
   equipment: string[];
+  /** Other equipment sets the exercise can be done with (any one set fully owned is enough). `[]` inside means bodyweight. */
+  equipment_alternatives: string[][];
   mechanic: string | null;
   force: string | null;
   level: string | null;
@@ -72,6 +74,7 @@ export interface ExerciseOverride {
   name?: string;
   category?: Category;
   equipment?: string[];
+  equipment_alternatives?: string[][];
   tracking_type?: TrackingType;
   bw_factor?: number | null;
   eccentric_heavy?: boolean;
