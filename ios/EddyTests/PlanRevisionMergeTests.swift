@@ -373,6 +373,21 @@ struct PlanRevisionMergeTests {
         #expect(session.exercises.map(\.exerciseId) == ["squat", "row", "press"])   // the swapped row stays after the squat
     }
 
+    @Test func draggingAnUntouchedExerciseMakesItTheAthletes() throws {
+        let context = try seeded()
+        let d = doc(item("squat"), item("press"), item("row"))
+        let (session, plan) = try startPlan(context, d)
+        try session.complete(session.sets(for: session.exercises[0])[0])   // the squat is logged
+        try session.moveExercises(from: [2], to: 0)                          // the athlete does the row first
+        let order = session.exercises.map(\.id)
+        #expect(session.exercises.map(\.exerciseId) == ["row", "squat", "press"])
+        #expect(!session.exercises[0].fromPlan)
+        plan.editDoc(d)   // a rev-only bump: the coach changed only the name or rationale
+        #expect(try session.refreshFromPlan() == .unchanged)
+        #expect(session.exercises.map(\.id) == order)
+        #expect(session.coachChangeNotice == nil)
+    }
+
     @Test func aRoutineWorkoutIsNotAPlanAndDismissingClearsTheNotice() throws {
         let context = try seeded()
         let session = try WorkoutSession.start(template: doc(item("squat")), name: "R", defaultRestS: 120, in: context,
@@ -435,7 +450,7 @@ struct PlanRevisionMergeTests {
         #expect(stored == plan.templateDoc)
     }
 
-    @Test(arguments: ["rir", "setCount", "rest", "superset", "excluded"])
+    @Test(arguments: ["rir", "setCount", "rest", "superset", "excluded", "setType", "side", "maxTest"])
     func anExerciseTheAthleteChangedIsKept(_ edit: String) throws {
         let context = try seeded()
         let (session, plan) = try startPlan(context, doc(item("squat"), item("press"), item("row")))
@@ -445,6 +460,9 @@ struct PlanRevisionMergeTests {
         case "setCount": try session.addSet(to: press)
         case "rest": try session.setRest(45, for: press)
         case "superset": try session.setSuperset(press, members: [session.exercises[2].id])
+        case "setType": try session.update(session.sets(for: press)[1]) { $0.setType = .failure }
+        case "side": try session.update(session.sets(for: press)[1]) { $0.setSide = .left }
+        case "maxTest": try session.update(session.sets(for: press)[2]) { $0.isMaxTest = true }
         default: press.excludeFromTrends = true; try context.save()
         }
         plan.editDoc(doc(item("squat"), item("press", sets: 5), item("row", sets: 5)))

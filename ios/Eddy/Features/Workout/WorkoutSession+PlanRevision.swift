@@ -29,9 +29,9 @@ extension WorkoutSession {
 
     /// Looks at the linked plan (after a sync, or a local edit): when its rev or doc differs from what the workout was
     /// built from or last merged with, applies `PlanRevisionMerge`. Exercises with a ticked set, typed values, a note, a
-    /// changed set count, rest, superset, RIR or trend flag, or a running hold (`protecting` holds the hold timer's set
-    /// ids), and the athlete's own, are kept; the other plan exercises follow the new doc and the new ones are marked
-    /// "Coach changed". The baseline is remembered once the merge is saved, so a failed save is tried again.
+    /// changed set count, set type, side, max-test mark, rest, superset, RIR or trend flag, or a running hold
+    /// (`protecting` holds the hold timer's set ids), and the athlete's own, are kept; the other plan exercises follow
+    /// the new doc and the new ones are marked "Coach changed". The baseline is remembered once the merge is saved, so a failed save is tried again.
     @discardableResult
     func refreshFromPlan(protecting protectedSetIds: Set<UUID> = []) throws -> PlanRefresh {
         guard workout.endedAt == nil, let planId = workout.plannedWorkoutId,
@@ -95,8 +95,8 @@ extension WorkoutSession {
     }
 
     /// The live exercises as the merge reads them. An exercise is in progress when the athlete worked on it beyond the
-    /// plan: values typed, a note, a running hold, RIR, the trend flag, or its set count, rest or superset differing
-    /// from the plan item it was built from.
+    /// plan: values typed, a note, a running hold, RIR, the trend flag, or its set count, rest, superset or a set's
+    /// type, side or max-test mark differing from the plan item it was built from.
     private func liveItems(_ current: [WorkoutExercise], previous: TemplateDoc?,
                            protecting protectedSetIds: Set<UUID>) -> [PlanRevisionMerge.LiveItem] {
         let old = previous?.allItems ?? []
@@ -111,13 +111,24 @@ extension WorkoutSession {
             var inProgress = sets.contains { Self.hasInput($0) || protectedSetIds.contains($0.id) }
                 || !(wex.notes ?? "").isEmpty || wex.excludeFromTrends
             if let source {
-                let sides = Self.sides(for: exercise(for: wex)?.tracking ?? .weightReps).count
-                inProgress = inProgress || sets.count != source.sets.count * sides
+                let sides = Self.sides(for: exercise(for: wex)?.tracking ?? .weightReps)
+                inProgress = inProgress || sets.count != source.sets.count * sides.count
                     || wex.restS != source.restS || wex.superset != source.superset
+                    || Self.setsDiffer(sets, from: source, sides: sides)
             }
             return .init(id: wex.id, exerciseId: wex.exerciseId, fromPlan: wex.fromPlan,
                          hasCompletedSet: sets.contains(where: \.isCompleted), inProgress: inProgress,
                          superset: wex.superset)
+        }
+    }
+
+    /// Whether the athlete changed a set's type, side or max-test mark from the plan item it was built from (`sets`
+    /// in order, `sides` per template set as `materialise` lays them out).
+    private static func setsDiffer(_ sets: [WorkoutSet], from source: TemplateItem, sides: [SetSide?]) -> Bool {
+        guard !sides.isEmpty, sets.count == source.sets.count * sides.count else { return false }
+        return sets.enumerated().contains { i, s in
+            let t = source.sets[i / sides.count]
+            return s.setType != t.type || s.setSide != sides[i % sides.count] || s.isMaxTest != (t.maxTest ?? false)
         }
     }
 

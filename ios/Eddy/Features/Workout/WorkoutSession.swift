@@ -255,9 +255,14 @@ final class WorkoutSession {
         onSetsRemoved?(removed)
     }
 
-    /// Moves exercises like `List.onMove`.
+    /// Moves exercises like `List.onMove`. A dragged plan exercise becomes the athlete's (as a swap does), so a coach's
+    /// revision of the plan leaves it where the athlete put it instead of putting it back in the doc's order.
     func moveExercises(from source: IndexSet, to destination: Int) throws {
         var list = exercises
+        for i in source where list.indices.contains(i) && list[i].fromPlan {
+            list[i].fromPlan = false
+            list[i].touch(at: clock())
+        }
         list.move(fromOffsets: source, toOffset: destination)
         for (i, e) in list.enumerated() where e.sort != i {
             e.sort = i
