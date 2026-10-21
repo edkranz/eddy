@@ -39,6 +39,32 @@ struct UITestAPIKeysService: APIKeysService {
     func revoke(id: String) async throws {}
 }
 
+/// The coach's records for UI-test runs (no network): a week with a strength day, a run and a rest day, one active
+/// limitation, an overdue task and a conditional one. `-eddy-ui-coach-empty` leaves the week empty.
+struct UITestCoachService: CoachAPI {
+    static let emptyArgument = "-eddy-ui-coach-empty"
+    var arguments: [String] = ProcessInfo.processInfo.arguments
+
+    private static let days = """
+        [{"weekday":1,"sessions":[{"kind":"strength","start_time":"07:00","note":"Heavy day"}]},
+         {"weekday":3,"sessions":[{"kind":"run","run":{"v":1,"type":"easy","distance_km":8,"pace":{"from":"5:30","to":"5:50"}}}]},
+         {"weekday":7,"sessions":[{"kind":"rest","note":"Walk"}]}]
+        """
+
+    func coach() async throws -> CoachSnapshot {
+        let days = arguments.contains(Self.emptyArgument) ? "[]" : Self.days
+        let json = """
+            {"weekly_schedule":{"days":\(days)},
+             "limitations":[{"id":"l1","area":"Left shoulder","muscle_ids":["shoulders"],"exercise_ids":[],"status":"active",
+                             "rule":"No overhead pressing","started_on":"2026-10-01","resolved_on":null}],
+             "coach_tasks":[{"id":"t1","title":"Retest bench","due_on":"2026-10-20","condition":null,"status":"open","outcome":null,"done_at":null,"due":true},
+                            {"id":"t2","title":"Review the deload","due_on":null,"condition":"After week 4","status":"open","outcome":null,"done_at":null,"due":false}],
+             "coach_notes":"Trains mornings before work."}
+            """
+        return try JSONDecoder().decode(CoachSnapshot.self, from: Data(json.utf8))
+    }
+}
+
 /// The "Connect an agent" content for UI-test runs (no network): the JSON a test passes in the launch environment
 /// (EddyTests/Fixtures/agent-setup.json), or offline when there is none. Cached per launch, so one run's content
 /// never shows in the next.

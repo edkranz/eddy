@@ -81,6 +81,9 @@ struct SettingsView: View {
                 StravaSettingsSection(model: strava, autoUpload: s.stravaAutoUpload, setAutoUpload: { on in
                     try? store.setStravaAutoUpload(on)
                     app.requestSync()
+                }, visibility: { s.stravaVisibility(for: $0) }, setVisibility: { visibility, kind in
+                    try? store.setStravaVisibility(visibility, for: kind)
+                    app.requestSync()
                 }, isUITesting: app.isUITesting)
             }
             EddyListSection("Workout") {
@@ -104,6 +107,20 @@ struct SettingsView: View {
                     LabeledContent("Dumbbell step", value: s.formatter.format(kg: s.dumbbellIncrementKg))
                 }
                 .accessibilityIdentifier("dumbbellStep")
+                Stepper(value: Binding(get: { s.cableIncrementKg ?? UserSettings.defaultStackIncrementKg }, set: { kg in
+                    try? store.setCableIncrementKg(kg)
+                    app.requestSync()
+                }), in: UserSettings.stackIncrementRange, step: 0.5) {
+                    LabeledContent("Cable step", value: s.cableIncrementKg.map { s.formatter.format(kg: $0) } ?? "Default")
+                }
+                .accessibilityIdentifier("cableStep")
+                Stepper(value: Binding(get: { s.machineIncrementKg ?? UserSettings.defaultStackIncrementKg }, set: { kg in
+                    try? store.setMachineIncrementKg(kg)
+                    app.requestSync()
+                }), in: UserSettings.stackIncrementRange, step: 0.5) {
+                    LabeledContent("Machine step", value: s.machineIncrementKg.map { s.formatter.format(kg: $0) } ?? "Default")
+                }
+                .accessibilityIdentifier("machineStep")
                 NavigationLink("Bands") { BandsView(store: store, settings: s, formatter: s.formatter) }
                 NavigationLink("Equipment profiles") { EquipmentProfilesView(store: store) }
             }
@@ -172,6 +189,10 @@ struct SettingsView: View {
                     APIKeysView(service: app.isUITesting ? UITestAPIKeysService() : LiveAPIKeysService(client: app.api))
                 }
                 .accessibilityIdentifier("apiKeys")
+                NavigationLink("Coach") {
+                    CoachView(api: app.isUITesting ? UITestCoachService() : app.api, store: store, settings: s)
+                }
+                .accessibilityIdentifier("coach")
                 NavigationLink("Coach notes") { CoachNotesView(store: store, settings: s) }
                     .accessibilityIdentifier("coachNotes")
             }

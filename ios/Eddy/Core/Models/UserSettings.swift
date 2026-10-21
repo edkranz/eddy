@@ -43,6 +43,11 @@ final class UserSettings {
     /// Matches the server column default (backend/migrations/0012_dumbbell_increment.sql).
     static let defaultDumbbellIncrementKg: Double = 2
 
+    /// The step a cable or machine stack takes when the setting is nil (backend/src/engine/progression.ts
+    /// `DEFAULT_STACK_INCREMENT_KG`), and the range Settings steps through in half kilos.
+    static let defaultStackIncrementKg: Double = 2.5
+    static let stackIncrementRange: ClosedRange<Double> = 0.5...20
+
     /// Plates per side of the bar. Matches the server's first-sign-in row (DEFAULT_PLATES in
     /// backend/src/auth/users.ts), which wins on the first pull anyway.
     static let defaultPlates: [PlateSpec] = [

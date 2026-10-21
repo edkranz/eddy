@@ -19,6 +19,22 @@ struct SettingsStore {
         try context.save()
     }
 
+    /// Settings › Workout "Cable step" and "Machine step": the stack step in kg, clamped to `stackIncrementRange`. Landing on
+    /// the engine's own default stores nil, which shows as "Default" and is how a step goes back to it.
+    func setCableIncrementKg(_ kg: Double) throws {
+        try update { $0.cableIncrementKg = Self.storedStackIncrement(kg) }
+    }
+
+    func setMachineIncrementKg(_ kg: Double) throws {
+        try update { $0.machineIncrementKg = Self.storedStackIncrement(kg) }
+    }
+
+    static func storedStackIncrement(_ kg: Double) -> Double? {
+        let range = UserSettings.stackIncrementRange
+        let step = (min(max(kg, range.lowerBound), range.upperBound) * 2).rounded() / 2
+        return step == UserSettings.defaultStackIncrementKg ? nil : step
+    }
+
     /// M9: protein target in g/kg body weight, clamped to 1.2–2.2 in 0.1 steps (spec §7.5).
     func setProteinGPerKg(_ value: Double) throws {
         try update { $0.proteinGPerKg = ProteinMath.clampGPerKg(value) }
@@ -32,6 +48,17 @@ struct SettingsStore {
     /// Settings › Strava "Upload workouts automatically": synced so the server knows before it uploads.
     func setStravaAutoUpload(_ on: Bool) throws {
         try updatePreferences { $0[UserSettings.stravaAutoUploadKey] = .bool(on) }
+    }
+
+    /// Settings › Strava, a kind's visibility: sets `preferences.strava_visibility.<kind>`, keeping the other kinds and any
+    /// keys this build doesn't know. The caller then syncs.
+    func setStravaVisibility(_ visibility: StravaVisibility, for kind: StravaUploadKind) throws {
+        try updatePreferences { prefs in
+            var chosen: [String: JSONValue] = [:]
+            if case .object(let current)? = prefs[UserSettings.stravaVisibilityKey] { chosen = current }
+            chosen[kind.rawValue] = .string(visibility.rawValue)
+            prefs[UserSettings.stravaVisibilityKey] = .object(chosen)
+        }
     }
 
     /// Settings › Workout "Hold countdown" (seconds, clamped; 0: off): synced with the other preferences.
