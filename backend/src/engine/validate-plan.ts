@@ -1,3 +1,4 @@
+import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
 import type { Warning } from '../shared/plans';
 import type { TemplateDoc } from '../shared/template-doc';
@@ -12,9 +13,6 @@ import { isStretchExercise } from './stretch';
 
 export const UNDER_RECOVERED_PCT = 85;
 const WEEK_MS = 7 * 86_400_000;
-/** Equipment `[]` means body weight (contracts §12.3); these legacy strings are treated the same. */
-// 'other' is free-exercise-db's catch-all (inverted row, etc.): it names no real kit, so it can't be missing.
-const ALWAYS_AVAILABLE = new Set(['', 'body only', 'bodyweight', 'none', 'other']);
 
 export interface PlanExercise {
   id: string;
@@ -22,6 +20,8 @@ export interface PlanExercise {
   /** M7: stretch/mobility items never make a muscle "trained" (spec §7.1). Absent means a training exercise. */
   category?: string;
   equipment: string[];
+  /** Other equipment sets that also work; `[]` inside means body weight. Absent means none. */
+  equipmentAlternatives?: string[][];
   muscles: { muscle_id: string; role: 'primary' | 'secondary' }[];
   straightArm: boolean;
 }
@@ -121,7 +121,7 @@ export const overWeeklyMaxRule: PlanRule = (ctx) => {
 
 export const equipmentMissingRule: PlanRule = (ctx) => {
   if (!ctx.profile) return [];
-  const have = new Set(ctx.profile.equipment.map((e) => e.trim().toLowerCase()));
+  const have = availableSet(ctx.profile.equipment);
   const seen = new Set<string>();
   const out: Warning[] = [];
   for (const block of ctx.plan.doc.blocks) {
@@ -130,12 +130,15 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
       seen.add(item.exercise_id);
       const ex = ctx.exercises.get(item.exercise_id);
       if (!ex) continue;
-      const missing = ex.equipment.map((e) => e.trim().toLowerCase()).filter((e) => !ALWAYS_AVAILABLE.has(e) && !have.has(e));
-      if (missing.length === 0) continue;
+      const needs = { equipment: ex.equipment, equipmentAlternatives: ex.equipmentAlternatives ?? [] };
+      if (isDoable(needs, have)) continue;
+      const alt = alternativesMissingText(needs, have);
       out.push({
         code: 'equipment_missing',
         exercise_id: ex.id,
-        message: `${ex.name} needs ${missing.join(', ')}, which is not in the ${ctx.profile.name} profile`,
+        message:
+          `${ctx.profile.name} has no ${missingFor(needs, have).join(', ')}${alt ? ` (or ${alt})` : ''}. ` +
+          'Add it to the profile if the gym has one, or pick another exercise.',
       });
     }
   }

@@ -4,7 +4,9 @@ import fixture from '../../data/test-fixtures/exercise-search.json';
 import { loadCatalog } from '../src/exercises/catalog';
 import { normalizeSearchText, rankExercises, searchTokens } from '../src/exercises/ranking';
 import { searchCatalog, searchExercises } from '../src/exercises/search';
-import { insertWorkout } from './m4-fixtures';
+import { isDoable } from '../src/exercises/doable';
+import { insertEquipmentProfile, insertWorkout } from './m4-fixtures';
+import { callJson, connectDirect } from './mcp-harness';
 import { createTestUser } from './helpers';
 
 interface Case { query: string; top: string[]; history?: Record<string, number> }
@@ -75,5 +77,30 @@ describe('searchExercises', () => {
     await insertWorkout(userId, { startedAt: '2026-09-28T06:00:00.000Z', exerciseId: 'zottman-curl', sets: [{ reps: 8, rir: 2, weightKg: 10 }] });
     const after = await searchExercises(env.DB, userId, { q: 'curl' });
     expect(after.results[0]!.exercise_id).toBe('zottman-curl');
+  });
+
+  it('filters by equipment_profile (id or name), honouring alternatives', async () => {
+    const { userId } = await createTestUser(env);
+    const profileId = await insertEquipmentProfile(userId, { name: 'Bare Home', equipment: ['dumbbell', 'box'] });
+    const byName = await searchExercises(env.DB, userId, { q: 'calf raise', equipmentProfile: 'bare home', limit: 50 });
+    const byId = await searchExercises(env.DB, userId, { q: 'calf raise', equipmentProfile: profileId, limit: 50 });
+    expect(byId.results.map((r) => r.exercise_id)).toEqual(byName.results.map((r) => r.exercise_id));
+    expect(byName.results.map((r) => r.exercise_id)).toContain('standing-calf-raises'); // dumbbell + box alternative
+    const all = await searchExercises(env.DB, userId, { q: 'calf raise', limit: 50 });
+    expect(all.total).toBeGreaterThan(byName.total);
+    const catalog = await loadCatalog(env.DB, userId);
+    for (const r of byName.results) {
+      const c = catalog.get(r.exercise_id)!;
+      expect(isDoable(c, new Set(['dumbbell', 'box']))).toBe(true);
+    }
+    await expect(searchExercises(env.DB, userId, { equipmentProfile: 'nope' })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('search_exercises accepts equipment_profile over MCP', async () => {
+    const { userId } = await createTestUser(env);
+    await insertEquipmentProfile(userId, { name: 'Strap Home', equipment: ['suspension_trainer'] });
+    const client = await connectDirect(userId);
+    const r = await callJson<{ results: { exercise_id: string }[] }>(client, 'search_exercises', { q: 'inverted row', equipment_profile: 'Strap Home', limit: 50 });
+    expect(r.results.map((x) => x.exercise_id)).toContain('inverted-row');
   });
 });

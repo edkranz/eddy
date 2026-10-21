@@ -1,4 +1,6 @@
 import { ApiError } from '../lib/errors';
+import { resolveEquipmentProfile } from '../profiles/service';
+import { availableSet, isDoable } from './doable';
 import { loadCatalog, primaryMuscles, secondaryMuscles, type CatalogExercise } from './catalog';
 import { rankExercises, searchTokens } from './ranking';
 import { suggestExercises } from './suggest';
@@ -9,7 +11,11 @@ const DEFAULT_LIMIT = 20;
 const BODYWEIGHT = new Set(['bodyweight', 'body weight', 'body only', 'none']);
 const MAX_LIMIT = 50;
 
-export interface SearchQuery { q?: string; muscle?: string; equipment?: string; category?: string; limit?: number }
+export interface SearchQuery {
+  q?: string; muscle?: string; equipment?: string; category?: string; limit?: number;
+  /** Equipment profile id or name: only exercises doable with it (resolved by `searchExercises`). */
+  equipmentProfile?: string;
+}
 export interface SearchHit {
   exercise_id: string; name: string; category: string; equipment: string[];
   primary_muscles: string[]; secondary_muscles: string[]; tracking_type: string; custom: boolean;
@@ -26,6 +32,8 @@ export function searchCatalog(
   muscleIds: Set<string>,
   query: SearchQuery,
   history: ReadonlyMap<string, number> = new Map(),
+  /** The equipment of the resolved `equipmentProfile`; only exercises doable with it are kept. */
+  profileEquipment: readonly string[] | null = null,
 ): SearchResult {
   const muscle = query.muscle?.trim().toLowerCase();
   if (muscle && !muscleIds.has(muscle)) {
@@ -38,6 +46,7 @@ export function searchCatalog(
   const equipment = query.equipment?.trim().toLowerCase();
   const limit = Math.min(Math.max(query.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
   const all = [...catalog];
+  const have = profileEquipment ? availableSet(profileEquipment) : null;
 
   const filtered = all.filter((e) => {
     if (category && e.category !== category) return false;
@@ -46,6 +55,7 @@ export function searchCatalog(
       const eq = e.equipment.map((x) => x.toLowerCase());
       if (BODYWEIGHT.has(equipment) ? eq.length > 0 : !eq.includes(equipment)) return false;
     }
+    if (have && !isDoable(e, have)) return false;
     return true;
   });
   const hasText = searchTokens(query.q ?? '').length > 0;
@@ -83,5 +93,6 @@ export async function searchExercises(db: D1Database, userId: string, query: Sea
   const catalog = await loadCatalog(db, userId);
   const { results } = await db.prepare('SELECT id FROM muscles').all<{ id: string }>();
   const history = query.q ? await exerciseHistory(db, userId) : new Map<string, number>();
-  return searchCatalog(catalog.values(), new Set(results.map((r) => r.id)), query, history);
+  const profile = query.equipmentProfile ? await resolveEquipmentProfile(db, userId, query.equipmentProfile) : null;
+  return searchCatalog(catalog.values(), new Set(results.map((r) => r.id)), query, history, profile ? profile.equipment : null);
 }

@@ -64,13 +64,42 @@ describe('validatePlanForUser', () => {
     expect(eq[0]!.exercise_id).toBe(ex.bench);
   });
 
-  it("never flags the catch-all equipment 'other' (e.g. free-exercise-db's inverted row)", () => {
+  it('flags other when the profile lacks it', () => {
     const ctx = {
       profile: { name: 'Gym', equipment: ['barbell'] },
-      plan: { doc: { v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'inverted-row', sets: [{ type: 'normal' }] }] }] } },
-      exercises: new Map([['inverted-row', { id: 'inverted-row', name: 'Inverted Row', equipment: ['other'] }]]),
+      plan: { doc: { v: 1, blocks: [{ kind: 'main', items: [{ exercise_id: 'x', sets: [{ type: 'normal' }] }] }] } },
+      exercises: new Map([['x', { id: 'x', name: 'Odd Move', equipment: ['other'], equipmentAlternatives: [] }]]),
     } as unknown as Parameters<typeof equipmentMissingRule>[0];
-    expect(equipmentMissingRule(ctx)).toEqual([]);
+    const w = equipmentMissingRule(ctx);
+    expect(w).toHaveLength(1);
+    expect(w[0]!.message).toBe('Gym has no other. Add it to the profile if the gym has one, or pick another exercise.');
+  });
+
+  async function seededEquipmentWarnings(profileEquipment: string[], exerciseId: string) {
+    const { userId } = await user();
+    const profileId = await insertEquipmentProfile(userId, { name: 'Gym', equipment: profileEquipment });
+    const profile = await resolveEquipmentProfile(env.DB, userId, profileId);
+    const doc = { v: 1 as const, blocks: [{ kind: 'main' as const, items: [{ exercise_id: exerciseId, sets: [{ type: 'normal' as const, reps_max: 10 }] }] }] };
+    const r = await validatePlanForUser(env.DB, userId, { date: '2026-10-05', doc, profile }, NOW);
+    return r.warnings.filter((w) => w.code === 'equipment_missing');
+  }
+
+  it('warns for back extensions on a Gym without back_extension_bench or ghd', async () => {
+    const eq = await seededEquipmentWarnings(['barbell', 'dumbbell', 'cable', 'machine', 'bench'], 'hyperextensions-back-extensions');
+    expect(eq).toHaveLength(1);
+    expect(eq[0]!.message).toContain('back_extension_bench (or ghd)');
+    expect(eq[0]!.message).toBe('Gym has no back_extension_bench (or ghd). Add it to the profile if the gym has one, or pick another exercise.');
+  });
+
+  it('no warning when an alternative set is available', async () => {
+    // Standing calf raise is a machine move; dumbbell + box is a listed alternative set.
+    expect(await seededEquipmentWarnings(['dumbbell', 'box'], 'standing-calf-raises')).toEqual([]);
+    expect(await seededEquipmentWarnings(['dumbbell'], 'standing-calf-raises')).toHaveLength(1);
+  });
+
+  it('does not require squat_rack for barbell squat or bench', async () => {
+    expect(await seededEquipmentWarnings(['barbell', 'bench'], 'barbell-bench-press-medium-grip')).toEqual([]);
+    expect(await seededEquipmentWarnings(['barbell'], 'barbell-full-squat')).toEqual([]);
   });
 
   it('includes earlier planned sessions, but not skipped ones', async () => {

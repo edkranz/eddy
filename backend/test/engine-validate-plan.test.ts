@@ -103,7 +103,7 @@ describe('overWeeklyMaxRule', () => {
 describe('equipmentMissingRule', () => {
   it('flags exercises whose equipment is not in the profile, ignoring body-weight work', () => {
     const w = equipmentMissingRule(ctx({ profile: { id: 'home', name: 'Home', equipment: ['dumbbell'] } }));
-    expect(w).toEqual([{ code: 'equipment_missing', exercise_id: 'bench', message: 'Bench Press needs barbell, which is not in the Home profile' }]);
+    expect(w).toEqual([{ code: 'equipment_missing', exercise_id: 'bench', message: 'Home has no barbell. Add it to the profile if the gym has one, or pick another exercise.' }]);
   });
   it('does nothing without a profile', () => {
     expect(equipmentMissingRule(ctx({ profile: null }))).toEqual([]);

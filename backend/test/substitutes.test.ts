@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRow } from '../src/exercises/repo';
 import { loadExercises } from '../src/exercises/repo';
+import { isDoable } from '../src/exercises/doable';
 import { findSubstitutes } from '../src/exercises/substitutes';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
@@ -45,6 +46,21 @@ describe('findSubstitutes', () => {
   });
 });
 
+describe('substitutes agree with the validator on alternatives', () => {
+  const target = ex('target-calf', { equipment: ['machine'], muscles: [P('calves')] });
+  const withAlt = ex('calf-box', { equipment: ['machine'], equipment_alternatives: [['dumbbell', 'box'], ['box']], muscles: [P('calves')] });
+  const noAlt = ex('calf-sled', { equipment: ['sled'], muscles: [P('calves')] });
+  const all = [target, withAlt, noAlt];
+
+  it('offers a candidate whose alternative set is available, and agrees with isDoable', () => {
+    for (const have of [['box'], ['dumbbell', 'box'], ['dumbbell'], ['machine'], ['sled'], []]) {
+      const ids = findSubstitutes(target, all, have).map((s) => s.exercise_id);
+      for (const c of [withAlt, noAlt]) expect(ids.includes(c.id)).toBe(isDoable({ equipment: c.equipment, equipmentAlternatives: c.equipment_alternatives }, new Set(have)));
+    }
+    expect(findSubstitutes(target, all, ['box']).map((s) => s.exercise_id)).toEqual(['calf-box']);
+  });
+});
+
 describe('GET /v1/exercises/:id/substitutes', () => {
   it('uses the seeded library and the profile equipment', async () => {
     const u = await createTestUser();
@@ -61,7 +77,7 @@ describe('GET /v1/exercises/:id/substitutes', () => {
     const all = new Map((await loadExercises(env.DB, u.userId)).map((e) => [e.id, e]));
     for (const s of substitutes) {
       const e = all.get(s.exercise_id)!;
-      expect(e.equipment.every((q) => ['dumbbell', 'bench'].includes(q))).toBe(true);
+      expect(isDoable({ equipment: e.equipment, equipmentAlternatives: e.equipment_alternatives }, new Set(['dumbbell', 'bench']))).toBe(true);
       expect(e.muscles.some((m) => m.muscle_id === 'chest' && m.role === 'primary')).toBe(true);
     }
   });

@@ -13,17 +13,18 @@ export function registerExerciseTools(server: McpServer, ctx: ToolContext): void
     {
       title: 'Search exercises',
       description:
-        'Finds exercise ids. All filters are optional and combine with AND. q is matched against names and aliases, tolerating plurals, hyphens, small typos and abbreviations (rdl, ohp, db, bb, kb, hspu); best matches come first and exercises the user has logged rank higher. muscle is a canonical muscle id: chest, front_delts, side_delts, rear_delts, serratus, lats, upper_back, traps, lower_back, neck, biceps, triceps, forearms, abs, obliques, hip_flexors, glutes, quads, hamstrings, adductors, abductors, calves. equipment is one of barbell, ez_bar, dumbbell, kettlebell, cable, machine, bands, medicine_ball, exercise_ball, foam_roller, bench, pull_up_bar, dip_bars, rings, parallettes, squat_rack, box, back_extension_bench, ghd, landmine, sled, trap_bar, suspension_trainer, other, or "bodyweight" for exercises that need none. category is strength, calisthenics, stretch, mobility or cardio. Returns up to limit results (default 20, max 50) with primary and secondary muscles, and a note with the closest names when nothing matches.',
+        'Finds exercise ids. All filters are optional and combine with AND. q is matched against names and aliases, tolerating plurals, hyphens, small typos and abbreviations (rdl, ohp, db, bb, kb, hspu); best matches come first and exercises the user has logged rank higher. muscle is a canonical muscle id: chest, front_delts, side_delts, rear_delts, serratus, lats, upper_back, traps, lower_back, neck, biceps, triceps, forearms, abs, obliques, hip_flexors, glutes, quads, hamstrings, adductors, abductors, calves. equipment is one of barbell, ez_bar, dumbbell, kettlebell, cable, machine, bands, medicine_ball, exercise_ball, foam_roller, bench, pull_up_bar, dip_bars, rings, parallettes, squat_rack, box, back_extension_bench, ghd, landmine, sled, trap_bar, suspension_trainer, other, or "bodyweight" for exercises that need none. category is strength, calisthenics, stretch, mobility or cardio. equipment_profile (an equipment profile id or name, see list_equipment_profiles) keeps only exercises doable with the equipment in that profile, counting alternative equipment sets. Returns up to limit results (default 20, max 50) with primary and secondary muscles, and a note with the closest names when nothing matches.',
       inputSchema: z.object({
         q: z.string().max(200).optional(),
         muscle: z.string().max(64).optional(),
         equipment: z.string().max(64).optional(),
         category: z.string().max(64).optional(),
+        equipment_profile: z.string().max(80).optional().describe('Equipment profile id or name; only exercises doable with it'),
         limit: z.number().int().min(1).max(50).optional(),
       }),
       annotations: { readOnlyHint: true },
     },
-    async (args) => run(() => searchExercises(ctx.db, ctx.userId, args)),
+    async ({ equipment_profile, ...args }) => run(() => searchExercises(ctx.db, ctx.userId, { ...args, equipmentProfile: equipment_profile })),
   );
 
   server.registerTool(
