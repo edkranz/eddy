@@ -11,6 +11,20 @@ import SwiftData
 /// that are deleted are ignored. The engine reads 8 weeks of sets, the longest interval, so a test older than that
 /// reads as "never tested", which is also due.
 enum LiftMaxTests {
+    /// How far back the views that watch max tests look. Longer than the longest interval (56 days): an older test
+    /// can't change whether a lift is due, so the watched fetch stays small however long the history.
+    static let watchWindowDays = 60
+
+    /// Completed, live max-test sets from the last `watchWindowDays` before `now`: what Today's section and the
+    /// notification lifecycle watch (each save refetches them). The due check itself (`due(in:)`) reads every test.
+    static func watchedSets(now: Date) -> Predicate<WorkoutSet> {
+        let since = now.addingTimeInterval(-Double(watchWindowDays) * 86_400)
+        let never = Date.distantPast
+        return #Predicate<WorkoutSet> { set in
+            set.isMaxTest == true && set.deletedAt == nil && (set.completedAt ?? never) >= since
+        }
+    }
+
     /// The exercise ids that are due on the local day of `now`, sorted. `exercises` maps `sets` to their exercise
     /// (`WorkoutSet.workoutExerciseId`): pass the live rows of the workouts the sets belong to. `testsUntil`: only sets
     /// completed by then count (default `now`). A later `now` with `testsUntil` the real time answers "due by then"

@@ -23,9 +23,16 @@ struct MaxTestDueSection: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil && $0.maxTestIntervalDays != nil })
     private var optedIn: [ExerciseSettings]
-    @Query(filter: #Predicate<WorkoutSet> { $0.isMaxTest == true && $0.deletedAt == nil })
-    private var testSets: [WorkoutSet]
+    /// The recent completed max tests (`LiftMaxTests.watchedSets`): a narrow fetch, as every save refetches it.
+    @Query private var testSets: [WorkoutSet]
+    /// Entries left out of trends: a max test there stops counting.
+    @Query(filter: #Predicate<WorkoutExercise> { $0.excludeFromTrends == true && $0.deletedAt == nil })
+    private var excluded: [WorkoutExercise]
     @State private var due: [Item] = []
+
+    init() {
+        _testSets = Query(filter: LiftMaxTests.watchedSets(now: .now))
+    }
 
     struct Item: Identifiable, Equatable {
         let exerciseId: String
@@ -39,16 +46,22 @@ struct MaxTestDueSection: View {
     }
 
     /// What the due list depends on; it is recomputed when this changes (or the day rolls over).
-    private struct Key: Equatable {
+    struct Key: Equatable {
         var settings: [String]
         var sets: [String]
         var day: String
     }
 
+    /// The opted-in lifts, their tests (as the notification lifecycle's `maxTestSignature` reads them, with the entries
+    /// left out of trends) and the local day.
+    static func refreshKey(settings: [ExerciseSettings], sets: [WorkoutSet], excluded: [WorkoutExercise], day: String) -> Key {
+        Key(settings: settings.map { "\($0.id)|\($0.maxTestIntervalDays ?? 0)|\($0.updatedAt.timeIntervalSince1970)" },
+            sets: NotificationLifecycleModifier.maxTestSignature(sets: sets, excluded: excluded),
+            day: day)
+    }
+
     private var key: Key {
-        Key(settings: optedIn.map { "\($0.id)|\($0.maxTestIntervalDays ?? 0)|\($0.updatedAt.timeIntervalSince1970)" },
-            sets: testSets.map { "\($0.id)|\($0.updatedAt.timeIntervalSince1970)" },
-            day: DayKey.string(.now, timeZone: app.timeZone))
+        Self.refreshKey(settings: optedIn, sets: testSets, excluded: excluded, day: DayKey.string(.now, timeZone: app.timeZone))
     }
 
     var body: some View {

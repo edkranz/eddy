@@ -104,6 +104,39 @@ struct ExerciseSettingsSyncTests {
         #expect(local.deletedAt != nil && !local.needsSync)
     }
 
+    /// An unpushed local row's own settings are not lost when the server's row for the exercise wins: the fields the
+    /// server row leaves empty, and the ones the athlete changed after it, move onto it and push.
+    @Test func aWinningServerRowTakesTheUnpushedLocalRowsSettings() throws {
+        let context = try makeContext()
+        let local = ExerciseSettings(exerciseId: "pullups", repsMin: 6, repsMax: 10, loadIncrementKg: 1.25,
+                                     maxTestIntervalDays: 14, now: t0.addingTimeInterval(-60))
+        context.insert(local)
+        let server = ExerciseSettings(exerciseId: "pullups", repsMin: 8, preference: .prefer, reason: nil, now: t0)
+        var row = server.toRow()
+        row["server_seq"] = .number(3)
+        try ExerciseSettings.apply(row: row, in: context)
+        try context.save()
+        let winner = try #require(try fetchAll(context).first { $0.deletedAt == nil })
+        #expect(winner.id == server.id)
+        // The server's rep range was set after the local edit: it stays, as a pair.
+        #expect(winner.repsMin == 8 && winner.repsMax == nil)
+        #expect(winner.preference == .prefer)
+        #expect(winner.loadIncrementKg == 1.25 && winner.maxTestIntervalDays == 14)
+        #expect(winner.needsSync)
+        #expect(local.deletedAt != nil && !local.needsSync)
+
+        // A local edit newer than the server row wins its fields.
+        let context2 = try makeContext()
+        let newer = ExerciseSettings(exerciseId: "dips", repsMin: 5, repsMax: 8, preference: .avoid, now: t0.addingTimeInterval(60))
+        context2.insert(newer)
+        var row2 = ExerciseSettings(exerciseId: "dips", repsMin: 10, repsMax: 15, preference: .prefer, now: t0).toRow()
+        row2["server_seq"] = .number(4)
+        try ExerciseSettings.apply(row: row2, in: context2)
+        try context2.save()
+        let winner2 = try #require(try context2.fetch(FetchDescriptor<ExerciseSettings>()).first { $0.deletedAt == nil })
+        #expect(winner2.repsMin == 5 && winner2.repsMax == 8 && winner2.preference == .avoid && winner2.needsSync)
+    }
+
     @Test func aTombstoneRoundTrips() throws {
         let context = try makeContext()
         let s = ExerciseSettings(exerciseId: "squat", preference: .avoid, now: t0)

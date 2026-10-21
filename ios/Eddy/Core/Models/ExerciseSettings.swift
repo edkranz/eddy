@@ -113,10 +113,12 @@ extension ExerciseSettings: SyncRecord {
 
         // A local live row for the same exercise under another id (made before the first pull after a reinstall, or on
         // a second iPhone): the server row wins (one live row per exercise); the local copy becomes a local-only
-        // tombstone and its "duplicate" rejection is cleared.
+        // tombstone and its "duplicate" rejection is cleared. Its unpushed settings move onto the winner below.
+        var unpushed: ExerciseSettings?
         if row.date("deleted_at") == nil {
             let duplicates = try context.fetch(FetchDescriptor<ExerciseSettings>(
                 predicate: #Predicate { $0.exerciseId == exerciseId && $0.id != id && $0.deletedAt == nil }))
+            unpushed = duplicates.filter(\.needsSync).max { $0.updatedAt < $1.updatedAt }
             for duplicate in duplicates {
                 duplicate.deletedAt = .now
                 duplicate.needsSync = false
@@ -141,6 +143,32 @@ extension ExerciseSettings: SyncRecord {
         s.maxTestIntervalDays = row.int("max_test_interval_days")
         s.reason = row.string("reason")
         s.applySyncColumns(row)
+        if let unpushed, s.takeAthleteSettings(from: unpushed, serverUpdatedAt: incoming) {
+            s.touch(at: max(.now, incoming.addingTimeInterval(0.001)))
+        }
+    }
+
+    /// Copies the athlete's own settings (rep range, load step, avoid or prefer, max-test interval; never the coach's
+    /// switches) from an unpushed duplicate: each one this row leaves empty, and each one the duplicate set after
+    /// this row was written. The rep range moves as a pair, so it stays a valid range. True when anything changed.
+    private func takeAthleteSettings(from local: ExerciseSettings, serverUpdatedAt: Date) -> Bool {
+        let newer = local.updatedAt > serverUpdatedAt
+        var changed = false
+        func take<T: Equatable>(_ mine: ReferenceWritableKeyPath<ExerciseSettings, T?>) {
+            guard let value = local[keyPath: mine], newer || self[keyPath: mine] == nil, self[keyPath: mine] != value else { return }
+            self[keyPath: mine] = value
+            changed = true
+        }
+        let localRange = local.repsMin != nil || local.repsMax != nil
+        if localRange, newer || (repsMin == nil && repsMax == nil), (repsMin, repsMax) != (local.repsMin, local.repsMax) {
+            repsMin = local.repsMin
+            repsMax = local.repsMax
+            changed = true
+        }
+        take(\.loadIncrementKg)
+        take(\.preferenceRaw)
+        take(\.maxTestIntervalDays)
+        return changed
     }
 
     static func fetchDirty(in context: ModelContext) throws -> [ExerciseSettings] {

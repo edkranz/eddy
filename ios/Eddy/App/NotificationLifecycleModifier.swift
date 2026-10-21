@@ -21,13 +21,15 @@ struct NotificationLifecycleModifier: ViewModifier {
     /// The max-test intervals: the Saturday reminder follows which lifts are opted in (#16 - Max test reminders).
     @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil && $0.maxTestIntervalDays != nil })
     private var maxTestSettings: [ExerciseSettings]
-    @Query(filter: #Predicate<WorkoutSet> { $0.isMaxTest == true && $0.deletedAt == nil }) private var maxTestSets: [WorkoutSet]
+    /// The recent completed max tests (`LiftMaxTests.watchedSets`): a narrow fetch, as every save refetches it.
+    @Query private var maxTestSets: [WorkoutSet]
     @Query(filter: #Predicate<WorkoutExercise> { $0.excludeFromTrends == true && $0.deletedAt == nil })
     private var excludedExercises: [WorkoutExercise]
     /// `settingsSignature` of the last settings rows seen, so a body re-run decodes and re-encodes nothing.
     @State private var settingsMemo = SettingsSignatureMemo()
 
     init() {
+        _maxTestSets = Query(filter: LiftMaxTests.watchedSets(now: .now))
         let since = Date.now.addingTimeInterval(-36 * 3600)
         _recentSets = Query(filter: #Predicate<GTGSet> { $0.at >= since })
         let calendar = Calendar.current

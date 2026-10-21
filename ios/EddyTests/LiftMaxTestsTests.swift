@@ -162,4 +162,32 @@ import Testing
         #expect(LiftMaxTests.due(settings: [squat], sets: [set, future], now: saturday, exercises: [wex, futureWex],
                                  timeZone: tz, testsUntil: now) == ["squat"])
     }
+
+    /// The views that watch max tests (Today's section, the notification lifecycle) fetch only completed max-test sets
+    /// from the last 60 days: an older test can't change whether a lift is due (the longest interval is 56 days).
+    @Test func theWatchedSetsAreRecentCompletedMaxTests() throws {
+        let f = try fixture()
+        let (_, recent) = test(f, "squat", at: "2026-10-01T01:00:00Z")
+        test(f, "squat", at: "2026-08-01T01:00:00Z")                       // 81 days back
+        test(f, "squat", at: "2026-10-10T01:00:00Z", maxTest: false)
+        let (_, open) = test(f, "bench", at: "2026-10-10T01:00:00Z")
+        open.completedAt = nil
+        try f.context.save()
+        let watched = try f.context.fetch(FetchDescriptor<WorkoutSet>(predicate: LiftMaxTests.watchedSets(now: now)))
+        #expect(watched.map(\.id) == [recent.id])
+        #expect(LiftMaxTests.watchWindowDays > 56)
+    }
+
+    /// Today's section refreshes when an entry is left out of trends (a test that stops counting) or the day changes.
+    @Test func theDueSectionKeyFollowsExclusionsAndTheDay() throws {
+        let f = try fixture()
+        let squat = optIn(f, "squat", every: 14)
+        let (wex, set) = test(f, "squat", at: "2026-10-20T01:00:00Z")
+        try f.context.save()
+        let base = MaxTestDueSection.refreshKey(settings: [squat], sets: [set], excluded: [], day: "2026-10-21")
+        #expect(base == MaxTestDueSection.refreshKey(settings: [squat], sets: [set], excluded: [], day: "2026-10-21"))
+        wex.excludeFromTrends = true
+        #expect(base != MaxTestDueSection.refreshKey(settings: [squat], sets: [set], excluded: [wex], day: "2026-10-21"))
+        #expect(base != MaxTestDueSection.refreshKey(settings: [squat], sets: [set], excluded: [], day: "2026-10-22"))
+    }
 }
