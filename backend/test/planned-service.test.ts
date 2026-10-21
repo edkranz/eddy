@@ -88,6 +88,27 @@ describe('planned workout service', () => {
     expect((await getPlannedWorkout(env.DB, userId, p.id)).doc_rev).toBe(2);
   });
 
+  it('attaches the started-plan note only when a started plan\'s doc changes', async () => {
+    const { userId, ex } = await user();
+    const { planned_workout: p } = await createPlannedWorkout(env.DB, userId, input(ex.bench), { createdBy: 'claude', now: NOW });
+    await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'started' }, NOW);
+    expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, name: 'Renamed' }, NOW)).note).toBeUndefined();
+    expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, rationale: 'Because.' }, NOW)).note).toBeUndefined();
+    expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, doc: planDoc(ex.pushup, 2) }, NOW)).note).toMatch(/exercises already started keep what was logged/);
+    expect((await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'done' }, NOW)).note).toBeUndefined();
+  });
+
+  it('updating a started plan\'s doc does not recompute its stored warnings', async () => {
+    const { userId, ex } = await user();
+    const { planned_workout: p, warnings } = await createPlannedWorkout(env.DB, userId, input(ex.bench, { equipment_profile: 'home' }), { createdBy: 'claude', now: NOW });
+    expect(warnings.length).toBeGreaterThan(0);
+    await updatePlannedWorkout(env.DB, userId, { id: p.id, status: 'started' }, NOW);
+    const r = await updatePlannedWorkout(env.DB, userId, { id: p.id, doc: planDoc(ex.pushup, 2) }, NOW);
+    expect(r.warnings).toEqual(warnings);
+    expect(r.planned_workout.engine_warnings).toEqual(warnings);
+    expect((await getPlannedWorkout(env.DB, userId, p.id)).engine_warnings).toEqual(warnings);
+  });
+
   it('bumps doc_rev on a doc change to a plan that is still planned, and not on other edits', async () => {
     const { userId, ex } = await user();
     const { planned_workout: p } = await createPlannedWorkout(env.DB, userId, input(ex.bench), { createdBy: 'claude', now: NOW });

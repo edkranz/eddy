@@ -407,7 +407,7 @@ export async function updatePlannedWorkout(db: D1Database, userId: string, input
     planned_workout: toDto(row, timezone),
     warnings,
     ...(await startTimeSuggestion(db, userId, next)),
-    ...(current.status === 'started'
+    ...(current.status === 'started' && changesDoc
       ? { note: 'The app applies this to exercises with no logged sets; exercises already started keep what was logged.' } : {}),
     ...(clearsReminder ? { note: 'start_time was cleared, so remind_before_min was cleared too: the plan is untimed and the app sends no reminder.' } : {}),
   };

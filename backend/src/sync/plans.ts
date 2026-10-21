@@ -52,8 +52,10 @@ const isTombstone = (r: PushedRow) => typeof r.values.get('deleted_at') === 'str
 /**
  * Backlog batch §13 (#33 - Edit a started plan): plan rows sync whole-row last-writer-wins, so a phone that started a
  * plan before it pulled the coach's new doc would push the old doc back with `status: started`. A row whose doc_rev
- * (absent = 0) is below the stored one keeps the stored doc, doc_rev and kind (the doc's shape depends on its kind);
- * every other field of the row still applies. The pull then hands the revised doc to the phone.
+ * (absent = 0) is below the stored one keeps the stored doc and doc_rev, with the name and rationale that explain that
+ * doc; every other field of the row still applies. The pull then hands the revised doc to the phone.
+ * The guard applies only when the pushed kind equals the stored kind (or the row has no kind): a phone that pushes a
+ * different kind is doing what it says, so its whole row wins.
  * Edits `values` of the rows in place, so the checks and the write below see the merged row.
  */
 function keepNewerDocs(rows: PushedRow[], stored: Map<string, StoredPlan>): void {
@@ -62,7 +64,9 @@ function keepNewerDocs(rows: PushedRow[], stored: Map<string, StoredPlan>): void
     if (!cur) continue;
     const incoming = r.values.get('doc_rev');
     if ((typeof incoming === 'number' ? incoming : 0) >= (cur.doc_rev ?? 0)) continue;
-    for (const col of ['doc', 'doc_rev', 'kind']) r.values.delete(col);
+    const kind = r.values.get('kind');
+    if (kind !== undefined && kind !== null && kind !== cur.kind) continue;
+    for (const col of ['doc', 'doc_rev', 'name', 'rationale']) r.values.delete(col);
   }
 }
 
@@ -79,7 +83,8 @@ function keepNewerDocs(rows: PushedRow[], stored: Map<string, StoredPlan>): void
  *   date with another live plan, and one of the two is a rest day. Edits to a plan that was already live on that date
  *   are accepted, so the phone's offline changes are never stranded.
  * Rows of other users (rejected as forbidden by the caller) and rows that lose last-writer-wins are not checked.
- * A row with a lower doc_rev than the stored one first keeps the stored doc (see keepNewerDocs).
+ * A row with a lower doc_rev than the stored one, of the same kind, first keeps the stored doc, name and rationale (see
+ * keepNewerDocs).
  */
 export async function checkPlannedRows(
   db: D1Database, userId: string, rows: PushedRow[], ctx: PlanCheckContext = { contract: PLAN_KIND_CONTRACT, activities: [] },
