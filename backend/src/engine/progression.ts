@@ -15,7 +15,7 @@ export const HOLD_STEP_S = 2; // 1 rep ≈ 2 s isometric (Steven Low)
 export const LOADED_HOLD_CAP_S = 45;
 /** Equipment that puts external weight in the hand or on the body; a pull-up bar, rings or a box does not. */
 const LOAD_EQUIPMENT: ReadonlySet<string> = new Set([
-  'barbell', 'ez_bar', 'dumbbell', 'kettlebell', 'cable', 'machine', 'trap_bar', 'landmine', 'sled', 'plate',
+  'barbell', 'ez_bar', 'dumbbell', 'kettlebell', 'cable', 'machine', 'trap_bar', 'landmine', 'sled',
 ]);
 export const LOWER_BODY_MUSCLES: ReadonlySet<string> = new Set([
   'glutes', 'quads', 'hamstrings', 'adductors', 'abductors', 'calves',
@@ -181,7 +181,10 @@ function loadedHoldTarget(
   const topKg = Math.max(...work.map((s) => s.weightKg ?? 0));
   const top = work.filter((s) => (s.weightKg ?? 0) === topKg);
   const holds = top.map((s) => s.holdS ?? 0);
-  const cap = template?.holdSMax ?? Math.max(LOADED_HOLD_CAP_S, template?.holdS ?? 0);
+  // A hold_s_max that is not above hold_s (or not above 0 with no hold_s) would put the cap at or below the start time
+  // and raise the load every session, so it counts as absent.
+  const startS = template?.holdS ?? 0;
+  const cap = template?.holdSMax != null && template.holdSMax > startS ? template.holdSMax : Math.max(LOADED_HOLD_CAP_S, startS);
   const loadField = { weight_kg: topKg > 0 ? topKg : null };
   if (holds.every((h) => h >= cap)) {
     if (!top.every(meetsRir)) return { ...base, ...loadField, action: 'repeat', hold_s: holds };
