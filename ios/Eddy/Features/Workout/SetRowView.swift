@@ -15,13 +15,38 @@ enum SetTable {
     static let done: CGFloat = 44
     static let spacing: CGFloat = 6
 
-    /// The input columns' headers for a tracking type ("KG", "REPS"…), in row order.
-    static func inputHeaders(_ tracking: TrackingType, weightUnit: String, distanceUnit: String) -> [String] {
+    /// The input columns' headers for a tracking type ("KG", "REPS"…), in row order. `showsWeight`: the optional kg
+    /// column of a hold, timed or carry set (`showsWeight(tracking:exerciseEquipment:target:previous:)`).
+    static func inputHeaders(_ tracking: TrackingType, weightUnit: String, distanceUnit: String,
+                             showsWeight: Bool = false) -> [String] {
+        let weight = showsWeight ? [weightUnit] : []
         switch tracking {
-        case .weightReps, .repsPerSide: [weightUnit, "Reps"]
-        case .bodyweightReps: ["Load", "Reps"]
-        case .hold, .holdPerSide, .duration: ["Sec"]
-        case .distanceDuration: [distanceUnit, "Sec"]
+        case .weightReps, .repsPerSide: return [weightUnit, "Reps"]
+        case .bodyweightReps: return ["Load", "Reps"]
+        case .hold, .holdPerSide, .duration: return weight + ["Sec"]
+        case .distanceDuration: return weight + [distanceUnit, "Sec"]
+        }
+    }
+
+    /// Whether a set row has a kg field (spec §8). Always for weighted reps; for hold, hold-per-side, timed and carry
+    /// sets only when the exercise has equipment, the set's target has a weight, or the previous set had one, so a
+    /// bodyweight plank stays a single seconds field. Bodyweight reps have their own load menu.
+    static func showsWeight(tracking: TrackingType, exerciseEquipment: [String], target: SetTargets?,
+                            previous: SetSnapshot?) -> Bool {
+        switch tracking {
+        case .weightReps, .repsPerSide: return true
+        case .bodyweightReps: return false
+        case .hold, .holdPerSide, .duration, .distanceDuration:
+            return !exerciseEquipment.isEmpty || (target?.weightKg ?? 0) > 0 || (previous?.weightKg ?? 0) > 0
+        }
+    }
+
+    /// The Previous column's least width. A timed or carry row with a kg field gives up some of it, so the widest row
+    /// (a carry with RIR on) still fits a 375 pt phone.
+    static func previousMin(_ tracking: TrackingType, showsWeight: Bool) -> CGFloat {
+        switch tracking {
+        case .hold, .holdPerSide, .duration, .distanceDuration: showsWeight ? 36 : previous
+        case .weightReps, .repsPerSide, .bodyweightReps: previous
         }
     }
 }
@@ -31,6 +56,8 @@ struct SetTableHeader: View {
     let tracking: TrackingType
     let formatter: UnitFormatter
     var showRIR = false
+    /// The exercise's timed and carry sets have a kg field (`SetTable.showsWeight`).
+    var showsWeight = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -44,9 +71,11 @@ struct SetTableHeader: View {
     private var header: some View {
         HStack(spacing: SetTable.spacing) {
             Text("Set").frame(width: SetTable.set, alignment: .leading)
-            Text("Previous").frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
+            Text("Previous").frame(minWidth: SetTable.previousMin(tracking, showsWeight: showsWeight), maxWidth: .infinity,
+                                   alignment: .leading)
             ForEach(SetTable.inputHeaders(tracking, weightUnit: formatter.weightUnit,
-                                          distanceUnit: formatter.system == .metric ? "km" : "mi"), id: \.self) { title in
+                                          distanceUnit: formatter.system == .metric ? "km" : "mi",
+                                          showsWeight: showsWeight), id: \.self) { title in
                 Text(title).frame(width: SetTable.field)
             }
             if showRIR { Text("RIR").frame(width: SetTable.rir) }
@@ -76,6 +105,9 @@ struct SetRowView: View {
     var dumbbellTotal: Bool = false
     /// The exercise's superset: the row's card sits on the superset's tray.
     var supersetLabel: String?
+    /// Hold, timed and carry sets: a kg field comes before the seconds (`SetTable.showsWeight`, decided per exercise so
+    /// its rows line up under the header).
+    var showsWeight = false
     /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
     var showRIR = false
     /// The next set to do: the whole row is inverse (Grey Ledger §7.8).
@@ -176,7 +208,8 @@ struct SetRowView: View {
                 .foregroundStyle(isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-                .frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: SetTable.previousMin(tracking, showsWeight: showsWeight), maxWidth: .infinity,
+                       alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("previous-\(idSuffix)")
@@ -195,10 +228,13 @@ struct SetRowView: View {
             weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
             repsInput.setColumn(SetTable.field)
         case .hold, .holdPerSide:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             secondsInput(\.holdS, id: "hold", aim: aim.holdS).setColumn(SetTable.field)
         case .duration:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             secondsInput(\.durationS, id: "duration", aim: aim.durationS).setColumn(SetTable.field)
         case .distanceDuration:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             NumericField(placeholder: aim.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) }
                             ?? (formatter.system == .metric ? "km" : "mi"),
                          initial: set.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in

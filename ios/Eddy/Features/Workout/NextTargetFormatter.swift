@@ -5,19 +5,32 @@ enum NextTargetFormatter {
     static func text(_ t: TrainingState.NextTarget, units: UnitFormatter, showRIR: Bool = true) -> String? {
         switch t.action {
         case .increaseLoad, .addRep, .reduceAssist:
+            // A loaded hold or carry steps its load with the holds restarting: "Next: 18 kg · holds 35/35/35 s".
+            if (t.reps ?? []).isEmpty, let holds = t.holdS, !holds.isEmpty, t.weightKg != nil {
+                return "Next: \(load(t, units: units)) · \(holdsText(holds))"
+            }
             guard let reps = t.reps, !reps.isEmpty else { return nil }
             return "Next: \(load(t, units: units)) · \(repsText(reps))"
         case .repeatSame:
+            if (t.reps ?? []).isEmpty, let holds = t.holdS, !holds.isEmpty, t.weightKg != nil {
+                return "Next: \(load(t, units: units)) · \(holdsText(holds))"
+            }
             guard let reps = t.reps, !reps.isEmpty else { return nil }
             return "Next: \(load(t, units: units)) · \(repsText(reps))" + (showRIR ? " at RIR \(t.rirTarget)" : "")
         case .addHold:
             guard let holds = t.holdS, !holds.isEmpty else { return nil }
-            return "Next: holds \(holds.map { NumberText.short($0) }.joined(separator: "/")) s"
+            // A loaded hold carries its weight.
+            return "Next: " + (t.weightKg.map { "\(units.format(kg: $0)) · " } ?? "") + holdsText(holds)
         case .nextProgression:
             return "Next: move to the harder progression"
         case .unknown:
             return nil
         }
+    }
+
+    /// [40,35,32] → "holds 40/35/32 s"
+    static func holdsText(_ holds: [Double]) -> String {
+        "holds \(holds.map { NumberText.short($0) }.joined(separator: "/")) s"
     }
 
     /// [6,6,6] → "3 × 6"; [9,8,8] → "9/8/8 reps"

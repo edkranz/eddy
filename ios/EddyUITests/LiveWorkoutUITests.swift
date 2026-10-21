@@ -162,6 +162,28 @@ final class LiveWorkoutUITests: XCTestCase {
         XCTAssertTrue(waitUntilGone(app.buttons["stopHold"]))
     }
 
+    /// A carry with equipment has a kg field before its distance and time; what is typed there is logged with the set.
+    func testLogWeightOnASuitcaseCarry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data"]
+        app.launch()
+        app.buttons["tab-train"].tap()
+        let routine = app.buttons["routine-Carry Day"]
+        XCTAssertTrue(routine.waitForExistence(timeout: 10))
+        routine.tap()
+        app.buttons["startRoutine"].tap()
+        let weight = app.textFields["weight-0-0"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["distance-0-0"].exists)
+        XCTAssertTrue(app.textFields["duration-0-0"].exists)
+        weight.tap()
+        weight.typeText("24")
+        app.buttons["complete-0-0"].tap()
+        XCTAssertTrue(app.buttons["skipRest"].waitForExistence(timeout: 5))
+        app.buttons["skipRest"].tap()
+        XCTAssertEqual(weight.value as? String, "24")   // the tick kept the weight typed in
+    }
+
     /// Settings › Hold countdown stepped down to Off: Start begins the hold at once.
     func testHoldCountdownOffStartsTheHoldAtOnce() {
         let app = XCUIApplication()

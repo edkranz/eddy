@@ -5,6 +5,8 @@ import SwiftData
 /// workouts, today's plan, food, body weight and a run, so every screen has something to show.
 extension UITestSeeder {
     static let demoArgument = "-eddy-demo-data"
+    /// A custom loaded-carry exercise in the demo data (`-eddy-demo-data`).
+    static let suitcaseCarryId = "ui-suitcase-carry"
     /// With `-eddy-demo-data`: the GTG program's whole target for today is logged, so the Today card is done for the day.
     static let gtgDoneArgument = "-eddy-demo-gtg-done"
     /// With `-eddy-demo-data`: the GTG program's window closed 10 minutes ago with 3 of its 5 sets in, so the Today
@@ -59,6 +61,15 @@ extension UITestSeeder {
             ]),
             TemplateItem(exerciseId: "pushups", superset: "A", restS: 60, sets: [
                 TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
+            ]),
+        ])]), needsSync: false))
+        // A loaded carry (a custom exercise with equipment) and a routine for it: the set rows get a kg field.
+        context.insert(Exercise(id: suitcaseCarryId, name: "Suitcase Carry", source: "custom", equipment: ["kettlebell"],
+                                trackingType: .distanceDuration))
+        context.insert(Routine(name: "Carry Day", doc: TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: suitcaseCarryId, restS: 60, sets: [
+                TemplateSet(type: .normal, durationS: 60, distanceM: 40),
+                TemplateSet(type: .normal, durationS: 60, distanceM: 40),
             ]),
         ])]), needsSync: false))
         // A skill goal for Train → Skills.

@@ -86,7 +86,7 @@ final class Exercise {
         guard !list.isEmpty else { return [:] }
         let rows = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { list.contains($0.id) }))) ?? []
         return Dictionary(rows.map { ($0.id, ExerciseCard(name: $0.name, thumbnail: ExerciseThumbnail.url(for: $0.media),
-                                                          tracking: $0.tracking)) },
+                                                          tracking: $0.tracking, equipment: $0.equipment)) },
                           uniquingKeysWith: { first, _ in first })
     }
 
@@ -196,4 +196,6 @@ struct ExerciseCard: Equatable {
     var name: String
     var thumbnail: URL?
     var tracking: TrackingType
+    /// Its required equipment: a hold or carry with equipment is loaded (`SetTable.showsWeight`).
+    var equipment: [String] = []
 }

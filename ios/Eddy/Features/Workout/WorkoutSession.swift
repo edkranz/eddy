@@ -139,14 +139,16 @@ final class WorkoutSession {
         if let rest = template.restS { try session.setWorkoutRest(rest) }
         for item in template.allItems {
             let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
+            // The plan's note is a cue kept apart from the athlete's own `notes`.
             let wex = try session.insertExercise(item.exerciseId, restS: item.restS,
-                                                 superset: item.superset, notes: item.notes)
+                                                 superset: item.superset, notes: nil, planNotes: item.notes)
             var sort = 0
             for t in item.sets {
                 for side in sides(for: tracking) {
                     let s = WorkoutSet(workoutExerciseId: wex.id, sort: sort, type: t.type, side: side,
                                        createdAt: session.clock(), updatedAt: session.clock())
                     s.targets = SetTargets(t)
+                    s.isMaxTest = t.maxTest ?? false
                     context.insert(s)
                     sort += 1
                 }
@@ -479,10 +481,12 @@ final class WorkoutSession {
         tracking.isPerSide ? [.left, .right] : [nil]
     }
 
-    private func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?) throws -> WorkoutExercise {
+    private func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?,
+                                planNotes: String? = nil) throws -> WorkoutExercise {
         let sort = (exercises.last?.sort ?? -1) + 1
         let wex = WorkoutExercise(workoutId: workout.id, exerciseId: exerciseId, sort: sort, superset: superset,
                                   notes: notes, restS: restS, createdAt: clock(), updatedAt: clock())
+        wex.planNotes = planNotes?.isEmpty == false ? planNotes : nil
         context.insert(wex)
         try context.save()
         invalidate()
