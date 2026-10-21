@@ -88,4 +88,14 @@ struct EddyListHeaderLayoutTests {
         #expect(added > 0)
         #expect(added <= line + 4.5, "the status adds \(added) pt, one label line is \(line) pt")
     }
+
+    /// The card as shipped (the status can wrap; no fixed size), with several programs' long status: the title keeps
+    /// one line and the status sits below it: it adds at least a line and the 4 pt between (not beside the title), and
+    /// at most two lines (a wrapped status), never a squeezed title column.
+    @Test(arguments: [DynamicTypeSize.xLarge, .xxxLarge])
+    func theShippedGTGHeaderKeepsTheTitleOnOneLineWithTheStatusBelow(typeSize: DynamicTypeSize) {
+        let (added, line) = statusHeight(fixed: false, typeSize)
+        #expect(added >= line + 4 - 0.5, "the status adds \(added) pt: it is beside the title, not below it")
+        #expect(added <= 2 * line + 4.5, "the status adds \(added) pt, one label line is \(line) pt")
+    }
 }
