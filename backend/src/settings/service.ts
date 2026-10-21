@@ -7,6 +7,7 @@ import { ApiError } from '../lib/errors';
 import { isHhMm, isLocalDate, localDateOf } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
 import { listEquipmentProfiles, resolveEquipmentProfile } from '../profiles/service';
+import { COACH_NOTES_MAX, COACH_NOTES_TOO_LONG } from './coach-notes-lint';
 import { applyNotificationPatch, NotificationPrefsPatch, resolveNotificationPrefs, type NotificationPrefs } from './notifications';
 
 /** Same range as the app's Settings → Protein stepper (contracts §16). */
@@ -104,6 +105,9 @@ export async function updateSettings(db: D1Database, userId: string, input: Upda
   for (const [k, v] of Object.entries(changes)) if (k !== 'preferences' && k !== 'notifications') next[k] = v;
   if (changes.notifications) next.notifications = applyNotificationPatch(row.notifications, changes.notifications);
   if (changes.preferences) {
+    // Only a write is capped; stored notes over the cap still read and sync.
+    const notes = changes.preferences.coach_notes;
+    if (typeof notes === 'string' && notes.length > COACH_NOTES_MAX) throw new ApiError(400, 'bad_request', COACH_NOTES_TOO_LONG);
     const prefs = { ...objectOr(row.preferences) };
     for (const [k, v] of Object.entries(changes.preferences)) {
       if (v === null) delete prefs[k];

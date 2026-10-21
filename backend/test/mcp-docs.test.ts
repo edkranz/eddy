@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { createTestUser } from './helpers';
-import { connectDirect, textOf } from './mcp-harness';
+import { connectDirect } from './mcp-harness';
 import { setUserSettings } from './m4-fixtures';
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
@@ -57,6 +57,8 @@ describe('morning_plan prompt', () => {
     const client = await setup();
     const prompt = await client.getPrompt({ name: 'morning_plan', arguments: { date: '2026-10-02' } });
     const tool = (await client.callTool({ name: 'get_planning_instructions', arguments: { date: '2026-10-02' } })) as CallToolResult;
-    expect(textOf(tool)).toBe((prompt.messages[0]!.content as { text: string }).text);
+    // The plan text is the first block; a second block carries the coach notes check.
+    expect(tool.content[0]).toEqual({ type: 'text', text: (prompt.messages[0]!.content as { text: string }).text });
+    expect(tool.content).toHaveLength(2);
   });
 });

@@ -30,14 +30,14 @@ describe('set_training_preferences', () => {
     expect(after!.server_seq).toBeGreaterThan(before!.server_seq);
   });
 
-  it('stores long coach_notes and rejects notes over 20000 characters', async () => {
+  it('stores coach_notes up to 3000 characters and rejects more', async () => {
     const { userId } = await createTestUser(env);
     await setUserSettings(userId, { timezone: 'UTC', preferences: { notes: 'short' } });
     const client = await connectDirect(userId);
-    const long = 'Pull-ups: sets of 5, never to failure. '.repeat(250); // ~9.7k chars, over the 4000 notes cap
+    const long = 'Pull-ups: sets of 5, never to failure. '.repeat(75).slice(0, 3000); // over the 2000-ish notes a day-to-day edit needs
     const r = await callJson<{ preferences: Record<string, unknown> }>(client, 'set_training_preferences', { coach_notes: long });
     expect(r.preferences).toEqual({ notes: 'short', coach_notes: long });
-    expect(await callError(client, 'set_training_preferences', { coach_notes: 'x'.repeat(20001) })).toMatch(/20000|too_big|at most/i);
+    expect(await callError(client, 'set_training_preferences', { coach_notes: 'x'.repeat(3001) })).toMatch(/3000/);
   });
 
   it('explains empty calls, bad times and missing settings', async () => {
