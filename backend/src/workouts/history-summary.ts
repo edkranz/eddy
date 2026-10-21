@@ -26,16 +26,23 @@ export function omitNulls<T>(value: T): T {
   return value;
 }
 
-/** An exercise note that just repeats the linked plan item's note (old rows copied the coach cue into `notes`) is not the athlete's. */
+/**
+ * The athlete's note for an exercise. Rows with `plan_notes` already keep `notes` athlete-only, so it stays as written.
+ * Legacy rows (no plan_notes) copied the coach cue into `notes`; one that just repeats the linked plan item's note is not the athlete's.
+ */
 export function athleteNotes(w: HistoryWorkout, e: HistoryExercise, planNotes: PlanItemNotes): string | null {
   const own = e.notes?.trim();
   if (!own) return null;
+  if (e.plan_notes !== null) return e.notes;
   const cue = w.planned_workout_id ? planNotes.get(w.planned_workout_id)?.get(e.exercise_id)?.trim() : undefined;
   return cue !== undefined && cue === own ? null : e.notes;
 }
 
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const clock = (seconds: number) => {
+  const total = Math.round(seconds); // round first so 119.6 s reads 2:00, never 1:60
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
 const TYPE_TAG: Record<string, string> = { drop: 'drop', failure: 'failure', negative: 'negative' };
 
 /** One set's value, without side or RIR: "30x10", "10", "+10x5", "-20x5", "45s", "16kg 40s", "400m 2:30". */
@@ -64,7 +71,8 @@ function setStrings(sets: HistorySet[]): string[] {
     const s = sets[i]!;
     const next = sets[i + 1];
     if (s.side === 'left' && next?.side === 'right') {
-      out.push(`L ${value(s)} / R ${value(next)}${suffix(next)}`);
+      // One shared suffix when both sides agree; otherwise each side keeps its own RIR and type.
+      out.push(suffix(s) === suffix(next) ? `L ${value(s)} / R ${value(next)}${suffix(next)}` : `L ${value(s)}${suffix(s)} / R ${value(next)}${suffix(next)}`);
       i++;
     } else if (s.side === 'left' || s.side === 'right') {
       out.push(`${s.side === 'left' ? 'L' : 'R'} ${value(s)}${suffix(s)}`);
@@ -88,7 +96,7 @@ function formatSets(sets: HistorySet[]): string {
   return parts.join(', ');
 }
 
-export function summarizeHistory(workouts: HistoryWorkout[], planItemNotes: PlanItemNotes, timezone = 'UTC'): SummaryWorkout[] {
+export function summarizeHistory(workouts: HistoryWorkout[], planItemNotes: PlanItemNotes, timezone: string): SummaryWorkout[] {
   return workouts.map((w) => ({
     id: w.id,
     date: localDate(w.started_at, timezone),

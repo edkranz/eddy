@@ -27,7 +27,7 @@ export function buildMorningPlanPrompt(
    - Use double progression. Keep each exercise's rep range and use its next_target. Add load only when next_target says so. Give every working set its own reps_target from next_target.reps (e.g. 9, 9, 8); the app prefills those, not the range.
    - If an exercise has a deload_flag, cut its sets by 30-50% or choose a variation.
    - Hard runs within 24 hours affect leg training: prefer upper body or cycling on those days. Keep a hard planned run (tempo, intervals, long or race) at least 24 hours from a heavy leg session; otherwise the plan gets a run_leg_spacing warning.
-5. Call get_workout_history for the 14 days before ${date} to see which exercises, loads and rep ranges I used. Call get_exercise_progress for the main lifts you plan to include.
+5. Call get_workout_history for the 14 days before ${date} (28 days if ${date} is a Monday) to see which exercises, loads and rep ranges I used. Call get_exercise_progress for the main lifts you plan to include.
 6. Design the session:
    - Respect my preferences (goals, days per week, session length, notes). ${prefs}
    - Vary exercises across the week. Do not repeat yesterday's session.
