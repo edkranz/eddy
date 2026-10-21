@@ -106,7 +106,10 @@ final class SettingsUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS 'follows your Strava privacy setting'")).firstMatch
         for _ in 0..<3 where !footer.exists { app.swipeUp() }
         XCTAssertTrue(footer.exists)
-        for _ in 0..<3 where !workouts.isHittable { app.swipeDown() }
+        // Back up until the picker is clear of the navigation bar: under the bar it still reads as hittable, but a tap
+        // there lands on the bar.
+        let bar = app.navigationBars.firstMatch.frame.maxY
+        for _ in 0..<3 where !workouts.isHittable || workouts.frame.minY < bar { app.swipeDown() }
         XCTAssertTrue(workouts.label.contains("Show in feed") || (workouts.value as? String) == "Show in feed", workouts.debugDescription)
         workouts.tap()
         let hide = app.buttons["Hide from home feed"].firstMatch
