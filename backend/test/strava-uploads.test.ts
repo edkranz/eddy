@@ -14,7 +14,7 @@ import { GTG_ENQUEUE_QUERIES } from '../src/strava/gtg-days';
 import { createTestUser } from './helpers';
 import { callJson, connectDirectWith } from './mcp-harness';
 import {
-  call, connect, FakeServices, insertExercise, noKeyEnv, push, setAutoUpload, stravaEnv, uploadResponse, uploadRow, workoutRows,
+  call, connect, FakeServices, insertExercise, noKeyEnv, push, setAutoUpload, setStravaVisibility, stravaEnv, uploadResponse, uploadRow, workoutRows,
 } from './strava-helpers';
 
 let fake: FakeServices;
@@ -700,8 +700,8 @@ describe('concurrency and limits', () => {
 
   it('the budgets cover the costliest row, and the polls stay at least a second apart', () => {
     expect(SUBREQUEST_BUDGET).toBeLessThanOrEqual(50);
-    // token, duplicate check, upload, the polls, the manual fallback
-    expect(EXTERNAL_CALLS_PER_ROW).toBe(4 + POLLS_AFTER_UPLOAD);
+    // token, duplicate check, upload, the polls, the manual fallback, the hide
+    expect(EXTERNAL_CALLS_PER_ROW).toBe(5 + POLLS_AFTER_UPLOAD);
     expect(CRON_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
     expect(HOOK_BATCH * EXTERNAL_CALLS_PER_ROW).toBeLessThanOrEqual(SUBREQUEST_BUDGET);
     // D1: the claim, then every row at its costliest; the purges after the sweep keep their share of the 15-minute run.
@@ -754,7 +754,7 @@ describe('concurrency and limits', () => {
     await rowQueries(refused);
     cost.resumedPollThenManual = await rowQueries(refused, await at(refused));
     expect(cost).toEqual({
-      readyAfterPolls: 7, checkThenUpload: 7, refusedThenManual: 9, checkRefusedThenManual: 9, stillProcessing: 7, resumedPoll: 2,
+      readyAfterPolls: 6, checkThenUpload: 6, refusedThenManual: 8, checkRefusedThenManual: 8, stillProcessing: 6, resumedPoll: 2,
       resumedPollThenManual: 6,
     });
     expect(Math.max(...Object.values(cost))).toBe(D1_QUERIES_PER_ROW);
@@ -764,6 +764,7 @@ describe('concurrency and limits', () => {
     const ids: string[] = [];
     for (let i = 0; i < CRON_BATCH + 3; i++) {
       const u = await connectedUser();
+      await setStravaVisibility(u.userId, { strength: 'hidden' });   // the costliest row also hides its activity
       // The fake Strava is one account: keep each session distinct so no check matches another user's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, name: `Session ${i}`,
         startedAt: new Date(Date.now() - 100 * 60_000 + i * 3 * 60_000).toISOString(), sets: [{ weight_kg: 50, reps: 5 }] });
@@ -794,6 +795,7 @@ describe('concurrency and limits', () => {
     expect(fake.uploads).toHaveLength(CRON_BATCH);
     expect(fake.polls).toHaveLength(CRON_BATCH * POLLS_AFTER_UPLOAD);
     expect(fake.creates).toHaveLength(CRON_BATCH);
+    expect(fake.hides).toHaveLength(CRON_BATCH);
     expect(fake.calls.filter((c) => c.host === 'www.strava.com' || c.path === '/v1/token')).toHaveLength(CRON_BATCH * EXTERNAL_CALLS_PER_ROW);
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM account_purges WHERE user_id = ?').bind(gone).first<{ n: number }>())!.n).toBe(0);
     const done = await env.DB.prepare(`SELECT COUNT(*) AS n FROM strava_uploads WHERE status = 'done' AND sent_as = 'manual' AND workout_id IN (${marks})`)

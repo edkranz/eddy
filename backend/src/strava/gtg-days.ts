@@ -5,6 +5,7 @@ import { uuidv7 } from '../lib/ids';
 import { parseJsonColumn } from '../lib/json';
 import { addDays, localDateOf, planStartEpoch } from '../lib/zoned';
 import { DEFAULT_TIMEZONE, isTimeZone } from '../plans/settings';
+import { stravaVisibility } from './connection';
 
 /** Upload a day this long after its latest window end (or last set), so the phone's last sets have synced. */
 export const GTG_UPLOAD_GRACE_MS = 60 * 60_000;
@@ -54,10 +55,20 @@ export const GTG_ENQUEUE_QUERIES = 2;
 
 const DAY_MS = 86_400_000;
 
-type ConnectionRow = { user_id: string; connected_at: string; timezone: string | null };
+type ConnectionRow = { user_id: string; connected_at: string; timezone: string | null; preferences: string | null };
 type ProgramRow = { user_id: string; id: string; window_start: string; window_end: string; interval_min: number; weekdays: string; active: number };
 type SetRow = { user_id: string; program_id: string; at: string };
 type QueuedRow = { user_id: string; gtg_day: string };
+
+/** The user's preferences from the settings row: {} when none are stored or they do not parse. */
+function preferencesOf(raw: string | null): Record<string, unknown> {
+  try {
+    const v = raw === null ? null : parseJsonColumn<unknown>(raw);
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
 
 function weekdaysOf(raw: string): number[] {
   try {
@@ -70,15 +81,16 @@ function weekdaysOf(raw: string): number[] {
 
 /**
  * The 15-minute cron's first GTG step: queues every connected user's GTG days that have ended (`dueGtgDays`) as pending
- * rows of strava_gtg_uploads. Whether a day is uploaded or skipped (auto-upload off) is decided when it is sent, as for
- * workouts. At most GTG_ENQUEUE_QUERIES queries, however many users. Returns how many rows it queued.
+ * rows of strava_gtg_uploads, except for users who chose not to upload GTG days (strava_visibility.gtg 'off'). Whether a day
+ * is uploaded or skipped (auto-upload off) is decided when it is sent, as for workouts. At most GTG_ENQUEUE_QUERIES
+ * queries, however many users. Returns how many rows it queued.
  */
 export async function enqueueEndedGtgDays(db: D1Database, now: number): Promise<number> {
   const sinceIso = new Date(now - (GTG_LOOKBACK_DAYS + 2) * DAY_MS).toISOString();
   const sinceDay = sinceIso.slice(0, 10);
   const connected = 'JOIN strava_connections c ON c.user_id = x.user_id AND c.needs_reconnect IS NULL';
   const [conns, programs, sets, queued] = await db.batch([
-    db.prepare(`SELECT c.user_id, c.connected_at, s.timezone FROM strava_connections c
+    db.prepare(`SELECT c.user_id, c.connected_at, s.timezone, s.preferences FROM strava_connections c
                 LEFT JOIN user_settings s ON s.id = c.user_id AND s.user_id = c.user_id WHERE c.needs_reconnect IS NULL`),
     db.prepare(`SELECT x.user_id, x.id, x.window_start, x.window_end, x.interval_min, x.weekdays, x.active
                 FROM gtg_programs x ${connected} WHERE x.deleted_at IS NULL`),
@@ -99,6 +111,7 @@ export async function enqueueEndedGtgDays(db: D1Database, now: number): Promise<
   for (const c of conns!.results as ConnectionRow[]) {
     const userSets = setsBy.get(c.user_id);
     if (!userSets) continue;
+    if (stravaVisibility(preferencesOf(c.preferences)).gtg === 'off') continue;   // not uploaded: no row either
     const days = dueGtgDays({
       now,
       timeZone: c.timezone && isTimeZone(c.timezone) ? c.timezone : DEFAULT_TIMEZONE,

@@ -218,6 +218,26 @@ export async function uploadActivity(accessToken: string, u: UploadActivity, now
   return status;
 }
 
+/**
+ * PUT /activities/{id} (updateActivityById; scope activity:write; JSON body). Eddy sends only `hide_from_home`: Strava's
+ * create and upload calls take no visibility, so an activity the athlete chose to keep off the home feed is hidden once
+ * it exists. Idempotent. Throws StravaHttpError (never ambiguous: setting the flag again does no harm).
+ */
+export async function updateActivity(accessToken: string, activityId: string, fields: { hide_from_home: boolean }, now = Date.now()): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${STRAVA_API_URL}/activities/${encodeURIComponent(activityId)}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+      signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new StravaHttpError(0, `Strava update activity failed: ${err instanceof Error ? err.name : 'network error'}`);
+  }
+  if (!res.ok) throw await failure(res, 'update activity', now, false);
+}
+
 /** GET /uploads/:id: the upload's status now. Throws StravaHttpError (never ambiguous: it only reads). */
 export async function getUpload(accessToken: string, uploadId: string, now = Date.now()): Promise<UploadStatus> {
   let res: Response;
@@ -246,7 +266,7 @@ export const MATCH_WINDOW_S = 60;
 const ZONE_SLACK_S = 26 * 3600;
 const PER_PAGE = 200;
 
-interface ListedActivity { id?: unknown; name?: unknown; sport_type?: unknown; start_date?: unknown; start_date_local?: unknown }
+interface ListedActivity { id?: unknown; name?: unknown; sport_type?: unknown; start_date?: unknown; start_date_local?: unknown; external_id?: unknown }
 
 function near(a: unknown, b: number): boolean {
   if (typeof a !== 'string') return false;
@@ -268,9 +288,12 @@ export function isSameActivity(listed: ListedActivity, a: CreateActivity, starte
 /**
  * GET /athlete/activities (getLoggedInAthleteActivities; scope activity:read, and "Only Me" activities are left out
  * unless the token has activity:read_all; `after` / `before` are epoch seconds on the UTC start). Returns the id of
- * the activity matching `a`, or null. Throws StravaHttpError (never ambiguous: it only reads).
+ * the activity matching `a` with the external_id Strava lists for it (null when it lists none: a manual activity has no
+ * external_id, and an activity from another app carries that app's), or null. Throws StravaHttpError (never ambiguous:
+ * it only reads).
  */
-export async function findActivity(accessToken: string, a: CreateActivity, startedAtMs: number, now = Date.now()): Promise<string | null> {
+export interface FoundActivity { id: string; externalId: string | null }
+export async function findActivity(accessToken: string, a: CreateActivity, startedAtMs: number, now = Date.now()): Promise<FoundActivity | null> {
   const start = Math.floor(startedAtMs / 1000);
   const query = new URLSearchParams({
     after: String(start - MATCH_WINDOW_S - ZONE_SLACK_S),
@@ -289,5 +312,6 @@ export async function findActivity(accessToken: string, a: CreateActivity, start
   const list = (await res.json().catch(() => null)) as unknown;
   if (!Array.isArray(list)) throw new StravaHttpError(502, 'Strava list activities returned no list');
   const match = (list as ListedActivity[]).find((x) => isSameActivity(x, a, startedAtMs));
-  return match && (typeof match.id === 'number' || typeof match.id === 'string') ? String(match.id) : null;
+  if (!match || (typeof match.id !== 'number' && typeof match.id !== 'string')) return null;
+  return { id: String(match.id), externalId: typeof match.external_id === 'string' && match.external_id !== '' ? match.external_id : null };
 }
