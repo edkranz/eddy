@@ -229,7 +229,7 @@ struct CoachNotesEditor: View {
     }
 
     private var length: Int { CoachNotes.length(draft) }
-    private var isOver: Bool { length > CoachNotes.maxLength }
+    private var isOver: Bool { !CoachNotes.fits(draft, openedWith: original) }
 
     var body: some View {
         NavigationStack {
@@ -256,7 +256,8 @@ struct CoachNotesEditor: View {
                         .accessibilityIdentifier("coachNotesCount")
                 }
                 if isOver {
-                    EddyWarning("\((length - CoachNotes.maxLength).formatted()) characters over the limit", style: .caption)
+                    EddyWarning("\((length - max(CoachNotes.maxLength, CoachNotes.length(original ?? ""))).formatted()) characters over the limit",
+                                style: .caption)
                 }
                 if let saveError { EddyWarning(saveError, style: .caption) }
             }
@@ -289,7 +290,7 @@ struct CoachNotesEditor: View {
 
     private func save() {
         do {
-            try store.setCoachNotes(draft)
+            try store.setCoachNotes(draft, openedWith: original)
             onSave()
             dismiss()
         } catch {

@@ -40,9 +40,10 @@ struct SettingsStore {
     }
 
     /// Settings › Agent › Coach notes: replaces `preferences.coach_notes` (blank removes it), keeping every other key.
-    /// Throws `CoachNotesError.tooLong` past the server's 20,000 characters. The caller then syncs.
-    func setCoachNotes(_ notes: String) throws {
-        guard CoachNotes.fits(notes) else { throw CoachNotesError.tooLong(length: CoachNotes.length(notes)) }
+    /// Throws `CoachNotesError.tooLong` past the server's 3,000 characters, unless the notes are no longer than the
+    /// ones the editor opened with (`openedWith`). The caller then syncs.
+    func setCoachNotes(_ notes: String, openedWith original: String? = nil) throws {
+        guard CoachNotes.fits(notes, openedWith: original) else { throw CoachNotesError.tooLong(length: CoachNotes.length(notes)) }
         let blank = notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         try updatePreferences { $0[CoachNotes.preferenceKey] = blank ? nil : .string(notes) }
     }
