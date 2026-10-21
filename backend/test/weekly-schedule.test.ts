@@ -7,7 +7,7 @@ import { addDays, isoWeekday } from '../src/lib/zoned';
 import type { WeeklySchedule } from '../src/shared/coach';
 import { createTestUser } from './helpers';
 import { callError, callJson, connectDirect } from './mcp-harness';
-import { planDoc, seedTestExercises, setUserSettings } from './m4-fixtures';
+import { insertWorkout, planDoc, seedTestExercises, setUserSettings } from './m4-fixtures';
 
 type Warning = {
   code: string; message: string; muscle_id?: string; projected_at?: string; time_source?: string;
@@ -23,10 +23,10 @@ function futureWeekday(weekday: number, minDays = 8): string {
   return date;
 }
 
-async function setup(preferredTrainingTime = '07:00') {
+async function setup(preferredTrainingTime = '07:00', timezone = 'UTC') {
   const u = await createTestUser(env);
   const ex = await seedTestExercises(u.userId);
-  await setUserSettings(u.userId, { timezone: 'UTC', preferredTrainingTime });
+  await setUserSettings(u.userId, { timezone, preferredTrainingTime });
   return { ...u, ex, client: await connectDirect(u.userId) };
 }
 
@@ -206,6 +206,89 @@ describe('recovery projections use the weekly schedule', () => {
     // The stored warnings carry the fields too.
     const stored = await callJson<{ planned_workouts: { engine_warnings: Warning[] }[] }>(client, 'get_planned_workouts', { from: monday1, to: monday1 });
     expect(stored.planned_workouts.flatMap((p) => p.engine_warnings).some((w) => w.time_source !== undefined)).toBe(true);
+  });
+});
+
+describe('each fallback site takes its own slot (#34 - Training time per weekday)', () => {
+  const pctOf = (w: Warning | undefined) => (w ? Number(/projected (\d+)% recovered/.exec(w.message)![1]) : 100);
+
+  it('places an untimed hard run at its run slot, not the strength slot or preferred_training_time', async () => {
+    // Strength 19:00 and preferred 12:00 on the run's weekday would put it 36 h or 29 h from Monday 07:00 legs; its run slot (06:00) is 23 h.
+    const { client, userId, ex } = await setup('12:00');
+    const monday1 = futureWeekday(1);
+    const tuesday = addDays(monday1, 1);
+    await setWeeklySchedule(env.DB, userId, week([{ weekday: 2, sessions: [
+      { kind: 'strength', start_time: '19:00' },
+      { kind: 'run', run: { type: 'tempo', duration_min: 40 }, start_time: '06:00' },
+    ] }]), NOW());
+    await callJson(client, 'create_planned_workout', { date: tuesday, kind: 'run', run: { type: 'tempo', duration_min: 40 }, rationale: 'r' });
+    const legs = await callJson<Written>(client, 'create_planned_workout', {
+      date: monday1, name: 'Legs', doc: planDoc(ex.squat, 8), start_time: '07:00', rationale: 'r',
+    });
+    const warning = legs.warnings.find((w) => w.code === 'run_leg_spacing')!;
+    expect(warning).toBeDefined();
+    expect(warning.message).toMatch(/tempo run \(plan .*\) at .*06:00 is 23\.0 h from this heavy leg session/);
+    expect(warning).toMatchObject({ projected_at: '07:00', time_source: 'start_time' });
+  });
+
+  it('places an untimed earlier strength plan at its weekday slot, which changes the candidate\'s recovery', async () => {
+    const scenario = async (scheduled: boolean) => {
+      const { client, userId, ex } = await setup('07:00');
+      const monday1 = futureWeekday(1);
+      const tuesday = addDays(monday1, 1);
+      if (scheduled) await setWeeklySchedule(env.DB, userId, week([{ weekday: 1, sessions: [{ kind: 'strength', start_time: '19:00' }] }]), NOW());
+      // Monday's legs are untimed: 19:00 with the schedule (12 h before the candidate), else 07:00 (24 h before it).
+      await callJson(client, 'create_planned_workout', { date: monday1, name: 'Legs Monday', doc: planDoc(ex.squat, 8), rationale: 'r' });
+      const candidate = await callJson<Written>(client, 'create_planned_workout', {
+        date: tuesday, name: 'Legs Tuesday', doc: planDoc(ex.squat, 8), start_time: '07:00', rationale: 'r',
+      });
+      return pctOf(candidate.warnings.find((w) => w.code === 'under_recovered' && w.muscle_id === 'quads'));
+    };
+    const withSchedule = await scenario(true);
+    const withoutSchedule = await scenario(false);
+    expect(withSchedule).toBeLessThan(85);
+    expect(withSchedule).toBeLessThan(withoutSchedule);
+  });
+});
+
+describe('a time that is clamped to now', () => {
+  it('names no source and carries no projected_at when the plan\'s time has already passed', async () => {
+    const { client, userId, ex } = await setup();
+    const today = new Date().toISOString().slice(0, 10);
+    await insertWorkout(userId, {
+      startedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), exerciseId: ex.squat,
+      sets: Array.from({ length: 8 }, () => ({ reps: 5, rir: 2, weightKg: 100 })),
+    });
+    await setWeeklySchedule(env.DB, userId, week([{ weekday: isoWeekday(today), sessions: [{ kind: 'strength', start_time: '00:00' }] }]), NOW());
+    const check = async (args: Record<string, unknown>) => {
+      const res = await callJson<Written>(client, 'create_planned_workout', { date: today, name: 'Legs', doc: planDoc(ex.squat, 8), rationale: 'r', ...args });
+      const warning = res.warnings.find((w) => w.code === 'under_recovered' && w.muscle_id === 'quads')!;
+      expect(warning).toBeDefined();
+      expect(warning).not.toHaveProperty('time_source');
+      expect(warning).not.toHaveProperty('projected_at');
+      expect(warning.message).not.toMatch(/weekly schedule|plan start_time|preferred_training_time/);
+    };
+    await check({}); // the schedule's 00:00 has passed
+    await check({ start_time: '00:00' }); // so has the plan's own
+  });
+});
+
+describe('a zoned user', () => {
+  it('projects at local HH:MM in the user\'s timezone', async () => {
+    const { client, userId, ex } = await setup('07:00', 'Australia/Sydney');
+    const tuesday = futureWeekday(2);
+    await callJson(client, 'create_planned_workout', {
+      date: addDays(tuesday, -1), name: 'Legs Monday', doc: planDoc(ex.squat, 8), start_time: '20:00', rationale: 'r',
+    });
+    const quads = (w: Warning[]) => w.find((x) => x.code === 'under_recovered' && x.muscle_id === 'quads');
+    const preferred = await callJson<Written>(client, 'create_planned_workout', { date: tuesday, name: 'Legs A', doc: planDoc(ex.squat, 8), rationale: 'r' });
+    expect(quads(preferred.warnings)).toMatchObject({ projected_at: '07:00', time_source: 'preferred_training_time' });
+    await setWeeklySchedule(env.DB, userId, week([{ weekday: 2, sessions: [{ kind: 'strength', start_time: '18:00' }] }]), NOW());
+    const scheduled = await callJson<Written>(client, 'create_planned_workout', { date: tuesday, name: 'Legs B', doc: planDoc(ex.squat, 8), rationale: 'r' });
+    expect(quads(scheduled.warnings)).toMatchObject({ projected_at: '18:00', time_source: 'weekly_schedule' });
+    expect(quads(scheduled.warnings)!.message).toContain('18:00 (weekly schedule)');
+    const timed = await callJson<Written>(client, 'create_planned_workout', { date: tuesday, name: 'Legs C', doc: planDoc(ex.squat, 8), start_time: '09:30', rationale: 'r' });
+    expect(quads(timed.warnings)).toMatchObject({ projected_at: '09:30', time_source: 'start_time' });
   });
 });
 

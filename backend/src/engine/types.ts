@@ -115,7 +115,7 @@ export interface EnginePlannedSession {
   id: string;
   at: number;               // epoch ms of the planned start (date + start_time, else preferred_training_time)
   mainExerciseIds: string[];
-  /** Plan validation: the time and where it came from ("18:00 (weekly schedule)"), named in the warning. */
+  /** Plan validation: the time and where it came from ("18:00 (weekly schedule)"), named in the warning ("at the session at 18:00 (weekly schedule)"). */
   when?: string;
 }
 

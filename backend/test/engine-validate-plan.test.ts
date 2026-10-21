@@ -9,6 +9,7 @@ import {
 import type { ExerciseSettings } from '../src/shared/exercise-settings';
 import { T0, makeInput } from './engine-gtg-fixtures';
 import { gtgFatigueRule } from '../src/engine/gtg-rule';
+import { limitationRule } from '../src/engine/limitation-rule';
 import { interferenceRule } from '../src/engine/interference';
 import { skillStepJumpRule, straightArmSpacingRule } from '../src/engine/skill-rules';
 import type { TemplateDoc } from '../src/shared/template-doc';
@@ -113,8 +114,8 @@ describe('equipmentMissingRule', () => {
 });
 
 describe('extension points', () => {
-  it('start with the M4 rules, then the M5 skill rules, then M6 interference, then M8 GTG fatigue, then avoided exercises', () => {
-    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule, straightArmSpacingRule, skillStepJumpRule, interferenceRule, gtgFatigueRule, avoidedExerciseRule]);
+  it('start with the M4 rules, then the M5 skill rules, then M6 interference, then M8 GTG fatigue, then avoided exercises, then limitations', () => {
+    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule, straightArmSpacingRule, skillStepJumpRule, interferenceRule, gtgFatigueRule, avoidedExerciseRule, limitationRule]);
   });
   it('projects through M3 allEvents with the plan sets added at the plan time', () => {
     const engine = {

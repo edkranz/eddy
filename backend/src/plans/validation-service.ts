@@ -1,3 +1,4 @@
+import { listLimitations } from '../coach/limitations';
 import { decodeRow } from '../db/server-write';
 import { SYNC_TABLES } from '../db/sync-tables';
 import { HEAVY_LEG_SETS, legHardSets, loggedLegSessions } from '../engine/interference';
@@ -109,8 +110,10 @@ export async function validatePlanForUser(db: D1Database, userId: string, args: 
     laterPlans,
     otherPlanned,
     exerciseSettings: engine.exerciseSettings,
+    limitations: await listLimitations(db, userId, { includeResolved: false }),
     timezone: settings.timezone,
-    timeSource: placed.source,
+    // A plan in the past is projected at now, not at the source's time: it then names no source.
+    timeSource: at === plannedAt ? placed.source : undefined,
   });
   // Rest days and planned runs §3.4: hard planned runs within 24 h of this session's planned start.
   const runs = await loadPlannedRuns(db, userId, args.date, args.excludePlanId ?? null, settings);
