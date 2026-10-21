@@ -4,6 +4,7 @@ import { loadGtgEngineData } from '../gtg/repo';
 import { DEFAULT_TIMEZONE, DEFAULT_TRAINING_TIME, isTimeZone } from '../plans/settings';
 import { isHhMm, isLocalDate } from '../lib/zoned';
 import { loadEngineSkillData } from '../skills/repo';
+import { parseStringSets } from '../lib/json';
 import { TemplateDoc } from '../shared/template-doc';
 import { resolveHrParams } from './cardio';
 import { LOAD_WINDOW_MS, resolveMuscleParams } from './params';
@@ -26,7 +27,9 @@ interface OverrideRow {
   weekly_target_min: number | null; weekly_target_max: number | null;
 }
 interface ExerciseRow {
-  id: string; name: string; category: string; mechanic: string | null; equipment: string; tracking_type: string;
+  id: string; name: string; category: string; mechanic: string | null; equipment: string;
+  /** Absent in rows selected before migration 0025 / by tests that predate it. */
+  equipment_alternatives?: string | null; tracking_type: string;
   bw_factor: number | null; eccentric_heavy: number; straight_arm: number; muscles: string;
 }
 export interface SetRow {
@@ -55,6 +58,11 @@ export function parseEquipment(raw: string): string[] {
   return typeof parsed === 'string' && parsed.length > 0 ? [parsed] : [];
 }
 
+/** exercises.equipment_alternatives is a JSON string[][]; anything else reads as none. */
+export function parseEquipmentAlternatives(raw: string | null | undefined): string[][] {
+  return parseStringSets(raw);
+}
+
 export function toEngineExercise(row: ExerciseRow): EngineExercise {
   const muscles = parseJson<{ muscle_id?: string; role?: string }[]>(row.muscles, [])
     .filter((m) => typeof m.muscle_id === 'string' && (m.role === 'primary' || m.role === 'secondary'))
@@ -65,6 +73,7 @@ export function toEngineExercise(row: ExerciseRow): EngineExercise {
     category: row.category as EngineExercise['category'],
     mechanic: row.mechanic === 'compound' || row.mechanic === 'isolation' ? row.mechanic : null,
     equipment: parseEquipment(row.equipment),
+    equipmentAlternatives: parseEquipmentAlternatives(row.equipment_alternatives),
     trackingType: row.tracking_type as EngineExercise['trackingType'],
     bwFactor: row.bw_factor,
     eccentricHeavy: row.eccentric_heavy === 1,
@@ -107,7 +116,7 @@ export async function loadEngineExercises(db: D1Database, userId: string, ids: s
   for (let i = 0; i < ids.length; i += D1_MAX_PARAMS) {
     const chunk = ids.slice(i, i + D1_MAX_PARAMS);
     const { results } = await db
-      .prepare(`SELECT id, name, category, mechanic, equipment, tracking_type, bw_factor, eccentric_heavy,
+      .prepare(`SELECT id, name, category, mechanic, equipment, equipment_alternatives, tracking_type, bw_factor, eccentric_heavy,
                        straight_arm, muscles
                 FROM exercises WHERE (user_id IS NULL OR user_id = ?) AND id IN (${chunk.map(() => '?').join(',')})`)
       .bind(userId, ...chunk)

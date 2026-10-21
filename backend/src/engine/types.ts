@@ -31,6 +31,8 @@ export interface EngineExercise {
   category: ExerciseCategory;
   mechanic: 'compound' | 'isolation' | null;
   equipment: string[];
+  /** Other equipment sets that also work; `[]` inside means bodyweight. */
+  equipmentAlternatives: string[][];
   trackingType: TrackingType;
   bwFactor: number | null;
   eccentricHeavy: boolean;

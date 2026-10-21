@@ -78,8 +78,15 @@ export function dice(a: readonly string[], b: readonly string[]): number {
   return (2 * inter) / (new Set(a).size + setB.size);
 }
 
-/** Our equipment that loads the movement. Benches, bars, parallettes and "other" (chairs, walls, boxes) are props. */
-const PROPS = new Set(['bench', 'pull_up_bar', 'dip_bars', 'parallettes', 'other']);
+/**
+ * Our equipment that loads the movement. Benches, bars, parallettes, boxes, straps and the like are props: they hold
+ * the body or a bar, and the load is whatever else is listed (a landmine post holds a barbell, so the barbell is the load).
+ * A trap bar, sled, band or weight is the load itself.
+ */
+const PROPS = new Set([
+  'bench', 'pull_up_bar', 'dip_bars', 'parallettes', 'other',
+  'box', 'suspension_trainer', 'squat_rack', 'back_extension_bench', 'ghd', 'landmine',
+]);
 export function ourLoad(equipment: readonly string[]): Set<string> {
   return new Set(equipment.filter((q) => !PROPS.has(q)));
 }
@@ -87,7 +94,7 @@ export function ourLoad(equipment: readonly string[]): Set<string> {
 /** ExerciseDB equipment → our vocabulary. Unlisted values (assisted, weighted, suspension trainer…) stay as-is. */
 const THEIR_EQUIPMENT: Record<string, string | null> = {
   bodyweight: null,
-  barbell: 'barbell', 'olympic barbell': 'barbell', 'trap bar': 'barbell',
+  barbell: 'barbell', 'olympic barbell': 'barbell', 'trap bar': 'trap_bar',
   'EZ bar': 'ez_bar',
   dumbbell: 'dumbbell',
   kettlebell: 'kettlebell',

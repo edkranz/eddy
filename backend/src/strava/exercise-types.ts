@@ -62,7 +62,9 @@ const EQUIPMENT_GEAR: readonly (readonly [string, Gear])[] = [
   ['barbell', 'barbell'], ['ez_bar', 'barbell'], ['dumbbell', 'dumbbell'], ['kettlebell', 'kettlebell'],
   ['cable', 'cable'], ['machine', 'machine'],
 ];
-const BODYWEIGHT_KIT = new Set(['pull_up_bar', 'dip_bars', 'rings', 'parallettes', 'bench']);
+const BODYWEIGHT_KIT = new Set([
+  'pull_up_bar', 'dip_bars', 'rings', 'parallettes', 'bench', 'box', 'suspension_trainer',
+]);
 
 /** The name says it first ("Dumbbell Bench Press" on a bench), then the equipment list. Any other load beats bands. */
 function gearOf(n: string, equipment: readonly string[]): Gear | undefined {

@@ -24,7 +24,7 @@ export interface FixtureEvent { at: string; muscleId: string; poolA: number; poo
 export function toExercise(f: FixtureExercise): EngineExercise {
   return {
     id: f.id, name: f.id, category: f.category ?? 'strength', mechanic: f.mechanic ?? 'compound',
-    equipment: f.equipment ?? [], trackingType: f.trackingType ?? 'weight_reps', bwFactor: f.bwFactor ?? null,
+    equipment: f.equipment ?? [], equipmentAlternatives: [], trackingType: f.trackingType ?? 'weight_reps', bwFactor: f.bwFactor ?? null,
     eccentricHeavy: f.eccentricHeavy ?? false, straightArm: false, muscles: f.muscles,
   };
 }

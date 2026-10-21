@@ -9,6 +9,8 @@ export interface CatalogExercise {
   category: string;
   /** Contracts §12.3 vocabulary; `[]` means body weight only. */
   equipment: string[];
+  /** Other equipment sets the exercise can be done with; `[]` inside means bodyweight. Doable when `equipment` or any set is owned. */
+  equipmentAlternatives: string[][];
   muscles: ExerciseMuscle[];
   aliases: string[];
   tracking_type: string;
@@ -25,6 +27,7 @@ export function toCatalogExercise(row: ExerciseRow): CatalogExercise {
     name: row.name,
     category: row.category,
     equipment: row.equipment,
+    equipmentAlternatives: row.equipment_alternatives,
     muscles: row.muscles,
     aliases: row.aliases,
     tracking_type: row.tracking_type,

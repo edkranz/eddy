@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type SetRow, parseEquipment, toEngineExercise, toEngineSet } from '../../src/engine/load';
+import { type SetRow, parseEquipment, parseEquipmentAlternatives, toEngineExercise, toEngineSet } from '../../src/engine/load';
 
 describe('D1 row mapping', () => {
   it('parses equipment as a JSON array, a bare string, or garbage', () => {
@@ -9,6 +9,17 @@ describe('D1 row mapping', () => {
     expect(parseEquipment('[1, "cable"]')).toEqual(['cable']);
   });
 
+  it('parses equipment alternatives defensively: anything but an array of string arrays is []', () => {
+    expect(parseEquipmentAlternatives('[["ghd"],[],["rings","box"]]')).toEqual([['ghd'], [], ['rings', 'box']]);
+    expect(parseEquipmentAlternatives('[["ghd",1]]')).toEqual([]);
+    expect(parseEquipmentAlternatives('["ghd"]')).toEqual([]);
+    expect(parseEquipmentAlternatives('{"a":1}')).toEqual([]);
+    expect(parseEquipmentAlternatives('not json')).toEqual([]);
+    expect(parseEquipmentAlternatives('')).toEqual([]);
+    expect(parseEquipmentAlternatives(null)).toEqual([]);
+    expect(parseEquipmentAlternatives(undefined)).toEqual([]);
+  });
+
   it('maps an exercise row, dropping malformed muscle entries', () => {
     const ex = toEngineExercise({
       id: 'x', name: 'X', category: 'calisthenics', mechanic: 'weird', equipment: '["body only"]',
@@ -16,11 +27,13 @@ describe('D1 row mapping', () => {
       muscles: '[{"muscle_id":"chest","role":"primary"},{"muscle_id":"triceps","role":"synergist"},{"role":"primary"}]',
     });
     expect(ex).toEqual({
-      id: 'x', name: 'X', category: 'calisthenics', mechanic: null, equipment: ['body only'],
+      id: 'x', name: 'X', category: 'calisthenics', mechanic: null, equipment: ['body only'], equipmentAlternatives: [],
       trackingType: 'bodyweight_reps', bwFactor: 0.64, eccentricHeavy: true, straightArm: false,
       muscles: [{ muscleId: 'chest', role: 'primary' }],
     });
     expect(toEngineExercise({ ...baseExercise, muscles: 'not json' }).muscles).toEqual([]);
+    expect(toEngineExercise({ ...baseExercise, equipment_alternatives: '[["ghd"]]' }).equipmentAlternatives).toEqual([['ghd']]);
+    expect(toEngineExercise({ ...baseExercise, equipment_alternatives: 'oops' }).equipmentAlternatives).toEqual([]);
   });
 
   it('maps a set row; completed_at falls back to the workout start', () => {
