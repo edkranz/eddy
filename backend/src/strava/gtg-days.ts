@@ -91,7 +91,8 @@ export async function enqueueEndedGtgDays(db: D1Database, now: number): Promise<
   const connected = 'JOIN strava_connections c ON c.user_id = x.user_id AND c.needs_reconnect IS NULL';
   const [conns, programs, sets, queued] = await db.batch([
     db.prepare(`SELECT c.user_id, c.connected_at, s.timezone, s.preferences FROM strava_connections c
-                LEFT JOIN user_settings s ON s.id = c.user_id AND s.user_id = c.user_id WHERE c.needs_reconnect IS NULL`),
+                LEFT JOIN user_settings s ON s.id = c.user_id AND s.user_id = c.user_id AND s.deleted_at IS NULL
+                WHERE c.needs_reconnect IS NULL`),
     db.prepare(`SELECT x.user_id, x.id, x.window_start, x.window_end, x.interval_min, x.weekdays, x.active
                 FROM gtg_programs x ${connected} WHERE x.deleted_at IS NULL`),
     db.prepare(`SELECT x.user_id, x.program_id, x.at FROM gtg_sets x ${connected}

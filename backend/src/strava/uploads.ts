@@ -93,7 +93,9 @@ export const SUBREQUEST_BUDGET = 45;
  * D1 queries one row may make, at most, as src/lib/query-count.ts counts them. The costliest path (a file Strava
  * refuses after the polls, then the manual activity) reads three times (the connection with the preferences, the workout's
  * batch and its PR history) and writes five (the mark before the upload, the upload id, the switch to a manual
- * activity, the mark before the create, the outcome). test/strava-uploads.test.ts measures every path against it.
+ * activity, the mark before the create, the outcome). A row resumed from its upload id that falls back to a manual
+ * activity costs as much when strength and mobility are set differently and one hides (it reads the workout again to
+ * learn its kind). test/strava-uploads.test.ts measures every path against it.
  */
 export const D1_QUERIES_PER_ROW = 8;
 /**
@@ -536,7 +538,9 @@ async function sendOne(env: Env, config: GatewayConfig, row: Claimed, now: numbe
   if (row.strava_activity_id !== null) {
     const token = await tokenFor(db, config, row, now);
     const done = { activityId: row.strava_activity_id, sentAs: row.sent_as ?? undefined };
-    if (token === 'failed') { // the gateway kept failing: the workout is on Strava, so it is done, not failed
+    // The gateway kept failing, or the connection is gone (tokenFor marked the row skipped and asked for a reconnect):
+    // the workout is on Strava either way, so it is done, with the hide failed. 'done' lands over the 'skipped'.
+    if (token === 'failed' || token === 'skipped') {
       await finish(db, row, 'done', { ...done, error: 'hide_failed' });
       return 'uploaded';
     }

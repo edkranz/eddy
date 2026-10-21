@@ -252,6 +252,24 @@ describe('hiding an activity that was uploaded', () => {
     }
   });
 
+  it('a hide retry whose token the gateway refuses (not_connected) ends done with hide_failed, not skipped', async () => {
+    const u = await connectedUser();
+    await setStravaVisibility(u.userId, { strength: 'hidden' });
+    fake.hideOverrides.push(() => Response.json({ message: 'Bad Gateway' }, { status: 502 }));
+    const w = strength(u);
+    await push(u.accessToken, w.changes);
+    const row = (await uploadRow(w.workoutId))!;
+    expect(row).toMatchObject({ status: 'pending', strava_activity_id: '9000000001', last_error: 'hide_failed' });
+    resetUploadStateForTests();   // no cached token: the retry asks the gateway
+    fake.tokenOverrides.push(() => Response.json({ error: 'not_connected' }, { status: 404 }));
+    await processUploads(stravaEnv, {}, row.next_attempt_at! + 1);
+    expect(await uploadRow(w.workoutId)).toMatchObject({
+      status: 'done', strava_activity_id: '9000000001', last_error: 'hide_failed', next_attempt_at: null,
+    });
+    expect(fake.hides).toHaveLength(1);
+    expect(fake.uploads).toHaveLength(1);
+  });
+
   it('a hide that keeps failing ends done with hide_failed, never failed, and never uploads again', async () => {
     const u = await connectedUser();
     await setStravaVisibility(u.userId, { strength: 'hidden' });
@@ -308,6 +326,14 @@ describe('GTG days', () => {
     await enqueueEndedGtgDays(env.DB, Date.parse('2026-11-02T06:00:00Z'));
     expect(await gtgUploadRows(off.userId)).toEqual([]);
     expect(await gtgUploadRows(on.userId)).toHaveLength(1);
+  });
+
+  it('a deleted settings row is not read: its gtg off no longer holds the day back', async () => {
+    const u = await gtgUser(fake, { sets: [{ at: nineAm }] });
+    await setStravaVisibility(u.userId, { gtg: 'off' });
+    await env.DB.prepare('UPDATE user_settings SET deleted_at = ? WHERE id = ?').bind(new Date().toISOString(), u.userId).run();
+    await enqueueEndedGtgDays(env.DB, Date.parse('2026-11-02T06:00:00Z'));
+    expect(await gtgUploadRows(u.userId)).toHaveLength(1);
   });
 
   it('a queued GTG day is skipped when gtg is turned off before it is sent', async () => {

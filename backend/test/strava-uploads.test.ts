@@ -719,8 +719,9 @@ describe('concurrency and limits', () => {
 
   it('no path costs a row more than D1_QUERIES_PER_ROW queries, and the costliest costs exactly that', async () => {
     let n = 0;
-    async function due(sentAt = false) {
+    async function due(sentAt = false, visibility?: Record<string, string>) {
       const u = await connectedUser();
+      if (visibility) await setStravaVisibility(u.userId, visibility);
       // The fake Strava is one account: distinct starts keep each duplicate check from matching another row's activity.
       const w = workoutRows({ exerciseId: u.exerciseId, startedAt: new Date(Date.now() - 100 * 60_000 + n++ * 5 * 60_000).toISOString(),
         sets: [{ weight_kg: 50, reps: 5 }] });
@@ -753,9 +754,14 @@ describe('concurrency and limits', () => {
     const refused = await due();
     await rowQueries(refused);
     cost.resumedPollThenManual = await rowQueries(refused, await at(refused));
+    // Strength hidden and mobility in the feed: the resumed row reads the workout again to learn its kind.
+    fake.fileErrors.push('Unknown exercise_type NOT_A_TYPE');
+    const mixed = await due(false, { strength: 'hidden', mobility: 'feed' });
+    await rowQueries(mixed);
+    cost.resumedPollThenManualMixedKinds = await rowQueries(mixed, await at(mixed));
     expect(cost).toEqual({
       readyAfterPolls: 6, checkThenUpload: 6, refusedThenManual: 8, checkRefusedThenManual: 8, stillProcessing: 6, resumedPoll: 2,
-      resumedPollThenManual: 6,
+      resumedPollThenManual: 6, resumedPollThenManualMixedKinds: 8,
     });
     expect(Math.max(...Object.values(cost))).toBe(D1_QUERIES_PER_ROW);
   });
