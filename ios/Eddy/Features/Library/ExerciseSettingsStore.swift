@@ -143,7 +143,17 @@ struct ExerciseSettingsStore {
 
 /// One of the coach's switches on an exercise, as the page shows it (read-only, with a Clear action).
 struct ExerciseSettingsSwitchLine: Equatable, Identifiable {
-    enum Kind: Equatable { case ignoreNextTarget, suppressWarnings }
+    enum Kind: Equatable {
+        case ignoreNextTarget, suppressWarnings
+
+        /// The Clear button's VoiceOver label: two buttons both called "Clear" can't be told apart.
+        var clearLabel: String {
+            switch self {
+            case .ignoreNextTarget: "Clear ignore next target"
+            case .suppressWarnings: "Clear suppressed warnings"
+            }
+        }
+    }
     let kind: Kind
     let text: String
     var id: Kind { kind }
@@ -158,8 +168,19 @@ struct ExerciseSettingsSwitchLine: Equatable, Identifiable {
         var out: [ExerciseSettingsSwitchLine] = []
         if row.ignoreNextTarget { out.append(line(.ignoreNextTarget, "Ignores next target")) }
         if !row.suppressWarnings.isEmpty {
-            out.append(line(.suppressWarnings, "Suppresses \(row.suppressWarnings.joined(separator: ", "))"))
+            out.append(line(.suppressWarnings, "Suppresses \(row.suppressWarnings.map(Self.plainWords).joined(separator: ", "))"))
         }
         return out
+    }
+
+    /// A suppressible warning code in the athlete's words; a code this build doesn't know shows as sent.
+    static func plainWords(_ code: String) -> String {
+        switch code {
+        case "equipment_missing": "equipment warning"
+        case "e1rm_stall": "e1RM stall"
+        case "rir_drift": "RIR drift"
+        case "no_deload_8w": "8-week deload"
+        default: code
+        }
     }
 }

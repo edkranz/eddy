@@ -23,13 +23,16 @@ final class HistoryUITests: XCTestCase {
         row.tap()
 
         XCTAssertFalse(app.staticTexts["Not in trends"].exists)
-        let options = app.buttons["Exercise options"].firstMatch
+        // Each exercise's menu is named for it ("Barbell Bench Press options"), so VoiceOver can tell them apart.
+        let options = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' options'")).firstMatch
         XCTAssertTrue(options.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(options.label, "Exercise options")
+        let optionsLabel = options.label
         options.tap()
         app.buttons["Leave out of trends"].tap()
         XCTAssertTrue(app.staticTexts["Not in trends"].waitForExistence(timeout: 5))
 
-        app.buttons["Exercise options"].firstMatch.tap()
+        app.buttons[optionsLabel].firstMatch.tap()
         XCTAssertTrue(app.buttons["Include in trends"].waitForExistence(timeout: 5))
         app.buttons["Include in trends"].tap()
         XCTAssertFalse(app.staticTexts["Not in trends"].waitForExistence(timeout: 2))

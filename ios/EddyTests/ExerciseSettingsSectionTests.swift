@@ -223,7 +223,19 @@ struct ExerciseSettingsSwitchTextTests {
         let lines = ExerciseSettingsSwitchLine.lines(for: row)
         #expect(lines.map(\.kind) == [.ignoreNextTarget, .suppressWarnings])
         #expect(lines.map(\.text) == ["Ignores next target: GTG policy",
-                                      "Suppresses equipment_missing, rir_drift: GTG policy"])
+                                      "Suppresses equipment warning, RIR drift: GTG policy"])
+    }
+
+    @Test func suppressedCodesReadAsPlainWords() {
+        let row = ExerciseSettings(exerciseId: "x", suppressWarnings: ["equipment_missing", "e1rm_stall", "rir_drift", "no_deload_8w", "new_code"],
+                                   reason: "r")
+        #expect(ExerciseSettingsSwitchLine.lines(for: row).map(\.text)
+            == ["Suppresses equipment warning, e1RM stall, RIR drift, 8-week deload, new_code: r"])
+    }
+
+    @Test func eachClearButtonSaysWhatItClears() {
+        #expect(ExerciseSettingsSwitchLine.Kind.ignoreNextTarget.clearLabel == "Clear ignore next target")
+        #expect(ExerciseSettingsSwitchLine.Kind.suppressWarnings.clearLabel == "Clear suppressed warnings")
     }
 
     @Test func noSwitchesNoLines() {

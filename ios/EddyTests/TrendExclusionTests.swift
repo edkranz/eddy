@@ -91,4 +91,17 @@ struct TrendExclusionTests {
         #expect(excluded.needsSync)
         #expect(excluded.toRow()["exclude_from_trends"] == .bool(false))
     }
+
+    /// Workout detail's toggle looks the entry up in its workout; one deleted meanwhile (another device) is an error the
+    /// screen shows, and nothing is marked for sync.
+    @Test func theDetailToggleFindsTheEntryOrSaysItIsGone() throws {
+        let (_, second, excluded) = try seed()
+        excluded.needsSync = false
+        #expect(throws: WorkoutEditError.entryGone) {
+            try WorkoutEditor.setExcludedFromTrends(false, workoutExerciseId: UUID(), workoutId: second.id, in: context)
+        }
+        #expect(excluded.excludeFromTrends && !excluded.needsSync)
+        try WorkoutEditor.setExcludedFromTrends(false, workoutExerciseId: excluded.id, workoutId: second.id, in: context)
+        #expect(!excluded.excludeFromTrends && excluded.needsSync)
+    }
 }

@@ -5,12 +5,15 @@ enum WorkoutEditError: Error, Equatable {
     case emptyName
     case endBeforeStart
     case invalidNumber(field: String)
+    /// The exercise entry is no longer in the workout (deleted on another device, say).
+    case entryGone
 
     var message: String {
         switch self {
         case .emptyName: return "Give the workout a name."
         case .endBeforeStart: return "The end time must be after the start time."
         case .invalidNumber(let field): return "Check the \(field) value."
+        case .entryGone: return "This exercise is no longer in the workout."
         }
     }
 }
@@ -57,9 +60,27 @@ enum WorkoutEditor {
     static func setExcludedFromTrends(_ excluded: Bool, for wex: WorkoutExercise, in context: ModelContext,
                                       now: Date = .now) throws {
         guard wex.excludeFromTrends != excluded else { return }
+        let before = (updatedAt: wex.updatedAt, needsSync: wex.needsSync)
         wex.excludeFromTrends = excluded
         wex.touch(at: now)
-        try context.save()
+        do {
+            try context.save()
+        } catch {
+            // Not saved: the entry reads as it was (without rolling back the context's other changes).
+            wex.excludeFromTrends = !excluded
+            wex.updatedAt = before.updatedAt
+            wex.needsSync = before.needsSync
+            throw error
+        }
+    }
+
+    /// Workout detail's "Leave out of trends": the entry `workoutExerciseId` of `workoutId`. Throws `entryGone` when it is
+    /// not there any more, and whatever the save throws.
+    static func setExcludedFromTrends(_ excluded: Bool, workoutExerciseId: UUID, workoutId: UUID, in context: ModelContext,
+                                      now: Date = .now) throws {
+        guard let wex = try HistoryStore(context: context).workoutExercises(workoutId: workoutId)
+            .first(where: { $0.id == workoutExerciseId }) else { throw WorkoutEditError.entryGone }
+        try setExcludedFromTrends(excluded, for: wex, in: context, now: now)
     }
 
     static func deleteSet(_ set: WorkoutSet, in context: ModelContext, now: Date = .now) throws {

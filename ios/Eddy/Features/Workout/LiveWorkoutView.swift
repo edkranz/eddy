@@ -357,7 +357,8 @@ struct LiveWorkoutView: View {
                     SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])
                     // The plan's cue (read-only) sits above the athlete's own note.
                     if let cue = wex.planNotes, !cue.isEmpty {
-                        Text("Plan · \(cue)").eddyText(.caption).foregroundStyle(.ink2)
+                        Text(Self.cueText(cue, fromPlan: session.workout.plannedWorkoutId != nil))
+                            .eddyText(.caption).foregroundStyle(.ink2)
                             .accessibilityIdentifier("planNotes-\(exIndex)")
                     }
                     if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }
@@ -488,6 +489,11 @@ struct LiveWorkoutView: View {
     }
 
     /// "1", "2"… for working sets; "W", "D", "F", "N" for the other types.
+    /// A plan or routine item's cue, named for where it came from: "Plan · Slow tempo", "Routine · Slow tempo".
+    static func cueText(_ cue: String, fromPlan: Bool) -> String {
+        "\(fromPlan ? "Plan" : "Routine") · \(cue)"
+    }
+
     static func label(for set: WorkoutSet, in sets: [WorkoutSet]) -> String {
         guard set.setType == .normal else { return set.setType.shortLabel }
         let normals = sets.filter { $0.setType == .normal }

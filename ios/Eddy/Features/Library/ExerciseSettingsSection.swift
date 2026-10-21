@@ -98,6 +98,7 @@ struct ExerciseSettingsSection: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Clear") { clear(line.kind) }
                             .buttonStyle(EddyChipStyle())
+                            .accessibilityLabel(line.kind.clearLabel)
                             .accessibilityIdentifier(line.kind == .ignoreNextTarget ? "clearIgnoreNextTarget" : "clearSuppressedWarnings")
                     }
                 }
