@@ -150,12 +150,13 @@ struct PlanKindTests {
     // MARK: Contract version
 
     /// Spec §3.1: pulls for clients below 4 leave run and rest plans out. 5 (open-issues batch): this build reads
-    /// `max_test_interval_days`, which an older build dropped, so it re-pulls once and sends 5.
-    @Test func theSyncContractIsVersionFiveAndTravelsInTheRequest() throws {
-        #expect(SyncEngine.contractVersion == 5)
+    /// `max_test_interval_days`, which an older build dropped, so it re-pulls once and sends 5. 6 (backlog batch):
+    /// the exercise settings table and the new columns.
+    @Test func theSyncContractIsVersionSixAndTravelsInTheRequest() throws {
+        #expect(SyncEngine.contractVersion == 6)
         let request = SyncRequest(cursor: 3, changes: [])
-        #expect(request.contract == 5)
+        #expect(request.contract == 6)
         let text = String(data: try #require(Endpoints.sync(request).body), encoding: .utf8) ?? ""
-        #expect(text.contains(#""contract":5"#))
+        #expect(text.contains(#""contract":6"#))
     }
 }

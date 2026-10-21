@@ -33,7 +33,8 @@ struct HevyImportView: View {
             Task { await model.loadPreview(csv: data) }
         }
         .eddySheet(item: Binding(get: { searchingFor.map(IdentifiedName.init) }, set: { searchingFor = $0?.name })) { item in
-            ExercisePickerView { e in model?.map(item.name, to: e.id) }
+            // Mapping past history, not choosing for a workout: avoided exercises stay listed.
+            ExercisePickerView(includesAvoided: true) { e in model?.map(item.name, to: e.id) }
         }
         .eddySheet(item: Binding(get: { creatingFor.map(IdentifiedName.init) }, set: { creatingFor = $0?.name })) { item in
             ExerciseEditorView(exercise: nil, initialName: item.name) { e in model?.map(item.name, to: e.id) }

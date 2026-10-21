@@ -22,15 +22,25 @@ struct WorkoutDetailView: View {
                     if let notes = detail.notes, !notes.isEmpty { Text(notes) }
                 }
                 ForEach(detail.blocks) { block in
-                    EddyListSection(block.exerciseName) {
+                    EddyListSection(block.exerciseName, content: {
                         ForEach(block.lines) { line in
                             Text(line.text).font(.eddy(.body))
+                        }
+                        if block.excludeFromTrends {
+                            Text("Not in trends").font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         if let notes = block.notes, !notes.isEmpty {
                             Text(notes).font(.eddy(.caption)).foregroundStyle(.ink2)
                         }
                         NavigationLink("View progress") { ExerciseProgressView(exerciseId: block.exerciseId) }
-                    }
+                    }, trailing: {
+                        EddyMoreMenu("Exercise options") {
+                            Button(block.excludeFromTrends ? "Include in trends" : "Leave out of trends",
+                                   systemImage: block.excludeFromTrends ? "chart.line.uptrend.xyaxis" : "eye.slash") {
+                                setExcluded(!block.excludeFromTrends, workoutExerciseId: block.id)
+                            }
+                        }
+                    })
                 }
             }
         }
@@ -60,6 +70,14 @@ struct WorkoutDetailView: View {
             Text("Removed from history, PRs and exports on all devices.")
         }
         .task { reload() }
+    }
+
+    private func setExcluded(_ excluded: Bool, workoutExerciseId: UUID) {
+        let store = HistoryStore(context: context)
+        guard let wex = try? store.workoutExercises(workoutId: workoutId).first(where: { $0.id == workoutExerciseId }) else { return }
+        try? WorkoutEditor.setExcludedFromTrends(excluded, for: wex, in: context)
+        app.requestSync()
+        reload()
     }
 
     private func deleteWorkout() {

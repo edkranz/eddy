@@ -159,8 +159,21 @@ struct BandSpec: Codable, Hashable, Sendable {
 enum EquipmentCatalog {
     static let all: [String] = [
         "barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "bands", "medicine_ball",
-        "exercise_ball", "foam_roller", "bench", "pull_up_bar", "dip_bars", "rings", "parallettes", "other",
+        "exercise_ball", "foam_roller", "bench", "pull_up_bar", "dip_bars", "rings", "parallettes", "squat_rack", "box",
+        "back_extension_bench", "ghd", "landmine", "sled", "trap_bar", "suspension_trainer", "other",
     ]
+
+    /// A short description for the items whose name needs one (data/src/vocab.ts is the source of truth).
+    static func detail(_ id: String) -> String? {
+        switch id {
+        case "squat_rack": "Squat or power rack"
+        case "box": "Box, step or sturdy platform"
+        case "back_extension_bench": "45° or 90° hyperextension bench"
+        case "ghd": "Glute-ham developer"
+        case "suspension_trainer": "TRX-style straps"
+        default: nil
+        }
+    }
 
     /// Filter value meaning "needs no equipment" (matches `equipment == []`).
     static let bodyweightFilter = "bodyweight"
@@ -171,10 +184,34 @@ enum EquipmentCatalog {
         case bodyweightFilter: return "Bodyweight"
         case "ez_bar": return "EZ bar"
         case "pull_up_bar": return "Pull-up bar"
+        case "box": return "Box or step"
+        case "ghd": return "GHD"
         default:
             let words = id.replacingOccurrences(of: "_", with: " ")
             return words.prefix(1).uppercased() + words.dropFirst()
         }
+    }
+
+    /// Spellings of "no equipment" the catalogue and old rows use; free inside any set (the backend's `doable.ts`).
+    private static let freeSpellings: Set<String> = ["", "body only", "bodyweight", "body weight", "none"]
+
+    /// An equipment item as the doable check compares it: trimmed and lower-case.
+    static func normalized(_ item: String) -> String {
+        item.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Whether `equipment`, or any alternative set, is fully inside `available` (the backend's `isDoable`). Each item is
+    /// normalised, and a bodyweight spelling needs nothing; so `[]`, `["body only"]` and an empty alternative are
+    /// always doable. `other` is an ordinary item.
+    static func isDoable(equipment: [String], alternatives: [[String]], available: Set<String>) -> Bool {
+        let have = Set(available.map(normalized))
+        func fits(_ set: [String]) -> Bool {
+            set.allSatisfy { item in
+                let n = normalized(item)
+                return freeSpellings.contains(n) || have.contains(n)
+            }
+        }
+        return fits(equipment) || alternatives.contains(where: fits)
     }
 
     /// "Barbell, Bench" or "Bodyweight".

@@ -91,6 +91,22 @@ import Testing
                                             formatter: kg) == "+10 kg × 12")
     }
 
+    @Test func loadedHoldsAndCarriesNameTheirWeight() {
+        let kg = UnitFormatter(system: .metric)
+        let wex = UUID()
+        let hold = WorkoutSet(workoutExerciseId: wex, sort: 0)
+        hold.targets = SetTargets(weightKg: 16, holdS: 30)
+        #expect(WorkoutActivityState.target(hold, tracking: .holdPerSide, previous: nil, formatter: kg) == "16 kg · Hold 30 s")
+        let carry = WorkoutSet(workoutExerciseId: wex, sort: 1)
+        carry.targets = SetTargets(weightKg: 24, distanceM: 5000)
+        #expect(WorkoutActivityState.target(carry, tracking: .distanceDuration, previous: nil, formatter: kg) == "24 kg · 5 km")
+        // Last time's weight is the aim when the plan gives none; a bodyweight hold stays plain.
+        let again = WorkoutSet(workoutExerciseId: wex, sort: 2)
+        again.targets = SetTargets(holdS: 30)
+        #expect(WorkoutActivityState.target(again, tracking: .hold, previous: SetSnapshot(weightKg: 12), formatter: kg) == "12 kg · Hold 30 s")
+        #expect(WorkoutActivityState.target(again, tracking: .hold, previous: nil, formatter: kg) == "Hold 30 s")
+    }
+
     @Test func theFirstSetOfANewExerciseIsMarked() throws {
         let s = try session()
         let kg = UnitFormatter(system: .metric)

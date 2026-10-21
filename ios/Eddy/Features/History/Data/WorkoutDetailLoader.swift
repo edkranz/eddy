@@ -11,6 +11,8 @@ struct WorkoutDetail: Sendable, Equatable {
         let exerciseName: String
         let trackingType: String
         let notes: String?
+        /// Left out of progress, PRs and targets (still listed here and counted in volume).
+        var excludeFromTrends = false
         let lines: [Line]
     }
     let id: UUID
@@ -40,7 +42,8 @@ enum WorkoutDetailLoader {
                 WorkoutDetail.Line(id: set.id, text: SetFormatter.describe(SetSummary(set), trackingType: trackingType, imperial: imperial))
             }
             return WorkoutDetail.Block(id: wex.id, exerciseId: wex.exerciseId, exerciseName: exercise?.name ?? wex.exerciseId,
-                                       trackingType: trackingType, notes: wex.notes, lines: lines)
+                                       trackingType: trackingType, notes: wex.notes,
+                                       excludeFromTrends: wex.excludeFromTrends, lines: lines)
         }
         return WorkoutDetail(id: workout.id, name: workout.name, startedAt: workout.startedAt, endedAt: workout.endedAt,
                              notes: workout.notes, blocks: blocks)

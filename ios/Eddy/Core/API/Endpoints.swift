@@ -110,6 +110,11 @@ enum Endpoints {
         Endpoint(method: .delete, path: "/v1/strava/link")
     }
 
+    /// GET /v1/coach: the coach's weekly schedule, limitations, open tasks and notes (read-only in the app).
+    static func coach() -> Endpoint {
+        Endpoint(method: .get, path: "/v1/coach")
+    }
+
     static func hevyPreview(csv: Data) -> Endpoint {
         Endpoint(method: .post, path: "/v1/import/hevy/preview", body: csv, contentType: "text/csv")
     }

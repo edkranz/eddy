@@ -840,14 +840,37 @@ struct EddyListHeader<Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    private var titleText: some View {
+        Text(title)
+            .eddyText(.label)
+            .foregroundStyle(.ink2)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The title never gives up width to the trailing view: both side by side while they fit on one line, else the
+    /// trailing view moves under the title, left-aligned (a long status at a large text size used to squeeze the title
+    /// into a column one character wide, #26 - GTG card gap). In that wrapped branch the title may itself wrap if it is
+    /// wider than the card. A header without a trailing view is the title alone.
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .eddyText(.label)
-                .foregroundStyle(.ink2)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            trailing
+        Group {
+            if Trailing.self == EmptyView.self {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    titleText
+                    Spacer(minLength: 8)
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        titleText.fixedSize()
+                        Spacer(minLength: 8)
+                        trailing
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        titleText
+                        trailing
+                    }
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

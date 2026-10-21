@@ -4,13 +4,14 @@ import SwiftUI
 /// The top of Today on a grease-the-groove day (notifications spec §9.7): a live countdown to today's next prompt (the
 /// adaptive schedule from today's sets, pauses, holds before planned sessions and an open workout count, so it is the
 /// time the pending notification really uses; never one on a later day; "Due since 09:00" while a prompt waits for an
-/// answer; "Done for today" once nothing more fits, with "· 6 of 9 planned" when short of the plan, `GTGStats.today`),
-/// then a row
+/// answer; "Done for today" once nothing more fits, with "· 6 of 9 planned" when several programs are short of the
+/// plan, `GTGStats.today`; one program's row reads "3/5 sets" instead), then a row
 /// per program due today with its sets and reps against today's prompts, any hold or pause, the engine's warning, and a
 /// tick that logs one set at the program's reps (`prompt_at` nil) with a haptic, a check animation and the "GTG
 /// logged" sound. `TodayView` shows it as the first card while `GTGStats.dueToday` is not empty (Grey Ledger: a card
 /// with the countdown to the next prompt in its label row, "3/15 sets", an ink gauge of prompts answered and the GTG
-/// checkbox key).
+/// checkbox key). The label row is the title with the status beside it while both fit on one line, else the status
+/// wraps under the title (`EddyListHeader`): a long status never squeezes the title.
 struct GTGTodayCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.modelContext) private var context
@@ -88,7 +89,8 @@ struct GTGTodayCard: View {
                     }
                 }, trailing: {
                     header(prompt: lookups.dueSince ?? lookups.next, from: minute.date,
-                           dayOver: Self.dayOver(isDone: lookups.done, done: lookups.setsDone, planned: lookups.setsPlanned))
+                           dayOver: Self.dayOver(isDone: lookups.done, done: lookups.setsDone, planned: lookups.setsPlanned,
+                                                 programCount: due.count))
                 })
             }
             .eddySheet(item: $testingMax) { program in
@@ -140,8 +142,7 @@ struct GTGTodayCard: View {
             }
             .eddyText(.label)
             .foregroundStyle(Self.isActive(state) ? EddyToken.ink : EddyToken.ink2)
-            .lineLimit(1)
-            .fixedSize()
+            // No fixed size: a status wider than the card wraps under the title (`EddyListHeader`).
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityLabel(state, now: now))
             .accessibilityIdentifier("gtgTodayHeader")
@@ -168,9 +169,11 @@ struct GTGTodayCard: View {
     /// The header once nothing more fits today (`GTGTodayStatus.isDone`): "Done for today", and with the plan not
     /// reached "Done for today · 6 of 9 planned" (not a failure: the window closed, or the sets came late); nil while
     /// the day goes on.
-    static func dayOver(isDone: Bool, done: Int, planned: Int) -> String? {
+    /// With one program on the card the header stays "Done for today": its row already reads "3/5 sets".
+    static func dayOver(isDone: Bool, done: Int, planned: Int, programCount: Int) -> String? {
         guard isDone else { return nil }
-        return planned > 0 && done < planned ? "Done for today · \(done) of \(planned) planned" : "Done for today"
+        guard programCount != 1, planned > 0, done < planned else { return "Done for today" }
+        return "Done for today · \(done) of \(planned) planned"
     }
 
     /// "14:00", or "Tue 09:00" on another day.

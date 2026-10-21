@@ -64,7 +64,8 @@ extension AppModel {
                     try? session.update(set, write)
                 } else {
                     write(set)
-                    try? session.complete(set)
+                    // As a tick does: what the row shows for last time (its weight) is logged with the hold.
+                    try? session.complete(set, fallback: session.previousMatch(for: set, of: wex))
                 }
             case .finished(let setId, let at):
                 guard let (wex, _) = Self.locate(setId, in: session) else { continue }

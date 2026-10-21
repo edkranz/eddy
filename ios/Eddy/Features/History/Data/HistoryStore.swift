@@ -58,7 +58,9 @@ struct HistoryStore {
             .map { BodyweightPoint(at: $0.at, kg: $0.value) }
     }
 
-    /// Every live set of `exerciseId` in finished, non-deleted workouts, oldest first.
+    /// Every live set of `exerciseId` in finished, non-deleted workouts, oldest first. An entry left out of trends
+    /// (`excludeFromTrends`) is not here: progress, PRs and the live PR baseline all read this, while the history list,
+    /// weekly stats and volume read the entries themselves.
     func progressSets(exerciseId: String) throws -> [ProgressSetInput] {
         try Self.progressSets(exerciseId: exerciseId, in: context)
     }
@@ -66,7 +68,7 @@ struct HistoryStore {
     /// `progressSets(exerciseId:)` on any context, so the live workout's PR history can load off the main actor.
     static func progressSets(exerciseId: String, in context: ModelContext) throws -> [ProgressSetInput] {
         let wexes = try context.fetch(FetchDescriptor<WorkoutExercise>(
-            predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil }))
+            predicate: #Predicate { $0.exerciseId == exerciseId && $0.deletedAt == nil && !$0.excludeFromTrends }))
         guard !wexes.isEmpty else { return [] }
 
         let workoutIds = Array(Set(wexes.map(\.workoutId)))

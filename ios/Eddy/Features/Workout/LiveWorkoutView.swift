@@ -115,6 +115,9 @@ struct LiveWorkoutView: View {
                     topBar
                     WorkoutStatsBar(startedAt: session.workout.startedAt, sets: exercises.flatMap { session.sets(for: $0) },
                                     exercises: exercises.count, formatter: rows.formatter)
+                    if let notice = session.coachChangeNotice {
+                        CoachChangedBanner(notice: notice) { session.dismissCoachChangeNotice() }
+                    }
                 }
                 .background(palette.paper)
             }
@@ -321,6 +324,7 @@ struct LiveWorkoutView: View {
         let tracking = exercise?.tracking ?? .weightReps
         let sets = session.sets(for: wex)
         let prev = previous[wex.exerciseId] ?? []
+        let showsWeight = Self.showsWeight(tracking: tracking, equipment: exercise?.equipment ?? [], sets: sets, previous: prev)
         let gap = Self.cardGap(exIndex: exIndex, onTray: run != nil)
         let gapBelow = run == nil ? 0 : EddyDepthMetrics.trayGap
         Section {
@@ -346,12 +350,20 @@ struct LiveWorkoutView: View {
                     if let range = SetAim.rangeText(sets.filter { $0.setType != .warmup }.map(\.targets)) {
                         Text(range).eddyText(.caption).foregroundStyle(.ink2)
                     }
+                    if wex.coachChanged {
+                        CoachChangedMarker().accessibilityIdentifier("coachChanged-\(exIndex)")
+                    }
                     // M5: "Planche · step 4/8" when this exercise is a skill goal's current (or next) step.
                     SkillStepBadgeLabel(info: rows.skillBadges[wex.exerciseId])
+                    // The plan's cue (read-only) sits above the athlete's own note.
+                    if let cue = wex.planNotes, !cue.isEmpty {
+                        Text("Plan · \(cue)").eddyText(.caption).foregroundStyle(.ink2)
+                            .accessibilityIdentifier("planNotes-\(exIndex)")
+                    }
                     if let notes = wex.notes { Text(notes).eddyText(.caption).foregroundStyle(.ink2) }
                 }
                 .padding(.leading, 56)
-                SetTableHeader(tracking: tracking, formatter: rows.formatter, showRIR: rows.showRIR)
+                SetTableHeader(tracking: tracking, formatter: rows.formatter, showRIR: rows.showRIR, showsWeight: showsWeight)
                     .padding(.top, 8)
             }
             .padding(.top, 8 + gap)
@@ -365,7 +377,7 @@ struct LiveWorkoutView: View {
                            formatter: rows.formatter, bands: rows.bands,
                            idSuffix: "\(exIndex)-\(setIndex)", session: session,
                            dumbbellTotal: SetRowView.isDumbbellTotal(equipment: exercise?.equipment),
-                           supersetLabel: wex.superset, showRIR: rows.showRIR, isCurrent: set.id == currentSetId,
+                           supersetLabel: wex.superset, showsWeight: showsWeight, showRIR: rows.showRIR, isCurrent: set.id == currentSetId,
                            holdTimer: app.holdTimer,
                            onStartHold: {
                                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -401,6 +413,17 @@ struct LiveWorkoutView: View {
         // The set table needs the width: 10 pt inside the card (the card column is 12 pt from the screen edges; a
         // superset's tray reaches past the column, so its cards are as wide as any other).
         .listRowInsets(.horizontal, 10)
+    }
+
+    /// Whether the exercise's hold, timed and carry rows have a kg field: any of its sets qualifies
+    /// (`SetTable.showsWeight`), or already has a weight logged. Decided for the whole exercise so the rows line up under
+    /// the header.
+    static func showsWeight(tracking: TrackingType, equipment: [String], sets: [WorkoutSet], previous: [SetSnapshot]) -> Bool {
+        sets.contains { set in
+            let match = PreviousPerformance.match(previous: previous, type: set.setType, index: typeIndex(of: set, in: sets))
+            return (set.weightKg ?? 0) > 0 && tracking != .duration && tracking != .bodyweightReps
+                || SetTable.showsWeight(tracking: tracking, exerciseEquipment: equipment, target: set.targets, previous: match)
+        } || (sets.isEmpty && SetTable.showsWeight(tracking: tracking, exerciseEquipment: equipment, target: nil, previous: previous.first))
     }
 
     /// The clear space above an exercise's card (or a superset's tray): a little under the top bar, a card gap under

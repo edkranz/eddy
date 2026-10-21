@@ -5,11 +5,17 @@ import SwiftData
 /// workouts, today's plan, food, body weight and a run, so every screen has something to show.
 extension UITestSeeder {
     static let demoArgument = "-eddy-demo-data"
+    /// A custom loaded-carry exercise in the demo data (`-eddy-demo-data`).
+    static let suitcaseCarryId = "ui-suitcase-carry"
     /// With `-eddy-demo-data`: the GTG program's whole target for today is logged, so the Today card is done for the day.
     static let gtgDoneArgument = "-eddy-demo-gtg-done"
     /// With `-eddy-demo-data`: the GTG program's window closed 10 minutes ago with 3 of its 5 sets in, so the Today
     /// card has no more prompts but is not done.
     static let gtgClosedArgument = "-eddy-demo-gtg-closed"
+
+    /// With `-eddy-demo-data`: the bench press is opted into max-test reminders every 14 days and was never tested, so
+    /// Today shows its "Max test due" row (#16 - Max test reminders).
+    static let maxTestDueArgument = "-eddy-demo-max-test-due"
 
     @MainActor
     static func seedDemo(_ context: ModelContext, reference: ReferenceLoader, now: Date = .now) throws {
@@ -29,6 +35,16 @@ extension UITestSeeder {
                 context.insert(WorkoutSet(workoutExerciseId: wex.id, sort: s, weightKg: 50 + Double(i % 5) * 2.5,
                                           reps: 8, rir: 2, completedAt: start.addingTimeInterval(Double(300 * (s + 1))),
                                           needsSync: false))
+            }
+            if i == 0 {
+                // Last time's carries (24 kg for 40 m in 30 s), so the Carry Day routine has a Previous column.
+                let carry = WorkoutExercise(workoutId: w.id, exerciseId: suitcaseCarryId, sort: 1, needsSync: false)
+                context.insert(carry)
+                for s in 0..<2 {
+                    context.insert(WorkoutSet(workoutExerciseId: carry.id, sort: s, weightKg: 24, durationS: 30,
+                                              distanceM: 40, completedAt: start.addingTimeInterval(Double(1_800 + 120 * s)),
+                                              needsSync: false))
+                }
             }
         }
 
@@ -61,6 +77,15 @@ extension UITestSeeder {
                 TemplateSet(type: .normal, repsMin: 12, repsMax: 15, rirTarget: 2),
             ]),
         ])]), needsSync: false))
+        // A loaded carry (a custom exercise with equipment) and a routine for it: the set rows get a kg field.
+        context.insert(Exercise(id: suitcaseCarryId, name: "Suitcase Carry", source: "custom", equipment: ["kettlebell"],
+                                trackingType: .distanceDuration))
+        context.insert(Routine(name: "Carry Day", doc: TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: suitcaseCarryId, restS: 60, sets: [
+                TemplateSet(type: .normal, durationS: 60, distanceM: 40),
+                TemplateSet(type: .normal, durationS: 60, distanceM: 40),
+            ]),
+        ])]), needsSync: false))
         // A skill goal for Train → Skills.
         _ = try? SkillGoalActions.addGoal(skillId: "handstand", context: context, now: now)
         // Train → GTG: an active program with a few sets in the last hour and a half, and a paused one.
@@ -86,6 +111,9 @@ extension UITestSeeder {
                                   at: now - minutes * 60))
         }
         context.insert(GTGProgram(exerciseId: "pushups", repsPerSet: 10, active: false, now: now - 6 * day))
+        if ProcessInfo.processInfo.arguments.contains(maxTestDueArgument) {
+            context.insert(ExerciseSettings(exerciseId: benchId, maxTestIntervalDays: 14, now: now))
+        }
         let today = DayKey.string(now, timeZone: .current)
         let planKinds = planKindsVariant()
         if planKinds != "rest" {   // a rest day has no other plan

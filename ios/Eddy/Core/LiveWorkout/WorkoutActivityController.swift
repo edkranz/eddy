@@ -116,6 +116,8 @@ enum WorkoutActivityState {
         let rir = showRIR && set.setType != .warmup ? set.targetRir.map { " @ RIR \($0)" } ?? "" : ""
         let aim = set.aim(previous: previous)
         let reps = aim.reps.map(String.init)
+        // A loaded hold or carry leads with its weight: "16 kg · Hold 30 s".
+        let load = (aim.weightKg ?? 0) > 0 ? "\(formatter.format(kg: aim.weightKg ?? 0)) · " : ""
         switch tracking {
         case .weightReps:
             let weight = aim.weightKg.map(formatter.format(kg:))
@@ -127,11 +129,11 @@ enum WorkoutActivityState {
             if let assist = aim.assistKg, assist > 0 { return "−\(formatter.format(kg: assist)) × \(reps)" + rir }
             return "\(reps) \(reps == "1" ? "rep" : "reps")" + rir
         case .hold, .holdPerSide:
-            return aim.holdS.map { "Hold \(TimeText.short($0))" }
+            return aim.holdS.map { load + "Hold \(TimeText.short($0))" }
         case .duration:
             return aim.durationS.map(TimeText.short)
         case .distanceDuration:
-            return aim.distanceM.map(formatter.distance(meters:))
+            return aim.distanceM.map { load + formatter.distance(meters: $0) }
         }
     }
 

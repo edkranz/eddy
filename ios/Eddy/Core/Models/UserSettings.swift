@@ -19,6 +19,9 @@ final class UserSettings {
     /// kg between the user's dumbbells, per dumbbell. Dumbbell weights are logged as the total of both, so the
     /// engine's load targets step by twice this (migration 0012).
     var dumbbellIncrementKg: Double = UserSettings.defaultDumbbellIncrementKg
+    /// kg between the user's cable and machine stack pins (migration 0028). nil: the engine's default step.
+    var cableIncrementKg: Double?
+    var machineIncrementKg: Double?
     /// `today_profile` (v1.1): the equipment profile picked on Today, or by Claude, for one local date.
     /// Both nil = no pick. `todayProfileId` keeps the wire string so an unknown id round-trips unchanged.
     var todayProfileDate: String?
@@ -39,6 +42,11 @@ final class UserSettings {
 
     /// Matches the server column default (backend/migrations/0012_dumbbell_increment.sql).
     static let defaultDumbbellIncrementKg: Double = 2
+
+    /// The step a cable or machine stack takes when the setting is nil (backend/src/engine/progression.ts
+    /// `DEFAULT_STACK_INCREMENT_KG`), and the range Settings steps through in half kilos.
+    static let defaultStackIncrementKg: Double = 2.5
+    static let stackIncrementRange: ClosedRange<Double> = 0.5...20
 
     /// Plates per side of the bar. Matches the server's first-sign-in row (DEFAULT_PLATES in
     /// backend/src/auth/users.ts), which wins on the first pull anyway.
@@ -148,6 +156,8 @@ extension UserSettings: SyncRecord {
         row["protein_g_per_kg"] = .number(proteinGPerKg)
         row["bar_kg"] = .number(barKg)
         row["dumbbell_increment_kg"] = .number(dumbbellIncrementKg)
+        row["cable_increment_kg"] = .from(cableIncrementKg)
+        row["machine_increment_kg"] = .from(machineIncrementKg)
         if let todayProfileDate, let todayProfileId {
             row["today_profile"] = .object(["date": .string(todayProfileDate), "profile_id": .string(todayProfileId)])
         } else {
@@ -182,6 +192,9 @@ extension UserSettings: SyncRecord {
         s.proteinGPerKg = row.double("protein_g_per_kg") ?? 1.6
         s.barKg = row.double("bar_kg") ?? 20
         s.dumbbellIncrementKg = row.double("dumbbell_increment_kg") ?? UserSettings.defaultDumbbellIncrementKg
+        // Nullable: null clears the step, a row from a server without the columns leaves them alone.
+        if row["cable_increment_kg"] != nil { s.cableIncrementKg = row.double("cable_increment_kg") }
+        if row["machine_increment_kg"] != nil { s.machineIncrementKg = row.double("machine_increment_kg") }
         if case .object(let pick)? = row["today_profile"], case .string(let date)? = pick["date"],
            case .string(let profileId)? = pick["profile_id"] {
             s.todayProfileDate = date

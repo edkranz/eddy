@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The set table's columns (Grey Ledger §7.8): Set, Previous (flex), the inputs, RIR, Done. At the default text size the
-/// widest row (bodyweight with added load, RIR on) is 328 pt, inside a 375 pt phone's 335. A `data` figure is 10.2 pt
-/// wide, so a 52 pt field holds "102.5".
+/// widest row (bodyweight with added load, RIR on) is 328 pt, inside a 375 pt phone's 335; a weighted carry (Set,
+/// Previous, kg, distance, time, Done) is 326 pt and has no RIR column, and a hold with kg and RIR is 334 pt with its
+/// Previous at 52 pt. A `data` figure is 10.2 pt wide, so a 52 pt field holds "102.5".
 enum SetTable {
     static let set: CGFloat = 32
     static let previous: CGFloat = 64
@@ -15,13 +16,54 @@ enum SetTable {
     static let done: CGFloat = 44
     static let spacing: CGFloat = 6
 
-    /// The input columns' headers for a tracking type ("KG", "REPS"…), in row order.
-    static func inputHeaders(_ tracking: TrackingType, weightUnit: String, distanceUnit: String) -> [String] {
+    /// The input columns' headers for a tracking type ("KG", "REPS"…), in row order. `showsWeight`: the optional kg
+    /// column of a hold, timed or carry set (`showsWeight(tracking:exerciseEquipment:target:previous:)`).
+    static func inputHeaders(_ tracking: TrackingType, weightUnit: String, distanceUnit: String,
+                             showsWeight: Bool = false) -> [String] {
+        let weight = showsWeight ? [weightUnit] : []
         switch tracking {
-        case .weightReps, .repsPerSide: [weightUnit, "Reps"]
-        case .bodyweightReps: ["Load", "Reps"]
-        case .hold, .holdPerSide, .duration: ["Sec"]
-        case .distanceDuration: [distanceUnit, "Sec"]
+        case .weightReps, .repsPerSide: return [weightUnit, "Reps"]
+        case .bodyweightReps: return ["Load", "Reps"]
+        case .hold, .holdPerSide: return weight + ["Sec"]
+        case .duration: return ["Sec"]
+        case .distanceDuration: return weight + [distanceUnit, "Sec"]
+        }
+    }
+
+    /// The equipment that carries a load, as the engine reads it (`LOAD_EQUIPMENT` in backend/src/engine/progression.ts).
+    /// A pull-up bar or rings are not a load.
+    static let loadEquipment: Set<String> = [
+        "barbell", "ez_bar", "dumbbell", "kettlebell", "cable", "machine", "trap_bar", "landmine", "sled",
+    ]
+
+    /// Whether a set row has a kg field (spec §8). Always for weighted reps. For hold, hold-per-side and carry
+    /// (distance + time) sets, which the server accepts a weight on, only when the exercise has load equipment, the
+    /// set's target has a weight, or the previous set had one, so a bodyweight plank or a dead hang stays a single
+    /// seconds field. Timed `duration` sets (rower, bike) never do: the server takes no weight there. Bodyweight reps
+    /// have their own load menu.
+    static func showsWeight(tracking: TrackingType, exerciseEquipment: [String], target: SetTargets?,
+                            previous: SetSnapshot?) -> Bool {
+        switch tracking {
+        case .weightReps, .repsPerSide: return true
+        case .bodyweightReps, .duration: return false
+        case .hold, .holdPerSide, .distanceDuration:
+            return exerciseEquipment.contains(where: loadEquipment.contains)
+                || (target?.weightKg ?? 0) > 0 || (previous?.weightKg ?? 0) > 0
+        }
+    }
+
+    /// Whether the RIR column shows (Settings → "Log effort (RIR)"). A carry with a kg field has Set, Previous, kg,
+    /// distance, time and Done already, 362 pt with RIR against a 375 pt phone's 335, so its RIR goes.
+    static func showsRIR(_ tracking: TrackingType, showsWeight: Bool, setting: Bool) -> Bool {
+        setting && !(tracking == .distanceDuration && showsWeight)
+    }
+
+    /// The Previous column's least width. A hold row with both a kg field and RIR gives up some of it, so the row still
+    /// fits a 375 pt phone's 335. Everything else keeps `previous`.
+    static func previousMin(_ tracking: TrackingType, showsWeight: Bool, showRIR: Bool) -> CGFloat {
+        switch tracking {
+        case .hold, .holdPerSide: showsWeight && showRIR ? 52 : previous
+        default: previous
         }
     }
 }
@@ -31,6 +73,8 @@ struct SetTableHeader: View {
     let tracking: TrackingType
     let formatter: UnitFormatter
     var showRIR = false
+    /// The exercise's timed and carry sets have a kg field (`SetTable.showsWeight`).
+    var showsWeight = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -38,18 +82,22 @@ struct SetTableHeader: View {
         if !typeSize.isAccessibilitySize { header }
     }
 
+    private var rirShown: Bool { SetTable.showsRIR(tracking, showsWeight: showsWeight, setting: showRIR) }
+
     /// Timed sets carry the hold timer's key before Done.
     private var showsTimer: Bool { HoldPlan.isTimed(tracking) }
 
     private var header: some View {
         HStack(spacing: SetTable.spacing) {
             Text("Set").frame(width: SetTable.set, alignment: .leading)
-            Text("Previous").frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
+            Text("Previous").frame(minWidth: SetTable.previousMin(tracking, showsWeight: showsWeight, showRIR: rirShown), maxWidth: .infinity,
+                                   alignment: .leading)
             ForEach(SetTable.inputHeaders(tracking, weightUnit: formatter.weightUnit,
-                                          distanceUnit: formatter.system == .metric ? "km" : "mi"), id: \.self) { title in
+                                          distanceUnit: formatter.system == .metric ? "km" : "mi",
+                                          showsWeight: showsWeight), id: \.self) { title in
                 Text(title).frame(width: SetTable.field)
             }
-            if showRIR { Text("RIR").frame(width: SetTable.rir) }
+            if rirShown { Text("RIR").frame(width: SetTable.rir) }
             if showsTimer { Text("Time").frame(width: SetTable.timer) }
             Text("Done").frame(width: SetTable.done)
         }
@@ -76,6 +124,9 @@ struct SetRowView: View {
     var dumbbellTotal: Bool = false
     /// The exercise's superset: the row's card sits on the superset's tray.
     var supersetLabel: String?
+    /// Hold and carry sets: a kg field comes before the seconds (`SetTable.showsWeight`, decided per exercise so
+    /// its rows line up under the header).
+    var showsWeight = false
     /// Settings → "Log effort (RIR)". Off: no RIR picker and no "@N".
     var showRIR = false
     /// The next set to do: the whole row is inverse (Grey Ledger §7.8).
@@ -92,6 +143,8 @@ struct SetRowView: View {
         guard let equipment else { return false }
         return equipment.contains("dumbbell") && !equipment.contains("barbell")
     }
+
+    private var rirShown: Bool { SetTable.showsRIR(tracking, showsWeight: showsWeight, setting: showRIR) }
 
     /// An empty load field's placeholder: the set's aim (the plan's load, else last time's, `SetAim`), else the unit.
     static func weightPlaceholder(aimKg: Double?, formatter: UnitFormatter, dumbbellTotal: Bool) -> String {
@@ -113,7 +166,7 @@ struct SetRowView: View {
                     }
                     HStack(spacing: SetTable.spacing) {
                         inputs
-                        if showRIR { rirMenu }
+                        if rirShown { rirMenu }
                     }
                 }
             } else {
@@ -121,7 +174,7 @@ struct SetRowView: View {
                     typeMenu
                     previousText
                     inputs
-                    if showRIR { rirMenu }
+                    if rirShown { rirMenu }
                     holdKey
                     doneButton
                 }
@@ -171,12 +224,14 @@ struct SetRowView: View {
                 $0.holdS = p.holdS; $0.durationS = p.durationS; $0.distanceM = p.distanceM
             }
         } label: {
-            Text(previous.map { PreviousPerformance.describe($0, tracking: tracking, formatter: formatter, showRIR: showRIR) } ?? "–")
+            Text(previous.map { PreviousPerformance.describe($0, tracking: tracking, formatter: formatter, showRIR: rirShown) } ?? "–")
                 .eddyText(.caption)
                 .foregroundStyle(isCurrent ? palette.inverseFg.opacity(0.7) : palette.ink2)
-                .lineLimit(2)
+                // At accessibility sizes the line has room to wrap instead of cutting "24 kg · 0.04 km · 30 s" short.
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 .minimumScaleFactor(0.7)
-                .frame(minWidth: SetTable.previous, maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: SetTable.previousMin(tracking, showsWeight: showsWeight, showRIR: rirShown), maxWidth: .infinity,
+                       alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("previous-\(idSuffix)")
@@ -195,10 +250,12 @@ struct SetRowView: View {
             weightInput(\.weightKg, id: "weight").setColumn(SetTable.field)
             repsInput.setColumn(SetTable.field)
         case .hold, .holdPerSide:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             secondsInput(\.holdS, id: "hold", aim: aim.holdS).setColumn(SetTable.field)
         case .duration:
             secondsInput(\.durationS, id: "duration", aim: aim.durationS).setColumn(SetTable.field)
         case .distanceDuration:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             NumericField(placeholder: aim.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) }
                             ?? (formatter.system == .metric ? "km" : "mi"),
                          initial: set.distanceM.map { NumberText.short($0 / distanceUnit, maxFractionDigits: 2) } ?? "") { text in

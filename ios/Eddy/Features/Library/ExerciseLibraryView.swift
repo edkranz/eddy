@@ -4,10 +4,14 @@ import SwiftUI
 /// Searchable, filterable list of exercises. Used as the library screen and as a picker.
 struct ExerciseListContent: View {
     let onSelect: ((Exercise) -> Void)?
+    /// A picker that is not choosing an exercise for a workout (the Hevy import maps past history) still lists avoided ones.
+    var includesAvoided = false
     @Query(filter: #Predicate<Exercise> { $0.deletedAt == nil }, sort: \Exercise.name)
     private var exercises: [Exercise]
     @Query(sort: \Muscle.name) private var muscles: [Muscle]
     @Environment(\.modelContext) private var context
+    /// The avoid / prefer markers (`user_exercise_settings`): live, so the library follows an edit made on the page.
+    @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil }) private var settingsRows: [ExerciseSettings]
     @State private var query = ExerciseQuery()
     @State private var creating = false
     /// Exercise id → times logged; search ranks the user's own exercises higher.
@@ -19,16 +23,25 @@ struct ExerciseListContent: View {
 
     /// The ids to list: the newest ranking while the next one runs; without text (or before the first ranking) the
     /// filtered library, which is cheap and needs no pause.
-    private func resultIds(_ library: ExerciseLibrarySnapshot) -> [String] {
+    /// The library (browse and search) lists avoided exercises, marked; a picker, where the athlete chooses an exercise
+    /// for a workout, leaves them out.
+    private var includeAvoided: Bool { Self.listsAvoided(picking: onSelect != nil, includesAvoided: includesAvoided) }
+
+    /// The library lists avoided exercises; a picker leaves them out unless it asked to keep them.
+    static func listsAvoided(picking: Bool, includesAvoided: Bool) -> Bool { !picking || includesAvoided }
+
+    private func resultIds(_ library: ExerciseLibrarySnapshot, preferences: [String: ExercisePreference]) -> [String] {
         if !ExerciseSearch.tokens(query.text).isEmpty, let ranked, ranked.query.muscle == query.muscle,
            ranked.query.equipment == query.equipment, ranked.query.category == query.category { return ranked.ids }
         return ExerciseFilter.results(ExerciseQuery(muscle: query.muscle, equipment: query.equipment, category: query.category),
-                                      in: library.candidates)
+                                      in: library.candidates, preferences: preferences,
+                                      includeAvoided: includeAvoided)
     }
 
     var body: some View {
         let shown = library.orBuilt(from: exercises)
-        let results = resultIds(shown).compactMap { shown.byId[$0] }
+        let preferences = ExerciseSettingsStore.preferences(from: settingsRows)
+        let results = resultIds(shown, preferences: preferences).compactMap { shown.byId[$0] }
         List {
             EddyListSection {
                 filterBar
@@ -36,10 +49,10 @@ struct ExerciseListContent: View {
             EddyListSection("\(results.count) exercises") {
                 ForEach(results) { e in
                     if let onSelect {
-                        Button { onSelect(e) } label: { ExerciseRow(exercise: e) }
+                        Button { onSelect(e) } label: { ExerciseRow(exercise: e, preference: preferences[e.id]) }
                             .accessibilityIdentifier("pick-\(e.id)")
                     } else {
-                        NavigationLink { ExerciseDetailView(exercise: e) } label: { ExerciseRow(exercise: e) }
+                        NavigationLink { ExerciseDetailView(exercise: e) } label: { ExerciseRow(exercise: e, preference: preferences[e.id]) }
                     }
                 }
             }
@@ -48,10 +61,14 @@ struct ExerciseListContent: View {
         .searchable(text: $query.text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
         .background { ExerciseLibraryIndex(library: $library) }
         .task { history = ExerciseFilter.historyCounts(in: context) }
-        .task(id: ExerciseRanking.Key(query: query, generation: library.generation, historyCount: history.count)) {
+        .task(id: ExerciseRanking.Key(query: query, generation: library.generation, historyCount: history.count,
+                                      preferences: preferences)) {
             if ExerciseSearch.tokens(query.text).isEmpty { ranked = nil; return }
             let q = query
-            if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history) { ranked = (q, ids) }
+            if let ids = await ExerciseRanking.rank(q, in: library.candidates, history: history, preferences: preferences,
+                                                    includeAvoided: includeAvoided) {
+                ranked = (q, ids)
+            }
         }
         .toolbar {
             EddyBarItem("New custom exercise", systemImage: "plus") { creating = true }
@@ -92,10 +109,19 @@ struct ExerciseListContent: View {
 
 struct ExerciseRow: View {
     let exercise: Exercise
+    /// The athlete's marker for this exercise: "Avoid" outlined, "Prefer" inverse.
+    var preference: ExercisePreference?
     var body: some View {
         EddyRow(exercise.name,
                 subtitle: "\(exercise.primaryMuscleIds.joined(separator: ", ")) · \(EquipmentCatalog.describe(exercise.equipment))") {
-            if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
+            HStack(spacing: 6) {
+                if exercise.isCustom { EddyStatusTag(text: "Custom", outlined: true) }
+                switch preference {
+                case .avoid: EddyStatusTag(text: "Avoid", outlined: true)
+                case .prefer: EddyStatusTag(text: "Prefer")
+                case nil: EmptyView()
+                }
+            }
         }
     }
 }
@@ -110,14 +136,16 @@ struct ExerciseLibraryView: View {
 
 /// Modal picker that returns one exercise and dismisses.
 struct ExercisePickerView: View {
+    /// True only where the pick is not for a workout (the Hevy import's mapping of past history).
+    var includesAvoided = false
     let onPick: (Exercise) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            ExerciseListContent { e in
+            ExerciseListContent(onSelect: { e in
                 onPick(e)
                 dismiss()
-            }
+            }, includesAvoided: includesAvoided)
             .navigationTitle("Add exercise")
             .diagnosticsScreen("Add exercise")
             .navigationBarTitleDisplayMode(.inline)

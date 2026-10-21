@@ -80,9 +80,31 @@ final class GTGUITests: XCTestCase {
 
         let header = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        XCTAssertEqual(header.label, "Done for today · 3 of 5 planned")
+        // One program: the header keeps to "Done for today"; the row's "3/5 sets" already says how many were planned.
+        XCTAssertEqual(header.label, "Done for today")
         // VoiceOver's reading of "3/5 sets": "3/5 sets · 12/20 reps today, 4 per set".
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '3/5 sets'")).firstMatch.exists)
+    }
+
+    /// #26 - GTG card gap: at Dynamic Type XL the card's title stays one line and the first program row follows it
+    /// closely (the title was squeezed into a column about 290 pt tall).
+    func testGTGCardHeaderSitsAboveTheProgramRowAtXL() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-eddy-ui-testing", "-eddy-demo-data", "-eddy-demo-gtg-closed",
+                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXL"]
+        app.launch()
+
+        let title = app.staticTexts["Grease the groove"].firstMatch
+        let status = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(status.exists)
+        XCTAssertTrue(title.isHittable)
+        XCTAssertTrue(status.isHittable)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pullups'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let headerBottom = max(title.frame.maxY, status.frame.maxY)
+        XCTAssertLessThan(title.frame.height, 40, "the title is one line, not a squeezed column")
+        XCTAssertLessThan(row.frame.minY - headerBottom, 80, "title \(title.frame), status \(status.frame), row \(row.frame)")
     }
 
     /// Spec §6: the demo pull-up program has a max but no test date, so a max test is due; the row opens the sheet.

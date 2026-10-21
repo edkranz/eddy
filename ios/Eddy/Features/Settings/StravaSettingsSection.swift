@@ -6,6 +6,9 @@ struct StravaSettingsSection: View {
     let model: StravaSettingsModel
     let autoUpload: Bool
     let setAutoUpload: (Bool) -> Void
+    /// Per kind of activity (synced in `preferences.strava_visibility`). Shown once Strava is connected.
+    var visibility: (StravaUploadKind) -> StravaVisibility = { _ in .feed }
+    var setVisibility: (StravaVisibility, StravaUploadKind) -> Void = { _, _ in }
     /// UI-test runs answer the connect without a browser.
     var isUITesting = false
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -34,6 +37,12 @@ struct StravaSettingsSection: View {
                 }
                 Toggle("Upload workouts automatically", isOn: Binding(get: { autoUpload }, set: setAutoUpload))
                     .accessibilityIdentifier("stravaAutoUpload")
+                ForEach(StravaUploadKind.allCases) { kind in
+                    Picker(kind.title, selection: Binding(get: { visibility(kind) }, set: { setVisibility($0, kind) })) {
+                        ForEach(StravaVisibility.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .accessibilityIdentifier("stravaVisibility-\(kind.rawValue)")
+                }
                 Button("Disconnect", role: .destructive) { confirmDisconnect = true }
                     .foregroundStyle(.ink)
                     .disabled(model.isWorking)
@@ -43,8 +52,13 @@ struct StravaSettingsSection: View {
                 EddyWarning(error, style: .caption)
             }
         } footer: {
-            if model.phase == .disconnected || (model.phase == .connected && autoUpload) {
-                Text("Finished workouts logged in Eddy go to Strava with their sets.")
+            VStack(alignment: .leading, spacing: 6) {
+                if model.phase == .disconnected || (model.phase == .connected && autoUpload) {
+                    Text("Finished workouts logged in Eddy go to Strava with their sets.")
+                }
+                if model.phase == .connected {
+                    Text(Self.visibilityFooter)
+                }
             }
         }
         .confirmationDialog("Disconnect Strava?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
@@ -54,6 +68,7 @@ struct StravaSettingsSection: View {
         }
     }
 
+    static let visibilityFooter = "Who can see your activities follows your Strava privacy setting."
     static let unavailableText = "Strava isn't available right now."
 
     private func connectButton(_ title: String) -> some View {

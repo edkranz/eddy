@@ -11,6 +11,18 @@ final class WorkoutExercise {
     var sort: Int
     var superset: String?
     var notes: String?
+    /// The athlete (or coach) left this exercise out of trend and progression maths (migration 0026). The default lets
+    /// SwiftData add the column to older stores.
+    var excludeFromTrends: Bool = false
+    /// The plan's cue for this exercise, kept apart from the athlete's own `notes` (migration 0026).
+    var planNotes: String?
+    /// Local only (not a D1 column): built from the plan's doc, not added by the athlete. A coach's change to the plan
+    /// replaces untouched plan exercises and leaves the athlete's own. The default lets SwiftData add the column to
+    /// older stores; a workout from before it reads as all the athlete's, which no change touches.
+    var fromPlan: Bool = false
+    /// Not stored: a coach's change brought this exercise in ("Coach changed" on its card). `WorkoutSession` owns the
+    /// set of marked exercises and puts it back on every fetch; a tick on the exercise clears it.
+    @Transient var coachChanged: Bool = false
     /// Local only (not a D1 column): rest seconds for this exercise during a live workout.
     var restS: Int?
     var createdAt: Date
@@ -52,6 +64,8 @@ extension WorkoutExercise: SyncRecord {
         row["sort"] = .from(sort)
         row["superset"] = .from(superset)
         row["notes"] = .from(notes)
+        row["exclude_from_trends"] = .bool(excludeFromTrends)
+        row["plan_notes"] = .from(planNotes)
         return row
     }
 
@@ -71,6 +85,9 @@ extension WorkoutExercise: SyncRecord {
         e.sort = row.int("sort") ?? 0
         e.superset = row.string("superset")
         e.notes = row.string("notes")
+        // A row from a server without these columns leaves them alone.
+        if let v = row["exclude_from_trends"] { e.excludeFromTrends = v.boolValue ?? false }
+        if row["plan_notes"] != nil { e.planNotes = row.string("plan_notes") }
         e.applySyncColumns(row)
     }
 

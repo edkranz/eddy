@@ -138,11 +138,12 @@ struct TodayPlanKindsTests {
         #expect(host.syncs == 0)
     }
 
-    @Test func runsAndRestDaysNeverStartALiveWorkout() {
+    @Test func runsAndRestDaysNeverStartALiveWorkout() async {
         let host = FakeWorkoutHost()
-        #expect(throws: TodayActionError.self) { try TodayActions(host: host).start(plan(.run)) }
-        #expect(throws: TodayActionError.self) { try TodayActions(host: host).start(plan(.rest)) }
+        await #expect(throws: TodayActionError.self) { try await TodayActions(host: host).start(plan(.run)) }
+        await #expect(throws: TodayActionError.self) { try await TodayActions(host: host).start(plan(.rest)) }
         #expect(host.started.isEmpty)
+        #expect(host.pulls == 0)
     }
 
     @Test func linkCandidatesAreTheDaysFreeRuns() {

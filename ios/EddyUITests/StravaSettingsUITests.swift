@@ -61,11 +61,10 @@ final class StravaSettingsUITests: XCTestCase {
         let app = openSettings(["-eddy-ui-strava-connected"])
         let connected = app.staticTexts["stravaConnected"].firstMatch
         XCTAssertTrue(connected.waitForExistence(timeout: 5))
-        let disconnect = app.buttons["stravaDisconnect"].firstMatch
-        scrollTo(disconnect, in: app)
         XCTAssertEqual(connected.label, "Connected as Eddie")
+        let disconnect = app.buttons["stravaDisconnect"].firstMatch
         let toggle = app.switches["stravaAutoUpload"].firstMatch
-        XCTAssertTrue(toggle.exists)
+        scrollTo(toggle, in: app)
         XCTAssertEqual(toggle.value as? String, "1")   // on by default once connected
         snap("strava-settings-connected")
 
@@ -75,13 +74,17 @@ final class StravaSettingsUITests: XCTestCase {
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "1"), "auto-upload should turn back on, is \(String(describing: toggle.value))")
 
+        scrollTo(disconnect, in: app)
         disconnect.tap()
         let confirm = app.sheets.buttons["Disconnect"].firstMatch.exists
             ? app.sheets.buttons["Disconnect"].firstMatch
             : app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@", "Disconnect", "stravaDisconnect")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
-        XCTAssertTrue(app.buttons["stravaConnect"].firstMatch.waitForExistence(timeout: 5))
+        // The section is shorter now and the list scrolled to the bottom: back up to the Connect button.
+        let connect = app.buttons["stravaConnect"].firstMatch
+        for _ in 0..<6 where !connect.waitForExistence(timeout: 1) { app.swipeDown() }
+        XCTAssertTrue(connect.exists)
         XCTAssertFalse(app.staticTexts["stravaConnected"].exists)
     }
 }

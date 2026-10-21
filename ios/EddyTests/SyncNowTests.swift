@@ -17,6 +17,33 @@ struct SyncNowTests {
         #expect(abs(at.timeIntervalSinceNow) < 5)
     }
 
+    /// Start's best-effort pull: a sync that finishes in time is the same sync; one that fails (offline) still returns.
+    @Test func syncNowWithATimeoutRunsTheSyncAndNeverThrows() async {
+        let api = FakeSyncAPI(responses: [SyncResponse(cursor: 1, hasMore: false, changes: [], rejected: [])])
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)
+        await app.syncNow(timeout: 3)
+        #expect(api.requests.count == 1)
+        #expect(app.lastSyncError == nil)
+
+        let offline = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: FakeSyncAPI(responses: []))
+        await offline.syncNow(timeout: 3)
+        #expect(offline.lastSyncError != nil)
+        #expect(offline.isSyncing == false)
+    }
+
+    /// A sync that is slower than the timeout: the caller gets control back early, and the sync still finishes.
+    @Test func syncNowWithATimeoutReturnsEarlyAndTheSlowSyncStillCompletes() async {
+        let gated = GatedSyncAPI(FakeSyncAPI(responses: [SyncResponse(cursor: 1, hasMore: false, changes: [], rejected: [])]))
+        let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: gated)
+        await app.syncNow(timeout: 0.2)          // the fake holds the request until opened
+        #expect(gated.isWaiting)
+        #expect(app.lastSyncedAt == nil)
+        gated.open()
+        while app.lastSyncedAt == nil { await Task.yield() }
+        #expect(app.lastSyncError == nil)
+        #expect(gated.inner.requests.count == 1)
+    }
+
     @Test func failedSyncReportsAReadableErrorAndKeepsTheLastSuccess() async {
         let api = FakeSyncAPI(responses: [])                          // throws APIError.transport
         let app = AppModel(uiTesting: true, defaults: makeDefaults(), syncAPI: api)

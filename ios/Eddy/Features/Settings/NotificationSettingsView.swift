@@ -70,8 +70,10 @@ struct NotificationSettingsView: View {
                 EddyListSection("Workouts") {
                     Toggle("Workout reminders", isOn: bind(store, prefs, \.workoutReminders))
                     Toggle("Plan ready", isOn: bind(store, prefs, \.planReady))
+                    Toggle("Max test reminders", isOn: bind(store, prefs, \.maxTestReminders))
+                        .accessibilityIdentifier("maxTestReminders")
                 } footer: {
-                    Text("Reminders need a start time on the plan.")
+                    Text("Reminders need a start time on the plan. A max test that is due gets a reminder on Saturday at 9:00, unless a plan that weekend already has it.")
                 }
 
                 EddyListSection("Live workout") {

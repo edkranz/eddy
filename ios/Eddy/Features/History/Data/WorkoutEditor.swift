@@ -52,6 +52,16 @@ enum WorkoutEditor {
         try context.save()
     }
 
+    /// Leaves a logged exercise out of progress, PRs and targets (or back in). The entry stays in the history list, the
+    /// weekly stats and volume; the flag syncs like any other edit.
+    static func setExcludedFromTrends(_ excluded: Bool, for wex: WorkoutExercise, in context: ModelContext,
+                                      now: Date = .now) throws {
+        guard wex.excludeFromTrends != excluded else { return }
+        wex.excludeFromTrends = excluded
+        wex.touch(at: now)
+        try context.save()
+    }
+
     static func deleteSet(_ set: WorkoutSet, in context: ModelContext, now: Date = .now) throws {
         set.markDeleted(at: now)
         try context.save()

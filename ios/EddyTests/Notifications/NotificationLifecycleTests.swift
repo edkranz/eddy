@@ -33,4 +33,40 @@ import Testing
         row.timezone = "Europe/London"
         #expect(memo.signature([row]) == NotificationLifecycleModifier.settingsSignature([row]))
     }
+
+    /// #16 - Max test reminders: the Saturday reminder reads plans out to the coming Sunday (up to 8 days), so a coach
+    /// plan with a max-test set dated 5 to 8 days ahead must change the signature, or the coverage skip goes stale.
+    @Test func aPlanForTheComingWeekendChangesThePlanSignature() {
+        let today = "2026-10-21"   // Wednesday: Saturday is 3 days out, the Sunday after it 4. Next Sunday is 7 away.
+        let later = PlannedWorkout(date: "2026-10-28", name: "Test", createdBy: "claude", docData: Data())
+        let signature = NotificationLifecycleModifier.planSignature(of: [later], today: today)
+        #expect(signature.count == 1)
+        // The furthest Sunday the reminder can read: 8 days ahead.
+        let edge = PlannedWorkout(date: "2026-10-29", name: "Test", createdBy: "claude", docData: Data())
+        #expect(NotificationLifecycleModifier.planSignature(of: [edge], today: today).count == 1)
+        let beyond = PlannedWorkout(date: "2026-10-30", name: "Test", createdBy: "claude", docData: Data())
+        #expect(NotificationLifecycleModifier.planSignature(of: [beyond], today: today).isEmpty)
+        // A change to the plan's doc (updatedAt) moves it.
+        let before = NotificationLifecycleModifier.planSignature(of: [later], today: today)
+        later.updatedAt = later.updatedAt.addingTimeInterval(60)
+        #expect(NotificationLifecycleModifier.planSignature(of: [later], today: today) != before)
+    }
+
+    /// A max-test set edited in a finished workout, a workout pulled by sync, or an exercise left out of trends moves
+    /// the max-test signature.
+    @Test func editingAMaxTestSetOrItsExerciseChangesTheMaxTestSignature() {
+        let wex = WorkoutExercise(workoutId: UUID(), exerciseId: "squat", sort: 0)
+        let set = WorkoutSet(workoutExerciseId: wex.id, sort: 0, type: .failure, reps: 3, completedAt: .now)
+        set.isMaxTest = true
+        let base = NotificationLifecycleModifier.maxTestSignature(sets: [set], excluded: [])
+        #expect(NotificationLifecycleModifier.maxTestSignature(sets: [], excluded: []) != base)
+        set.completedAt = set.completedAt?.addingTimeInterval(-86_400)
+        let moved = NotificationLifecycleModifier.maxTestSignature(sets: [set], excluded: [])
+        #expect(moved != base)
+        set.updatedAt = set.updatedAt.addingTimeInterval(60)
+        #expect(NotificationLifecycleModifier.maxTestSignature(sets: [set], excluded: []) != moved)
+        wex.excludeFromTrends = true
+        #expect(NotificationLifecycleModifier.maxTestSignature(sets: [set], excluded: [wex])
+                != NotificationLifecycleModifier.maxTestSignature(sets: [set], excluded: []))
+    }
 }

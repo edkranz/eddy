@@ -253,7 +253,8 @@ struct AccountDataTests {
         // The header and the rows byte for byte as the server wrote them; every section, in order, empty ones too.
         #expect(text.hasPrefix(#"{"format":"eddy-export","version":1,"exported_at":"2026-10-09T08:00:00.000Z","user":{"id":"u"},"settings":{"units":"metric"},"equipment_profiles":[],"exercises":[{"id":"e1","name":"Row","bw_factor":0.6}],"foods":[]"#))
         #expect(text.contains(#""sets":[{"id":"s1","weight_kg":81.4},{"id":"s2","weight_kg":0.1},{"id":"s3","weight_kg":100}]"#))
-        #expect(text.hasSuffix(#""saved_meals":[],"hevy_exercise_map":[{"hevy_name":"A \"next\":1","exercise_id":"e1"}]}"#))
+        // Sections iOS has no model for (the Hevy matches, the weekly schedule, limitations, coach tasks) pass through.
+        #expect(text.hasSuffix(#""saved_meals":[],"user_exercise_settings":[],"hevy_exercise_map":[{"hevy_name":"A \"next\":1","exercise_id":"e1"}],"weekly_schedule_slots":[],"limitations":[],"coach_tasks":[]}"#))
         let doc = try #require(try JSONSerialization.jsonObject(with: out) as? [String: Any])
         #expect(Set(doc.keys) == Set(AccountExportFormat.headerKeys + AccountExportFormat.sections))
         let keys = (AccountExportFormat.headerKeys + AccountExportFormat.sections).map { text.range(of: "\"\($0)\":")!.lowerBound }

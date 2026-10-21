@@ -77,6 +77,7 @@ struct WorkoutModelTests {
             "workouts", "workout_exercises", "sets",
             "body_measurements", "progress_photos",
             "user_muscle_overrides",
+            "user_exercise_settings",
             "planned_workouts",
             "user_skill_goals", "skill_measurements",
             "activities",

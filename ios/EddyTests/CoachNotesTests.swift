@@ -126,7 +126,8 @@ struct MarkdownBlocksTests {
 
             """
         var source = ""
-        while source.utf16.count + chunk.utf16.count <= CoachNotes.maxLength { source += chunk }
+        // Notes stored before the 3,000-character write cap can be this long, so the render budget keeps 20,000.
+        while source.utf16.count + chunk.utf16.count <= 20_000 { source += chunk }
         let clock = ContinuousClock()
         var rendering: CoachNotesRendering?
         let elapsed = clock.measure { rendering = CoachNotesRendering(source) }
@@ -194,6 +195,7 @@ struct CoachNotesPreferenceTests {
     }
 
     @Test func enforcesTheServerLimit() throws {
+        #expect(CoachNotes.maxLength == 3_000)
         let context = try makeContext()
         let store = SettingsStore(context: context, userId: userId, clock: { t0 })
         try store.setCoachNotes("kept")
@@ -208,6 +210,27 @@ struct CoachNotesPreferenceTests {
         let emoji = String(repeating: "💪", count: CoachNotes.maxLength / 2 + 1)
         #expect(CoachNotes.length(emoji) == CoachNotes.maxLength + 2)
         #expect(throws: CoachNotesError.self) { try store.setCoachNotes(emoji) }
+    }
+
+    /// Old notes longer than the cap still load; trimming them saves, growing them past the cap doesn't.
+    @Test func overCapNotesSaveWhenShortenedAndNotWhenGrown() throws {
+        let context = try makeContext()
+        let store = SettingsStore(context: context, userId: userId, clock: { t0 })
+        let old = String(repeating: "a", count: CoachNotes.maxLength + 500)
+        try store.update { $0.preferences = Data(#"{"coach_notes":"\#(old)"}"#.utf8) }
+        let opened = try store.settings().coachNotes
+        #expect(opened == old)
+        #expect(CoachNotes.fits(old, openedWith: opened))                              // as long as it was
+        #expect(CoachNotes.fits(String(old.dropLast(10)), openedWith: opened))         // trimmed, still over the cap
+        #expect(!CoachNotes.fits(old + "b", openedWith: opened))                       // grew past the cap
+        #expect(!CoachNotes.fits(old + "b"))                                           // no baseline: the cap
+        let trimmed = String(old.dropLast(10))
+        try store.setCoachNotes(trimmed, openedWith: opened)
+        #expect(try store.settings().coachNotes == trimmed)
+        #expect(throws: CoachNotesError.tooLong(length: old.utf16.count + 1)) {
+            try store.setCoachNotes(old + "b", openedWith: opened)
+        }
+        #expect(try store.settings().coachNotes == trimmed)
     }
 
     @Test func readsOnlyStringNotes() {

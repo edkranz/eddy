@@ -15,6 +15,7 @@ enum SyncRegistry {
         BodyMeasurement.self,
         ProgressPhoto.self,
         MuscleOverride.self,
+        ExerciseSettings.self,
         PlannedWorkout.self,
         SkillGoal.self,
         SkillMeasurement.self,

@@ -42,6 +42,11 @@ struct NotificationPrefs: Equatable, Sendable {
     // plan_ready
     var planReady = true
 
+    // max_tests (#16 - Max test reminders)
+    /// The Saturday 09:00 reminder when a max test (a lift the athlete opted into, or a GTG program) is due and no weekend
+    /// plan covers it.
+    var maxTestReminders = true
+
     // live_workout
     var liveActivity = true
     var restAlert: RestAlert = .sound
@@ -106,6 +111,8 @@ struct NotificationPrefs: Equatable, Sendable {
 
         planReady = bool(section("plan_ready"), "enabled", d.planReady)
 
+        maxTestReminders = bool(section("max_tests"), "weekend_reminder", d.maxTestReminders)
+
         let live = section("live_workout")
         liveActivity = bool(live, "live_activity", d.liveActivity)
         restAlert = live["rest_alert"]?.stringValue.flatMap(RestAlert.init(rawValue:)) ?? d.restAlert
@@ -156,6 +163,7 @@ struct NotificationPrefs: Equatable, Sendable {
             "snooze_min": .from(reminderSnoozeMin),
         ])
         merge("plan_ready", ["enabled": .bool(planReady)])
+        merge("max_tests", ["weekend_reminder": .bool(maxTestReminders)])
         merge("live_workout", [
             "live_activity": .bool(liveActivity),
             "rest_alert": .string(restAlert.rawValue),
@@ -194,6 +202,8 @@ struct NotificationPrefs: Equatable, Sendable {
     var schedulesReminders: Bool { enabled && workoutReminders }
     /// "Plan ready" may be sent.
     var sendsPlanReady: Bool { enabled && planReady }
+    /// The Saturday max-test reminder may be scheduled.
+    var sendsMaxTestReminder: Bool { enabled && maxTestReminders }
     /// The rest-over alert (and a hold's alerts) may be scheduled.
     var schedulesRestAlert: Bool { enabled && restAlert != .off }
     /// A PR set from the lock screen may be announced with a notification (the in-app toast needs only

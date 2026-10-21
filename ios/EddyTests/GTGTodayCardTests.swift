@@ -77,11 +77,14 @@ import UserNotifications
         #expect(GTGTodayCard.dueText(since: nine, timeZone: tz) == "Due since " + nine.eddyTime(in: tz))
     }
 
-    /// Spec §4 C: an ended day short of its plan is not a failure: "Done for today · 6 of 9 planned".
+    /// Spec §4 C: an ended day short of its plan is not a failure: several programs read "Done for today · 6 of 9
+    /// planned". One program keeps the header at "Done for today" (#26 - GTG card gap): its row already reads "3/5 sets".
     @Test func dayOverSaysDoneOutOfPlanned() {
-        #expect(GTGTodayCard.dayOver(isDone: true, done: 9, planned: 9) == "Done for today")
-        #expect(GTGTodayCard.dayOver(isDone: true, done: 6, planned: 9) == "Done for today · 6 of 9 planned")
-        #expect(GTGTodayCard.dayOver(isDone: false, done: 3, planned: 9) == nil)
+        #expect(GTGTodayCard.dayOver(isDone: true, done: 9, planned: 9, programCount: 2) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: true, done: 6, planned: 9, programCount: 2) == "Done for today · 6 of 9 planned")
+        #expect(GTGTodayCard.dayOver(isDone: false, done: 3, planned: 9, programCount: 2) == nil)
+        #expect(GTGTodayCard.dayOver(isDone: true, done: 6, planned: 9, programCount: 1) == "Done for today")
+        #expect(GTGTodayCard.dayOver(isDone: false, done: 3, planned: 9, programCount: 1) == nil)
     }
 
     @MainActor @Test func lookupsCarryDueAndStillFit() {

@@ -17,7 +17,7 @@ final class WorkoutSession {
     let workout: Workout
     /// Bumped on every structural mutation so SwiftUI views re-read the fetched rows. A staged field edit does not
     /// bump it: the row's own (observed) property redraws the row.
-    private(set) var revision = 0
+    var revision = 0   // internal setter: WorkoutSession+PlanRevision.swift
     /// The workout's exercises, their sets and their library rows, fetched once per revision.
     @ObservationIgnored private var cache: Cache?
     /// Fetches made to fill `cache` (tests check a redraw does not fetch).
@@ -41,14 +41,18 @@ final class WorkoutSession {
     /// rest of their own use it, else Settings' default rest. Kept in UserDefaults (`eddy.liveWorkout.rest.<workoutId>`)
     /// like the skipped sets; never synced.
     private(set) var workoutRestS: Int?
+    /// Exercises a coach's change brought in, marked "Coach changed" until a set on them is ticked. In memory only.
+    var coachChangedIds: Set<UUID> = []   // written by WorkoutSession+PlanRevision.swift
+    /// What the last coach change did, for the banner on the live screen (nil once dismissed).
+    var coachChangeNotice: CoachChangeNotice?   // written by WorkoutSession+PlanRevision.swift
     /// Called after every saved change, so the workout Live Activity follows the session.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
     /// Called with the ids of sets removed (a set, or an exercise's), so a hold on them goes.
     @ObservationIgnored var onSetsRemoved: (@MainActor (Set<UUID>) -> Void)?
     /// Called after a set is ticked or unticked and saved (live PR detection, `PRTracker`).
     @ObservationIgnored var onSetCompletionChanged: (@MainActor (WorkoutSet) -> Void)?
-    @ObservationIgnored private let defaults: UserDefaults
-    private let clock: () -> Date
+    @ObservationIgnored let defaults: UserDefaults   // internal: WorkoutSession+PlanRevision.swift
+    let clock: () -> Date
 
     init(workout: Workout, context: ModelContext, defaults: UserDefaults = .standard, clock: @escaping () -> Date = { .now },
          saveDelay: Duration = WorkoutSession.stagedSaveDelay) {
@@ -65,6 +69,9 @@ final class WorkoutSession {
     static func skippedKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.skipped.\(workoutId.wireString)" }
     static func restKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.rest.\(workoutId.wireString)" }
     static func holdKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.hold.\(workoutId.wireString)" }
+    /// The plan revision and doc the workout was built from or last merged with (`refreshFromPlan`).
+    static func planRevKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.planRev.\(workoutId.wireString)" }
+    static func planDocKey(_ workoutId: UUID) -> String { "eddy.liveWorkout.planDoc.\(workoutId.wireString)" }
 
     /// A running hold, kept in UserDefaults like the skipped sets so a relaunch (or a cold launch for the lock
     /// screen's Stop) takes it back; nil once it is over. Never synced.
@@ -95,6 +102,8 @@ final class WorkoutSession {
         defaults.removeObject(forKey: Self.skippedKey(workout.id))
         defaults.removeObject(forKey: Self.restKey(workout.id))
         defaults.removeObject(forKey: Self.holdKey(workout.id))
+        defaults.removeObject(forKey: Self.planRevKey(workout.id))
+        defaults.removeObject(forKey: Self.planDocKey(workout.id))
     }
 
     /// The workout's "Rest" menu: the default rest of every exercise without a rest of its own (nil: Settings').
@@ -138,22 +147,36 @@ final class WorkoutSession {
         session.workout.plannedWorkoutId = plannedWorkoutId
         if let rest = template.restS { try session.setWorkoutRest(rest) }
         for item in template.allItems {
-            let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
-            let wex = try session.insertExercise(item.exerciseId, restS: item.restS,
-                                                 superset: item.superset, notes: item.notes)
-            var sort = 0
-            for t in item.sets {
-                for side in sides(for: tracking) {
-                    let s = WorkoutSet(workoutExerciseId: wex.id, sort: sort, type: t.type, side: side,
-                                       createdAt: session.clock(), updatedAt: session.clock())
-                    s.targets = SetTargets(t)
-                    context.insert(s)
-                    sort += 1
-                }
-            }
+            try session.materialise(item, fromPlan: plannedWorkoutId != nil)
+        }
+        if let plannedWorkoutId {
+            let rev = try PlannedWorkout.find(id: plannedWorkoutId, in: context)?.docRev ?? 0
+            session.rememberPlan(rev: rev, doc: template)
         }
         try session.commit()
         return session
+    }
+
+    /// One template item as a workout exercise with its sets, each set's template values as targets. The plan's note is a
+    /// cue kept apart from the athlete's own `notes`.
+    @discardableResult
+    func materialise(_ item: TemplateItem, fromPlan: Bool) throws -> WorkoutExercise {
+        let tracking = try Exercise.find(id: item.exerciseId, in: context)?.tracking ?? .weightReps
+        let wex = try insertExercise(item.exerciseId, restS: item.restS,
+                                     superset: item.superset, notes: nil, planNotes: item.notes)
+        wex.fromPlan = fromPlan
+        var sort = 0
+        for t in item.sets {
+            for side in Self.sides(for: tracking) {
+                let s = WorkoutSet(workoutExerciseId: wex.id, sort: sort, type: t.type, side: side,
+                                   createdAt: clock(), updatedAt: clock())
+                s.targets = SetTargets(t)
+                s.isMaxTest = t.maxTest ?? false
+                context.insert(s)
+                sort += 1
+            }
+        }
+        return wex
     }
 
     static func resume(in context: ModelContext) throws -> WorkoutSession? {
@@ -192,6 +215,7 @@ final class WorkoutSession {
         let libraryIds = Array(Set(exercises.map(\.exerciseId)))
         let library = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { libraryIds.contains($0.id) }))) ?? []
         fetchCount += 3
+        for wex in exercises { wex.coachChanged = coachChangedIds.contains(wex.id) }
         let cache = Cache(revision: revision, exercises: exercises, sets: Dictionary(grouping: sets, by: \.workoutExerciseId),
                           library: Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
                           libraryIds: Set(libraryIds))
@@ -200,7 +224,7 @@ final class WorkoutSession {
     }
 
     /// Rows were inserted or deleted: the next read fetches again.
-    private func invalidate() {
+    func invalidate() {
         cache = nil
     }
 
@@ -250,6 +274,7 @@ final class WorkoutSession {
             s.targetWeightKg = nil; s.targetAddedKg = nil; s.targetAssistKg = nil; s.targetBodyweightOnly = nil
         }
         wex.exerciseId = exerciseId
+        wex.fromPlan = false   // the athlete's own choice now: a coach's change leaves it be
         wex.touch(at: clock())
         try commit()
     }
@@ -326,6 +351,16 @@ final class WorkoutSession {
         onSetsRemoved?([id])
     }
 
+    /// What the Previous column shows for `set`: the same row of the exercise's last finished workout (`PreviousPerformance.match`).
+    func previousMatch(for set: WorkoutSet, of wex: WorkoutExercise) -> SetSnapshot? {
+        guard let last = try? PreviousPerformance.lastSets(exerciseId: wex.exerciseId, excludingWorkoutId: workout.id, in: context)
+        else { return nil }
+        let sets = sets(for: wex)
+        let isWarmup = set.setType == .warmup
+        let index = sets.filter { ($0.setType == .warmup) == isWarmup }.firstIndex { $0.id == set.id } ?? 0
+        return PreviousPerformance.match(previous: last, type: set.setType, index: index)
+    }
+
     /// Applies an edit to a set and saves.
     func update(_ set: WorkoutSet, _ edit: (WorkoutSet) -> Void) throws {
         edit(set)
@@ -369,6 +404,7 @@ final class WorkoutSession {
         set.holdS = aim.holdS; set.durationS = aim.durationS; set.distanceM = aim.distanceM
         set.completedAt = clock()
         set.touch(at: clock())
+        coachChangedIds.remove(set.workoutExerciseId)
         try commit()
         Breadcrumbs.add(.workout, "Set done: \(crumbName(set))")
         onSetCompletionChanged?(set)
@@ -479,10 +515,12 @@ final class WorkoutSession {
         tracking.isPerSide ? [.left, .right] : [nil]
     }
 
-    private func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?) throws -> WorkoutExercise {
+    func insertExercise(_ exerciseId: String, restS: Int?, superset: String?, notes: String?,
+                                planNotes: String? = nil) throws -> WorkoutExercise {
         let sort = (exercises.last?.sort ?? -1) + 1
         let wex = WorkoutExercise(workoutId: workout.id, exerciseId: exerciseId, sort: sort, superset: superset,
                                   notes: notes, restS: restS, createdAt: clock(), updatedAt: clock())
+        wex.planNotes = planNotes?.isEmpty == false ? planNotes : nil
         context.insert(wex)
         try context.save()
         invalidate()
@@ -496,7 +534,7 @@ final class WorkoutSession {
         }
     }
 
-    private func commit() throws {
+    func commit() throws {
         workout.updatedAt = clock()
         pendingSave?.cancel()   // this save writes the staged edits too
         pendingSave = nil

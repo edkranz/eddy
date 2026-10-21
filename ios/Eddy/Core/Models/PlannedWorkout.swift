@@ -50,6 +50,9 @@ final class PlannedWorkout {
     var activityId: String?
     /// The user linked or unlinked by hand (or marked the run done): the server's auto-match leaves the plan alone.
     var matchLocked: Bool = false
+    /// Counts doc changes (migration 0027). The server keeps a stored doc whose `doc_rev` is higher than a pushed
+    /// row's, so a stale phone cannot undo a coach edit; `editDoc` bumps it for the phone's own edits.
+    var docRev: Int = 0
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -123,6 +126,13 @@ final class PlannedWorkout {
         return restMemo.value(for: docData, fallback: nil)
     }
 
+    /// Replaces a strength plan's doc with a local edit: bumps `docRev` and marks the row for sync.
+    func editDoc(_ doc: TemplateDoc, at date: Date = .now) {
+        docData = (try? JSONEncoder().encode(doc)) ?? docData
+        docRev += 1
+        touch(at: date)
+    }
+
     /// A run matched to a Health activity (by the server or by hand).
     var isMatchedRun: Bool { kindValue == .run && activityId != nil }
 
@@ -153,6 +163,7 @@ extension PlannedWorkout: SyncRecord {
         row["kind"] = .string(kind)
         row["activity_id"] = .from(activityId)
         row["match_locked"] = .number(matchLocked ? 1 : 0)   // an INTEGER 0/1 column, not a bool column
+        row["doc_rev"] = .from(docRev)
         return row
     }
 
@@ -185,6 +196,8 @@ extension PlannedWorkout: SyncRecord {
         if let v = row["kind"] { p.kind = v.stringValue ?? PlanKind.strength.rawValue }
         if let v = row["activity_id"] { p.activityId = v.stringValue }
         if let v = row["match_locked"] { p.matchLocked = v.boolValue ?? false }
+        // 0027_plan_doc_rev.sql: a server without the column leaves the revision alone.
+        if let v = row["doc_rev"] { p.docRev = v.intValue ?? 0 }
         p.applySyncColumns(row)
     }
 
