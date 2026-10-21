@@ -1,7 +1,7 @@
 // Fixtures for the account deletion / export / import tests: one valid row in every user-owned table.
 import { env } from 'cloudflare:test';
 import { expect } from 'vitest';
-import { DOCUMENT_SECTIONS } from '../src/account/format';
+import { EXPORT_CONTRACT, exportSections } from '../src/account/format';
 import { createApiKey } from '../src/apikeys/service';
 import { uuidv7 } from '../src/lib/ids';
 import { applyChanges } from '../src/sync/service';
@@ -14,15 +14,19 @@ export interface ExportPageBody { section: string | null; rows: Row[]; next: str
 
 /**
  * Downloads the export the way the app does (docs/export-format.md "Export"): the header, then pages until `next` is
- * null, each page's rows appended to its section in DOCUMENT_SECTIONS order. Also returns every page as sent.
+ * null, each page's rows appended to its section in the contract's section order. Also returns every page as sent.
  */
-export async function exportOf(token: string): Promise<{ doc: Doc; pages: ExportPageBody[]; requests: number }> {
+export async function exportOf(
+  token: string, opts: { contract?: number | null } = {},
+): Promise<{ doc: Doc; pages: ExportPageBody[]; requests: number }> {
   const get = authed(api, token);
-  const head = await get('/v1/account/export');
+  // The current app sends its export contract; null is an app from before contracts (no parameter).
+  const contract = opts.contract === undefined ? EXPORT_CONTRACT : opts.contract;
+  const head = await get(contract === null ? '/v1/account/export' : `/v1/account/export?contract=${contract}`);
   expect(head.status).toBe(200);
   expect(head.headers.get('cache-control')).toBe('no-store');
   const { document, next } = await head.json<{ document: Doc; next: string }>();
-  const sections: Record<string, Row[]> = Object.fromEntries(DOCUMENT_SECTIONS.map((s) => [s, []]));
+  const sections: Record<string, Row[]> = Object.fromEntries(exportSections(contract ?? 1).map((s) => [s, []]));
   const pages: ExportPageBody[] = [];
   let cursor: string | null = next;
   let requests = 1;

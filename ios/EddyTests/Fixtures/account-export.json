@@ -1,6 +1,7 @@
 {
   "format": "eddy-export",
   "version": 1,
+  "export_contract": 2,
   "header_keys": [
     "format",
     "version",

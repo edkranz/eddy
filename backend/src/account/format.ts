@@ -70,6 +70,20 @@ export const COACH_SECTION_COLUMNS: Readonly<Record<CoachSection, { columns: rea
 export const DOCUMENT_SECTIONS = [...ROW_SECTIONS, 'hevy_exercise_map', ...COACH_SECTIONS] as const;
 export type DocumentSection = (typeof DOCUMENT_SECTIONS)[number];
 
+/**
+ * The export contract this server writes (GET /v1/account/export?contract=…, docs/export-format.md "Export"). An app
+ * writes the file in the section order it knows and refuses a page of a section it does not, so the server leaves
+ * out the sections a client's contract predates. 1 (no parameter: apps from before contracts) is the sections up to
+ * hevy_exercise_map; 2 adds user_exercise_settings and the coach's records.
+ */
+export const EXPORT_CONTRACT = 2;
+const SINCE_CONTRACT_2: readonly DocumentSection[] = ['user_exercise_settings', ...COACH_SECTIONS];
+
+/** The sections an export for `contract` holds, in document order. */
+export function exportSections(contract: number): readonly DocumentSection[] {
+  return contract >= 2 ? DOCUMENT_SECTIONS : DOCUMENT_SECTIONS.filter((s) => !SINCE_CONTRACT_2.includes(s));
+}
+
 /** Sections paged by their own key (id or name), not by server_seq: not synced tables. */
 export const KEYED_SECTIONS: readonly DocumentSection[] = ['hevy_exercise_map', ...COACH_SECTIONS];
 
@@ -110,6 +124,7 @@ export function accountExportContract() {
   return {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
+    export_contract: EXPORT_CONTRACT,
     header_keys: [...HEADER_KEYS],
     sections: [...DOCUMENT_SECTIONS],
     export_only_sections: [...EXPORT_ONLY_SECTIONS],

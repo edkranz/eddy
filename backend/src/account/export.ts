@@ -5,7 +5,7 @@ import { nowIso } from '../lib/time';
 import { readRowsPage } from '../sync/service';
 import {
   COACH_SECTION_COLUMNS, COACH_SECTIONS, type CoachSection, DOCUMENT_SECTIONS, documentColumns, EXPORT_FORMAT, EXPORT_PAGE_ROWS, EXPORT_VERSION,
-  KEYED_SECTIONS, ROW_SECTIONS, sectionPageRows, toDocumentRow,
+  exportSections, KEYED_SECTIONS, ROW_SECTIONS, sectionPageRows, toDocumentRow,
 } from './format';
 
 /**
@@ -13,18 +13,21 @@ import {
  * a page of rows: a heavy account's whole history in one response would pass the Workers Free plan's 10 ms of CPU
  * (about 3 µs per row) and in time its 50 D1 queries.
  *
- *   GET /v1/account/export               → {"document": {format, version, exported_at, user, settings}, "next": cursor}
+ *   GET /v1/account/export[?contract=N]  → {"document": {format, version, exported_at, user, settings}, "next": cursor}
  *   GET /v1/account/export?cursor=<next> → {"section": name | null, "rows": [...], "next": cursor | null}
  *
- * The app writes the document's header, then each page's rows into its section, in DOCUMENT_SECTIONS order (a
- * section no page names is empty), until `next` is null. The cursor is opaque to the app: it holds the section, the
- * last row read and `through`, the account's server_seq counter when the export began. Pages read live rows only
+ * The app writes the document's header, then each page's rows into its section, in the order of the sections its
+ * contract knows (exportSections; a section no page names is empty), until `next` is null. The cursor is opaque to
+ * the app: it holds the contract, the section, the last row read and `through`, the account's server_seq counter
+ * when the export began. Pages read live rows only
  * (`deleted_at IS NULL`) with server_seq ≤ through, so a row rewritten while the export runs is never read twice (its
  * new seq is past the bound); that write is in the next export instead.
  */
 
 const Cursor = z.object({
-  /** Index into DOCUMENT_SECTIONS. */
+  /** The client's export contract (absent: 1, an app from before contracts, or a cursor written before them). */
+  c: z.number().int().min(1).optional(),
+  /** Index into exportSections(c). */
   s: z.number().int().min(0).max(DOCUMENT_SECTIONS.length - 1),
   /** The last row read: its server_seq, or its key (hevy_name; id for the coach's records) for a keyed section. */
   a: z.union([z.number().int().min(0), z.string().max(200)]),
@@ -38,15 +41,28 @@ const encodeCursor = (c: Cursor) => btoa(JSON.stringify(c)).replaceAll('+', '-')
 export function decodeCursor(text: string): Cursor {
   try {
     const parsed = Cursor.safeParse(JSON.parse(atob(text.replaceAll('-', '+').replaceAll('_', '/'))));
-    if (parsed.success) return parsed.data;
+    if (parsed.success && parsed.data.s < exportSections(parsed.data.c ?? 1).length) return parsed.data;
   } catch {
     // falls through to the 400
   }
   throw new ApiError(400, 'bad_request', 'Invalid export cursor; start the export again');
 }
 
-/** Where a section's first page starts. */
-const startOf = (s: number, through: number): Cursor => ({ s, a: KEYED_SECTIONS.includes(DOCUMENT_SECTIONS[s]!) ? '' : 0, t: through });
+/** Where a section's first page starts (`c` is left out for contract 1, as cursors before contracts were). */
+function startOf(contract: number, s: number, through: number): Cursor {
+  const a = KEYED_SECTIONS.includes(exportSections(contract)[s]!) ? '' : 0;
+  return contract > 1 ? { c: contract, s, a, t: through } : { s, a, t: through };
+}
+
+/** The `contract` query parameter: absent is 1; anything but a positive integer is a 400. */
+export function parseContract(text: string | undefined): number {
+  if (text === undefined) return 1;
+  const n = Number(text);
+  if (!/^[0-9]+$/.test(text) || !Number.isSafeInteger(n) || n < 1) {
+    throw new ApiError(400, 'bad_request', 'contract must be a positive integer (the export contract the app writes)');
+  }
+  return n;
+}
 
 /** Each row section's SELECT list, built once: the document fields plus server_seq (the cursor). */
 const PAGE_COLUMNS: Readonly<Record<string, string>> = Object.fromEntries(
@@ -69,8 +85,8 @@ export interface ExportHead {
   next: string;
 }
 
-/** The document header and the first cursor. One D1 query; 401 when the account is gone. */
-export async function exportHead(db: D1Database, userId: string, exportedAt = nowIso()): Promise<ExportHead> {
+/** The document header and the first cursor for `contract`. One D1 query; 401 when the account is gone. */
+export async function exportHead(db: D1Database, userId: string, contract = 1, exportedAt = nowIso()): Promise<ExportHead> {
   const [users, settings, counter] = await db.batch<Record<string, unknown>>([
     db.prepare('SELECT id, email, created_at FROM users WHERE id = ?').bind(userId),
     db.prepare('SELECT * FROM user_settings WHERE id = ? AND user_id = ? AND deleted_at IS NULL').bind(userId, userId),
@@ -88,7 +104,7 @@ export async function exportHead(db: D1Database, userId: string, exportedAt = no
       user: { id: user.id, email: user.email, created_at: user.created_at },
       settings: settingsRow ? toDocumentRow('user_settings', decodeRow(SYNC_TABLES.user_settings!, settingsRow)) : null,
     },
-    next: encodeCursor(startOf(0, through)),
+    next: encodeCursor(startOf(contract, 0, through)),
   };
 }
 
@@ -104,8 +120,10 @@ export interface ExportPage {
  */
 export async function exportPage(db: D1Database, userId: string, cursor: Cursor): Promise<ExportPage> {
   const through = cursor.t;
-  for (let s = cursor.s, from = cursor; s < DOCUMENT_SECTIONS.length; s++, from = startOf(s, through)) {
-    const section = DOCUMENT_SECTIONS[s]!;
+  const contract = cursor.c ?? 1;
+  const sections = exportSections(contract);
+  for (let s = cursor.s, from = cursor; s < sections.length; s++, from = startOf(contract, s, through)) {
+    const section = sections[s]!;
     const limit = sectionPageRows(section, EXPORT_PAGE_ROWS);
     let rows: Record<string, unknown>[];
     let last: number | string;
@@ -136,8 +154,8 @@ export async function exportPage(db: D1Database, userId: string, cursor: Cursor)
       last = Number(results.at(-1)?.server_seq ?? 0);
     }
     if (rows.length === 0) continue;
-    const next = rows.length === limit ? { s, a: last, t: through }
-      : s + 1 < DOCUMENT_SECTIONS.length ? startOf(s + 1, through) : null;
+    const next = rows.length === limit ? { ...from, a: last }
+      : s + 1 < sections.length ? startOf(contract, s + 1, through) : null;
     return { section, rows, next: next ? encodeCursor(next) : null };
   }
   return { section: null, rows: [], next: null };

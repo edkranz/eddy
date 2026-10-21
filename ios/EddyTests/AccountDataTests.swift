@@ -9,6 +9,7 @@ import UserNotifications
 private struct AccountExportContract: Decodable {
     let format: String
     let version: Int
+    let exportContract: Int
     let headerKeys: [String]
     let sections: [String]
     let exportOnlySections: [String]
@@ -19,6 +20,7 @@ private struct AccountExportContract: Decodable {
     enum CodingKeys: String, CodingKey {
         case format, version, sections
         case headerKeys = "header_keys"
+        case exportContract = "export_contract"
         case exportOnlySections = "export_only_sections"
         case importPartRows = "import_part_rows"
         case importSectionPartRows = "import_section_part_rows"
@@ -43,6 +45,8 @@ struct AccountDataTests {
         let contract = try AccountExportContract.load()
         #expect(AccountExportFormat.format == contract.format)
         #expect(AccountExportFormat.version == contract.version)
+        // The app sends the contract whose sections it knows, so the server sends every section in `sections`.
+        #expect(AccountExportFormat.contract == contract.exportContract)
         #expect(AccountExportFormat.headerKeys == contract.headerKeys)
         #expect(AccountExportFormat.sections == contract.sections)
         #expect(AccountExportFormat.partRows == contract.importPartRows)
@@ -405,7 +409,7 @@ struct AccountDataTests {
         _ = try await client.finishImport()
         try await client.checkAccount()
         #expect(seen.value == [
-            #"DELETE /v1/account {"confirm":"DELETE"}"#, "GET /v1/account/export", "GET /v1/account/export?cursor=abc",
+            #"DELETE /v1/account {"confirm":"DELETE"}"#, "GET /v1/account/export?contract=2", "GET /v1/account/export?cursor=abc",
             "POST /v1/account/import/finish", "GET /v1/me",
         ])
     }

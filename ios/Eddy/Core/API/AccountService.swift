@@ -6,7 +6,7 @@ protocol AccountDataAPI: Sendable {
     func deleteAccount() async throws
     /// GET /v1/me: succeeds while the account exists; `APIError.unauthorized` once it is gone.
     func checkAccount() async throws
-    /// GET /v1/account/export: the document header and the first page cursor, as sent.
+    /// GET /v1/account/export?contract=…: the document header and the first page cursor, as sent.
     func exportHead() async throws -> Data
     /// GET /v1/account/export?cursor=…: one page of rows and the next cursor, as sent.
     func exportPage(cursor: String) async throws -> Data
@@ -43,8 +43,12 @@ extension Endpoints {
         Endpoint(method: .delete, path: "/v1/account", body: Data(#"{"confirm":"DELETE"}"#.utf8), contentType: "application/json")
     }
 
+    /// The first request names the app's export contract (the cursor carries it after that), so the server sends
+    /// only sections `AccountExportFormat.sections` knows (docs/export-format.md "Export contracts").
     static func exportAccount(cursor: String?) -> Endpoint {
-        Endpoint(method: .get, path: "/v1/account/export", query: cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [])
+        let query = cursor.map { [URLQueryItem(name: "cursor", value: $0)] }
+            ?? [URLQueryItem(name: "contract", value: String(AccountExportFormat.contract))]
+        return Endpoint(method: .get, path: "/v1/account/export", query: query)
     }
 
     static func importAccount(_ part: Data) -> Endpoint {
@@ -120,6 +124,9 @@ struct AccountImportSummary: Decodable, Equatable, Sendable {
 enum AccountExportFormat {
     static let format = "eddy-export"
     static let version = 1
+    /// The export contract the app sends: the server sends exactly the sections below (an app from before contracts
+    /// sends none and gets the sections up to `hevy_exercise_map`).
+    static let contract = 2
     /// The keys before the sections, in file order.
     static let headerKeys = ["format", "version", "exported_at", "user", "settings"]
     /// The sections after `settings`, in file and import order: rows that others point at come first.
