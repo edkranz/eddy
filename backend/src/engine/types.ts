@@ -60,6 +60,8 @@ export interface EngineSet {
   rir: number | null;
   rirEstimated: boolean;
   isMaxTest: boolean;
+  /** The entry is left out of e1RM, deload checks and next targets (workout_exercises.exclude_from_trends). Recovery and volume still count it. */
+  excludeFromTrends?: boolean;
 }
 
 /** Targets read from the most recent routine (M3) or plan (M4) that contained the exercise. */

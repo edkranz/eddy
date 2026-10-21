@@ -40,6 +40,8 @@ export interface SetRow {
   distance_m: number | null; rir: number | null; rir_estimated: number; completed_at: string | null;
   is_max_test: number; exercise_id: string; wex_sort: number; workout_id: string; started_at: string;
   routine_id: string | null; planned_workout_id: string | null;
+  /** Absent in rows selected by tests that predate migration 0026. */
+  exclude_from_trends?: number;
 }
 
 const D1_MAX_PARAMS = 90;
@@ -109,6 +111,7 @@ export function toEngineSet(row: SetRow): EngineSet | null {
     rir: row.rir,
     rirEstimated: row.rir_estimated === 1,
     isMaxTest: row.is_max_test === 1,
+    ...(row.exclude_from_trends === 1 ? { excludeFromTrends: true } : {}),
   };
 }
 
@@ -237,7 +240,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
       .bind(userId).all<OverrideRow>(),
     db.prepare(`SELECT s.id, s.sort, s.type, s.side, s.weight_kg, s.added_kg, s.assist_kg, s.reps, s.hold_s,
                        s.duration_s, s.distance_m, s.rir, s.rir_estimated, s.completed_at, s.is_max_test,
-                       we.exercise_id, we.sort AS wex_sort, w.id AS workout_id, w.started_at, w.routine_id, w.planned_workout_id
+                       we.exercise_id, we.sort AS wex_sort, we.exclude_from_trends, w.id AS workout_id, w.started_at, w.routine_id, w.planned_workout_id
                 FROM sets s
                 JOIN workout_exercises we ON we.id = s.workout_exercise_id AND we.user_id = s.user_id
                 JOIN workouts w ON w.id = we.workout_id AND w.user_id = s.user_id

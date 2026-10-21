@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AddSetsInput, addSets, deleteSet, deleteWorkout, LogWorkoutInput, logWorkout, UpdateSetInput, updateSet, UpdateWorkoutInput, updateWorkout,
 } from '../../workouts/service';
+import { SetTrendExclusionInput, setTrendExclusion } from '../../workouts/trends';
 import { afterWorkoutLogged } from '../../strava/hooks';
 import type { ToolContext } from '../context';
 import { run } from '../result';
@@ -96,5 +97,21 @@ export function registerWorkoutTools(server: McpServer, ctx: ToolContext): void 
       annotations: { destructiveHint: true },
     },
     async ({ set_id }) => run(() => deleteSet(ctx.db, ctx.userId, set_id)),
+  );
+
+  server.registerTool(
+    'set_trend_exclusion',
+    {
+      title: 'Set trend exclusion',
+      description:
+        'Leaves logged exercise entries out of trends, or counts them again. An excluded entry no longer feeds progress, e1RM, PRs, deload checks or next_target ' +
+        '(use it for a deliberately light day, a test run, a rehab session or a mis-logged load); its sets still count toward recovery and weekly volume. ' +
+        'Pass workout_exercise_ids (from get_workout_history, which shows excluded: true on flagged entries), or exercise_id with an optional from/to range of local dates ' +
+        'to flag every entry of that exercise in the range. exclude false counts them again. Returns how many entries changed (entries already in that state are skipped). ' +
+        "Ask the athlete before excluding entries they did not mention.",
+      inputSchema: SetTrendExclusionInput,
+      annotations: { idempotentHint: true },
+    },
+    async (args) => run(() => setTrendExclusion(ctx.db, ctx.userId, args, ctx.now())),
   );
 }

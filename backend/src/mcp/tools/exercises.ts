@@ -34,7 +34,7 @@ export function registerExerciseTools(server: McpServer, ctx: ToolContext): void
     {
       title: 'Get exercise progress',
       description:
-        "One exercise's progress: e1RM series (Epley, sets of 10 reps or fewer), best sets, personal records and weekly volume in kg. Use it to choose loads and check whether a lift is progressing.",
+        "One exercise's progress: e1RM series (Epley, sets of 10 reps or fewer), best sets, personal records and weekly volume in kg. Entries the athlete excluded from trends (set_trend_exclusion) are left out. Use it to choose loads and check whether a lift is progressing.",
       inputSchema: z.object({ exercise_id: z.string().min(1).describe('Exercise id from search_exercises or get_workout_history') }),
       annotations: { readOnlyHint: true },
     },

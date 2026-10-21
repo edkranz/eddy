@@ -11,14 +11,16 @@ export interface HistorySet {
   reps: number | null; hold_s: number | null; duration_s: number | null; distance_m: number | null;
   rir: number | null; rir_estimated: boolean; completed_at: string | null;
 }
-export interface HistoryExercise { workout_exercise_id: string; exercise_id: string; name: string; superset: string | null; notes: string | null; sets: HistorySet[] }
+export interface HistoryExercise { workout_exercise_id: string; exercise_id: string; name: string; superset: string | null; notes: string | null;
+  /** true: the athlete left this entry out of progress, e1RM, PRs and next targets (set_trend_exclusion). */
+  excluded: boolean; sets: HistorySet[] }
 export interface HistoryWorkout {
   id: string; name: string; started_at: string; ended_at: string | null; source: string; routine_id: string | null;
   planned_workout_id: string | null; equipment_profile_id: string | null; notes: string | null; exercises: HistoryExercise[];
 }
 
 type SetRow = Omit<HistorySet, 'rir_estimated'> & { workout_exercise_id: string; rir_estimated: number };
-type WexRow = { id: string; workout_id: string; exercise_id: string; superset: string | null; notes: string | null };
+type WexRow = { id: string; workout_id: string; exercise_id: string; superset: string | null; notes: string | null; exclude_from_trends: number };
 
 export async function getWorkoutHistory(
   db: D1Database, userId: string, q: { from: string; to: string; exerciseId?: string },
@@ -38,7 +40,7 @@ export async function getWorkoutHistory(
       .bind(userId, start, end).all<Omit<HistoryWorkout, 'exercises'>>()
   ).results;
   const wexes = (
-    await db.prepare(`SELECT we.id, we.workout_id, we.exercise_id, we.superset, we.notes FROM workout_exercises we
+    await db.prepare(`SELECT we.id, we.workout_id, we.exercise_id, we.superset, we.notes, we.exclude_from_trends FROM workout_exercises we
                       JOIN workouts w ON w.id = we.workout_id AND w.user_id = we.user_id
                       WHERE w.user_id = ? AND w.deleted_at IS NULL AND we.deleted_at IS NULL AND w.started_at >= ? AND w.started_at < ?
                       ORDER BY we.sort`)
@@ -67,7 +69,7 @@ export async function getWorkoutHistory(
     const list = exByWorkout.get(we.workout_id) ?? [];
     list.push({
       workout_exercise_id: we.id, exercise_id: we.exercise_id, name: catalog.get(we.exercise_id)?.name ?? we.exercise_id,
-      superset: we.superset, notes: we.notes, sets: setsByWex.get(we.id) ?? [],
+      superset: we.superset, notes: we.notes, excluded: we.exclude_from_trends === 1, sets: setsByWex.get(we.id) ?? [],
     });
     exByWorkout.set(we.workout_id, list);
   }

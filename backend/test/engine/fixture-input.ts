@@ -15,6 +15,7 @@ export interface FixtureSet {
   id: string; workoutId: string; workoutStartedAt: string; exerciseId: string; at?: string; sort?: number;
   type?: SetType; side?: 'left' | 'right' | null; weightKg?: number | null; addedKg?: number | null;
   assistKg?: number | null; reps?: number | null; holdS?: number | null; rir?: number | null; rirEstimated?: boolean;
+  excludeFromTrends?: boolean;
 }
 export interface FixtureInput {
   now: string; status?: TrainingStatus; muscles?: MuscleParams[]; exercises: FixtureExercise[]; sets: FixtureSet[];
@@ -38,6 +39,7 @@ export function toSet(f: FixtureSet, index: number): EngineSet {
     weightKg: f.weightKg ?? null, addedKg: f.addedKg ?? null, assistKg: f.assistKg ?? null, reps: f.reps ?? null,
     holdS: f.holdS ?? null, durationS: null, distanceM: null, rir: f.rir ?? null,
     rirEstimated: f.rirEstimated ?? false, isMaxTest: false,
+    ...(f.excludeFromTrends ? { excludeFromTrends: true } : {}),
   };
 }
 

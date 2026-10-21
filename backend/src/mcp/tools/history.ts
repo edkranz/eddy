@@ -11,7 +11,7 @@ export function registerHistoryTools(server: McpServer, ctx: ToolContext): void 
     {
       title: 'Get workout history',
       description:
-        "Logged workouts whose start falls between from and to inclusive (the user's local dates, at most 92 days). Each workout lists its exercises (workout_exercise_id, exercise_id and name) and sets (id, type, side, weight_kg, added_kg, assist_kg, reps, hold_s, duration_s, distance_m, rir, rir_estimated). Pass exercise_id to keep only that exercise. Use about 14 days of history to see recent exercise choices and loads.",
+        "Logged workouts whose start falls between from and to inclusive (the user's local dates, at most 92 days). Each workout lists its exercises (workout_exercise_id, exercise_id, name and excluded: true when the entry is left out of trends, see set_trend_exclusion) and sets (id, type, side, weight_kg, added_kg, assist_kg, reps, hold_s, duration_s, distance_m, rir, rir_estimated). Pass exercise_id to keep only that exercise. Use about 14 days of history to see recent exercise choices and loads.",
       inputSchema: z.object({
         from: LocalDate,
         to: LocalDate,

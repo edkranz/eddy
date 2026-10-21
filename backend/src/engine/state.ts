@@ -49,12 +49,15 @@ export function computeTrainingState(input: EngineInput): TrainingState {
   // not the 8 weeks this rule compares, so they would inflate only the recent blocks. Activities add no hard sets.
   const noDeload = noDeloadIn8Weeks(setEvents(input), now);
 
-  const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
+  // #41 - Exclude from trends: an excluded entry still counted for volume and recovery above, but it must not move
+  // e1RM, the deload checks or next_target, so it is dropped before the sessions are built.
+  const trendSets = input.sets.filter((s) => !s.excludeFromTrends);
+  const exerciseIds = [...new Set(trendSets.map((s) => s.exerciseId))];
   const exercisesNext: ExerciseNext[] = [];
   for (const id of exerciseIds) {
     const ex = input.exercises.get(id);
     if (!ex || !PROGRESSION_CATEGORIES.has(ex.category)) continue;
-    const sessions = exerciseSessions(input.sets, id, now);
+    const sessions = exerciseSessions(trendSets, id, now);
     const latest = sessions.at(-1);
     if (!latest) continue;
     const bests = sessions.map((s) => sessionBestE1rm(s, ex, input.bodyweightKg));
