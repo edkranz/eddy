@@ -44,4 +44,48 @@ struct EddyListHeaderLayoutTests {
         let line = height(header(trailing: nil), .large)
         #expect(height(header(trailing: "Next 29:04"), .large) <= line + 1)
     }
+
+    // MARK: The real card
+
+    /// The GTG card's section as `GTGTodayCard` builds it with two programs: `EddySection` (12 pt card margin and 12 pt
+    /// padding, so the title row is 345 pt wide on a 393 pt screen), its status in the trailing slot. `fixed`: the status
+    /// as the card first drew it (`.lineLimit(1).fixedSize()`), the shape that squeezed the title.
+    private func gtgSection(_ status: String?, fixed: Bool = true) -> some View {
+        EddySection("Grease the groove", content: {
+            Text("Pullups")
+            Text("Dips")
+        }, trailing: {
+            if let status {
+                if fixed {
+                    Text(status).eddyText(.label).foregroundStyle(.ink2).lineLimit(1).fixedSize()
+                } else {
+                    Text(status).eddyText(.label).foregroundStyle(.ink2)
+                }
+            }
+        })
+    }
+
+    /// How much taller the card gets with the status than without it, against one label line (`line`).
+    private func statusHeight(fixed: Bool, _ typeSize: DynamicTypeSize) -> (added: CGFloat, line: CGFloat) {
+        let line = height(header(trailing: nil), typeSize)
+        let without = height(gtgSection(nil, fixed: fixed), typeSize)
+        let with = height(gtgSection(Self.status, fixed: fixed), typeSize)
+        return (with - without, line)
+    }
+
+    /// Two programs and "Done for today · 3 of 5 planned": the title stays one line and the status adds at most one
+    /// more, with the 4 pt between.
+    @Test(arguments: [DynamicTypeSize.xLarge, .xxxLarge])
+    func theGTGCardSectionKeepsItsHeaderUnderTwoLines(typeSize: DynamicTypeSize) {
+        let (added, line) = statusHeight(fixed: true, typeSize)
+        #expect(added > 0, "the status is shown")
+        #expect(added <= line + 4.5, "the status adds \(added) pt, one label line is \(line) pt")
+    }
+
+    /// A status that may wrap (no fixed size) sits under the title as well, and at XL it is still one line.
+    @Test func aWrappingStatusSitsUnderTheTitleAtXL() {
+        let (added, line) = statusHeight(fixed: false, .xLarge)
+        #expect(added > 0)
+        #expect(added <= line + 4.5, "the status adds \(added) pt, one label line is \(line) pt")
+    }
 }

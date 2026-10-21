@@ -849,7 +849,8 @@ struct EddyListHeader<Trailing: View>: View {
 
     /// The title never gives up width to the trailing view: both side by side while they fit on one line, else the
     /// trailing view moves under the title, left-aligned (a long status at a large text size used to squeeze the title
-    /// into a column one character wide, #26 - GTG card gap). A header without a trailing view is the title alone.
+    /// into a column one character wide, #26 - GTG card gap). In that wrapped branch the title may itself wrap if it is
+    /// wider than the card. A header without a trailing view is the title alone.
     var body: some View {
         Group {
             if Trailing.self == EmptyView.self {

@@ -80,11 +80,10 @@ final class GTGUITests: XCTestCase {
 
         let header = app.descendants(matching: .any)["gtgTodayHeader"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 10))
-        // One program: the header keeps to "Done for today" and the row carries how many were planned.
+        // One program: the header keeps to "Done for today"; the row's "3/5 sets" already says how many were planned.
         XCTAssertEqual(header.label, "Done for today")
         // VoiceOver's reading of "3/5 sets": "3/5 sets · 12/20 reps today, 4 per set".
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '3/5 sets'")).firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '3 of 5 planned'")).firstMatch.exists)
     }
 
     /// #26 - GTG card gap: at Dynamic Type XL the card's title stays one line and the first program row follows it

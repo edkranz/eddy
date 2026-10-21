@@ -221,11 +221,9 @@ import Testing
         #expect(closed.setsPlanned == 9)
         #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned, programCount: 2)
                 == "Done for today · 3 of 9 planned")
-        // One program: the header stays short and the row says "3 of 9 planned".
+        // One program: the header stays short (the row reads "3/9 sets").
         #expect(GTGTodayCard.dayOver(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned, programCount: 1)
                 == "Done for today")
-        #expect(GTGTodayCard.plannedSuffix(isDone: closed.done, done: closed.setsDone, planned: closed.setsPlanned,
-                                           programCount: 1) == " · 3 of 9 planned")
         #expect(closed.targets[id] == 9)   // the row still reads "3/9 sets"
     }
 

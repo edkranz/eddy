@@ -74,9 +74,7 @@ struct GTGTodayCard: View {
                         VStack(alignment: .leading, spacing: 0) {
                             row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
                                 holds: holds, day: lookups.dayStates[program.id], next: lookups.nextByProgram[program.id],
-                                restDay: lookups.restDay,
-                                planned: Self.plannedSuffix(isDone: lookups.done, done: lookups.setsDone,
-                                                            planned: lookups.setsPlanned, programCount: due.count))
+                                restDay: lookups.restDay)
                             if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
                                                          repsPerSet: program.repsPerSet,
                                                          handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
@@ -170,18 +168,11 @@ struct GTGTodayCard: View {
     /// The header once nothing more fits today (`GTGTodayStatus.isDone`): "Done for today", and with the plan not
     /// reached "Done for today · 6 of 9 planned" (not a failure: the window closed, or the sets came late); nil while
     /// the day goes on.
-    /// With one program on the card the count moves into its row (`plannedSuffix`) so the header stays short.
+    /// With one program on the card the header stays "Done for today": its row already reads "3/5 sets".
     static func dayOver(isDone: Bool, done: Int, planned: Int, programCount: Int) -> String? {
         guard isDone else { return nil }
         guard programCount != 1, planned > 0, done < planned else { return "Done for today" }
         return "Done for today · \(done) of \(planned) planned"
-    }
-
-    /// " · 3 of 5 planned" on the only program's row once the day is over short of its plan (the header says it for
-    /// several programs); nil otherwise.
-    static func plannedSuffix(isDone: Bool, done: Int, planned: Int, programCount: Int) -> String? {
-        guard isDone, programCount == 1, planned > 0, done < planned else { return nil }
-        return " · \(done) of \(planned) planned"
     }
 
     /// "14:00", or "Tue 09:00" on another day.
@@ -195,8 +186,7 @@ struct GTGTodayCard: View {
     /// `day`: the program's state today (planned, still fit, a due prompt). `next`: its own next prompt today, when the
     /// card shows more than one program.
     private func row(_ program: GTGProgram, name: String, snapshot: GTGProgramSnapshot?, sets: [GTGSetSnapshot],
-                     holds: [GTGHold], day: GTGDayState?, next: Date?, restDay: Bool = false,
-                     planned: String? = nil) -> some View {
+                     holds: [GTGHold], day: GTGDayState?, next: Date?, restDay: Bool = false) -> some View {
         let today = GTGStats.today(sets, programId: program.id, now: .now, timeZone: timeZone)
         let target = day?.planned ?? 0
         return HStack(alignment: .center, spacing: 14) {
@@ -206,11 +196,11 @@ struct GTGTodayCard: View {
                 // The progress animates and the gauge is no text: they stack under the row in its detail style.
                 VStack(alignment: .leading, spacing: 2) {
                     EddyRow(name)
-                    Text(Self.shortProgress(today, target: target, stillFit: day?.stillFit) + (planned ?? ""))
+                    Text(Self.shortProgress(today, target: target, stillFit: day?.stillFit))
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         // The full counts stay with VoiceOver.
                         .accessibilityLabel(Self.progress(today, target: target, repsPerSet: program.repsPerSet)
-                                            + ", \(program.repsPerSet) per set" + (planned ?? ""))
+                                            + ", \(program.repsPerSet) per set")
                     if target > 0 {
                         EddyGauge(percent: min(100, Double(today.sets) / Double(target) * 100))
                             .padding(.top, 2)
