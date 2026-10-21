@@ -118,6 +118,18 @@ struct TodayActionsTests {
         #expect(host.started.isEmpty)
     }
 
+    /// The coach removed the plan while the pull ran: it is not started, not marked started, and the error says why.
+    @Test func aPlanRemovedDuringThePullIsNotStarted() async {
+        let host = FakeWorkoutHost()
+        let plan = makePlan()
+        host.onPull = { plan.deletedAt = .now }
+        await #expect(throws: TodayActionError.planRemoved) { try await TodayActions(host: host).start(plan) }
+        #expect(host.started.isEmpty)
+        #expect(plan.statusValue == .planned)
+        #expect(host.syncs == 0)
+        #expect(TodayActionError.planRemoved.errorDescription == "Your coach removed this plan.")
+    }
+
     /// A second tap while the first is still pulling is ignored: one workout, one pull.
     @Test func aSecondTapWhileThePullIsRunningDoesNotStartTwice() async throws {
         let host = FakeWorkoutHost()

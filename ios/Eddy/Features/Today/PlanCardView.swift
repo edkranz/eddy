@@ -34,6 +34,8 @@ struct PlanSummaryRow: View {
     let plan: PlannedWorkout
     let profileName: String?
     var onStart: (() -> Void)?
+    /// Start is pulling the coach's latest edits: its button shows a spinner and takes no taps.
+    var isStarting = false
     var onSkip: (() -> Void)?
     var onRestore: (() -> Void)?
     /// "Time and reminder…" (notifications §6.7), offered while the plan is planned.
@@ -89,7 +91,7 @@ struct PlanSummaryRow: View {
                 }
             }
             if startsAtTop, plan.statusValue == .planned, let onStart {
-                EddyButton("Start", action: onStart).accessibilityIdentifier("planStartTop")
+                EddyButton("Start", isWorking: isStarting, action: onStart).accessibilityIdentifier("planStartTop")
             }
             if showsRationale, let rationale = plan.rationale, !PlanRationale.paragraphs(rationale).isEmpty {
                 PlanRationaleView(text: rationale)
@@ -118,13 +120,13 @@ struct PlanSummaryRow: View {
         case .planned:
             if let onStart, let onSkip {
                 EddyButtonPair {
-                    EddyButton("Start", action: onStart).accessibilityIdentifier("planStart")
+                    EddyButton("Start", isWorking: isStarting, action: onStart).accessibilityIdentifier("planStart")
                 } secondary: {
                     EddyButton("Skip", kind: .secondary, action: onSkip).accessibilityIdentifier("planSkip")
                 }
                 .padding(.top, 2)
             } else if let onStart {
-                EddyButton("Start", action: onStart).accessibilityIdentifier("planStart")
+                EddyButton("Start", isWorking: isStarting, action: onStart).accessibilityIdentifier("planStart")
             }
         case .skipped:
             if let onRestore {
@@ -283,6 +285,8 @@ struct PlanGroupSections: View {
     var formatter = UnitFormatter(system: .metric)
     let onSelectProfile: (UUID?) -> Void
     let onStart: (PlannedWorkout) -> Void
+    /// The plan whose Start is waiting on the pull, if any.
+    var startingPlanId: UUID?
     let onSkip: (PlannedWorkout) -> Void
     /// nil hides Restore (the date has a rest day).
     let onRestore: ((PlannedWorkout) -> Void)?
@@ -327,6 +331,7 @@ struct PlanGroupSections: View {
                 plan: plan,
                 profileName: profileName,
                 onStart: { onStart(plan) },
+                isStarting: startingPlanId == plan.id,
                 onSkip: { onSkip(plan) },
                 onRestore: onRestore.map { restore in { restore(plan) } },
                 onEditTime: onEditTime == nil ? nil : { onEditTime?(plan) },

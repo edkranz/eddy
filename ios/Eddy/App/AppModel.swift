@@ -370,7 +370,7 @@ final class AppModel {
     /// what is on the phone. Offline fails fast inside the sync, which records its error as usual.
     func syncNow(timeout: TimeInterval) async {
         let race = SyncRace()
-        let sync = Task { @MainActor in
+        Task { @MainActor in
             await self.refresh(force: true)
             race.finish()
         }
@@ -380,7 +380,6 @@ final class AppModel {
         }
         await race.wait()
         timer.cancel()
-        _ = sync
     }
 
     /// Fire-and-forget sync after a local edit outside the live workout (History, Body). A sync already in

@@ -15,6 +15,8 @@ enum TodayActionError: LocalizedError, Equatable {
     case notStartable(PlannedWorkoutStatus)
     case unreadablePlan
     case workoutInProgress
+    /// The pull found the coach had removed the plan.
+    case planRemoved
     case reminderNeedsTime
     case invalidTime
     /// Mark done, Link and Unlink are for planned runs only.
@@ -34,6 +36,8 @@ enum TodayActionError: LocalizedError, Equatable {
             return "That activity isn't a run on this plan's day."
         case .notStartable(let status):
             return "This plan is \(status.rawValue), so it can't be started."
+        case .planRemoved:
+            return "Your coach removed this plan."
         case .workoutInProgress:
             return "Finish or discard the workout in progress first."
         case .unreadablePlan:
@@ -61,17 +65,23 @@ struct TodayActions {
     /// again too, since the pull may find it started or skipped elsewhere. A second call for the same plan while the
     /// first is pulling returns without doing anything.
     func start(_ plan: PlannedWorkout) async throws {
-        guard plan.statusValue == .planned, plan.kindValue == .strength else { throw TodayActionError.notStartable(plan.statusValue) }
+        try Self.requireStartable(plan)
         let id = plan.id
         guard Self.starting.insert(id).inserted else { return }
         defer { Self.starting.remove(id) }
         await host.pullBeforeStart(timeout: Self.pullTimeout)
-        guard plan.statusValue == .planned, plan.kindValue == .strength else { throw TodayActionError.notStartable(plan.statusValue) }
+        try Self.requireStartable(plan)
+        guard plan.deletedAt == nil else { throw TodayActionError.planRemoved }
         guard let template = plan.templateDoc else { throw TodayActionError.unreadablePlan }
         try host.startPlannedWorkout(name: plan.name, template: template, plannedWorkoutId: plan.id, equipmentProfileId: plan.equipmentProfileId)
         plan.statusValue = .started
         plan.touch()
         host.syncSoon()
+    }
+
+    /// Only a `planned` strength plan starts.
+    private static func requireStartable(_ plan: PlannedWorkout) throws {
+        guard plan.statusValue == .planned, plan.kindValue == .strength else { throw TodayActionError.notStartable(plan.statusValue) }
     }
 
     func skip(_ plan: PlannedWorkout) throws {

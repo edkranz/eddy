@@ -13,6 +13,8 @@ struct TodayView: View {
     @Query(filter: #Predicate<EquipmentProfile> { $0.deletedAt == nil }, sort: \EquipmentProfile.sort) private var profiles: [EquipmentProfile]
     @State private var errorMessage: String?
     @State private var timeTarget: PlannedWorkout?
+    /// The plan whose Start is waiting on the pull (its button shows a spinner).
+    @State private var startingPlanId: UUID?
     @AppStorage("eddy.mobility.dismissedOn") private var mobilityDismissedOn = ""
     @Query private var muscles: [Muscle]
     @Query(filter: #Predicate<GTGProgram> { $0.active == true && $0.deletedAt == nil }) private var gtgPrograms: [GTGProgram]
@@ -100,6 +102,7 @@ struct TodayView: View {
                                 formatter: formatter,
                                 onSelectProfile: { app.pickTodaysProfile($0) },
                                 onStart: { plan in Task { await start(plan) } },
+                                startingPlanId: startingPlanId,
                                 onSkip: perform { try actions.skip($0) },
                                 onRestore: restDay ? nil : perform { try actions.restore($0) },
                                 onEditTime: { timeTarget = $0 }
@@ -174,6 +177,9 @@ struct TodayView: View {
 
     /// Pulls first (the coach may have edited the plan), then starts; see `TodayActions.start`.
     private func start(_ plan: PlannedWorkout) async {
+        guard startingPlanId == nil else { return }
+        startingPlanId = plan.id
+        defer { startingPlanId = nil }
         do {
             try await actions.start(plan)
             try context.save()
