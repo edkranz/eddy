@@ -6,9 +6,10 @@ struct StravaSettingsSection: View {
     let model: StravaSettingsModel
     let autoUpload: Bool
     let setAutoUpload: (Bool) -> Void
-    /// Per kind of activity (synced in `preferences.strava_visibility`). Shown once Strava is connected.
-    var visibility: (StravaUploadKind) -> StravaVisibility = { _ in .feed }
-    var setVisibility: (StravaVisibility, StravaUploadKind) -> Void = { _, _ in }
+    /// Per kind of activity (synced in `preferences.strava_visibility`). Shown once Strava is connected, and a choice
+    /// only while auto-upload is on.
+    let visibility: (StravaUploadKind) -> StravaVisibility
+    let setVisibility: (StravaVisibility, StravaUploadKind) -> Void
     /// UI-test runs answer the connect without a browser.
     var isUITesting = false
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
@@ -41,6 +42,7 @@ struct StravaSettingsSection: View {
                     Picker(kind.title, selection: Binding(get: { visibility(kind) }, set: { setVisibility($0, kind) })) {
                         ForEach(StravaVisibility.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
+                    .disabled(!autoUpload)
                     .accessibilityIdentifier("stravaVisibility-\(kind.rawValue)")
                 }
                 Button("Disconnect", role: .destructive) { confirmDisconnect = true }
@@ -57,6 +59,7 @@ struct StravaSettingsSection: View {
                     Text("Finished workouts logged in Eddy go to Strava with their sets.")
                 }
                 if model.phase == .connected {
+                    if !autoUpload { Text(Self.autoUploadOffHint) }
                     Text(Self.visibilityFooter)
                 }
             }
@@ -69,6 +72,7 @@ struct StravaSettingsSection: View {
     }
 
     static let visibilityFooter = "Who can see your activities follows your Strava privacy setting."
+    static let autoUploadOffHint = "Turn on automatic upload to choose."
     static let unavailableText = "Strava isn't available right now."
 
     private func connectButton(_ title: String) -> some View {

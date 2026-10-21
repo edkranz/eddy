@@ -10,7 +10,7 @@ struct CoachChangedBanner: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Coach changed this workout").eddyText(.label)
+                Text("Your coach updated this session").eddyText(.label)
                 Text(Self.detail(notice)).eddyText(.caption).foregroundStyle(palette.ink2)
             }
             Spacer(minLength: 8)

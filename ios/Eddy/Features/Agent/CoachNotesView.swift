@@ -22,6 +22,14 @@ struct CoachNotesView: View {
                             .padding(.bottom, EddyLayout.sectionGap)
                             .accessibilityIdentifier("coachNotesUpdated")
                     }
+                    if let notes, let stillOver = CoachNotes.stillOverCaption(notes) {
+                        Text(stillOver)
+                            .eddyText(.caption)
+                            .foregroundStyle(.ink2)
+                            .padding(.horizontal, EddyLayout.gutter)
+                            .padding(.bottom, EddyLayout.sectionGap)
+                            .accessibilityIdentifier("coachNotesStillOver")
+                    }
                     if let rendered, rendered.source == notes {
                         ForEach(rendered.sections) { section in
                             EddySection(section.title) {
@@ -254,6 +262,12 @@ struct CoachNotesEditor: View {
                         .foregroundStyle(isOver ? .ink : .ink2)
                         .accessibilityLabel("\(length) of \(CoachNotes.maxLength) characters")
                         .accessibilityIdentifier("coachNotesCount")
+                }
+                if let stillOver = CoachNotes.stillOverCaption(draft, openedWith: original) {
+                    Text(stillOver)
+                        .eddyText(.caption)
+                        .foregroundStyle(.ink2)
+                        .accessibilityIdentifier("coachNotesStillOver")
                 }
                 if isOver {
                     EddyWarning("\((length - max(CoachNotes.maxLength, CoachNotes.length(original ?? ""))).formatted()) characters over the limit",

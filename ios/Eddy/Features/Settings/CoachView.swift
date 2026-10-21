@@ -32,7 +32,7 @@ struct CoachView: View {
                 weekSection(coach.weeklySchedule)
                 limitationsSection(coach.limitations)
                 tasksSection(coach.coachTasks)
-                notesSection(coach.coachNotes)
+                notesSection()
             }
         }
         .eddyList()
@@ -54,9 +54,7 @@ struct CoachView: View {
                     .accessibilityIdentifier("coachWeekEmpty")
             }
             ForEach(week.days) { day in
-                EddyRow(day.name, details: day.sessions.flatMap { slot in
-                    [slot.title(routineNames: routineNames)] + slot.details
-                })
+                EddyRow(day.name, details: day.sessions.map { $0.line(routineNames: routineNames) })
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("coachDay-\(day.weekday)")
             }
@@ -79,19 +77,20 @@ struct CoachView: View {
         EddyListSection("Coach tasks") {
             if tasks.isEmpty { EddyEmptyRow("No open tasks.") }
             ForEach(tasks) { task in
-                EddyRow(task.title, details: Self.details(task))
+                EddyRow(task.title, details: Self.details(task, today: DayKey.string(.now, timeZone: timeZone), timeZone: timeZone))
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("coachTask-\(task.id)")
             }
         }
     }
 
-    private func notesSection(_ notes: String?) -> some View {
+    /// The notes as this phone has them (the synced setting), so an edit saved in Coach notes shows here at once.
+    private func notesSection() -> some View {
         EddyListSection("Coach notes") {
             NavigationLink {
                 CoachNotesView(store: store, settings: settings)
             } label: {
-                if let notes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if let notes = settings.coachNotes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(notes).lineLimit(4).multilineTextAlignment(.leading)
                 } else {
                     Text("No coach notes yet.").foregroundStyle(.ink2)
@@ -101,10 +100,24 @@ struct CoachView: View {
         }
     }
 
-    /// "Due 2026-10-20 · overdue", "When After week 4".
-    static func details(_ task: CoachTaskItem) -> [String] {
+    private var timeZone: TimeZone { TimeZone(identifier: settings.timezone) ?? .current }
+
+    /// "Due Oct 20, 2026 · overdue", "Due today", "Due Oct 27, 2026", "When: After week 4". `today` is the local day
+    /// ("2026-10-21") in `timeZone`, the athlete's.
+    static func details(_ task: CoachTaskItem, today: String, timeZone: TimeZone) -> [String] {
         var lines: [String] = []
-        if let dueOn = task.dueOn { lines.append(task.due ? "Due \(dueOn), now" : "Due \(dueOn)") }
+        if let dueOn = task.dueOn {
+            let date = PlanTime.localDay(dueOn, timeZone: timeZone).map { day in
+                let f = DateFormatter()
+                f.dateStyle = .medium
+                f.timeStyle = .none
+                f.timeZone = timeZone
+                return f.string(from: day)
+            } ?? dueOn
+            if task.due && dueOn >= today { lines.append("Due today") }
+            else if task.due || dueOn < today { lines.append("Due \(date) · overdue") }
+            else { lines.append("Due \(date)") }
+        }
         if let condition = task.condition { lines.append("When: \(condition)") }
         return lines
     }

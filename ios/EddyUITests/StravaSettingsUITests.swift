@@ -4,6 +4,9 @@ import XCTest
 /// "Eddie" with `-eddy-ui-strava-connected`. Saves a screenshot of each state to `EDDY_SCREENSHOT_DIR` when set.
 @MainActor
 final class StravaSettingsUITests: XCTestCase {
+    /// StravaSettingsSection.autoUploadOffHint.
+    static let offHint = "Turn on automatic upload to choose."
+
     override func setUp() {
         continueAfterFailure = false
     }
@@ -69,10 +72,20 @@ final class StravaSettingsUITests: XCTestCase {
         snap("strava-settings-connected")
 
         // The switch reads the synced preference back from the store, so its value can lag the tap by a moment.
+        let strength = app.descendants(matching: .any)["stravaVisibility-strength"].firstMatch
+        XCTAssertTrue(strength.exists)
+        XCTAssertTrue(strength.isEnabled)
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "0"), "auto-upload should turn off, is \(String(describing: toggle.value))")
+        // With nothing uploading, who sees the activities is not a choice yet.
+        XCTAssertFalse(strength.isEnabled)
+        let hint = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", StravaSettingsUITests.offHint)).firstMatch
+        for _ in 0..<4 where !hint.waitForExistence(timeout: 1) { app.swipeUp() }   // the footer, below the section
+        XCTAssertTrue(hint.exists)
+        for _ in 0..<4 where !(toggle.exists && toggle.isHittable) { app.swipeDown() }
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(toggle, "1"), "auto-upload should turn back on, is \(String(describing: toggle.value))")
+        XCTAssertTrue(strength.isEnabled)
 
         scrollTo(disconnect, in: app)
         disconnect.tap()

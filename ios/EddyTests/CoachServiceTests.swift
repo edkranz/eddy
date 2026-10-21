@@ -80,4 +80,30 @@ struct CoachServiceTests {
         #expect(run.details == ["8 km", "5:30–5:50 /km"])
         #expect(CoachSlot(kind: "rest", routineId: nil, run: nil, startTime: nil, note: nil).title(routineNames: [:]) == "Rest")
     }
+
+    @Test func aDayListsOneLinePerSession() {
+        let routines = ["0192a000-0000-7000-8000-000000000001": "Upper A"]
+        let strength = CoachSlot(kind: "strength", routineId: "0192a000-0000-7000-8000-000000000001", run: nil, startTime: "07:00", note: "Heavy day")
+        #expect(strength.line(routineNames: routines) == "Upper A · 07:00 · Heavy day")
+        let rest = CoachSlot(kind: "rest", routineId: nil, run: nil, startTime: nil, note: nil)
+        #expect(rest.line(routineNames: routines) == "Rest")
+    }
+
+    @MainActor @Test func taskDatesReadAsDatesAndSayOverdueOrDueToday() {
+        let utc = TimeZone(identifier: "UTC")!
+        func task(_ dueOn: String?, due: Bool, condition: String? = nil) -> CoachTaskItem {
+            CoachTaskItem(id: "t", title: "T", dueOn: dueOn, condition: condition, status: "open", outcome: nil, doneAt: nil, due: due)
+        }
+        let medium = { (day: String) in
+            let f = DateFormatter()
+            f.dateStyle = .medium; f.timeStyle = .none; f.timeZone = utc
+            return f.string(from: PlanTime.localDay(day, timeZone: utc)!)
+        }
+        #expect(CoachView.details(task("2026-10-20", due: true), today: "2026-10-21", timeZone: utc)
+            == ["Due \(medium("2026-10-20")) · overdue"])
+        #expect(CoachView.details(task("2026-10-21", due: true), today: "2026-10-21", timeZone: utc) == ["Due today"])
+        #expect(CoachView.details(task("2026-10-27", due: false, condition: "After week 4"), today: "2026-10-21", timeZone: utc)
+            == ["Due \(medium("2026-10-27"))", "When: After week 4"])
+        #expect(!CoachView.details(task("2026-10-27", due: false), today: "2026-10-21", timeZone: utc)[0].contains("2026-10-27"))
+    }
 }

@@ -233,6 +233,16 @@ struct CoachNotesPreferenceTests {
         #expect(try store.settings().coachNotes == trimmed)
     }
 
+    /// Trimmed notes that are still over the cap save, but the coach can't write them back until they fit: say so.
+    @Test func notesStillOverTheCapGetACaption() {
+        let old = String(repeating: "a", count: CoachNotes.maxLength + 500)
+        let caption = "Still over 3,000: your coach can't save these notes until they fit."
+        #expect(CoachNotes.stillOverCaption(String(old.dropLast(10)), openedWith: old) == caption)
+        #expect(CoachNotes.stillOverCaption(old) == caption)                                   // saved notes, read back
+        #expect(CoachNotes.stillOverCaption(String(repeating: "a", count: CoachNotes.maxLength)) == nil)
+        #expect(CoachNotes.stillOverCaption(old + "b", openedWith: old) == nil)                // can't save: the warning says so
+    }
+
     @Test func readsOnlyStringNotes() {
         #expect(CoachNotes.read(fromPreferences: Data("{}".utf8)) == nil)
         #expect(CoachNotes.read(fromPreferences: Data(#"{"coach_notes":42}"#.utf8)) == nil)

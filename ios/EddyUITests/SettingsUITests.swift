@@ -74,6 +74,16 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Retest bench"].exists)
         XCTAssertTrue(app.staticTexts["Review the deload"].exists)
         XCTAssertFalse(app.staticTexts["Your coach hasn't set a weekly schedule."].exists)
+        let any = app.descendants(matching: .any)
+        let containing = { (text: String) in any.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        // One line per session, and task dates read as dates.
+        XCTAssertTrue(containing("Strength · 07:00 · Heavy day").exists)
+        XCTAssertTrue(containing("overdue").exists)
+        XCTAssertFalse(containing("2026-10-20").exists)
+        // The notes preview is this phone's synced notes (UITestSeeder.coachNotes), not the coach snapshot's.
+        let notes = app.buttons["coachNotesLink"].firstMatch
+        scrollTo(notes, in: app)
+        XCTAssertTrue(notes.label.contains("Intermediate lifter"), notes.label)
     }
 
     func testCoachScreenWithNoWeek() {

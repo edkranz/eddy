@@ -126,6 +126,11 @@ extension CoachSlot {
         }
     }
 
+    /// The session on one line, so a day with two sessions reads as two: "Upper A · 07:00 · Heavy day".
+    func line(routineNames: [String: String]) -> String {
+        ([title(routineNames: routineNames)] + details).joined(separator: " · ")
+    }
+
     /// Lines under the title: the time, what a run asks for, the coach's note.
     var details: [String] {
         var lines: [String] = []

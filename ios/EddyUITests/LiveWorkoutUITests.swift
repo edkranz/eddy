@@ -270,6 +270,8 @@ final class LiveWorkoutUITests: XCTestCase {
 
         let banner = app.otherElements["coachChangedBanner"]
         XCTAssertTrue(banner.waitForExistence(timeout: 15))
+        XCTAssertTrue(banner.descendants(matching: .any)
+            .matching(NSPredicate(format: "label ==[c] %@", "Your coach updated this session")).firstMatch.exists)
         // The touched bench stays as the athlete had it: its tick, three sets (not the coach's four), no marker.
         XCTAssertEqual(app.buttons["exerciseName-0"].label, "Barbell Bench Press - Medium Grip")
         XCTAssertEqual(app.buttons["complete-0-0"].value as? String, "done")

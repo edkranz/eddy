@@ -18,6 +18,14 @@ enum CoachNotes {
         return n <= maxLength || n <= length(original ?? "")
     }
 
+    /// For notes that fit only because they are no longer than before (`fits`) but are still over the cap: the server
+    /// takes them from the app, but the coach's own writes are refused until they fit. Nil otherwise. Without
+    /// `openedWith`, `text` is the saved notes.
+    static func stillOverCaption(_ text: String, openedWith original: String? = nil) -> String? {
+        guard length(text) > maxLength, fits(text, openedWith: original ?? text) else { return nil }
+        return "Still over \(maxLength.formatted()): your coach can't save these notes until they fit."
+    }
+
     /// The notes in a preferences JSON object, or nil when there are none (missing, not a string, or blank).
     static func read(fromPreferences data: Data) -> String? {
         guard case .object(let prefs)? = try? JSONDecoder().decode(JSONValue.self, from: data),
