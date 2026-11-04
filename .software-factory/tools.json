@@ -1,0 +1,96 @@
+{
+  "integrations": [
+    {
+      "requested": "Anthropic Claude via the owner's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN repository secret, supplied by the owner)",
+      "enabled": false,
+      "availability": "unverified",
+      "evidence": null,
+      "authorization": null,
+      "data_egress": "not authorized",
+      "cost": "unverified"
+    },
+    {
+      "requested": "GitHub Actions (ubuntu-latest, macos-26) and the Claude GitHub App for pushes and PRs",
+      "enabled": false,
+      "availability": "unverified",
+      "evidence": null,
+      "authorization": null,
+      "data_egress": "not authorized",
+      "cost": "unverified"
+    },
+    {
+      "requested": "Cloudflare Workers + D1 through the existing CI Deploy API job",
+      "enabled": false,
+      "availability": "unverified",
+      "evidence": null,
+      "authorization": null,
+      "data_egress": "not authorized",
+      "cost": "unverified"
+    },
+    {
+      "requested": "Xcode Cloud for iOS TestFlight builds from main",
+      "enabled": false,
+      "availability": "unverified",
+      "evidence": null,
+      "authorization": null,
+      "data_egress": "not authorized",
+      "cost": "unverified"
+    }
+  ],
+  "test_commands": [
+    {
+      "command": "pnpm install --frozen-lockfile",
+      "execution_authorized": false,
+      "result": "not-run"
+    },
+    {
+      "command": "pnpm typecheck",
+      "execution_authorized": false,
+      "result": "not-run"
+    },
+    {
+      "command": "pnpm test",
+      "execution_authorized": false,
+      "result": "not-run"
+    },
+    {
+      "command": "bash ios/scripts/check-design.sh",
+      "execution_authorized": false,
+      "result": "not-run"
+    },
+    {
+      "command": "cd ios && xcodegen generate --spec project.yml && xcodebuild build -project Eddy.xcodeproj -scheme Eddy -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO",
+      "execution_authorized": false,
+      "result": "not-run"
+    }
+  ],
+  "identities": [
+    {
+      "provider": "GitHub",
+      "account": "edkranz",
+      "scope": "edkranz/eddy (private, ADMIN)",
+      "git_author": "Eddie Kranz",
+      "status": "verified",
+      "evidence": "gh auth status and gh repo view viewerPermission=ADMIN on 2026-11-04"
+    },
+    {
+      "provider": "Claude GitHub App",
+      "account": "claude[bot]",
+      "scope": "edkranz/eddy contents, issues, pull requests",
+      "git_author": "claude[bot]",
+      "status": "unverified",
+      "evidence": "Installation not observable with the owner's OAuth token"
+    }
+  ],
+  "headless_recipes": [
+    {
+      "provider": "anthropics/claude-code-action@v1",
+      "headless_command": "uses: anthropics/claude-code-action@v1 with prompt + claude_args (--add-dir .software-factory --max-turns N --allowedTools ...)",
+      "structured_output": "claude_args --json-schema; read steps.<id>.outputs.structured_output",
+      "tool_restrictions": "--allowedTools limited to Read, Edit, Write, Glob, Grep, Bash(pnpm:*), Bash(git:*), Bash(gh issue view/comment), Bash(gh pr create/view/diff); job timeout 60 minutes; show_full_output off",
+      "auth_probe": "First workflow run; claude_code_oauth_token from secrets.CLAUDE_CODE_OAUTH_TOKEN",
+      "auth_status": "unverified",
+      "auth_evidence": "Secret to be added by the owner; no run observed yet"
+    }
+  ]
+}

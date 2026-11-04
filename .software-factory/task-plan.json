@@ -1,0 +1,58 @@
+{
+  "tasks": [
+    {
+      "id": "T1",
+      "goal": "Add the factory workflows (factory.yml, factory-review.yml, ios-build.yml), the ci.yml dispatch change and the .software-factory scaffold in a setup PR",
+      "owner": "claude/setup-session",
+      "depends_on": [],
+      "acceptance_ids": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml",
+        ".github/workflows/factory-review.yml",
+        ".github/workflows/ios-build.yml",
+        ".github/workflows/ci.yml",
+        ".software-factory"
+      ],
+      "status": "in_progress"
+    },
+    {
+      "id": "T2",
+      "goal": "Owner adds the CLAUDE_CODE_OAUTH_TOKEN secret, confirms the Claude GitHub App installation, sets FACTORY_ENABLED=true and merges the setup PR",
+      "owner": "human/edkranz",
+      "depends_on": [
+        "T1"
+      ],
+      "acceptance_ids": [
+        "A1"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml"
+      ],
+      "status": "blocked"
+    },
+    {
+      "id": "T3",
+      "goal": "Dispatch one representative open issue through the factory and confirm every gate (PR, CI, review, guard, merge, deploy, health) with recorded evidence",
+      "owner": "human/edkranz",
+      "depends_on": [
+        "T2"
+      ],
+      "acceptance_ids": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml"
+      ],
+      "status": "blocked"
+    }
+  ],
+  "events": []
+}
