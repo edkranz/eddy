@@ -6,6 +6,8 @@ name: Factory
 # Kill switches: repository variable FACTORY_ENABLED must be 'true'; any open issue labelled factory:incident
 # halts pickup; label factory:skip excludes one issue. Only issues authored by FACTORY_SUBMITTER are built.
 # Issue text never reaches a shell step: only the validated issue number does.
+# A Claude run that ends without a result (most often a usage limit) labels the issue factory:limited and
+# factory-sweep.yml retries it hourly, up to LIMIT_RETRIES times; new issues wait behind it.
 on:
   issues:
     types: [opened, reopened]
@@ -18,9 +20,6 @@ on:
         description: Open factory PR to repair after a review (leave empty for a new build)
         required: false
         default: ''
-  schedule:
-    # 21:00 UTC (07:00/08:00 Sydney): re-dispatch issues deferred by the daily cap.
-    - cron: '0 21 * * *'
 
 # One build at a time; queued runs wait in order instead of replacing each other.
 concurrency:
@@ -33,29 +32,11 @@ permissions:
 env:
   FACTORY_SUBMITTER: edkranz
   FACTORY_DAILY_CAP: '6'
+  LIMIT_RETRIES: '3'
 
 jobs:
-  sweep:
-    name: Resume deferred issues
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      issues: read
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Dispatch deferred issues, oldest first
-        run: |
-          set -euo pipefail
-          gh issue list --state open --label factory:deferred --limit 100 --json number --jq 'sort_by(.number) | .[].number' |
-            while read -r n; do gh workflow run factory.yml -f issue="$n"; done
-
   build:
     name: Build issue
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -93,14 +74,27 @@ jobs:
           if [[ -z "$REPAIR_PR" ]]; then
             has factory:pr-open && stop "issue already has a factory PR"
           else
-            pr=$(gh pr view "$REPAIR_PR" --json headRefName,state --jq '"\(.headRefName) \(.state)"')
-            [[ "$pr" == "factory/issue-$ISSUE_NUMBER OPEN" ]] || stop "PR $REPAIR_PR is not the open factory PR for this issue"
+            pr=$(gh pr view "$REPAIR_PR" --json headRefName,state,headRefOid --jq '"\(.headRefName) \(.state) \(.headRefOid)"')
+            [[ "${pr% *}" == "factory/issue-$ISSUE_NUMBER OPEN" ]] || stop "PR $REPAIR_PR is not the open factory PR for this issue"
+            echo "head_before=${pr##* }" >> "$GITHUB_OUTPUT"
           fi
 
           for l in factory factory:in-progress factory:pr-open factory:merged factory:shipped factory:deferred \
-                   factory:needs-human factory:incident factory:skip factory:repair-1 factory:repair-2; do
+                   factory:limited factory:needs-human factory:incident factory:skip factory:repair-1 factory:repair-2; do
             gh label create "$l" --color 5319e7 --force >/dev/null
           done
+
+          # While any factory work is paused by a usage limit, a new issue queues behind it instead of
+          # spending another attempt against the same limit. The sweep resumes limited items oldest first.
+          if [[ -z "$REPAIR_PR" ]] && ! has factory:limited; then
+            waiting=$(( $(gh issue list --state open --label factory:limited --json number --jq length) +
+                        $(gh pr list --state open --label factory:limited --json number --jq length) ))
+            if (( waiting > 0 )); then
+              gh issue edit "$ISSUE_NUMBER" --add-label factory:limited >/dev/null
+              gh issue comment "$ISSUE_NUMBER" --body "Factory: queued behind work paused by a Claude usage limit; it starts once that resumes." >/dev/null
+              stop "other factory work is paused by a usage limit"
+            fi
+          fi
 
           if (( $(gh issue list --state open --label factory:incident --json number --jq length) > 0 )); then
             # A deferred new build resumes in the daily sweep; a repair stays with its open PR for the owner.
@@ -111,13 +105,19 @@ jobs:
             today=$(date -u +%F)
             started=$(gh pr list --state all --label factory --search "created:>=$today" --limit 100 --json number --jq length)
             if (( started >= FACTORY_DAILY_CAP )); then
-              gh issue edit "$ISSUE_NUMBER" --add-label factory:deferred >/dev/null
+              gh issue edit "$ISSUE_NUMBER" --add-label factory:deferred --remove-label factory:limited >/dev/null
               gh issue comment "$ISSUE_NUMBER" --body "Factory: daily cap of $FACTORY_DAILY_CAP reached; deferred to the next daily sweep." >/dev/null
               stop "daily cap reached"
             fi
           fi
 
-          gh issue edit "$ISSUE_NUMBER" --add-label factory:in-progress --remove-label factory:deferred >/dev/null
+          # A new build starts clean: drop a branch a limited or failed attempt pushed without opening a PR.
+          if [[ -z "$REPAIR_PR" ]] && gh api "repos/$GH_REPO/git/ref/heads/factory/issue-$ISSUE_NUMBER" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/$GH_REPO/git/refs/heads/factory/issue-$ISSUE_NUMBER" >/dev/null
+            echo "Deleted the stale factory/issue-$ISSUE_NUMBER branch"
+          fi
+
+          gh issue edit "$ISSUE_NUMBER" --add-label factory:in-progress --remove-label factory:deferred --remove-label factory:limited >/dev/null
           echo "go=true" >> "$GITHUB_OUTPUT"
           if [[ -n "$REPAIR_PR" ]]; then echo "ref=factory/issue-$ISSUE_NUMBER" >> "$GITHUB_OUTPUT"; else echo "ref=" >> "$GITHUB_OUTPUT"; fi
 
@@ -185,19 +185,53 @@ jobs:
         if: always() && steps.gate.outputs.go == 'true'
         env:
           RESULT: ${{ steps.claude.outputs.structured_output }}
+          HEAD_BEFORE: ${{ steps.gate.outputs.head_before }}
         run: |
           set -uo pipefail
           status=$(printf '%s' "${RESULT:-}" | jq -r '.status // empty' 2>/dev/null)
-          status=${status:-failed}
-          pr=$(gh pr list --state open --head "factory/issue-$ISSUE_NUMBER" --json number --jq '.[0].number // empty')
+          status=${status:-no_result}
+          pr=$(gh pr list --state open --head "factory/issue-$ISSUE_NUMBER" --json number,headRefOid --jq '.[0] // empty | "\(.number) \(.headRefOid)"')
+          read -r pr head_after <<<"${pr:-}"
           gh issue edit "$ISSUE_NUMBER" --remove-label factory:in-progress >/dev/null
-          if [[ ( "$status" == pr_opened || "$status" == repaired ) && -n "$pr" ]]; then
+
+          # The work is reviewable when a PR exists and this run produced it: a new build that opened it, or a
+          # repair that pushed a new commit. A repair that pushed nothing has not changed what review saw.
+          reviewable=false
+          if [[ -n "$pr" && "$status" != blocked ]]; then
+            if [[ -z "$REPAIR_PR" || "$head_after" != "$HEAD_BEFORE" ]]; then reviewable=true; fi
+          fi
+
+          limited=false
+          if [[ "$reviewable" == true ]]; then
             gh pr edit "$pr" --add-label factory >/dev/null
             gh issue edit "$ISSUE_NUMBER" --add-label factory:pr-open >/dev/null
             gh workflow run factory-review.yml -f pr="$pr" -f issue="$ISSUE_NUMBER"
-            echo "Handed PR #$pr to review"
+            echo "Handed PR #$pr to review (build status: $status)"
+          elif [[ "$status" == no_result ]]; then
+            # No structured result: most often the Claude subscription hit its usage limit. Retry hourly.
+            marker='<!-- factory:limited -->'
+            attempts=$(gh issue view "$ISSUE_NUMBER" --json comments --jq "[.comments[].body | select(contains(\"$marker\"))] | length")
+            if (( attempts < LIMIT_RETRIES )); then
+              limited=true
+              gh issue edit "$ISSUE_NUMBER" --add-label factory:limited >/dev/null
+              gh issue comment "$ISSUE_NUMBER" --body "$(printf '%s\nFactory: the Claude run ended without a result, most likely a usage limit. Retrying hourly (attempt %s of %s). Run: %s' \
+                "$marker" "$(( attempts + 1 ))" "$LIMIT_RETRIES" "$RUN_URL")" >/dev/null
+              echo "No result; queued for an hourly retry"
+            else
+              gh issue edit "$ISSUE_NUMBER" --add-label factory:needs-human >/dev/null
+              gh issue comment "$ISSUE_NUMBER" --body "Factory stopped: $LIMIT_RETRIES Claude runs in a row ended without a result. Run: $RUN_URL" >/dev/null
+              echo "No result after $LIMIT_RETRIES attempts; handed to the owner"
+            fi
           else
             gh issue edit "$ISSUE_NUMBER" --add-label factory:needs-human >/dev/null
             gh issue comment "$ISSUE_NUMBER" --body "Factory stopped: the build ended with status \`$status\`. Run: $RUN_URL" >/dev/null
             echo "Build ended with status $status; handed to the owner"
+          fi
+
+          # Claude answered this time, so any limit has reset: let the sweep resume the next waiting item now.
+          if [[ "$limited" == false && "$status" != no_result ]] &&
+             (( $(gh issue list --state open --label factory:limited --json number --jq length) +
+                $(gh pr list --state open --label factory:limited --json number --jq length) > 0 )); then
+            gh workflow run factory-sweep.yml
+            echo "Dispatched the sweep for the next limited item"
           fi

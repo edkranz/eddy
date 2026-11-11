@@ -24,6 +24,7 @@ permissions:
 
 env:
   MAX_REPAIRS: '2'
+  LIMIT_RETRIES: '3'
   HEALTH_URL: https://api.eddy.au/v1/health
 
 jobs:
@@ -58,6 +59,8 @@ jobs:
           [[ "$(jq -r '.headRefName' <<<"$info")" == "factory/issue-$ISSUE" ]] || { echo "PR $PR is not factory/issue-$ISSUE"; exit 1; }
           [[ "$(jq -r '.state' <<<"$info")" == "OPEN" && "$(jq -r '.baseRefName' <<<"$info")" == "main" ]] || { echo "PR $PR is not open against main"; exit 1; }
           echo "sha=$(jq -r '.headRefOid' <<<"$info")" >> "$GITHUB_OUTPUT"
+          gh label create factory:limited --color 5319e7 --force >/dev/null
+          gh pr edit "$PR" --remove-label factory:limited >/dev/null
 
       - name: Wait for PR checks
         id: checks
@@ -159,6 +162,16 @@ jobs:
         run: |
           set -uo pipefail
           # Outputs are written only on a successful merge; an unset merged output means "not merged".
+          limited=false
+          # Unless this review was itself cut off, Claude answered, so let the sweep resume the next limited item.
+          continue_queue() {
+            [[ "$limited" == false ]] || return 0
+            if (( $(gh issue list --state open --label factory:limited --json number --jq length) +
+                  $(gh pr list --state open --label factory:limited --json number --jq length) > 0 )); then
+              gh workflow run factory-sweep.yml && echo "Dispatched the sweep for the next limited item"
+            fi
+          }
+          trap continue_queue EXIT
           hand_to_owner() {
             gh issue edit "$ISSUE" --remove-label factory:pr-open --add-label factory:needs-human >/dev/null
             gh pr comment "$PR" --body "$(printf '## Factory: needs the owner\n\n%s\n\nRun: %s' "$1" "$RUN_URL")" >/dev/null
@@ -188,7 +201,18 @@ jobs:
           verdict=$(printf '%s' "${REVIEW:-}" | jq -r '.verdict // empty' 2>/dev/null)
           report=$(printf '%s' "${REVIEW:-}" | jq -r '"**Summary:** \(.summary)\n\n" + ([.findings[] | "- **\(.severity)** `\(.file)`: \(.problem)\n  Fix: \(.fix)"] | join("\n"))' 2>/dev/null)
           if [[ -z "$verdict" ]]; then
-            hand_to_owner "The review step produced no verdict."
+            # No structured verdict: most often the Claude subscription hit its usage limit. Retry the review hourly.
+            marker='<!-- factory:limited -->'
+            attempts=$(gh pr view "$PR" --json comments --jq "[.comments[].body | select(contains(\"$marker\"))] | length")
+            if (( attempts < LIMIT_RETRIES )); then
+              limited=true
+              gh pr edit "$PR" --add-label factory:limited >/dev/null
+              gh pr comment "$PR" --body "$(printf '%s\nFactory: the review ended without a verdict, most likely a usage limit. Retrying hourly (attempt %s of %s). Run: %s' \
+                "$marker" "$(( attempts + 1 ))" "$LIMIT_RETRIES" "$RUN_URL")" >/dev/null
+              echo "No verdict; queued for an hourly retry"
+            else
+              hand_to_owner "$LIMIT_RETRIES reviews in a row ended without a verdict."
+            fi
             exit 0
           fi
           if [[ "$verdict" != "approve" ]]; then
