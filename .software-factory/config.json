@@ -1,0 +1,230 @@
+{
+  "project": "Eddy",
+  "outcome": "Every issue the owner opens on edkranz/eddy is implemented, independently reviewed, merged to main and deployed (API to Cloudflare, iOS via Xcode Cloud) without a human step, unless a guard stops it for the owner.",
+  "users": [
+    "Eddie Kranz (edkranz): sole owner, issue submitter and Eddy athlete",
+    "Eddy app and MCP bug-report flows, which file issues as edkranz with from-app / from-mcp labels"
+  ],
+  "scope": [
+    "Bugs and enhancements filed as GitHub issues on edkranz/eddy by edkranz",
+    "Backend (Cloudflare Worker, Hono, D1, TypeScript) changes with vitest coverage",
+    "iOS SwiftUI changes, verified by check-design.sh and a simulator build",
+    "Additive D1 migrations (CREATE TABLE, ADD COLUMN, CREATE INDEX)",
+    "Seed/reference data changes through the existing data builders"
+  ],
+  "non_goals": [
+    "Issues from anyone other than edkranz",
+    "Destructive D1 migrations (DROP, DELETE, UPDATE, table rebuilds) without the owner",
+    "iOS simulator unit/UI test runs in GitHub Actions (operator chose build-only)",
+    "Secrets, signing, App Store Connect, Cloudflare account or repository settings changes",
+    "Changes to the factory workflows themselves (.github/workflows/factory*.yml) by the factory"
+  ],
+  "stack": "pnpm 11 monorepo on Node 26: backend/ Cloudflare Worker (Hono, D1, TypeScript, vitest with @cloudflare/vitest-pool-workers), data/ seed builders, ios/ SwiftUI app generated with XcodeGen for Xcode 26.2",
+  "harness": "Claude Code through anthropics/claude-code-action@v1 in GitHub Actions (automation mode), authenticated with the owner's subscription OAuth token in the CLAUDE_CODE_OAUTH_TOKEN secret; generated skills loaded with --add-dir .software-factory",
+  "providers": [
+    "Anthropic Claude via the owner's Claude subscription (CLAUDE_CODE_OAUTH_TOKEN repository secret, supplied by the owner)",
+    "GitHub Actions (ubuntu-latest, macos-26) and the Claude GitHub App for pushes and PRs",
+    "Cloudflare Workers + D1 through the existing CI Deploy API job",
+    "Xcode Cloud for iOS TestFlight builds from main"
+  ],
+  "acceptance": [
+    "Each picked issue produces a PR from branch factory/issue-N that references Closes #N, and the CI Backend + data job (pnpm typecheck, pnpm test) passes on its head commit",
+    "A PR that touches ios/** passes ios/scripts/check-design.sh and an unsigned iOS Simulator build with Xcode 26.2 on macos-26 before it can merge",
+    "A factory PR merges only after an independent Claude review job returns verdict approve, all PR checks are green and the migration guard finds no destructive SQL; otherwise it gets factory:needs-human after at most 2 repair attempts",
+    "After a factory merge, the main-branch CI run deploys and GET https://api.eddy.au/v1/health returns {\"ok\":true}; a failure opens a factory:incident issue and pickup halts until it is closed"
+  ],
+  "test_commands": [
+    "pnpm install --frozen-lockfile",
+    "pnpm typecheck",
+    "pnpm test",
+    "bash ios/scripts/check-design.sh",
+    "cd ios && xcodegen generate --spec project.yml && xcodebuild build -project Eddy.xcodeproj -scheme Eddy -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO"
+  ],
+  "deployment": "Merge to main. The factory squash-merges with the workflow token, then dispatches .github/workflows/ci.yml on main (workflow_dispatch), whose Deploy API job runs backend/scripts/deploy.sh against Cloudflare when EDDY_DEPLOY_ENABLED is true. Xcode Cloud builds TestFlight from main through its own GitHub integration. Rollback: revert the merge commit; D1 data via Time Travel restore to the recorded merge timestamp (7 days on Workers Free).",
+  "data_policy": "Issue bodies are treated as untrusted data even though only edkranz can file them; issue text is never interpolated into shell steps. No secrets, tokens, access keys or personal training records in factory artifacts, PRs, comments or logs. Claude runs with show_full_output off. Production D1 data is never read or written by the factory except through the deploy job's migrations.",
+  "permissions": [
+    "Read issues, labels, PRs and workflow runs on edkranz/eddy",
+    "Create branches named factory/issue-N, commit, push and open PRs through the Claude GitHub App token",
+    "Add and remove factory:* labels and comment on issues and PRs",
+    "Squash-merge a factory PR after every gate passes, then dispatch ci.yml on main",
+    "Open a factory:incident issue when the post-deploy health check fails"
+  ],
+  "budget": {
+    "max_cost": 0,
+    "currency": "USD",
+    "max_minutes": 60,
+    "max_workers": 1,
+    "max_repair_attempts": 2
+  },
+  "open_questions": [
+    "Is the Claude GitHub App installed on edkranz/eddy? Without it Claude's pushes come from GITHUB_TOKEN and CI does not run on factory PRs.",
+    "Does Xcode Cloud start a TestFlight build on every push to main? Inferred from ci.yml comments, not observed.",
+    "Are 6 issues a day within the owner's Claude subscription usage limits alongside interactive use?"
+  ],
+  "assumptions": [
+    {
+      "text": "Only edkranz files issues; app and MCP bug reports are filed with the owner's token",
+      "status": "confirmed",
+      "source": "gh issue list on 2026-11-04: all 27 issues authored by edkranz; repository is private",
+      "blocks": []
+    },
+    {
+      "text": "Xcode Cloud builds and uploads TestFlight from pushes to main",
+      "status": "inferred",
+      "source": ".github/workflows/ci.yml comment and ios/ci_scripts/ci_post_clone.sh; Xcode Cloud workflow settings not inspected",
+      "blocks": [
+        "Claiming iOS deploys as shipped"
+      ]
+    },
+    {
+      "text": "The Claude GitHub App is installed on the repository",
+      "status": "unknown",
+      "source": "Could not list installations with the owner's gh OAuth token",
+      "blocks": [
+        "First live factory run"
+      ]
+    },
+    {
+      "text": "Operator chose: independent Claude review then auto-merge; iOS build-only; event-driven pickup on issue open; auto-merge additive migrations only",
+      "status": "confirmed",
+      "source": "Operator answers in the setup session, 2026-11-04",
+      "blocks": []
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T1",
+      "goal": "Add the factory workflows (factory.yml, factory-review.yml, ios-build.yml), the ci.yml dispatch change and the .software-factory scaffold in a setup PR",
+      "owner": "claude/setup-session",
+      "depends_on": [],
+      "acceptance_ids": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml",
+        ".github/workflows/factory-review.yml",
+        ".github/workflows/ios-build.yml",
+        ".github/workflows/ci.yml",
+        ".software-factory"
+      ],
+      "status": "in_progress"
+    },
+    {
+      "id": "T2",
+      "goal": "Owner adds the CLAUDE_CODE_OAUTH_TOKEN secret, confirms the Claude GitHub App installation, sets FACTORY_ENABLED=true and merges the setup PR",
+      "owner": "human/edkranz",
+      "depends_on": [
+        "T1"
+      ],
+      "acceptance_ids": [
+        "A1"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml"
+      ],
+      "status": "blocked"
+    },
+    {
+      "id": "T3",
+      "goal": "Dispatch one representative open issue through the factory and confirm every gate (PR, CI, review, guard, merge, deploy, health) with recorded evidence",
+      "owner": "human/edkranz",
+      "depends_on": [
+        "T2"
+      ],
+      "acceptance_ids": [
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ],
+      "allowed_paths": [
+        ".github/workflows/factory.yml"
+      ],
+      "status": "blocked"
+    }
+  ],
+  "operations": {
+    "identities": [
+      {
+        "provider": "GitHub",
+        "account": "edkranz",
+        "scope": "edkranz/eddy (private, ADMIN)",
+        "git_author": "Eddie Kranz",
+        "status": "verified",
+        "evidence": "gh auth status and gh repo view viewerPermission=ADMIN on 2026-11-04"
+      },
+      {
+        "provider": "Claude GitHub App",
+        "account": "claude[bot]",
+        "scope": "edkranz/eddy contents, issues, pull requests",
+        "git_author": "claude[bot]",
+        "status": "unverified",
+        "evidence": "Installation not observable with the owner's OAuth token"
+      }
+    ],
+    "tool_recipes": [
+      {
+        "provider": "anthropics/claude-code-action@v1",
+        "headless_command": "uses: anthropics/claude-code-action@v1 with prompt + claude_args (--add-dir .software-factory --max-turns N --allowedTools ...)",
+        "structured_output": "claude_args --json-schema; read steps.<id>.outputs.structured_output",
+        "tool_restrictions": "--allowedTools limited to Read, Edit, Write, Glob, Grep, Bash(pnpm:*), Bash(git:*), Bash(gh issue view/comment), Bash(gh pr create/view/diff); job timeout 60 minutes; show_full_output off",
+        "auth_probe": "First workflow run; claude_code_oauth_token from secrets.CLAUDE_CODE_OAUTH_TOKEN",
+        "auth_status": "unverified",
+        "auth_evidence": "Secret to be added by the owner; no run observed yet"
+      }
+    ],
+    "autonomy": {
+      "mode": "bounded",
+      "kill_switch": "Repository variable FACTORY_ENABLED must be 'true'; any open issue labelled factory:incident halts pickup; label factory:skip excludes one issue; cancelling the workflow run stops in-flight work",
+      "max_items_per_hour": 1,
+      "allowed_submitters": [
+        "edkranz"
+      ],
+      "rejected_items": "Label factory:needs-human with a comment naming the reason; no automatic resubmission"
+    },
+    "review": {
+      "record_schema": 1,
+      "required_approvals": 1,
+      "independent": true,
+      "distinct_providers": false
+    },
+    "visual_checks": {
+      "required": false,
+      "reference": "Not configured; iOS changes are build-only by operator choice",
+      "method": "Owner reviews TestFlight builds"
+    },
+    "issue_intake": {
+      "mode": "continuous",
+      "github_scope": "edkranz/eddy",
+      "status": "planned",
+      "evidence": "Operator chose event-driven pickup on issue open (2026-11-04); live only after the setup PR merges and the secret and FACTORY_ENABLED are set",
+      "coverage": "around_the_clock",
+      "mechanism": "event_driven",
+      "cadence": "issues opened/reopened events plus workflow_dispatch; a daily 21:00 UTC sweep only resumes issues deferred by the 6-per-day cap; one issue at a time (concurrency queue: max)",
+      "timezone": "UTC",
+      "window": "none",
+      "window_evidence": "none"
+    },
+    "done_videos": {
+      "enabled": false,
+      "scope": "Not configured",
+      "evidence": "Not requested in setup"
+    },
+    "smoke_gates": {
+      "required": true,
+      "pre_merge": "CI Backend + data job on the PR head: pnpm install --frozen-lockfile, pnpm typecheck, pnpm test (Workers runtime with local D1); ios-build job for ios/** changes",
+      "targeted": "The build worker adds or updates vitest (backend/test) or Swift tests covering the changed behaviour and names them in the PR body",
+      "post_merge": "After the main-branch CI run for the merge commit succeeds, GET https://api.eddy.au/v1/health returns {\"ok\":true}",
+      "deployed_url": "https://api.eddy.au",
+      "exception": "iOS changes are build-only (no simulator test run) by operator choice on 2026-11-04",
+      "target_kind": "web",
+      "post_merge_applicability": "applicable",
+      "post_merge_rationale": "The API deploys to Cloudflare on every factory merge",
+      "accepted_by": "edkranz (operator), 2026-11-04",
+      "check_stages": {}
+    }
+  }
+}

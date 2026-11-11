@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "component": {
+    "name": "software-factory",
+    "version": "1.46.1",
+    "source_revision": null
+  },
+  "upstream": {
+    "repository_url": null,
+    "host": null,
+    "component_scope": "factory builder/plugin; resolve from installed plugin metadata, not the application origin",
+    "contribution_guidance_url": null
+  },
+  "verification": {
+    "status": "unverified",
+    "checked_on": null,
+    "public_evidence": []
+  },
+  "publication_authority": "none",
+  "privacy_note": "No repository identity is copied automatically. Verify the installed plugin repository and visibility before recording it in an approved private location; redact private identity before sharing."
+}

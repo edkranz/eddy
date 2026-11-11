@@ -1,0 +1,27 @@
+# Optional root ignore rules: inspect and merge manually; never overwrite the repository ignore policy.
+.env*
+!.env.example
+!.env.*.example
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+dist/
+build/
+test-results/
+.claude/skill-backups/
+.factory-update-backups/
+.factory-recovery-backups/
+.factory-acceptance-backups/
+factory-overview.html
+factory-overview.json
+
+# Private default run-record JSON; review team retention before merging.
+/.factory-runs/*.json
+# STOP is a control signal: decide its ownership/distribution separately.
+# /.factory-runs/STOP
+# Explicit selected-assessment snapshot examples (not every HTML/JSON file).
+/selected-overview.html
+/selected-overview.json
+# Custom --runs and --output paths need their own reviewed exact rules.
+*.tsbuildinfo

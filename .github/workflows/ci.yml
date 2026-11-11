@@ -7,6 +7,8 @@ on:
     paths-ignore: ['ios/**', 'docs/**', 'skills/**', '*.md']
   pull_request:
     paths-ignore: ['ios/**', 'docs/**', 'skills/**', '*.md']
+  # The factory merges with GITHUB_TOKEN, whose push starts no workflow, so it dispatches this on main to deploy.
+  workflow_dispatch: {}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,7 +33,7 @@ jobs:
   deploy:
     name: Deploy API
     needs: backend-data
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EDDY_DEPLOY_ENABLED == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.EDDY_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
