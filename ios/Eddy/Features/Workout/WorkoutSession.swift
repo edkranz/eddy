@@ -408,11 +408,33 @@ final class WorkoutSession {
         set.weightKg = aim.weightKg; set.addedKg = aim.addedKg; set.assistKg = aim.assistKg; set.reps = aim.reps
         set.holdS = aim.holdS; set.durationS = aim.durationS; set.distanceM = aim.distanceM
         set.completedAt = clock()
+        if !set.isMaxTest, planMarksMaxTest(set) { set.isMaxTest = true }
         set.touch(at: clock())
         coachChangedIds.remove(set.workoutExerciseId)
         try commit()
         Breadcrumbs.add(.workout, "Set done: \(crumbName(set))")
         onSetCompletionChanged?(set)
+    }
+
+    /// Whether the linked plan, as it stands now, marks this set as a max test. A plan revision keeps an exercise the
+    /// athlete has touched as it is, so a mark the coach added later never reached its sets; the plan decides at
+    /// completion. The plan's items are matched to the plan exercises of the workout in order, and a plan item whose set
+    /// count differs from the live exercise's is ignored (the athlete restructured it).
+    private func planMarksMaxTest(_ set: WorkoutSet) -> Bool {
+        guard let planId = workout.plannedWorkoutId,
+              let plan = try? PlannedWorkout.find(id: planId, in: context), plan.deletedAt == nil,
+              let doc = plan.templateDoc,
+              let wex = exercises.first(where: { $0.id == set.workoutExerciseId }), wex.fromPlan else { return false }
+        let sameExercise = exercises.filter { $0.fromPlan && $0.exerciseId == wex.exerciseId }
+        guard let nth = sameExercise.firstIndex(where: { $0.id == wex.id }) else { return false }
+        let items = doc.allItems.filter { $0.exerciseId == wex.exerciseId }
+        guard nth < items.count else { return false }
+        let item = items[nth]
+        let live = sets(for: wex)
+        let sides = Self.sides(for: exercise(for: wex)?.tracking ?? .weightReps)
+        guard !sides.isEmpty, live.count == item.sets.count * sides.count,
+              let i = live.firstIndex(where: { $0.id == set.id }) else { return false }
+        return item.sets[i / sides.count].maxTest ?? false
     }
 
     /// The Live Activity's tick (notifications spec §8.1): the set as prescribed, as the row's tick logs it. The plan's
