@@ -75,6 +75,8 @@ struct TrainView: View {
             .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
             .navigationTitle("Train")
+            // Inline: the title stays pinned in the bar instead of scrolling up behind its items.
+            .navigationBarTitleDisplayMode(.inline)
             .diagnosticsScreen("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
             .toolbar {

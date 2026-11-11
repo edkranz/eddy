@@ -80,6 +80,8 @@ struct FuelView: View {
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("Fuel")
+            // Inline: the title stays pinned in the bar instead of scrolling up behind its items.
+            .navigationBarTitleDisplayMode(.inline)
             .diagnosticsScreen("Fuel")
             .settingsToolbar()
             .eddySheet(item: $sheet) { sheetContent($0) }

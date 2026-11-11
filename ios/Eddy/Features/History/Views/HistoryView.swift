@@ -60,6 +60,8 @@ struct HistoryView: View {
             .eddyList()
             .scrollsToTopOnTabReselect()
             .navigationTitle("History")
+            // Inline: the title stays pinned in the bar instead of scrolling up behind its items.
+            .navigationBarTitleDisplayMode(.inline)
             .diagnosticsScreen("History")
             .toolbar {
                 EddyBarItem(placement: .topBarLeading) {
