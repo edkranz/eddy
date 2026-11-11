@@ -80,11 +80,20 @@ struct ExerciseSettingsSection: View {
                 }
                 .accessibilityIdentifier("maxTestDays")
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("How I do it right now")
+                TextField("e.g. slight knee bend, controlled swing", text: Binding(
+                    get: { current.athleteNote ?? "" },
+                    set: { value in edit { $0.athleteNote = value } }), axis: .vertical)
+                    .lineLimit(1...5)
+                    .accessibilityIdentifier("athleteNote")
+            }
         } footer: {
             if let errorMessage {
                 EddyWarning(errorMessage, style: .caption)
             } else {
-                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of swaps and the exercise picker; the library still lists them, marked Avoid. Preferred ones come first.")
+                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of swaps and the exercise picker; the library still lists them, marked Avoid. Preferred ones come first. Your note tells your coach how you perform it, so it reads your reps correctly.")
             }
         }
 

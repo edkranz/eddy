@@ -1,5 +1,5 @@
 import { loadsForExercise } from '../shared/available-loads';
-import { SUPPRESSIBLE_CODES } from '../shared/exercise-settings';
+import { athleteNoteIsNew, SUPPRESSIBLE_CODES } from '../shared/exercise-settings';
 import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
 import {
   e1rmStalled, e1rmTrend, noDeloadIn8Weeks, recoveryNotRebounding, rirDrift, sessionBestE1rm, sessionPerformance,
@@ -93,6 +93,7 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       ),
     };
     if (settings?.ignoreNextTarget && settings.reason) entry.next_target_note = settings.reason;
+    if (settings?.athleteNote) entry.athlete_note = { text: settings.athleteNote, at: settings.athleteNoteAt ?? null, new: athleteNoteIsNew(settings) };
     if (shown.length > 0) entry.deload_flag = { reasons: shown };
     if (suppressed.length > 0) entry.suppressed = suppressed;
     exercisesNext.push(entry);

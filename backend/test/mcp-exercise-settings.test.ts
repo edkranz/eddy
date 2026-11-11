@@ -173,6 +173,7 @@ describe('exercise settings tools', () => {
     expect(map.get(ex.bench)).toEqual({
       exerciseId: ex.bench, repsMin: 6, repsMax: null, loadIncrementKg: 2.5, ignoreNextTarget: false, suppressWarnings: [],
       preference: 'prefer', maxTestIntervalDays: null, reason: null,
+      athleteNote: null, athleteNoteAt: null, athleteNoteAckAt: null,
     });
   });
 
