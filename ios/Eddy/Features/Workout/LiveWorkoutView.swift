@@ -140,6 +140,7 @@ struct LiveWorkoutView: View {
                 keyboardOverlap = max(0, fullHeight - height)
             }
             .notificationPrimer()
+            .keepsScreenAwake(rest: app.restTimer.state, hold: app.holdTimer.state)
             .task(id: exercises.map(\.exerciseId)) { loadPrevious(exercises) }
             // Typing is saved after a pause; leaving the app saves it now.
             .onChange(of: scenePhase) { _, phase in
