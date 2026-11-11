@@ -11,6 +11,7 @@ struct ExerciseSettingsDraft: Equatable, Sendable {
     var loadIncrementKg: Double?
     var preference: ExercisePreference?
     var maxTestIntervalDays: Int?
+    var athleteNote: String?
 
     init(exerciseId: String, row: ExerciseSettings? = nil) {
         self.exerciseId = exerciseId
@@ -19,11 +20,19 @@ struct ExerciseSettingsDraft: Equatable, Sendable {
         loadIncrementKg = row?.loadIncrementKg
         preference = row?.preference
         maxTestIntervalDays = row?.maxTestIntervalDays
+        athleteNote = row?.athleteNote
+    }
+
+    /// The note as stored: trimmed and capped, nil when empty. Trimming happens only when a note is committed.
+    static func normalizedNote(_ note: String?) -> String? {
+        let trimmed = (note ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : String(trimmed.prefix(ExerciseSettings.athleteNoteMaxLength))
     }
 
     /// Every field is "no rule".
     var isAllDefault: Bool {
         repsMin == nil && repsMax == nil && loadIncrementKg == nil && preference == nil && maxTestIntervalDays == nil
+            && (athleteNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 
@@ -80,6 +89,13 @@ struct ExerciseSettingsStore {
         if !hasSwitch { target.reason = nil }
         target.maxTestIntervalDays = draft.maxTestIntervalDays.map {
             min(max($0, ExerciseSettings.maxTestIntervalRange.lowerBound), ExerciseSettings.maxTestIntervalRange.upperBound)
+        }
+        // The note is the athlete's own words. A change restarts the coach's acknowledgement; an empty note is no note.
+        let newNote = ExerciseSettingsDraft.normalizedNote(draft.athleteNote)
+        if newNote != target.athleteNote {
+            target.athleteNote = newNote
+            target.athleteNoteAt = newNote == nil ? nil : clock()
+            target.athleteNoteAckAt = nil
         }
         target.touch(at: clock())
         try context.save()

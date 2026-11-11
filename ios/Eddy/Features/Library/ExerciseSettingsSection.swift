@@ -11,6 +11,10 @@ struct ExerciseSettingsSection: View {
     @Environment(\.modelContext) private var context
     @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil }) private var rows: [ExerciseSettings]
     @State private var errorMessage: String?
+    /// The note while it is being typed. It is committed (and trimmed) only on submit, focus loss or leaving the
+    /// screen, so a space between words survives and a half-typed note isn't saved or reported to the coach.
+    @State private var noteText: String?
+    @FocusState private var noteFocused: Bool
 
     /// What an option starts at when switched on from "Default".
     static let startingReps = 6...10
@@ -80,11 +84,24 @@ struct ExerciseSettingsSection: View {
                 }
                 .accessibilityIdentifier("maxTestDays")
             }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("How I do it right now")
+                TextField("e.g. slight knee bend, controlled swing", text: Binding(
+                    get: { noteText ?? current.athleteNote ?? "" },
+                    set: { noteText = $0 }), axis: .vertical)
+                    .lineLimit(1...5)
+                    .focused($noteFocused)
+                    .onSubmit { commitNote() }
+                    .onChange(of: noteFocused) { _, focused in if !focused { commitNote() } }
+                    .onDisappear { commitNote() }
+                    .accessibilityIdentifier("athleteNote")
+            }
         } footer: {
             if let errorMessage {
                 EddyWarning(errorMessage, style: .caption)
             } else {
-                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of swaps and the exercise picker; the library still lists them, marked Avoid. Preferred ones come first.")
+                Text("Off means your plan or routine decides, then the default. Avoided exercises are left out of swaps and the exercise picker; the library still lists them, marked Avoid. Preferred ones come first. Your note tells your coach how you perform it, so it reads your reps correctly.")
             }
         }
 
@@ -122,6 +139,13 @@ struct ExerciseSettingsSection: View {
         var next = draft
         change(&next)
         write { try store.save(next) }
+    }
+
+    private func commitNote() {
+        guard let text = noteText else { return }
+        noteText = nil
+        guard ExerciseSettingsDraft.normalizedNote(text) != ExerciseSettingsDraft.normalizedNote(draft.athleteNote) else { return }
+        edit { $0.athleteNote = text }
     }
 
     private func clear(_ kind: ExerciseSettingsSwitchLine.Kind) {

@@ -111,6 +111,8 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     columns: [
       'id', 'exercise_id', 'reps_min', 'reps_max', 'load_increment_kg', 'ignore_next_target', 'suppress_warnings',
       'preference', 'max_test_interval_days', 'reason',
+      // The athlete's standing form note and when the coach acknowledged it (migration 0032).
+      'athlete_note', 'athlete_note_at', 'athlete_note_ack_at',
     ],
     json: ['suppress_warnings'],
     bool: ['ignore_next_target'],

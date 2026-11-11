@@ -39,6 +39,7 @@ export function registerExerciseSettingsTools(server: McpServer, ctx: ToolContex
         "ignore_next_target (stop showing a next target) and suppress_warnings (switch off a warning for this exercise) need the athlete's confirmation and a reason naming why: " +
         'ask first, then pass reason (at most 300 characters) in the same call that turns ignore_next_target on or adds a suppressed code (an earlier reason is not reused), for example "Athlete confirmed: returning from a layoff, loads are deliberately light". ' +
         `Only these codes can be suppressed: ${SUPPRESSIBLE_CODES.join(', ')}. Safety warnings such as under_recovered and limitation cannot be suppressed. ` +
+        "The athlete's own standing form note for the exercise (athlete_note: how they do it right now) is theirs to write: read it, then pass acknowledge_athlete_note true once you have taken it into account, or clear_athlete_note true when it no longer applies. " +
         'When every field is cleared the rule is removed. The result is the stored settings, or null with deleted true when the rule was removed.',
       inputSchema: SetExerciseSettingsInput,
       annotations: { idempotentHint: true },

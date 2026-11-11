@@ -28,6 +28,11 @@ final class ExerciseSettings {
     /// Days between max tests, 7...56; nil: no reminder.
     var maxTestIntervalDays: Int?
     var reason: String?
+    /// The athlete's standing form note (how they do this exercise right now), when they wrote it and when the coach
+    /// last acknowledged it (migration 0032). The coach can acknowledge or clear it; only the athlete writes it.
+    var athleteNote: String?
+    var athleteNoteAt: Date?
+    var athleteNoteAckAt: Date?
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -37,6 +42,7 @@ final class ExerciseSettings {
     /// The codes a coach may suppress (backend `SUPPRESSIBLE_CODES`); safety codes are not among them.
     static let suppressibleCodes = ["equipment_missing", "e1rm_stall", "rir_drift", "no_deload_8w"]
     static let reasonMaxLength = 300
+    static let athleteNoteMaxLength = 1000
     static let maxTestIntervalRange = 7...56
 
     init(id: UUID = UUIDv7.make(), exerciseId: String, repsMin: Int? = nil, repsMax: Int? = nil,
@@ -53,6 +59,9 @@ final class ExerciseSettings {
         self.preferenceRaw = preference?.rawValue
         self.maxTestIntervalDays = maxTestIntervalDays
         self.reason = reason
+        self.athleteNote = nil
+        self.athleteNoteAt = nil
+        self.athleteNoteAckAt = nil
         self.createdAt = now
         self.updatedAt = now
         self.deletedAt = nil
@@ -101,6 +110,9 @@ extension ExerciseSettings: SyncRecord {
         row["preference"] = .from(preferenceRaw)
         row["max_test_interval_days"] = .from(maxTestIntervalDays)
         row["reason"] = .from(reason)
+        row["athlete_note"] = .from(athleteNote)
+        row["athlete_note_at"] = .from(athleteNoteAt)
+        row["athlete_note_ack_at"] = .from(athleteNoteAckAt)
         return row
     }
 
@@ -142,6 +154,9 @@ extension ExerciseSettings: SyncRecord {
         s.preference = row.string("preference").flatMap(ExercisePreference.init(rawValue:))
         s.maxTestIntervalDays = row.int("max_test_interval_days")
         s.reason = row.string("reason")
+        s.athleteNote = row.string("athlete_note")
+        s.athleteNoteAt = row.date("athlete_note_at")
+        s.athleteNoteAckAt = row.date("athlete_note_ack_at")
         s.applySyncColumns(row)
         if let unpushed, s.takeAthleteSettings(from: unpushed, serverUpdatedAt: incoming) {
             s.touch(at: max(.now, incoming.addingTimeInterval(0.001)))

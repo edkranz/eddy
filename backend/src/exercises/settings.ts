@@ -4,7 +4,7 @@ import { decodeRow, SYNC_TABLES } from '../db/sync-tables';
 import { ApiError } from '../lib/errors';
 import { uuidv7 } from '../lib/ids';
 import {
-  EXERCISE_MAX_TEST_INTERVAL, EXERCISE_SETTINGS_REASON_MAX, ExerciseSettingsRow, SUPPRESSIBLE_CODES,
+  athleteNoteIsNew, EXERCISE_MAX_TEST_INTERVAL, EXERCISE_SETTINGS_REASON_MAX, ExerciseSettingsRow, SUPPRESSIBLE_CODES,
   type ExerciseSettings, type SuppressibleCode,
 } from '../shared/exercise-settings';
 
@@ -29,6 +29,8 @@ export const SetExerciseSettingsInput = z.object({
     .describe(`Days between max tests of this exercise (${EXERCISE_MAX_TEST_INTERVAL.min}-${EXERCISE_MAX_TEST_INTERVAL.max}; null = no reminder)`),
   reason: z.string().max(EXERCISE_SETTINGS_REASON_MAX).nullable().optional()
     .describe(`Why (at most ${EXERCISE_SETTINGS_REASON_MAX} characters). Required when turning on ignore_next_target or adding a suppress code (the athlete's confirmation and why); an earlier reason is not reused.`),
+  acknowledge_athlete_note: z.boolean().optional().describe("true: mark the athlete's standing form note as read (it stops being reported as new until they edit it)"),
+  clear_athlete_note: z.boolean().optional().describe("true: remove the athlete's standing form note, once it no longer applies (for example they now do the exercise strictly)"),
 });
 export type SetExerciseSettingsInput = z.infer<typeof SetExerciseSettingsInput>;
 
@@ -47,6 +49,9 @@ function toSettings(row: WireRow): ExerciseSettings {
     preference: (row.preference as 'avoid' | 'prefer' | null) ?? null,
     maxTestIntervalDays: (row.max_test_interval_days as number | null) ?? null,
     reason: (row.reason as string | null) ?? null,
+    athleteNote: (row.athlete_note as string | null) ?? null,
+    athleteNoteAt: (row.athlete_note_at as string | null) ?? null,
+    athleteNoteAckAt: (row.athlete_note_ack_at as string | null) ?? null,
   };
 }
 
@@ -56,6 +61,7 @@ export function exerciseSettingsToWire(s: ExerciseSettings) {
     exercise_id: s.exerciseId, reps_min: s.repsMin, reps_max: s.repsMax, load_increment_kg: s.loadIncrementKg,
     ignore_next_target: s.ignoreNextTarget, suppress_warnings: s.suppressWarnings, preference: s.preference,
     max_test_interval_days: s.maxTestIntervalDays, reason: s.reason,
+    athlete_note: s.athleteNote, athlete_note_at: s.athleteNoteAt, athlete_note_new: athleteNoteIsNew(s),
   };
 }
 
@@ -63,7 +69,7 @@ export function exerciseSettingsToWire(s: ExerciseSettings) {
 function isDefault(row: WireRow): boolean {
   return row.reps_min == null && row.reps_max == null && row.load_increment_kg == null && row.preference == null
     && row.max_test_interval_days == null && row.ignore_next_target !== true
-    && (!Array.isArray(row.suppress_warnings) || row.suppress_warnings.length === 0);
+    && (!Array.isArray(row.suppress_warnings) || row.suppress_warnings.length === 0) && !row.athlete_note;
 }
 
 async function liveRows(db: D1Database, userId: string, exerciseId?: string): Promise<WireRow[]> {
@@ -92,8 +98,8 @@ export async function loadExerciseSettingsMap(db: D1Database, userId: string): P
 export async function setExerciseSettings(
   db: D1Database, userId: string, input: SetExerciseSettingsInput, now: number,
 ): Promise<ExerciseSettings | null> {
-  if (FIELDS.every((f) => input[f] === undefined)) {
-    throw new ApiError(400, 'bad_request', `pass at least one of ${FIELDS.join(', ')} (null clears a field)`);
+  if (FIELDS.every((f) => input[f] === undefined) && !input.acknowledge_athlete_note && !input.clear_athlete_note) {
+    throw new ApiError(400, 'bad_request', `pass at least one of ${FIELDS.join(', ')}, acknowledge_athlete_note or clear_athlete_note (null clears a field)`);
   }
   const current = (await liveRows(db, userId, input.exercise_id))
     .sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)) || String(a.id).localeCompare(String(b.id)))
@@ -120,6 +126,13 @@ export async function setExerciseSettings(
   if ((turnedOn || added) && (typeof input.reason !== 'string' || input.reason.trim().length === 0)) {
     throw new ApiError(400, 'bad_request',
       "reason is required in this call: turning on ignore_next_target or adding to suppress_warnings needs the athlete's confirmation and a reason naming why");
+  }
+
+  // The athlete writes the note; the coach can only acknowledge or clear it.
+  if (input.clear_athlete_note) {
+    next.athlete_note = null; next.athlete_note_at = null; next.athlete_note_ack_at = null;
+  } else if (input.acknowledge_athlete_note && next.athlete_note) {
+    next.athlete_note_ack_at = new Date(now).toISOString();
   }
 
   const checked = ExerciseSettingsRow.safeParse(next);

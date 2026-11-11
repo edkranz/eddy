@@ -47,6 +47,8 @@ export const ExerciseNext = z.object({
   next_target: NextTarget.nullable(),
   // With ignore_next_target set next_target is null and this carries the setting's reason.
   next_target_note: z.string().optional(),
+  // The athlete's standing form note for this exercise (how they do it right now); new is true until the coach acknowledges it.
+  athlete_note: z.object({ text: z.string(), at: z.string().nullable(), new: z.boolean() }).optional(),
   deload_flag: z.object({ reasons: z.array(DeloadReason).min(1) }).optional(),
   // Deload reasons the athlete switched off for this exercise (suppress_warnings) that would have fired, with the reason they gave.
   suppressed: z.array(z.object({ code: z.string(), reason: z.string() })).optional(),

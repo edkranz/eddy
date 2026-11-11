@@ -229,7 +229,10 @@
       "suppress_warnings",
       "preference",
       "max_test_interval_days",
-      "reason"
+      "reason",
+      "athlete_note",
+      "athlete_note_at",
+      "athlete_note_ack_at"
     ],
     "json": [
       "suppress_warnings"
