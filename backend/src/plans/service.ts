@@ -258,7 +258,7 @@ async function assertRestExclusive(
 }
 
 /** Warnings that depend on the doc alone, recomputed when a started plan's doc changes. */
-const DOC_SAFETY_CODES: ReadonlySet<string> = new Set(['equipment_missing', 'avoided_exercise', 'limitation']);
+const DOC_SAFETY_CODES: ReadonlySet<string> = new Set(['equipment_missing', 'avoided_exercise', 'limitation', 'load_unavailable']);
 
 /** Engine warnings for a plan of any kind (rest days get none). */
 async function warningsFor(

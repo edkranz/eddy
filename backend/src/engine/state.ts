@@ -1,3 +1,4 @@
+import { loadsForExercise } from '../shared/available-loads';
 import { SUPPRESSIBLE_CODES } from '../shared/exercise-settings';
 import { type DeloadReason, type ExerciseNext, type MuscleState, type TrainingState } from '../shared/training-state';
 import {
@@ -56,6 +57,9 @@ export function computeTrainingState(input: EngineInput): TrainingState {
   const trendSets = input.sets.filter((s) => !s.excludeFromTrends);
   const exerciseIds = [...new Set(input.sets.map((s) => s.exerciseId))];
   const exercisesNext: ExerciseNext[] = [];
+  // #42 - Available loads: next_target rounds to the loads of the profile the athlete trains with today.
+  const todayProfileId = equipmentProfileToday(input)?.id;
+  const todayLoads = input.equipmentProfiles?.find((p) => p.id === todayProfileId)?.availableLoads;
   for (const id of exerciseIds) {
     const ex = input.exercises.get(id);
     if (!ex || !PROGRESSION_CATEGORIES.has(ex.category)) continue;
@@ -83,7 +87,10 @@ export function computeTrainingState(input: EngineInput): TrainingState {
       exercise_id: id,
       last_performed_at: iso(latest.lastAt),
       e1rm_trend: e1rmTrend(bests),
-      next_target: nextTarget(ex, sessions, input.templateTargets.get(id), input.plateInventory, settings),
+      next_target: nextTarget(
+        ex, sessions, input.templateTargets.get(id), input.plateInventory, settings,
+        loadsForExercise(todayLoads, id, ex.equipment),
+      ),
     };
     if (settings?.ignoreNextTarget && settings.reason) entry.next_target_note = settings.reason;
     if (shown.length > 0) entry.deload_flag = { reasons: shown };

@@ -6,6 +6,7 @@ import { TemplateDoc } from './template-doc';
 export const WarningCode = z.enum([
   'under_recovered', 'over_weekly_max', 'equipment_missing', 'straight_arm_spacing', 'skill_step_jump', 'interference',
   'gtg_fatigue', 'run_leg_spacing', 'avoided_exercise', 'limitation',
+  'load_unavailable',
 ]);
 /**
  * Which time a time-based check used for a plan (#34 - Training time per weekday): the plan's own start_time, else the

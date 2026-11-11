@@ -10,7 +10,7 @@ describe('list_equipment_profiles', () => {
     const gym = await insertEquipmentProfile(userId, { name: 'Gym', equipment: ['barbell', 'cable'], defaultWeekdays: [1, 3, 5] });
     const client = await connectDirect(userId);
     const r = await callJson<{ equipment_profiles: { id: string; name: string; equipment: string[]; default_weekdays: number[] }[] }>(client, 'list_equipment_profiles');
-    expect(r.equipment_profiles).toEqual([{ id: gym, name: 'Gym', equipment: ['barbell', 'cable'], default_weekdays: [1, 3, 5] }]);
+    expect(r.equipment_profiles).toEqual([{ id: gym, name: 'Gym', equipment: ['barbell', 'cable'], default_weekdays: [1, 3, 5], available_loads: { stacks: [], dumbbells_kg: [] } }]);
   });
 });
 

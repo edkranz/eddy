@@ -1,5 +1,6 @@
 // Engine contracts (00-contracts.md §7). Pure types: no I/O, no runtime code.
 // SetType and TrackingType are M2's (engine/e1rm.ts), re-exported so the engine has one vocabulary.
+import type { AvailableLoads } from '../shared/available-loads';
 import type { ExerciseSettings } from '../shared/exercise-settings';
 import type { Criterion } from '../shared/skills';
 import type { SetType, TrackingType } from './e1rm';
@@ -212,7 +213,7 @@ export interface EngineInput {
   gtgPrograms?: EngineGtgProgram[];
   plannedSessions?: EnginePlannedSession[];
   /** Live equipment profiles in display order (sort, name); `equipment_profile_today` is the first one defaulting to today. */
-  equipmentProfiles?: { id: string; defaultWeekdays: number[] }[];
+  equipmentProfiles?: { id: string; defaultWeekdays: number[]; availableLoads?: AvailableLoads }[];
   /** v1.1: user_settings.today_profile, the profile the user (or Claude) picked for a local date. */
   todayProfile?: { date: string; profileId: string } | null;
 }

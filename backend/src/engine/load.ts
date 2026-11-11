@@ -341,7 +341,7 @@ export async function loadEngineInput(db: D1Database, userId: string, now: numbe
     plateInventory,
     exerciseSettings,
     flexibilityGoalMuscles: await loadFlexibilityGoalMuscles(db, userId, skillData.skillGoals, exercises),
-    equipmentProfiles: profiles.map((p) => ({ id: p.id, defaultWeekdays: p.default_weekdays })),
+    equipmentProfiles: profiles.map((p) => ({ id: p.id, defaultWeekdays: p.default_weekdays, availableLoads: p.available_loads })),
     todayProfile: parseTodayProfile(settings?.today_profile),
   };
 }

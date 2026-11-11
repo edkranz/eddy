@@ -24,7 +24,7 @@ export function registerEquipmentTools(server: McpServer, ctx: ToolContext): voi
     'update_equipment_profile',
     {
       title: 'Update equipment profile',
-      description: 'Renames a profile or replaces its equipment list or default_weekdays. Only the fields you pass change.',
+      description: 'Renames a profile or replaces its equipment list, default_weekdays or available_loads (the cable stacks and dumbbells that really exist; next_target and plan warnings use them). Only the fields you pass change.',
       inputSchema: UpdateProfileInput,
       annotations: { idempotentHint: true },
     },

@@ -3,7 +3,7 @@ import { allEvents } from '../src/engine';
 import { DEFAULT_PLANNED_RIR, planToEngineSets } from '../src/engine/plan-sets';
 import type { EngineInput, FatigueEvent, MuscleParams } from '../src/engine/types';
 import {
-  avoidedExerciseRule, equipmentMissingRule, overWeeklyMaxRule, PLAN_RULES, projectEvents, trainedMuscles, underRecoveredRule,
+  avoidedExerciseRule, equipmentMissingRule, loadUnavailableRule, overWeeklyMaxRule, PLAN_RULES, projectEvents, trainedMuscles, underRecoveredRule,
   validatePlan, type PlanExercise, type PlanRuleContext,
 } from '../src/engine/validate-plan';
 import type { ExerciseSettings } from '../src/shared/exercise-settings';
@@ -115,7 +115,7 @@ describe('equipmentMissingRule', () => {
 
 describe('extension points', () => {
   it('start with the M4 rules, then the M5 skill rules, then M6 interference, then M8 GTG fatigue, then avoided exercises, then limitations', () => {
-    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule, straightArmSpacingRule, skillStepJumpRule, interferenceRule, gtgFatigueRule, avoidedExerciseRule, limitationRule]);
+    expect(PLAN_RULES).toEqual([underRecoveredRule, overWeeklyMaxRule, equipmentMissingRule, straightArmSpacingRule, skillStepJumpRule, interferenceRule, gtgFatigueRule, avoidedExerciseRule, limitationRule, loadUnavailableRule]);
   });
   it('projects through M3 allEvents with the plan sets added at the plan time', () => {
     const engine = {
