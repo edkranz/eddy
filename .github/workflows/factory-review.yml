@@ -260,6 +260,8 @@ jobs:
         run: |
           gh issue comment "$ISSUE" --body "Factory: merged in #$PR. App-only change: it ships through Xcode Cloud to TestFlight, which the factory does not observe." >/dev/null
           gh issue edit "$ISSUE" --remove-label factory:merged --add-label factory:shipped >/dev/null
+          # A merge made with GITHUB_TOKEN does not apply the PR's closing keywords, so close the issue here.
+          gh issue close "$ISSUE" --reason completed >/dev/null
 
       - name: Dispatch CI on main and wait for the deploy
         if: needs.review.outputs.deploy == 'true'
@@ -304,6 +306,7 @@ jobs:
           if [[ "$healthy" == "true" ]]; then
             gh issue comment "$ISSUE" --body "Factory: shipped in #$PR. Deploy: $ci_url. $HEALTH_URL returned ok." >/dev/null
             gh issue edit "$ISSUE" --remove-label factory:merged --add-label factory:shipped >/dev/null
+            gh issue close "$ISSUE" --reason completed >/dev/null
             exit 0
           fi
           body=$(printf 'The deploy after merging #%s did not come up healthy.\n\n- CI on main: %s (conclusion: %s)\n- Health: %s\n- Merged at: %s (D1 Time Travel restore point if the PR had a migration)\n- Factory run: %s\n\nPickup is halted until this issue is closed. To roll back, revert the merge commit on main.' \
