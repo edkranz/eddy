@@ -1,0 +1,65 @@
+name: Factory sweep
+
+# Resumes factory work that is waiting.
+# - factory:limited: a Claude run ended without a result (most often a subscription usage limit), or new work is
+#   queued behind one. Retried hourly, one item per pass, reviews (PRs) before builds, oldest first. When that
+#   retry finishes without hitting the limit again, the run dispatches this sweep for the next item.
+# - factory:deferred: held by the daily cap or an open incident. Resumed once a day at 21:00 UTC.
+on:
+  schedule:
+    - cron: '17 * * * *'
+    - cron: '0 21 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: factory-sweep
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: Resume waiting work
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FACTORY_ENABLED: ${{ vars.FACTORY_ENABLED }}
+      DAILY_PASS: ${{ github.event.schedule == '0 21 * * *' }}
+    steps:
+      - name: Dispatch the next waiting item
+        run: |
+          set -euo pipefail
+          [[ "$FACTORY_ENABLED" == "true" ]] || { echo "FACTORY_ENABLED is not 'true'"; exit 0; }
+
+          pr=$(gh pr list --state open --label factory:limited --json number,headRefName,createdAt \
+            --jq 'sort_by(.createdAt) | .[0] // empty | "\(.number) \(.headRefName)"')
+          if [[ -n "$pr" ]]; then
+            read -r n ref <<<"$pr"
+            issue=${ref#factory/issue-}
+            if [[ "$issue" =~ ^[0-9]+$ ]]; then
+              gh workflow run factory-review.yml -f pr="$n" -f issue="$issue"
+              echo "Retrying the review of PR #$n"
+              exit 0
+            fi
+          fi
+
+          issue=$(gh issue list --state open --label factory:limited --json number --jq 'sort_by(.number) | .[0].number // empty')
+          if [[ -n "$issue" ]]; then
+            repair=$(gh pr list --state open --head "factory/issue-$issue" --json number --jq '.[0].number // empty')
+            gh workflow run factory.yml -f issue="$issue" -f repair="$repair"
+            echo "Retrying the build of #$issue${repair:+ (repair of PR #$repair)}"
+            exit 0
+          fi
+
+          if [[ "$DAILY_PASS" == "true" ]]; then
+            gh issue list --state open --label factory:deferred --limit 100 --json number --jq 'sort_by(.number) | .[].number' |
+              while read -r n; do gh workflow run factory.yml -f issue="$n"; echo "Resumed deferred #$n"; done
+          fi
+          echo "Nothing else is waiting"
