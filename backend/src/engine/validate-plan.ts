@@ -1,5 +1,6 @@
 import { alternativesMissingText, availableSet, isDoable, missingFor } from '../exercises/doable';
 import { formatLocal } from '../lib/zoned';
+import { loadsForExercise, nearestLoads, type AvailableLoads } from '../shared/available-loads';
 import type { StoredLimitation } from '../shared/coach';
 import { SUPPRESSIBLE_CODES, type ExerciseSettings } from '../shared/exercise-settings';
 import type { TimeSource, Warning } from '../shared/plans';
@@ -30,7 +31,7 @@ export interface PlanExercise {
   straightArm: boolean;
 }
 export interface ProjectedPlan { id: string; doc: TemplateDoc; at: number }
-export interface PlanProfile { id: string; name: string; equipment: string[] }
+export interface PlanProfile { id: string; name: string; equipment: string[]; available_loads?: AvailableLoads }
 export interface PlanValidationInput {
   engine: EngineInput;
   exercises: Map<string, PlanExercise>;
@@ -159,6 +160,44 @@ export const equipmentMissingRule: PlanRule = (ctx) => {
   return out;
 };
 
+/**
+ * #42 - Available loads: one `load_unavailable` warning per exercise whose non-warmup weights are not loads the plan's
+ * profile has (its mapped stack, or pairs of its dumbbells), naming the nearest loads below and above each.
+ */
+export const loadUnavailableRule: PlanRule = (ctx) => {
+  const loads = ctx.profile?.available_loads;
+  if (!loads) return [];
+  const seen = new Set<string>();
+  const out: Warning[] = [];
+  for (const block of ctx.plan.doc.blocks) {
+    for (const item of block.items) {
+      if (seen.has(item.exercise_id)) continue;
+      seen.add(item.exercise_id);
+      const ex = ctx.exercises.get(item.exercise_id);
+      const available = loadsForExercise(loads, item.exercise_id, ex?.equipment ?? []);
+      if (!available || available.length === 0) continue;
+      const bad = new Map<number, string>();
+      for (const s of item.sets) {
+        if (s.type === 'warmup' || typeof s.weight_kg !== 'number' || s.weight_kg <= 0 || bad.has(s.weight_kg)) continue;
+        const near = nearestLoads(available, s.weight_kg);
+        if (near.exact) continue;
+        const parts = [near.below !== null ? `${near.below} kg below` : null, near.above !== null ? `${near.above} kg above` : null]
+          .filter(Boolean).join(' and ');
+        bad.set(s.weight_kg, `${s.weight_kg} kg (nearest: ${parts})`);
+      }
+      if (bad.size === 0) continue;
+      out.push({
+        code: 'load_unavailable',
+        exercise_id: item.exercise_id,
+        message:
+          `${ex?.name ?? item.exercise_id} is planned at ${[...bad.values()].join(', ')}, which ${ctx.profile!.name} cannot load. ` +
+          'Use an available load, or update_equipment_profile if the gym has it.',
+      });
+    }
+  }
+  return out;
+};
+
 /** #39 - Exercise preferences: one `avoided_exercise` warning per distinct avoided exercise in the plan. */
 export const avoidedExerciseRule: PlanRule = (ctx) => {
   const settings = ctx.exerciseSettings ?? ctx.engine.exerciseSettings;
@@ -192,6 +231,7 @@ export const PLAN_RULES: PlanRule[] = [
   gtgFatigueRule,
   avoidedExerciseRule,
   limitationRule,
+  loadUnavailableRule,
 ];
 
 /** Reconciliation R6: a muscle already warned `under_recovered` gets no duplicate `gtg_fatigue`. */

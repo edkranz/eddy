@@ -37,9 +37,11 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = {
     bool: [],
   },
   equipment_profiles: {
-    columns: ['id', 'name', 'equipment', 'default_weekdays', 'sort'],
-    json: ['equipment', 'default_weekdays'],
+    // available_loads: the loads that exist at the profile (migration 0031, #42); JSON, see shared/available-loads.ts.
+    columns: ['id', 'name', 'equipment', 'default_weekdays', 'sort', 'available_loads'],
+    json: ['equipment', 'default_weekdays', 'available_loads'],
     bool: [],
+    defaults: { available_loads: '{"stacks":[],"dumbbells_kg":[]}' },
   },
   // Custom exercises only: global reference rows (user_id NULL) are never accepted or returned by sync.
   exercises: {
@@ -189,6 +191,7 @@ export const SERVER_ONLY_COLUMNS: Record<string, readonly string[]> = {
  * same change that adds the column to the iOS model.
  */
 export const IOS_PENDING_COLUMNS: Record<string, readonly string[]> = {
+  equipment_profiles: ['available_loads'],
 };
 
 /** SYNC_TABLES as the iOS contract fixture sees it (pending columns removed). */

@@ -1,3 +1,4 @@
+import { roundUpToLoads } from '../shared/available-loads';
 import type { ExerciseSettings } from '../shared/exercise-settings';
 import type { NextTarget } from '../shared/training-state';
 import { effectiveRir } from './params';
@@ -71,6 +72,18 @@ export function roundUpToGrid(current: number, target: number, grid: { base: num
   const nearest = base + Math.round((target - base) / step) * step;
   const nextAbove = base + (Math.floor((current - base) / step + 1e-9) + 1) * step;
   return round2(Math.max(nearest, nextAbove));
+}
+
+/**
+ * The load an increase_load step lands on. With `available` (the sorted loads the athlete's profile has for this
+ * exercise, #42) it is one of them; without, the exercise's load grid. null = the loads are topped out.
+ */
+function increasedLoad(
+  ex: EngineExercise, inv: PlateInventory, settings: ExerciseSettings | undefined, topKg: number, available: readonly number[] | null | undefined,
+): number | null {
+  const target = topKg * (1 + (isLowerBody(ex) ? LOWER_LOAD_PCT : UPPER_LOAD_PCT));
+  if (available && available.length > 0) return roundUpToLoads(available, topKg, target);
+  return roundUpToGrid(topKg, target, loadGrid(ex, inv, settings));
 }
 
 function argmin(values: number[]): number {
@@ -179,6 +192,7 @@ function latestWorkingSets(ex: EngineExercise, sessions: ExerciseSession[]): Eng
 function loadedHoldTarget(
   ex: EngineExercise, work: EngineSet[], template: TemplateTarget | undefined, inv: PlateInventory,
   settings: ExerciseSettings | undefined, base: NextTarget, meetsRir: (s: EngineSet) => boolean,
+  available?: readonly number[] | null,
 ): NextTarget {
   const topKg = Math.max(...work.map((s) => s.weightKg ?? 0));
   const top = work.filter((s) => (s.weightKg ?? 0) === topKg);
@@ -191,8 +205,8 @@ function loadedHoldTarget(
   if (holds.every((h) => h >= cap)) {
     if (!top.every(meetsRir)) return { ...base, ...loadField, action: 'repeat', hold_s: holds };
     const reset = template?.holdS != null && template.holdS < cap ? template.holdS : Math.round((cap * 0.75) / 5) * 5;
-    const pct = isLowerBody(ex) ? LOWER_LOAD_PCT : UPPER_LOAD_PCT;
-    const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv, settings));
+    const weight = increasedLoad(ex, inv, settings, topKg, available);
+    if (weight === null) return { ...base, ...loadField, action: 'repeat', hold_s: holds };
     return { ...base, action: 'increase_load', weight_kg: weight, hold_s: holds.map(() => reset) };
   }
   const next = [...holds];
@@ -207,7 +221,7 @@ function loadedHoldTarget(
  */
 export function nextTarget(
   ex: EngineExercise, sessions: ExerciseSession[], template: TemplateTarget | undefined, inv: PlateInventory,
-  settings?: ExerciseSettings,
+  settings?: ExerciseSettings, available?: readonly number[] | null,
 ): NextTarget | null {
   if (settings?.ignoreNextTarget) return null;
   if (sessions.length === 0) return null;
@@ -226,7 +240,7 @@ export function nextTarget(
 
   if (isHoldTracking(ex)) {
     const loaded = work.some((s) => (s.weightKg ?? 0) > 0) || ex.equipment.some((e) => LOAD_EQUIPMENT.has(e));
-    if (loaded) return loadedHoldTarget(ex, work, template, inv, settings, base, meetsRir);
+    if (loaded) return loadedHoldTarget(ex, work, template, inv, settings, base, meetsRir, available);
     const holds = work.map((s) => s.holdS ?? 0);
     const goal = template?.holdS ?? null;
     if (goal !== null && work.every((s) => (s.holdS ?? 0) >= goal && meetsRir(s))) {
@@ -261,8 +275,9 @@ export function nextTarget(
   if (allAtMax && top.every(meetsRir)) {
     const restart = top.map(() => range.min);
     if (external) {
-      const pct = lower ? LOWER_LOAD_PCT : UPPER_LOAD_PCT;
-      const weight = roundUpToGrid(topKg, topKg * (1 + pct), loadGrid(ex, inv, settings));
+      const weight = increasedLoad(ex, inv, settings, topKg, available);
+      // The heaviest available load is already in use: nothing heavier can be loaded, so keep working at the top.
+      if (weight === null) return { ...withRange, action: 'repeat', reps };
       return { ...withRange, action: 'increase_load', weight_kg: weight, reps: restart };
     }
     if (assist > 0) {
