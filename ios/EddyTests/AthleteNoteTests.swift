@@ -22,6 +22,17 @@ struct AthleteNoteTests {
         #expect(row.athleteNoteAckAt == nil)
     }
 
+    @Test func theInnerSpaceOfANoteSurvivesCommit() throws {
+        #expect(ExerciseSettingsDraft.normalizedNote("slight ") == "slight")
+        #expect(ExerciseSettingsDraft.normalizedNote("slight knee ") == "slight knee")
+        #expect(ExerciseSettingsDraft.normalizedNote("   ") == nil)
+        let context = try makeContext()
+        let store = ExerciseSettingsStore(context: context, clock: { t0 })
+        var draft = ExerciseSettingsDraft(exerciseId: "dips")
+        draft.athleteNote = "slight knee"
+        #expect(try store.save(draft)?.athleteNote == "slight knee")
+    }
+
     @Test func aNoteAloneKeepsTheRowAndClearingItDeletesIt() throws {
         let context = try makeContext()
         let store = ExerciseSettingsStore(context: context, clock: { t0 })
