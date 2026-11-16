@@ -70,6 +70,12 @@ final class HoldTimerController {
         changed([])
     }
 
+    /// −5 s / +5 s on the running count-in (this hold only; the Settings default is unchanged).
+    func adjustCountdown(by seconds: TimeInterval) {
+        state.adjustCountdown(by: seconds, now: clock())
+        changed([])
+    }
+
     func cancel() {
         guard state.isActive else { return }
         changed(state.cancel(now: clock()))

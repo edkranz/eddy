@@ -164,6 +164,27 @@ struct HoldTimerStateTests {
         #expect(s.phase == .holding(l, startedAt: t0, endsAt: t0.addingTimeInterval(30)))
     }
 
+    /// −5 s / +5 s on the running count-in: it moves the end and the length, up to 30 s, and 0 starts the hold.
+    @Test func theCountdownCanBeLengthenedAndShortened() {
+        var s = HoldTimerState.idle
+        let l = HoldSegment(setId: left, side: nil, targetSeconds: 30)
+        s.start([l], countdown: 5, now: t0)
+        s.adjustCountdown(by: 5, now: t0.addingTimeInterval(1))
+        #expect(s.phase == .countdown(to: l, endsAt: t0.addingTimeInterval(10), seconds: 10))
+        s.adjustCountdown(by: -5, now: t0.addingTimeInterval(1))
+        #expect(s.phase == .countdown(to: l, endsAt: t0.addingTimeInterval(5), seconds: 5))
+        // Capped at 30 s in all.
+        s.adjustCountdown(by: 100, now: t0.addingTimeInterval(1))
+        #expect(s.phase == .countdown(to: l, endsAt: t0.addingTimeInterval(30), seconds: 30))
+        // Shortened to nothing (or past it): the hold starts now.
+        s.adjustCountdown(by: -100, now: t0.addingTimeInterval(2))
+        #expect(s.phase == .holding(l, startedAt: t0.addingTimeInterval(2), endsAt: t0.addingTimeInterval(32)))
+        // Outside a count-in it does nothing.
+        let before = s
+        s.adjustCountdown(by: 5, now: t0.addingTimeInterval(3))
+        #expect(s == before)
+    }
+
     /// Back from the background: the countdown, both sides and the switch are caught up in one advance.
     @Test func catchesUpAcrossTheCountdown() {
         var s = HoldTimerState.idle
