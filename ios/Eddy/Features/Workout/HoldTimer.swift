@@ -141,6 +141,25 @@ struct HoldTimerState: Equatable, Codable, Sendable {
         }
     }
 
+    /// The longest a count-in may be made (as Settings › Hold countdown).
+    static let maxCountdownSeconds: TimeInterval = 30
+    /// How much one tap of −/+ moves the count-in.
+    static let countdownStep: TimeInterval = 5
+
+    /// Lengthens (or, negative, shortens) the running count-in by `seconds`, up to `maxCountdownSeconds` in all. A count-in
+    /// shortened to nothing starts the hold. Does nothing outside the count-in.
+    mutating func adjustCountdown(by seconds: TimeInterval, now: Date) {
+        guard case .countdown(_, let endsAt, let total) = phase else { return }
+        let delta = seconds > 0 ? min(seconds, max(0, Self.maxCountdownSeconds - total)) : seconds
+        let newEnd = endsAt.addingTimeInterval(delta)
+        if newEnd <= now {
+            begin(at: now)
+        } else {
+            countdownEndsAt = newEnd
+            countdownSeconds = max(0, total + delta)
+        }
+    }
+
     /// Drops what is left without recording it. A side already logged still gets its rest.
     mutating func cancel(now: Date) -> [Event] {
         let last = lastRecorded

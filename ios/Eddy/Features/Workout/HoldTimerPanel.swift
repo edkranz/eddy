@@ -36,6 +36,16 @@ struct HoldTimerPanel: View {
                 EddyButton("Stop") { timer.stop() }
                     .accessibilityIdentifier("stopHold")
             case .countdown:
+                HStack(spacing: 8) {
+                    Button("−5 s") { timer.adjustCountdown(by: -HoldTimerState.countdownStep) }
+                        .buttonStyle(.eddy(.secondary, size: .small))
+                        .accessibilityLabel("Shorten countdown by 5 seconds")
+                        .accessibilityIdentifier("holdCountdownLess")
+                    Button("+5 s") { timer.adjustCountdown(by: HoldTimerState.countdownStep) }
+                        .buttonStyle(.eddy(.secondary, size: .small))
+                        .accessibilityLabel("Lengthen countdown by 5 seconds")
+                        .accessibilityIdentifier("holdCountdownMore")
+                }
                 EddyButton("Start now") { timer.startNext() }
                     .accessibilityIdentifier("startHoldNow")
             case .switching:
