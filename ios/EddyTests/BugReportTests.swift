@@ -348,6 +348,29 @@ struct TelemetryCaptureTests {
     }
 }
 
+struct ShakeGateTests {
+    @Test func aSingleShakeDoesNotFire() {
+        var gate = ShakeGate()
+        #expect(gate.register(at: Date(timeIntervalSince1970: 100)) == false)
+    }
+
+    @Test func twoShakesWithinTheWindowFireAndThenReset() {
+        var gate = ShakeGate()
+        let t = Date(timeIntervalSince1970: 100)
+        #expect(gate.register(at: t) == false)
+        #expect(gate.register(at: t.addingTimeInterval(1.5)) == true)
+        #expect(gate.register(at: t.addingTimeInterval(2)) == false)
+    }
+
+    @Test func aLateSecondShakeOnlyRearms() {
+        var gate = ShakeGate()
+        let t = Date(timeIntervalSince1970: 100)
+        #expect(gate.register(at: t) == false)
+        #expect(gate.register(at: t.addingTimeInterval(ShakeGate.window + 1)) == false)
+        #expect(gate.register(at: t.addingTimeInterval(ShakeGate.window + 2)) == true)
+    }
+}
+
 @MainActor
 struct ShakeSettingTests {
     @Test func shakeIsOffUntilTurnedOnAndAStoredChoiceStays() {

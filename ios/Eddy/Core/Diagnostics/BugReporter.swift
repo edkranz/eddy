@@ -22,6 +22,8 @@ final class BugReporter {
     /// The app's key window before the report's took over; key again when the report closes.
     private weak var previousKey: UIWindow?
 
+    private var shakeGate = ShakeGate()
+
     var isPresented: Bool { window != nil }
 
     /// Called once at launch (`EddyApp`).
@@ -38,8 +40,11 @@ final class BugReporter {
     }
 
     /// A shake anywhere in the app (`UIWindow.motionEnded`). Ignored while the report is up, signed out, or switched off.
-    func deviceShaken() {
-        guard let app, !isPresented, app.auth.userId != nil, Self.shakeEnabled(app.defaults) else { return }
+    /// One jolt is not enough (a phone carried around the gym shakes by itself): it takes two shakes in quick succession.
+    func deviceShaken(at now: Date = Date()) {
+        guard let app, !isPresented, app.auth.userId != nil, Self.shakeEnabled(app.defaults),
+              UIApplication.shared.applicationState == .active else { return }
+        guard shakeGate.register(at: now) else { return }
         present(trigger: .shake)
     }
 
@@ -73,6 +78,22 @@ final class BugReporter {
         window?.isHidden = true
         window = nil
         previousKey?.makeKey()
+    }
+}
+
+/// Asks for a deliberate shake: the second of two within `window` seconds fires; a lone shake only arms the gate.
+struct ShakeGate {
+    static let window: TimeInterval = 3
+    private var armedAt: Date?
+
+    /// True when this shake completes a double shake.
+    mutating func register(at now: Date) -> Bool {
+        if let armedAt, now >= armedAt, now.timeIntervalSince(armedAt) <= Self.window {
+            self.armedAt = nil
+            return true
+        }
+        armedAt = now
+        return false
     }
 }
 
