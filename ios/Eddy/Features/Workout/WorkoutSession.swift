@@ -418,8 +418,8 @@ final class WorkoutSession {
 
     /// Whether the linked plan, as it stands now, marks this set as a max test. A plan revision keeps an exercise the
     /// athlete has touched as it is, so a mark the coach added later never reached its sets; the plan decides at
-    /// completion. The plan's items are matched to the plan exercises of the workout in order, and a plan item whose set
-    /// count differs from the live exercise's is ignored (the athlete restructured it).
+    /// completion. The plan's items are matched to the plan exercises of the workout in order, and a plan item with more
+    /// sets than the live exercise has is ignored (the athlete removed some); sets the athlete appended match no plan set.
     private func planMarksMaxTest(_ set: WorkoutSet) -> Bool {
         guard let planId = workout.plannedWorkoutId,
               let plan = try? PlannedWorkout.find(id: planId, in: context), plan.deletedAt == nil,
@@ -432,8 +432,8 @@ final class WorkoutSession {
         let item = items[nth]
         let live = sets(for: wex)
         let sides = Self.sides(for: exercise(for: wex)?.tracking ?? .weightReps)
-        guard !sides.isEmpty, live.count == item.sets.count * sides.count,
-              let i = live.firstIndex(where: { $0.id == set.id }) else { return false }
+        guard !sides.isEmpty, live.count >= item.sets.count * sides.count,
+              let i = live.firstIndex(where: { $0.id == set.id }), i / sides.count < item.sets.count else { return false }
         return item.sets[i / sides.count].maxTest ?? false
     }
 
