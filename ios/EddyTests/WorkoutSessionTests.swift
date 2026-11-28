@@ -122,6 +122,28 @@ struct WorkoutSessionTests {
         #expect(sets.map(\.isMaxTest) == [false, true])
     }
 
+    /// The athlete appended a set; the plan's max-test mark still reaches its set, and the appended one stays normal (#58).
+    @Test func aPlannedMaxTestSetIsStoredAsOneAfterTheAthleteAddedASet() throws {
+        let context = try seededContext()
+        let before = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 5, weightKg: 80)]),
+        ])])
+        let plan = PlannedWorkout(id: UUID(), date: "2026-10-01", name: "Test day", docData: try JSONEncoder().encode(before))
+        context.insert(plan)
+        let session = try WorkoutSession.start(template: before, name: "Test day", plannedWorkoutId: plan.id,
+                                               defaultRestS: 120, in: context, clock: clock)
+        let extra = try session.addSet(to: session.exercises[0])
+        var after = before
+        after.blocks[0].items[0].sets[0].maxTest = true
+        plan.docData = try JSONEncoder().encode(after)
+        try context.save()
+
+        let sets = session.sets(for: session.exercises[0])
+        try session.complete(sets[0])
+        try session.complete(extra)
+        #expect(sets.map(\.isMaxTest) == [true, false])
+    }
+
     /// The tick logs what the plan aims for (the top of its rep range, its load), not last time's.
     @Test func theTickLogsThePlansTargetsBeforeLastTimes() throws {
         let context = try seededContext()
