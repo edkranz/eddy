@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var tab: AppTab = .today
     @State private var routedProgram: GTGProgram?
     @State private var showNotificationSettings = false
+    /// What changed since the version last opened; shown once after an update.
+    @State private var whatsNew: WhatsNewItem?
 
     var body: some View {
         Group {
@@ -38,6 +40,13 @@ struct RootView: View {
                     .eddySheet(item: $routedProgram) { program in
                         NavigationStack { GTGProgramDetailView(program: program) }
                             .notificationPrimer()
+                    }
+                    .task {
+                        let releases = WhatsNew.releasesToShow()
+                        if !releases.isEmpty { whatsNew = WhatsNewItem(releases: releases) }
+                    }
+                    .eddySheet(item: $whatsNew) { item in
+                        WhatsNewSheet(releases: item.releases)
                     }
                     .eddySheet(isPresented: $showNotificationSettings) {
                         NavigationStack { NotificationSettingsView() }
@@ -89,6 +98,11 @@ struct RootView: View {
             tab = .fuel
         }
     }
+}
+
+struct WhatsNewItem: Identifiable {
+    let id = UUID()
+    let releases: [Changelog.Release]
 }
 
 enum AppTab: String, Hashable, CaseIterable, Identifiable {

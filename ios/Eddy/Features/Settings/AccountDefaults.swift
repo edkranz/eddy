@@ -6,7 +6,7 @@ enum AccountDefaults {
     /// reference data's version, and whether Health access was asked for and from when Eddy writes workouts to Health).
     static let deviceKeys: Set<String> = [
         EddyAppearance.storageKey, FeedbackSettings.soundsKey, FeedbackSettings.hapticsKey, ReferenceLoader.versionKey,
-        HealthDefaults.requested, HealthDefaults.exportSince,
+        HealthDefaults.requested, HealthDefaults.exportSince, WhatsNew.lastSeenKey,
     ]
 
     /// Set just before DELETE /v1/account is sent and removed once its outcome is known: while it is set, the app

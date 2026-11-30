@@ -203,6 +203,8 @@ struct SettingsView: View {
                     .accessibilityIdentifier("reportBug")
                 Toggle("Shake to report a bug", isOn: $shakeToReport)
                     .accessibilityIdentifier("shakeToReport")
+                NavigationLink("What’s new") { WhatsNewView(releases: Changelog.bundled().releases) }
+                    .accessibilityIdentifier("whatsNew")
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             }
             if let account {

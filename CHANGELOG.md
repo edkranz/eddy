@@ -1,0 +1,16 @@
+# Changelog
+
+What changed in Eddy, newest first. Add a bullet under **Unreleased** with every user-visible change. The TestFlight
+release script (`ios/scripts/release-testflight.sh`) turns it into the next version, and the app shows it once after
+an update (and under Settings › About › What's new). Sections: Added, Changed, Fixed.
+
+## [Unreleased]
+
+### Added
+- What's new: after an update Eddy shows what changed in that version, and Settings › About › What's new keeps the history.
+- Versions follow this changelog: each TestFlight release rolls the unreleased changes into the next version number.
+
+## [1.0.0] - 2026-11-04
+
+### Added
+- First TestFlight release: workouts, plans, recovery, skills and protein tracking with the Claude coach.

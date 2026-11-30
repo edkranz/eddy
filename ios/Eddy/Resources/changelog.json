@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-11-04",
+      "sections": [
+        {
+          "title": "Added",
+          "items": [
+            "First TestFlight release: workouts, plans, recovery, skills and protein tracking with the Claude coach."
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 # The internal group "Me" has access to all builds, so the build reaches the TestFlight app once processing finishes.
 #
 # Usage: ios/scripts/release-testflight.sh
-# Needs: Xcode, xcodegen, and an authenticated asc (`asc auth status`).
+# Needs: Xcode, xcodegen, pnpm, and an authenticated asc (`asc auth status`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,6 +16,11 @@ build_number=$(asc builds next-build-number --app "$APP_ID" --platform IOS --out
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["nextBuildNumber"])')
 echo "Build number: $build_number"
 
+# CHANGELOG.md drives the version: [Unreleased] becomes the next version (BUMP=minor by default; major or patch), and
+# Resources/changelog.json, which the app shows after an update, is rebuilt from it. Commit both afterwards.
+version=$(pnpm --silent -C ../data changelog release "${BUMP:-minor}")
+echo "Version: $version"
+
 xcodegen generate --spec project.yml
 
 # A command-line build setting overrides Local.xcconfig, so the next App Store Connect build number always wins.
@@ -24,7 +29,7 @@ xcodebuild archive \
   -destination 'generic/platform=iOS' \
   -archivePath "$OUT/Eddy.xcarchive" \
   -allowProvisioningUpdates \
-  EDDY_BUILD_NUMBER="$build_number" EDDY_FREE_SIGNING=NO \
+  EDDY_BUILD_NUMBER="$build_number" MARKETING_VERSION="$version" EDDY_FREE_SIGNING=NO \
   -quiet
 
 asc xcode export \

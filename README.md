@@ -68,6 +68,15 @@ It refuses when the database already has a user (`--user <id>` mints another key
 the key to the `--out` file (mode 0600) and prints only the path. That account shows **Link Sign in with Apple** in
 Settings, so you can switch to Apple sign-in later.
 
+### Changelog and versions
+
+[CHANGELOG.md](CHANGELOG.md) is the source of what changed. Add a bullet under **Unreleased** with each user-visible
+change. `ios/scripts/release-testflight.sh` runs `pnpm -C data changelog release` (`BUMP=minor|major|patch`), which
+rolls Unreleased into the next dated version, rebuilds `ios/Eddy/Resources/changelog.json` and sets the app's version
+to it; commit both files afterwards. After an update the app shows that version's changes once, and Settings › About ›
+What's new keeps the history. After editing CHANGELOG.md by hand run `pnpm -C data changelog build` (a test fails when
+the bundled JSON is stale).
+
 ### Installing with a free Apple ID
 
 A free Apple ID ("Personal Team") cannot sign Sign in with Apple, App Groups, HealthKit background delivery or
