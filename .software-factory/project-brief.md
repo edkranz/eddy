@@ -90,7 +90,7 @@ Status labels and sources are operator-supplied claims, not independently verifi
     "id": "AS1",
     "text": "Only edkranz files issues; app and MCP bug reports are filed with the owner's token",
     "status": "confirmed",
-    "source": "gh issue list on 2026-11-04: all 27 issues authored by edkranz; repository is private",
+    "source": "gh issue list on 2026-11-04: all 27 issues authored by edkranz. Repository made public on 2026-12-01 with interaction limits set to collaborators only, so outside users cannot open issues, comment or open PRs; factory.yml also rejects issues not authored by FACTORY_SUBMITTER",
     "blocks": []
   },
   {
