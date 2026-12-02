@@ -71,11 +71,17 @@ Settings, so you can switch to Apple sign-in later.
 ### Changelog and versions
 
 [CHANGELOG.md](CHANGELOG.md) is the source of what changed. Add a bullet under **Unreleased** with each user-visible
-change. `ios/scripts/release-testflight.sh` runs `pnpm -C data changelog release` (`BUMP=minor|major|patch`), which
-rolls Unreleased into the next dated version, rebuilds `ios/Eddy/Resources/changelog.json` and sets the app's version
-to it; commit both files afterwards. After an update the app shows that version's changes once, and Settings › About ›
-What's new keeps the history. After editing CHANGELOG.md by hand run `pnpm -C data changelog build` (a test fails when
-the bundled JSON is stale).
+change (the factory's Build worker does this for its PRs). After an update the app shows that version's changes once,
+and Settings › About › What's new keeps the history.
+
+Releases happen on main. When CHANGELOG.md changes there (and after every factory merge),
+[release.yml](.github/workflows/release.yml) runs `pnpm -C data changelog release auto`: Unreleased becomes the next
+dated version (patch when every entry is under Fixed, minor otherwise), `ios/Eddy/Resources/changelog.json` and
+`ios/Config/Version.xcconfig` (the app's `MARKETING_VERSION`) are rebuilt, and it commits them, tags `vX.Y.Z` and
+publishes a GitHub Release. **Actions › Release › Run workflow** picks a major bump by hand. That commit touches `ios/`,
+so Xcode Cloud's TestFlight workflow builds it. After editing CHANGELOG.md by hand run `pnpm -C data changelog build` (a
+test fails when the bundled files are stale). `ios/scripts/release-testflight.sh` still releases and uploads from a Mac
+(`BUMP=auto|major|minor|patch`).
 
 ### Installing with a free Apple ID
 

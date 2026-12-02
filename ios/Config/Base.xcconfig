@@ -11,6 +11,8 @@ DEVELOPMENT_TEAM = G7M3U84J7A
 // Build number. Xcode Cloud's ci_scripts/ci_post_clone.sh sets it from CI_BUILD_NUMBER in Local.xcconfig;
 // scripts/release-testflight.sh sets it to App Store Connect's next build number.
 EDDY_BUILD_NUMBER = 1
+// MARKETING_VERSION: the latest release in CHANGELOG.md, written by `pnpm -C data changelog build`.
+#include "Version.xcconfig"
 #include? "Local.xcconfig"
 
 EDDY_BUNDLE_SUFFIX_NO =

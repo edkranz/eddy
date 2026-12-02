@@ -6,7 +6,9 @@ ios/Eddy.xcodeproj/*
 ios/Config/Local.xcconfig
 .DS_Store
 coverage/
-.claude/
+# Local Claude Code state at the root only: .software-factory/.claude/skills holds the factory skills CI reads.
+/.claude/
+.software-factory/.claude/skill-backups/
 dist/
 ios/build/
 .superpowers/

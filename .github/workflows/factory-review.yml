@@ -139,6 +139,9 @@ jobs:
               against docs/superpowers/plans/00-contracts.md, iOS state or concurrency bugs.
             - Tests: do they cover the changed behaviour, and could they fail if the change were wrong?
             - Safety: secrets, auth checks, data loss, anything touching production data beyond additive migrations.
+            - Changelog: a change the athlete can see has a plain-language bullet under [Unreleased] in CHANGELOG.md (a
+              missing one is a minor finding), and the PR cuts no version: an edited released section,
+              ios/Config/Version.xcconfig or ios/Eddy/Resources/changelog.json is blocking.
             CI has already passed; do not re-run it. Mark a finding "blocking" only if it should stop the merge.
             Return verdict "approve" only when there are no blocking findings.
           claude_args: |
@@ -255,10 +258,15 @@ jobs:
       MERGED_AT: ${{ needs.review.outputs.merged_at }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      # release.yml rolls any [Unreleased] changelog entries into the next version and tags it; Xcode Cloud then builds
+      # that commit for TestFlight. It does nothing when the merge added no entry. Fire and forget.
+      - name: Dispatch the release on main
+        run: gh workflow run release.yml --ref main
+
       - name: App-only change
         if: needs.review.outputs.deploy != 'true'
         run: |
-          gh issue comment "$ISSUE" --body "Factory: merged in #$PR. App-only change: it ships through Xcode Cloud to TestFlight, which the factory does not observe." >/dev/null
+          gh issue comment "$ISSUE" --body "Factory: merged in #$PR. App-only change: release.yml versions it and Xcode Cloud ships it to TestFlight, which the factory does not observe." >/dev/null
           gh issue edit "$ISSUE" --remove-label factory:merged --add-label factory:shipped >/dev/null
           # A merge made with GITHUB_TOKEN does not apply the PR's closing keywords, so close the issue here.
           gh issue close "$ISSUE" --reason completed >/dev/null

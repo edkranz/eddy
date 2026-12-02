@@ -167,6 +167,11 @@ jobs:
                - backend/ or data/ changed: run `pnpm typecheck` and `pnpm test` until both pass.
                - ios/ changed: run `bash ios/scripts/check-design.sh` (from the repo root, it cds itself) until it passes.
                  You cannot build iOS here; the iOS build check on the PR will.
+               - A change the athlete can see in the app or through the coach adds one plain-language bullet under
+                 `## [Unreleased]` in CHANGELOG.md, in its `### Added`, `### Changed` or `### Fixed` section (create the
+                 section if missing). It is shown in the app's What's new, so write it for the athlete, not as a commit
+                 message. Never cut a version, edit a released section or touch ios/Config/Version.xcconfig or
+                 ios/Eddy/Resources/changelog.json: release.yml does that after the merge. Internal-only changes add none.
             5. Commit with a message in the repo's style ending in "(#${{ env.ISSUE_NUMBER }} - <short issue title>)" and
                `git push -u origin factory/issue-${{ env.ISSUE_NUMBER }}`.
             6. New build: `gh pr create --base main --head factory/issue-${{ env.ISSUE_NUMBER }} --label factory` with a
