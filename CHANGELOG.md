@@ -7,6 +7,7 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 ## [Unreleased]
 
 ### Added
+- GTG: a program held before a planned session has an Ignore hold today button on Today, so its prompts carry on for the day.
 - What's new: after an update Eddy shows what changed in that version, and Settings › About › What's new keeps the history.
 - Versions follow this changelog: each TestFlight release rolls the unreleased changes into the next version number.
 
