@@ -16,9 +16,10 @@ build_number=$(asc builds next-build-number --app "$APP_ID" --platform IOS --out
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["nextBuildNumber"])')
 echo "Build number: $build_number"
 
-# CHANGELOG.md drives the version: [Unreleased] becomes the next version (BUMP=minor by default; major or patch), and
-# Resources/changelog.json, which the app shows after an update, is rebuilt from it. Commit both afterwards.
-version=$(pnpm --silent -C ../data changelog release "${BUMP:-minor}")
+# CHANGELOG.md drives the version: [Unreleased] becomes the next version (BUMP=auto by default: patch for fixes only,
+# minor otherwise; or major, minor, patch), and Resources/changelog.json and Config/Version.xcconfig are rebuilt from it.
+# Commit all three afterwards. On main, .github/workflows/release.yml does this for you and Xcode Cloud builds it.
+version=$(pnpm --silent -C ../data changelog release "${BUMP:-auto}")
 echo "Version: $version"
 
 xcodegen generate --spec project.yml

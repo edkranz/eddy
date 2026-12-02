@@ -1,0 +1,73 @@
+name: Release
+
+# Cuts a version from CHANGELOG.md's [Unreleased] whenever it has entries on main: patch when every entry is under
+# Fixed, minor otherwise (or the bump picked by hand). It commits CHANGELOG.md, the app's changelog.json and
+# ios/Config/Version.xcconfig to main, tags vX.Y.Z and publishes a GitHub Release with the notes. The commit touches
+# ios/, so Xcode Cloud's TestFlight workflow builds that version. The commit must not say [skip ci]: Xcode Cloud honours it.
+on:
+  push:
+    branches: [main]
+    paths: ['CHANGELOG.md']
+  # The factory merges with GITHUB_TOKEN, whose push starts no workflow, so factory-review.yml dispatches this.
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Cut a release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUMP: ${{ inputs.bump || 'auto' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @eddy/data...
+      - name: Cut the version
+        id: cut
+        run: |
+          set -euo pipefail
+          version=$(pnpm --silent -C data changelog release "$BUMP")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          git add CHANGELOG.md ios/Eddy/Resources/changelog.json ios/Config/Version.xcconfig
+          if git diff --cached --quiet; then
+            echo "Nothing under [Unreleased]: Eddy stays $version." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "cut=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "cut=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Commit, tag and publish
+        if: steps.cut.outputs.cut == 'true'
+        env:
+          VERSION: ${{ steps.cut.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "release: Eddy $VERSION"
+          # main may have moved since checkout; a conflict means [Unreleased] changed meanwhile, so the next run cuts it.
+          git pull --rebase origin main
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+          pnpm --silent -C data changelog notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --title "Eddy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --target main
+          echo "Released Eddy $VERSION; Xcode Cloud builds it for TestFlight." >> "$GITHUB_STEP_SUMMARY"

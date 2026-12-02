@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  bumpVersion, cutRelease, hasUnreleased, latestVersion, parseChangelog, toBundleJson,
+  autoBump, bumpVersion, cutRelease, hasUnreleased, latestVersion, parseChangelog, releaseNotes, toBundleJson,
+  toVersionXcconfig,
 } from '../src/changelog';
 
 const MD = `# Changelog
@@ -65,9 +66,28 @@ describe('changelog', () => {
     expect(json.unreleased).toBeUndefined();
   });
 
+  it('bumps patch for fixes only and minor otherwise', () => {
+    expect(autoBump(parseChangelog(MD))).toBe('patch');
+    expect(autoBump(parseChangelog('## [Unreleased]\n### Fixed\n- a\n### Added\n- b\n'))).toBe('minor');
+    expect(autoBump(parseChangelog('## [Unreleased]\n### Changed\n- a\n'))).toBe('minor');
+    expect(autoBump(parseChangelog('## [Unreleased]\n- bare\n'))).toBe('minor');
+    expect(autoBump(parseChangelog('## [Unreleased]\n### Added\n### Fixed\n- a\n'))).toBe('patch');
+  });
+
+  it('writes release notes for a version', () => {
+    expect(releaseNotes(parseChangelog(MD), '1.1.0')).toBe('### Added\n- Two\n- Three');
+    expect(releaseNotes(parseChangelog(MD), '9.9.9')).toBeNull();
+  });
+
   it('keeps the committed app bundle in step with CHANGELOG.md', () => {
     const md = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
     const bundle = readFileSync(new URL('../../ios/Eddy/Resources/changelog.json', import.meta.url), 'utf8');
     expect(bundle).toBe(toBundleJson(parseChangelog(md)));
+  });
+
+  it('keeps the committed Version.xcconfig in step with CHANGELOG.md', () => {
+    const md = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
+    const xcconfig = readFileSync(new URL('../../ios/Config/Version.xcconfig', import.meta.url), 'utf8');
+    expect(xcconfig).toBe(toVersionXcconfig(latestVersion(parseChangelog(md))!));
   });
 });

@@ -82,6 +82,29 @@ export function toBundleJson(log: Changelog): string {
 }
 
 /**
+ * The bump a release needs: patch when every unreleased change is a fix, minor otherwise. Major is never automatic.
+ */
+export function autoBump(log: Changelog): Bump {
+  const sections = log.unreleased.filter((s) => s.items.length > 0);
+  return sections.length > 0 && sections.every((s) => /^fixed$/i.test(s.title)) ? 'patch' : 'minor';
+}
+
+/** The release's notes as Markdown (its sections and bullets), for a GitHub Release. */
+export function releaseNotes(log: Changelog, version: string): string | null {
+  const release = log.releases.find((r) => r.version === version);
+  if (!release) return null;
+  return release.sections
+    .filter((s) => s.items.length > 0)
+    .map((s) => `### ${s.title}\n${s.items.map((i) => `- ${i}`).join('\n')}`)
+    .join('\n\n');
+}
+
+/** ios/Config/Version.xcconfig: the app's MARKETING_VERSION, committed so Xcode Cloud builds the released version. */
+export function toVersionXcconfig(version: string): string {
+  return `// Generated from CHANGELOG.md by \`pnpm -C data changelog build\` (or release). Do not edit.\nMARKETING_VERSION = ${version}\n`;
+}
+
+/**
  * Rolls `[Unreleased]` into a new dated version. Returns null when there is nothing unreleased, so a release with no
  * changes does not mint an empty version.
  */

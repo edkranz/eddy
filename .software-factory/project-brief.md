@@ -16,7 +16,7 @@ Claude Code through anthropics/claude-code-action@v1 in GitHub Actions (automati
 
 ## Deployment
 
-Merge to main. The factory squash-merges with the workflow token, then dispatches .github/workflows/ci.yml on main (workflow_dispatch), whose Deploy API job runs backend/scripts/deploy.sh against Cloudflare when EDDY_DEPLOY_ENABLED is true. Xcode Cloud builds TestFlight from main through its own GitHub integration. Rollback: revert the merge commit; D1 data via Time Travel restore to the recorded merge timestamp (7 days on Workers Free).
+Merge to main. The factory squash-merges with the workflow token, then dispatches .github/workflows/ci.yml on main (workflow_dispatch), whose Deploy API job runs backend/scripts/deploy.sh against Cloudflare when EDDY_DEPLOY_ENABLED is true. It then dispatches .github/workflows/release.yml, which rolls CHANGELOG.md's [Unreleased] entries (the Build worker adds one per user-visible change) into the next version (patch for fixes only, minor otherwise), commits it with ios/Config/Version.xcconfig, tags vX.Y.Z and publishes a GitHub Release. Xcode Cloud's TestFlight workflow builds pushes to main that touch ios/, including that release commit. Rollback: revert the merge commit; D1 data via Time Travel restore to the recorded merge timestamp (7 days on Workers Free).
 
 ## Data Policy
 
