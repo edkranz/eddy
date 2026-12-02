@@ -98,6 +98,16 @@ extension AppModel {
         Task { await notifications.rescheduleAll(reason: "gtg pause") }
     }
 
+    /// "Ignore hold today" (issue #63): prompts for the program go through the holds before planned sessions until
+    /// local midnight.
+    func ignoreGTGHoldToday(_ program: GTGProgram) {
+        GTGHoldOverrides.ignore(program.id, day: DayKey.string(.now, timeZone: timeZone))
+        Breadcrumbs.add(.action, "GTG hold ignored: \(program.exerciseId)")
+        invalidateGTGScheduleInput()
+        refreshGTGDayActivity()
+        Task { await notifications.rescheduleAll(reason: "gtg hold ignored") }
+    }
+
     /// The next local midnight in the settings time zone.
     func nextLocalMidnight(after now: Date = .now) -> Date? {
         var calendar = Calendar(identifier: .gregorian)

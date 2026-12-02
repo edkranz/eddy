@@ -23,6 +23,9 @@ struct GTGScheduleInput {
     var pastHoldPlans: [GTGHoldPlan] = []
     /// App workouts of the last 36 hours (an open one ends at the distant future): prompts inside them were never sent.
     var recentWorkouts: [DateInterval] = []
+    /// Programs whose holds before sessions the athlete ignored today (`GTGHoldOverrides`): the start of the next local
+    /// day. Holds starting before it no longer hold that program.
+    var holdsIgnoredUntil: [UUID: Date] = [:]
 
     static func load(from context: ModelContext, now: Date = .now) throws -> GTGScheduleInput {
         let programs = try context.fetch(FetchDescriptor<GTGProgram>(
@@ -82,7 +85,8 @@ struct GTGScheduleInput {
             recentSets: sets.map(\.snapshot),
             restDates: Set(restDates),
             pastHoldPlans: pastPlans,
-            recentWorkouts: workouts)
+            recentWorkouts: workouts,
+            holdsIgnoredUntil: GTGHoldOverrides.ignoredUntil(programIds: programs.map(\.id), now: now, timeZone: timeZone))
     }
 
     /// Holds before timed sessions (empty when `pause_before_sessions` is off).
@@ -90,6 +94,7 @@ struct GTGScheduleInput {
         guard prefs.gtgPauseBeforeSessions else { return [] }
         return GTGHoldPlanner.holds(plans: holdPlans, programs: programs, primaryMuscles: primaryMuscles,
                                     settings: GTGHoldPlanner.Settings(prefs), now: now, timeZone: timeZone)
+            .filter { hold in holdsIgnoredUntil[hold.programId].map { hold.interval.start >= $0 } ?? true }
     }
 
     /// The part of `interval` before `now`, or nil when it starts later.

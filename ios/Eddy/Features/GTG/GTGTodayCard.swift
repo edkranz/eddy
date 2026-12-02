@@ -76,6 +76,11 @@ struct GTGTodayCard: View {
                             row(program, name: name, snapshot: due.first(where: { $0.id == program.id }), sets: sets,
                                 holds: holds, day: lookups.dayStates[program.id], next: lookups.nextByProgram[program.id],
                                 restDay: lookups.restDay)
+                            if !lookups.restDay, program.activePause() == nil,
+                               GTGHoldPlanner.relevant(holds, programId: program.id, now: minute.date) != nil {
+                                EddyButton("Ignore hold today", kind: .secondary) { model.ignoreGTGHoldToday(program) }
+                                    .padding(.bottom, EddyLayout.rowPad)
+                            }
                             if GTGMath.pendingSuggestion(currentMax: program.currentMax, maxTestedAt: program.maxTestedAt,
                                                          repsPerSet: program.repsPerSet,
                                                          handledAt: GTGSuggestionLedger.handledAt(program.id)) != nil {
