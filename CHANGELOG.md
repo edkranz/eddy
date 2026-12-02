@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
 ### Added
 - GTG: a program held before a planned session has an Ignore hold today button on Today, so its prompts carry on for the day.
 - What's new: after an update Eddy shows what changed in that version, and Settings › About › What's new keeps the history.
