@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-03
+
 ### Added
 - Coach: when an injury or limitation hasn't been updated for a week, Settings › Agent › Coach asks how it's going (still bad, getting better, healed), so your agent doesn't have to keep asking or remembering it.
 
