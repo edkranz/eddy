@@ -6,6 +6,13 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Added
+- Coach: when an injury or limitation hasn't been updated for a week, Settings › Agent › Coach asks how it's going (still bad, getting better, healed), so your agent doesn't have to keep asking or remembering it.
+
+### Changed
+- Shake to report a bug is easier to trigger: the second shake can come up to six seconds after the first.
+- Your agent now logs injuries as limitations instead of carrying them in its notes, and leaves the follow-up questions to the app.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added

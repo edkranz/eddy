@@ -24,7 +24,7 @@ A field is read as written and a check warns every time; notes depend on you rea
 | Rep ranges and load steps | `exercise_settings` | `set_exercise_settings` |
 | ignore_next_target and suppressed warnings | `exercise_settings`, with a reason | `set_exercise_settings` (confirm first) |
 | Exercises to avoid or prefer, lifts to max-test | `exercise_settings` (`preference`, `max_test_interval_days`) | `set_exercise_settings` |
-| Injuries, niggles and restrictions | `limitations` | `upsert_limitation` |
+| Injuries: log, don't nag (the app checks in) | `limitations` | `upsert_limitation` |
 | Dated follow-ups, proposals and open questions | `coach_tasks` | `upsert_coach_task` |
 | Entries to leave out of trends | Trend exclusion | `set_trend_exclusion` (confirm first) |
 | Skill progressions | Skill goals and their ladders | `set_skill_goals` |

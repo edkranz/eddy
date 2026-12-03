@@ -112,3 +112,19 @@ export async function deleteLimitation(db: D1Database, userId: string, id: strin
   const res = await db.prepare('DELETE FROM limitations WHERE id = ? AND user_id = ?').bind(id, userId).run();
   if ((res.meta.changes ?? 0) === 0) throw notFound(id);
 }
+
+/** A limitation not updated for this many days is due a check-in (the app asks how it is going). */
+export const CHECK_IN_AFTER_DAYS = 7;
+
+/** The limitations that are not resolved, each with `check_in_due`: last updated at least CHECK_IN_AFTER_DAYS ago. */
+export async function listLimitationsWithCheckIn(
+  db: D1Database, userId: string, now: number,
+): Promise<(StoredLimitation & { check_in_due: boolean })[]> {
+  const [limitations, { results }] = await Promise.all([
+    listLimitations(db, userId, { includeResolved: false }),
+    db.prepare("SELECT id, updated_at FROM limitations WHERE user_id = ? AND status <> 'resolved'").bind(userId).all<{ id: string; updated_at: string }>(),
+  ]);
+  const updated = new Map(results.map((r) => [r.id, Date.parse(r.updated_at)]));
+  const cutoff = now - CHECK_IN_AFTER_DAYS * 86_400_000;
+  return limitations.map((l) => ({ ...l, check_in_due: (updated.get(l.id) ?? now) <= cutoff }));
+}
