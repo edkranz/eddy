@@ -89,6 +89,22 @@ struct SetAimTests {
         #expect(SetAim.rangeText([]) == nil)
     }
 
+    @Test func theExercisesOwnRangeShowsWhenThePlanHasNone() {
+        #expect(SetAim.rangeText([], stored: (min: 6, max: 8)) == "Range 6–8 reps")
+        #expect(SetAim.rangeText([SetTargets(repsMin: 8, repsMax: 8)], stored: (min: 10, max: nil)) == "Range 10 reps")
+        // The plan's own range wins.
+        #expect(SetAim.rangeText([SetTargets(repsMin: 8, repsMax: 10)], stored: (min: 6, max: 8)) == "Range 8–10 reps")
+        #expect(SetAim.rangeText([], stored: (min: nil, max: nil)) == nil)
+    }
+
+    @Test func theDeloadExplanationNamesItsReasons() {
+        let text = NextTargetHint.explanation(reasons: ["e1rm_stall", "no_deload_8w", "other"])
+        #expect(text.contains("lighter week"))
+        #expect(text.contains("stopped rising"))
+        #expect(text.contains("8 weeks"))
+        #expect(!NextTargetHint.explanation(reasons: []).contains("Why now"))
+    }
+
     @Test func targetsComeFromTheTemplateSet() {
         let t = TemplateSet(repsMin: 6, repsMax: 8, weightKg: 80, addedKg: 5, assistKg: 10, holdS: 20, durationS: 30,
                             distanceM: 400, rirTarget: 2, repsTarget: 7)

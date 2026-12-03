@@ -6,6 +6,11 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Added
+- Live workout: tap "Deload suggested" to see what a deload is and why it was suggested.
+- Live workout: every exercise shows its rep range, including the range you set on the exercise itself.
+- Live workout: tap the "Your coach updated this session" banner to jump to the changed exercise.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

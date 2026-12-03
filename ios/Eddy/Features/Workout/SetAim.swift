@@ -82,9 +82,11 @@ enum SetAim {
     }
 
     /// "Range 8–10 reps" under a live exercise's name: its first working set's range, when it has one.
-    static func rangeText(_ sets: [SetTargets]) -> String? {
-        guard let low = sets.first?.repsMin, let high = sets.first?.repsMax, low < high else { return nil }
-        return "Range \(low)–\(high) reps"
+    /// Without one on the plan, the range stored on the exercise's own settings (`stored`) shows instead.
+    static func rangeText(_ sets: [SetTargets], stored: (min: Int?, max: Int?)? = nil) -> String? {
+        if let low = sets.first?.repsMin, let high = sets.first?.repsMax, low < high { return "Range \(low)–\(high) reps" }
+        guard let stored, let low = stored.min ?? stored.max, let high = stored.max ?? stored.min else { return nil }
+        return low == high ? "Range \(low) reps" : "Range \(min(low, high))–\(max(low, high)) reps"
     }
 
     /// 0 s is no target (a hold counts up instead).
