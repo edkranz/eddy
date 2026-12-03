@@ -69,8 +69,36 @@ struct CoachView: View {
                         details: [limitation.status == "watch" ? "Watching since \(limitation.startedOn)" : "Since \(limitation.startedOn)"])
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("coachLimitation-\(limitation.id)")
+                if limitation.isCheckInDue { checkInRow(limitation) }
+            }
+            if let error = model.checkInError {
+                EddyWarning(error, style: .caption)
+                    .accessibilityIdentifier("coachCheckInFailed")
             }
         }
+    }
+
+    /// "How is your shoulder going?": the app asks, so the coach doesn't have to keep it in mind.
+    private func checkInRow(_ limitation: CoachLimitation) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("How is your \(limitation.area.lowercased()) going?")
+                .font(.eddy(.body))
+            HStack {
+                EddyButton("Still bad", kind: .secondary, size: .small, fullWidth: false) {
+                    Task { await model.checkIn(limitation, status: "active") }
+                }
+                .accessibilityIdentifier("coachCheckInBad-\(limitation.id)")
+                EddyButton("Getting better", kind: .secondary, size: .small, fullWidth: false) {
+                    Task { await model.checkIn(limitation, status: "watch") }
+                }
+                .accessibilityIdentifier("coachCheckInBetter-\(limitation.id)")
+                EddyButton("Healed", kind: .secondary, size: .small, fullWidth: false) {
+                    Task { await model.checkIn(limitation, status: "resolved") }
+                }
+                .accessibilityIdentifier("coachCheckInHealed-\(limitation.id)")
+            }
+        }
+        .accessibilityIdentifier("coachCheckIn-\(limitation.id)")
     }
 
     private func tasksSection(_ tasks: [CoachTaskItem]) -> some View {

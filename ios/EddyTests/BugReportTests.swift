@@ -349,6 +349,13 @@ struct TelemetryCaptureTests {
 }
 
 struct ShakeGateTests {
+    @Test func theSecondShakeMayComeAFewSecondsLater() {
+        var gate = ShakeGate()
+        let t = Date(timeIntervalSince1970: 100)
+        #expect(gate.register(at: t) == false)
+        #expect(gate.register(at: t.addingTimeInterval(5)) == true)
+    }
+
     @Test func aSingleShakeDoesNotFire() {
         var gate = ShakeGate()
         #expect(gate.register(at: Date(timeIntervalSince1970: 100)) == false)

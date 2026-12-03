@@ -74,9 +74,14 @@ struct CoachLimitation: Decodable, Equatable, Sendable, Identifiable {
     var rule: String
     var startedOn: String
     var resolvedOn: String?
+    /// Not updated for a week: the app asks how it is going. Absent from an older server.
+    var checkInDue: Bool?
+
+    var isCheckInDue: Bool { checkInDue ?? false }
 
     enum CodingKeys: String, CodingKey {
         case id, area, status, rule
+        case checkInDue = "check_in_due"
         case muscleIds = "muscle_ids"
         case exerciseIds = "exercise_ids"
         case startedOn = "started_on"
@@ -103,13 +108,24 @@ struct CoachTaskItem: Decodable, Equatable, Sendable, Identifiable {
     }
 }
 
+/// POST /v1/coach/limitations/:id/check-in: how a limitation is going. `active` (still bad), `watch` (getting better)
+/// or `resolved` (healed).
+struct LimitationCheckInBody: Encodable, Sendable {
+    var status: String
+}
+
 protocol CoachAPI: Sendable {
     func coach() async throws -> CoachSnapshot
+    func checkIn(limitationId: String, status: String) async throws
 }
 
 extension APIClient: CoachAPI {
     func coach() async throws -> CoachSnapshot {
         try await send(Endpoints.coach())
+    }
+
+    func checkIn(limitationId: String, status: String) async throws {
+        _ = try await sendData(Endpoints.limitationCheckIn(id: limitationId, status: status))
     }
 }
 

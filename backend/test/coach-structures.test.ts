@@ -254,6 +254,33 @@ describe('GET /v1/coach', () => {
     });
   });
 
+  it('marks a limitation untouched for a week as due a check-in, and a check-in clears it', async () => {
+    const { userId, accessToken } = await createTestUser(env);
+    await setUserSettings(userId, { timezone: 'UTC' });
+    const fresh = await upsertLimitation(env.DB, userId, { area: 'Wrist', status: 'watch', rule: 'Easy on push-ups' }, NOW());
+    const old = await upsertLimitation(env.DB, userId, { area: 'Knee', status: 'active', rule: 'No deep squats' }, NOW());
+    const stale = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    await env.DB.prepare('UPDATE limitations SET updated_at = ? WHERE id = ?').bind(stale, old.id).run();
+    const fetchDue = async () => {
+      const body = (await (await authed(api, accessToken)('/v1/coach')).json()) as { limitations: { id: string; check_in_due: boolean }[] };
+      return Object.fromEntries(body.limitations.map((l) => [l.id, l.check_in_due]));
+    };
+    expect(await fetchDue()).toEqual({ [fresh.id]: false, [old.id]: true });
+
+    const post = (id: string, body: unknown) => authed(api, accessToken)(`/v1/coach/limitations/${id}/check-in`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const res = await post(old.id, { status: 'watch' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ limitation: expect.objectContaining({ id: old.id, status: 'watch' }) });
+    expect(await fetchDue()).toEqual({ [fresh.id]: false, [old.id]: false });
+
+    expect((await post(old.id, { status: 'resolved' })).status).toBe(200);
+    expect(Object.keys(await fetchDue())).toEqual([fresh.id]);
+    expect((await post(old.id, { status: 'bogus' })).status).toBe(400);
+    expect((await post('nope', { status: 'active' })).status).toBe(404);
+  });
+
   it('answers empty lists and null notes for a new account, and 401 without a token', async () => {
     const { userId, accessToken } = await createTestUser(env);
     await setUserSettings(userId, { timezone: 'UTC' });

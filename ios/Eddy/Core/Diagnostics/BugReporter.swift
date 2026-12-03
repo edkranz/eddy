@@ -40,7 +40,7 @@ final class BugReporter {
     }
 
     /// A shake anywhere in the app (`UIWindow.motionEnded`). Ignored while the report is up, signed out, or switched off.
-    /// One jolt is not enough (a phone carried around the gym shakes by itself): it takes two shakes in quick succession.
+    /// One jolt is not enough (a phone carried around the gym shakes by itself): it takes two shakes within a few seconds.
     func deviceShaken(at now: Date = Date()) {
         guard let app, !isPresented, app.auth.userId != nil, Self.shakeEnabled(app.defaults),
               UIApplication.shared.applicationState == .active else { return }
@@ -83,7 +83,7 @@ final class BugReporter {
 
 /// Asks for a deliberate shake: the second of two within `window` seconds fires; a lone shake only arms the gate.
 struct ShakeGate {
-    static let window: TimeInterval = 3
+    static let window: TimeInterval = 6
     private var armedAt: Date?
 
     /// True when this shake completes a double shake.
