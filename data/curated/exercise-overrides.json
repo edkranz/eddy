@@ -198,7 +198,7 @@
   {"id":"lying-face-down-plate-neck-resistance","equipment":["bench","barbell"],"equipment_alternatives":[["bench","dumbbell"]]},
   {"id":"lying-face-up-plate-neck-resistance","equipment":["bench","barbell"],"equipment_alternatives":[["bench","dumbbell"]]},
   {"id":"bulgarian-split-squat","equipment_alternatives":[["box"]]},
-  {"id":"dumbbell-bulgarian-split-squat","equipment_alternatives":[["dumbbell","box"]]},
+  {"id":"dumbbell-bulgarian-split-squat","tracking_type":"reps_per_side","equipment_alternatives":[["dumbbell","box"]]},
   {"id":"box-pistol-squat","equipment_alternatives":[["box"]]},
   {"id":"landmine-180s","equipment":["landmine"],"equipment_alternatives":[["barbell"]]},
   {"id":"landmine-linear-jammer","equipment":["landmine"],"equipment_alternatives":[["barbell"]]},

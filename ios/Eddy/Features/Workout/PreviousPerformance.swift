@@ -79,7 +79,7 @@ enum PreviousPerformance {
         case .hold, .holdPerSide:
             return "\(side)\(loadPrefix)\(s.holdS.map(TimeText.short) ?? "–")\(rir)"
         case .duration:
-            return s.durationS.map(TimeText.short) ?? "–"   // no weight: the server takes none on a timed set
+            return "\(loadPrefix)\(s.durationS.map(TimeText.short) ?? "–")"
         case .distanceDuration:
             let d = s.distanceM.map(formatter.distance(meters:)) ?? "–"
             return "\(loadPrefix)\(d) · \(s.durationS.map(TimeText.short) ?? "–")"
