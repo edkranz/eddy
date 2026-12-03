@@ -30,6 +30,12 @@ struct LiveWorkoutView: View {
     @State private var keyboardOverlap: CGFloat = 0
     /// The row to scroll to after a tick; `serial` makes a repeat of the same target scroll again.
     @State private var rowScroll: RowScroll?
+    /// Each exercise's own rep range (its settings), shown when the plan's sets carry none.
+    @Query(filter: #Predicate<ExerciseSettings> { $0.deletedAt == nil && ($0.repsMin != nil || $0.repsMax != nil) })
+    private var rangeSettings: [ExerciseSettings]
+    private var storedRanges: [String: (min: Int?, max: Int?)] {
+        Dictionary(rangeSettings.map { ($0.exerciseId, (min: $0.repsMin, max: $0.repsMax)) }, uniquingKeysWith: { a, _ in a })
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.eddyPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -116,7 +122,7 @@ struct LiveWorkoutView: View {
                     WorkoutStatsBar(startedAt: session.workout.startedAt, sets: exercises.flatMap { session.sets(for: $0) },
                                     exercises: exercises.count, formatter: rows.formatter)
                     if let notice = session.coachChangeNotice {
-                        CoachChangedBanner(notice: notice) { session.dismissCoachChangeNotice() }
+                        CoachChangedBanner(notice: notice, onShow: scrollToCoachChange) { session.dismissCoachChangeNotice() }
                     }
                 }
                 .background(palette.paper)
@@ -308,6 +314,12 @@ struct LiveWorkoutView: View {
         }
     }
 
+    /// The banner was tapped: scroll to the first exercise the coach's change brought in.
+    private func scrollToCoachChange() {
+        guard let wex = session.exercises.first(where: \.coachChanged), let first = session.sets(for: wex).first else { return }
+        rowScroll = RowScroll(target: first.id, serial: (rowScroll?.serial ?? 0) + 1)
+    }
+
     /// After `set` is ticked: scroll to the set the cursor moves to (round-robin in a superset), if any.
     private func scrollToNext(after set: WorkoutSet) {
         guard let target = LiveWorkoutCursor.scrollTarget(afterTicking: set.id, cursorInput(session.exercises),
@@ -348,7 +360,8 @@ struct LiveWorkoutView: View {
                 Group {
                     NextTargetHint(exerciseId: wex.exerciseId, units: rows.formatter)
                     // The reps boxes show each set's aim; the plan's range sits here.
-                    if let range = SetAim.rangeText(sets.filter { $0.setType != .warmup }.map(\.targets)) {
+                    if let range = SetAim.rangeText(sets.filter { $0.setType != .warmup }.map(\.targets),
+                                                stored: storedRanges[wex.exerciseId]) {
                         Text(range).eddyText(.caption).foregroundStyle(.ink2)
                     }
                     if wex.coachChanged {

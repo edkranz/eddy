@@ -4,16 +4,25 @@ import SwiftUI
 /// athlete has started stays as it was. [OK] dismisses it; the changed exercises keep their marker.
 struct CoachChangedBanner: View {
     let notice: WorkoutSession.CoachChangeNotice
+    let onShow: () -> Void
     let onDismiss: () -> Void
     @Environment(\.eddyPalette) private var palette
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your coach updated this session").eddyText(.label)
-                Text(Self.detail(notice)).eddyText(.caption).foregroundStyle(palette.ink2)
+            Button(action: onShow) {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your coach updated this session").eddyText(.label)
+                        Text(Self.detail(notice)).eddyText(.caption).foregroundStyle(palette.ink2)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 8)
+            .buttonStyle(.plain)
+            .accessibilityHint("Scrolls to the changed exercise")
+            .accessibilityIdentifier("showCoachChanged")
             EddyButton("OK", kind: .secondary, size: .small, fullWidth: false, action: onDismiss)
                 .accessibilityIdentifier("dismissCoachChanged")
         }
