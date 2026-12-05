@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.3.1",
+      "date": "2026-12-05",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Live workout: the rest timer now keeps running after a superset when your coach adds another exercise to it mid-workout."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.3.0",
       "date": "2026-12-03",
       "sections": [
