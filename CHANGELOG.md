@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- Live workout: the rest timer now keeps running after a superset when your coach adds another exercise to it mid-workout.
+
 ## [1.3.0] - 2026-12-03
 
 ### Added

@@ -281,6 +281,20 @@ struct WorkoutSessionTests {
         #expect(WorkoutSession(workout: session.workout, context: context).workoutRestS == nil)   // forgotten
     }
 
+    @Test func supersetRestIgnoresSameLabelFurtherDown() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        let a = try session.addExercise("bench", restS: 90)
+        let b = try session.addExercise("pullups", restS: 90)
+        let mid = try session.addExercise("split-squat", restS: 90)
+        let far = try session.addExercise("bench", restS: 90)
+        a.superset = "A"; b.superset = "A"; far.superset = "A"   // the coach added a member of "A" further down
+        #expect(session.restSeconds(after: a, defaultRestS: 120) == nil)   // mid-run: straight on
+        #expect(session.restSeconds(after: b, defaultRestS: 120) == 90)    // end of its run: rest
+        #expect(session.restSeconds(after: mid, defaultRestS: 120) == 90)
+        #expect(session.restSeconds(after: far, defaultRestS: 120) == 90)
+    }
+
     @Test func removeReorderSwapAndSuperset() throws {
         let context = try seededContext()
         let session = try WorkoutSession.startEmpty(in: context, clock: clock)
