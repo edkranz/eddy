@@ -47,6 +47,23 @@ enum SupersetGrouping {
         return Set(list.filter { $0.label == label && $0.id != id }.map(\.id))
     }
 
+    /// What a drag in a reorder list really moves: dragging one member of a superset takes its whole run of neighbours
+    /// along, and a drop inside another superset's run lands at that run's edge, so supersets stay paired.
+    /// `destination` is `List.onMove`'s offset into the original list.
+    static func moveTarget(_ labels: [String?], from source: IndexSet, to destination: Int) -> (source: IndexSet, destination: Int) {
+        let runs = segments(labels)
+        var moving = IndexSet()
+        for i in source where labels.indices.contains(i) {
+            if let range = runs.first(where: { $0.contains(i) }) { moving.formUnion(IndexSet(integersIn: range)) }
+        }
+        var dest = min(max(destination, 0), labels.count)
+        if dest > 0, dest < labels.count, let label = labels[dest], labels[dest - 1] == label, !moving.contains(dest),
+           let range = runs.first(where: { $0.contains(dest) }) {
+            dest = dest > (moving.first ?? 0) ? range.upperBound : range.lowerBound
+        }
+        return (moving, dest)
+    }
+
     /// The list cut into what is drawn as one piece: each run of neighbours sharing a superset label, and every other
     /// exercise on its own, as index ranges in order. A superset whose members were moved apart (Reorder) is two runs.
     static func segments(_ labels: [String?]) -> [Range<Int>] {

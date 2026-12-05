@@ -315,6 +315,17 @@ struct WorkoutSessionTests {
         #expect(try context.fetch(FetchDescriptor<WorkoutExercise>()).count == 2)   // hard-deleted: never synced
     }
 
+    @Test func draggingASupersetMemberMovesItsPartnersToo() throws {
+        let context = try seededContext()
+        let session = try WorkoutSession.startEmpty(in: context, clock: clock)
+        _ = try session.addExercise("bench", restS: 120)
+        let b = try session.addExercise("pullups", restS: 120)
+        let c = try session.addExercise("split-squat", restS: 120)
+        try session.setSuperset(b, members: [c.id])
+        try session.moveExercises(from: [2], to: 0)
+        #expect(session.exercises.map(\.exerciseId) == ["pullups", "split-squat", "bench"])
+    }
+
     @Test func addToSupersetMovesMembersTogetherAndRemovalDissolves() throws {
         let context = try seededContext()
         let session = try WorkoutSession.startEmpty(in: context, clock: clock)

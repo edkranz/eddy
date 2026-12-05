@@ -71,7 +71,8 @@ struct RoutineDraft: Equatable {
     }
 
     mutating func moveEntries(from source: IndexSet, to destination: Int) {
-        entries.move(fromOffsets: source, toOffset: destination)
+        let target = SupersetGrouping.moveTarget(entries.map(\.item.superset), from: source, to: destination)
+        entries.move(fromOffsets: target.source, toOffset: target.destination)
     }
 
     /// "Add to superset…": the entry at `index` and the entries with `members` ids become one superset,
