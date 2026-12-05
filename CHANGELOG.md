@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- Reordering exercises: dragging one exercise of a superset moves the whole superset together, and dropping inside another superset places it beside it, so pairs stay in order.
+
 ## [1.3.1] - 2026-12-05
 
 ### Fixed

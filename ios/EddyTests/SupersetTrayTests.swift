@@ -16,6 +16,22 @@ struct SupersetTrayTests {
         #expect(SupersetGrouping.segments(["A", "B"]) == [0..<1, 1..<2])
     }
 
+    @Test func draggingASupersetMemberMovesTheWholeRun() {
+        let labels: [String?] = [nil, "A", "A", "A", nil]
+        let t = SupersetGrouping.moveTarget(labels, from: [2], to: 0)
+        #expect(t.source == [1, 2, 3] && t.destination == 0)
+        var ids = ["x", "a1", "a2", "a3", "y"]
+        ids.move(fromOffsets: t.source, toOffset: t.destination)
+        #expect(ids == ["a1", "a2", "a3", "x", "y"])
+    }
+
+    @Test func droppingInsideAnotherSupersetLandsAtItsEdge() {
+        let labels: [String?] = [nil, "A", "A", nil]
+        #expect(SupersetGrouping.moveTarget(labels, from: [3], to: 2).destination == 1)
+        #expect(SupersetGrouping.moveTarget(labels, from: [0], to: 2).destination == 3)
+        #expect(SupersetGrouping.moveTarget(labels, from: [0], to: 1).destination == 1)
+    }
+
     @Test func runsKnowTheirFirstLastAndCount() {
         let runs = SupersetGrouping.runs([nil, "A", "A", "A", nil])
         #expect(runs[0] == nil && runs[4] == nil)
