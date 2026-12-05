@@ -470,8 +470,12 @@ final class WorkoutSession {
     /// the timer only runs after the last exercise of the group (you move straight on otherwise).
     func restSeconds(after wex: WorkoutExercise, defaultRestS: Int) -> Int? {
         if let label = wex.superset {
-            let members = exercises.filter { $0.superset == label }
-            if let last = members.last, last.id != wex.id { return nil }
+            // Only the run of neighbours sharing the label counts: a member the coach added further down the list is
+            // its own run, so it must not stop the timer after this one.
+            let list = exercises
+            if let i = list.firstIndex(where: { $0.id == wex.id }), i + 1 < list.count, list[i + 1].superset == label {
+                return nil
+            }
         }
         let rest = self.rest(for: wex, defaultRestS: defaultRestS)
         return rest > 0 ? rest : nil
