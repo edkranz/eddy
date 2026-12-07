@@ -57,7 +57,7 @@ enum GTGSchedule {
     /// The wall-clock grid on the local day starting at `day`: window start, +interval … ≤ window end. Nonexistent DST
     /// wall times are skipped; repeated ones fire once (first occurrence). Empty on a day the program does not run.
     static func grid(_ program: GTGProgramSnapshot, day: Date, calendar: Calendar) -> [Date] {
-        guard program.weekdays.contains(NotificationScheduler.isoWeekday(calendar.component(.weekday, from: day))),
+        guard program.runs(on: day, calendar: calendar),
               let start = NotificationScheduler.minutes(fromHHMM: program.windowStart),
               let stop = NotificationScheduler.minutes(fromHHMM: program.windowEnd),
               stop > start, program.intervalMin > 0 else { return [] }

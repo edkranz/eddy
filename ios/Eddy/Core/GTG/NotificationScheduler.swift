@@ -16,6 +16,18 @@ struct GTGProgramSnapshot: Sendable, Equatable, Identifiable {
     var scheduleMode: GTGScheduleMode = .rest
     /// fit_window's minimum spacing in minutes (the interval, if shorter).
     var minSpacingMin: Int = GTGSchedule.defaultMinSpacingMin
+    /// Local days (YYYY-MM-DD) the athlete started the program by hand although its weekdays skip them (issue #77).
+    var extraDays: Set<String> = []
+    /// Local days (YYYY-MM-DD) the athlete ended the program by hand although its weekdays include them.
+    var offDays: Set<String> = []
+
+    /// Whether the program runs on the local day starting at `day`: its weekdays, then a manual start or end of that day.
+    func runs(on day: Date, calendar: Calendar) -> Bool {
+        let date = DayKey.string(day, calendar: calendar)
+        if offDays.contains(date) { return false }
+        if extraDays.contains(date) { return true }
+        return weekdays.contains(NotificationScheduler.isoWeekday(calendar.component(.weekday, from: day)))
+    }
 }
 
 struct GTGPrompt: Sendable, Equatable {
@@ -209,11 +221,18 @@ extension NotificationScheduler {
 }
 
 extension GTGProgram {
-    func snapshot(exerciseName: String) -> GTGProgramSnapshot {
-        GTGProgramSnapshot(id: id, exerciseId: exerciseId, exerciseName: exerciseName, repsPerSet: repsPerSet,
+    func snapshot(exerciseName: String, dayOverride: GTGDayOverrides.Mode? = nil, day: String? = nil) -> GTGProgramSnapshot {
+        var snapshot = GTGProgramSnapshot(id: id, exerciseId: exerciseId, exerciseName: exerciseName, repsPerSet: repsPerSet,
                            windowStart: windowStart, windowEnd: windowEnd, intervalMin: intervalMin,
                            weekdays: Set(weekdays), pausedUntil: pausedUntil, scheduleMode: scheduleModeValue,
                            minSpacingMin: minSpacingMin)
+        if let day, let dayOverride {
+            switch dayOverride {
+            case .start: snapshot.extraDays = [day]
+            case .end: snapshot.offDays = [day]
+            }
+        }
+        return snapshot
     }
 
     /// Changes whenever anything that affects scheduling changes (used by `.onChange`).

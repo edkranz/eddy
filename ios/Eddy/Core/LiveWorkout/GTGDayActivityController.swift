@@ -24,8 +24,7 @@ final class GTGDayActivityController {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let day = calendar.startOfDay(for: now)
-        let weekday = NotificationScheduler.isoWeekday(calendar.component(.weekday, from: day))
-        let bounds = programs.filter { $0.weekdays.contains(weekday) }.compactMap { program -> (Date, Date)? in
+        let bounds = programs.filter { $0.runs(on: day, calendar: calendar) }.compactMap { program -> (Date, Date)? in
             guard let start = NotificationScheduler.minutes(fromHHMM: program.windowStart),
                   let end = NotificationScheduler.minutes(fromHHMM: program.windowEnd),
                   let from = NotificationScheduler.wallClock(start, on: day, calendar: calendar),

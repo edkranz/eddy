@@ -40,6 +40,7 @@ struct GTGProgramDetailView: View {
                 }
                 Button("Log \(program.repsPerSet) reps now") { logNow() }
             }
+            if program.active { dayControl }
             if program.active {
                 EddyListSection {
                     if let until = program.activePause() {
@@ -115,6 +116,50 @@ struct GTGProgramDetailView: View {
         .eddySheet(isPresented: $testingMax) {
             NavigationStack { GTGMaxTestSheet(program: program, exerciseName: name) }
         }
+    }
+
+    /// Start or end the program for today, whatever its weekdays say (issue #77).
+    @ViewBuilder private var dayControl: some View {
+        let today = DayKey.string(.now, timeZone: timeZone)
+        let override = GTGDayOverrides.mode(program.id, day: today)
+        let scheduled = program.snapshot(exerciseName: "").runs(on: Self.startOfToday(timeZone), calendar: Self.calendar(timeZone))
+        EddyListSection {
+            switch override {
+            case .start:
+                LabeledContent("Today", value: "Started by you")
+                Button("End for today") { model.setGTGDayOverride(program, .end) }
+                    .accessibilityIdentifier("gtgEndToday")
+                Button("Back to schedule") { model.setGTGDayOverride(program, nil) }
+                    .accessibilityIdentifier("gtgBackToSchedule")
+            case .end:
+                LabeledContent("Today", value: "Ended by you")
+                Button("Start for today") { model.setGTGDayOverride(program, .start) }
+                    .accessibilityIdentifier("gtgStartToday")
+                Button("Back to schedule") { model.setGTGDayOverride(program, nil) }
+                    .accessibilityIdentifier("gtgBackToSchedule")
+            case nil:
+                if scheduled {
+                    Button("End for today") { model.setGTGDayOverride(program, .end) }
+                        .accessibilityIdentifier("gtgEndToday")
+                } else {
+                    LabeledContent("Today", value: "Not scheduled")
+                    Button("Start for today") { model.setGTGDayOverride(program, .start) }
+                        .accessibilityIdentifier("gtgStartToday")
+                }
+            }
+        } footer: {
+            Text("Only today, on this device. The schedule picks up again tomorrow.")
+        }
+    }
+
+    private static func calendar(_ timeZone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    private static func startOfToday(_ timeZone: TimeZone) -> Date {
+        calendar(timeZone).startOfDay(for: .now)
     }
 
     private func logNow() {

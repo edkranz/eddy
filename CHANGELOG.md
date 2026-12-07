@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Added
+- GTG: start a program for today even when it isn't scheduled (say pull-ups on a Tuesday), or end it early on a day it is, from the program's screen. It only affects today.
+
 ## [1.3.2] - 2026-12-05
 
 ### Fixed
