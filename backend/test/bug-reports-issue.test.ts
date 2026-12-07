@@ -37,6 +37,7 @@ describe('renderIssue', () => {
   });
 
   it('says how the app report was opened', () => {
+    expect(renderIssue(report({ telemetry: { trigger: 'swipe' } })).body).toContain('- **Source:** Eddy app (three-finger swipe to report)');
     expect(renderIssue(report({ telemetry: { trigger: 'shake' } })).body).toContain('- **Source:** Eddy app (shake to report)');
     expect(renderIssue(report({ telemetry: {} })).body).toContain('- **Source:** Eddy app\n');
     expect(issueLabels('app', 'bug')).toEqual(['bug', 'from-app']);
