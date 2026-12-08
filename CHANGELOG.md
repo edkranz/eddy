@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-08
+
 ### Changed
 - Reporting a bug is now a three-finger swipe instead of a double shake. Turn it on under Settings › About › Three-finger swipe to report a bug.
 
