@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- Train and Body: the big title now stays pinned above the tabs like the buttons around it, instead of scrolling up through them.
+
 ## [1.6.0] - 2026-12-08
 
 ### Added

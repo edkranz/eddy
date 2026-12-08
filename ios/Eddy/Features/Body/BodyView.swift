@@ -32,20 +32,24 @@ struct BodyView: View {
             // follows a scroll view at the root of the screen, and collapses the large title into itself as it scrolls.
             .safeAreaBar(edge: .top, spacing: 0) {
                 // Grey Ledger §7.9: the segments as chips (inactive hairline-bordered, active inverse).
-                EddyChips(options: BodySegment.allCases, selection: $segment) { $0.title }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, EddyLayout.gutter)
-                    .padding(.bottom, 4)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("bodySegment")
+                VStack(spacing: 0) {
+                    // The big title is pinned with the chips, so it never scrolls up through the bar's buttons.
+                    EddyPinnedTitle("Body")
+                    EddyChips(options: BodySegment.allCases, selection: $segment) { $0.title }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, EddyLayout.gutter)
+                        .padding(.bottom, 4)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("bodySegment")
+                }
                 // Paper under the chips and no scroll edge effect: either, reaching up into the bar, hid the large title.
                 .background(.paper, ignoresSafeAreaEdges: [])
             }
             .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
             // The tab's name, as on Train: it stays put while the chips switch the segment underneath.
-            .navigationTitle("Body")
-            // Inline: the title stays pinned in the bar instead of scrolling up behind its items.
+            .navigationTitle("")
+            // Inline and blank: the big title is `EddyPinnedTitle`, pinned above the chips.
             .navigationBarTitleDisplayMode(.inline)
             .diagnosticsScreen("Body")
             .settingsToolbar()

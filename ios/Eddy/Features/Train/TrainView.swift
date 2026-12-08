@@ -61,21 +61,25 @@ struct TrainView: View {
             // The chips ride under the bar, not above the list in a stack, so the large title collapses into the bar
             // as the segment scrolls (see `BodyView`).
             .safeAreaBar(edge: .top, spacing: 0) {
-                // Grey Ledger §7.9: the segments as chips, scrolling sideways when they don't fit.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    EddyChips(options: TrainSegment.allCases, selection: $segment) { $0.title }
-                        .padding(.horizontal, EddyLayout.gutter)
+                VStack(spacing: 0) {
+                    // The big title is pinned with the chips, so it never scrolls up through the bar's buttons.
+                    EddyPinnedTitle("Train")
+                    // Grey Ledger §7.9: the segments as chips, scrolling sideways when they don't fit.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        EddyChips(options: TrainSegment.allCases, selection: $segment) { $0.title }
+                            .padding(.horizontal, EddyLayout.gutter)
+                    }
+                    .padding(.bottom, 4)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("trainSegment")
                 }
-                .padding(.bottom, 4)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("trainSegment")
                 // Paper under the chips and no scroll edge effect: either, reaching up into the bar, hid the large title.
                 .background(.paper, ignoresSafeAreaEdges: [])
             }
             .scrollEdgeEffectHidden(true, for: .top)
             .eddyScreen()
-            .navigationTitle("Train")
-            // Inline: the title stays pinned in the bar instead of scrolling up behind its items.
+            .navigationTitle("")
+            // Inline and blank: the big title is `EddyPinnedTitle`, pinned above the chips.
             .navigationBarTitleDisplayMode(.inline)
             .diagnosticsScreen("Train")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineId: id) }
