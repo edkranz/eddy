@@ -7,7 +7,7 @@ import type { IssueInput } from './github';
  * The app's telemetry is any JSON object. These keys (each also tried under the aliases in the code) are shown in the
  * summary, and every key is in the JSON block:
  *
- *   trigger                    how the app's sheet was opened: "shake" or "settings"
+ *   trigger                    how the app's sheet was opened: "swipe", "shake" (older builds) or "settings"
  *   screen                     the screen the user was on ("Today", "Workout › Bench Press")
  *   action                     what they were doing ("logging a set")
  *   app { version, build }     or app_version, build
@@ -47,6 +47,7 @@ export const issueLabels = (source: 'app' | 'mcp', kind: BugReportKind): string[
 /** How the app's report sheet was opened (`telemetry.trigger`). */
 function appSource(t: Record<string, unknown>): string {
   const trigger = pick(t, 'trigger');
+  if (trigger === 'swipe') return 'Eddy app (three-finger swipe to report)';
   if (trigger === 'shake') return 'Eddy app (shake to report)';
   if (trigger === 'settings') return 'Eddy app (Settings › Report a bug)';
   return 'Eddy app';

@@ -10,7 +10,7 @@ struct EddyApp: App {
     init() {
         // Notifications §8.2: the Live Activity intents run in this process and call the app through the router.
         LiveWorkoutCommandRouter.handler = AppModel.shared
-        // Shake to report a bug, and the breadcrumbs and network status its telemetry reads.
+        // Three-finger swipe to report a bug, and the breadcrumbs and network status its telemetry reads.
         BugReporter.shared.attach(AppModel.shared)
     }
 

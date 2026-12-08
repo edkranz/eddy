@@ -14,7 +14,7 @@ struct SettingsView: View {
     /// Device-local (UserDefaults, never synced), on by default.
     @AppStorage(FeedbackSettings.soundsKey) private var soundsOn = true
     @AppStorage(FeedbackSettings.hapticsKey) private var hapticsOn = true
-    /// Shake to report a bug (`BugReporter`): this iPhone only, off by default.
+    /// Three-finger swipe to report a bug (`BugReporter`): this iPhone only, off by default.
     @AppStorage(BugReporter.shakeKey) private var shakeToReport = false
     /// Grey Ledger: Book, Light, Dark or System; this iPhone only (spec §2).
     @AppStorage(EddyAppearance.storageKey) private var appearance: EddyAppearance = EddyAppearance.defaultValue
@@ -201,7 +201,7 @@ struct SettingsView: View {
                 Button("Report a bug…") { BugReporter.shared.present(trigger: .settings) }
                     .buttonStyle(.eddyLink())
                     .accessibilityIdentifier("reportBug")
-                Toggle("Shake to report a bug", isOn: $shakeToReport)
+                Toggle("Three-finger swipe to report a bug", isOn: $shakeToReport)
                     .accessibilityIdentifier("shakeToReport")
                 NavigationLink("What’s new") { WhatsNewView(releases: Changelog.bundled().releases) }
                     .accessibilityIdentifier("whatsNew")
