@@ -100,6 +100,19 @@ final class TabBarUITests: XCTestCase {
         for (tab, title) in [("today", "Today"), ("train", "Train"), ("body", "Body"), ("history", "History"), ("fuel", "Fuel")] {
             app.buttons["tab-\(tab)"].tap()
             if tab == "train" { app.buttons["Mobility"].firstMatch.tap() }
+            if tab == "train" || tab == "body" {
+                // These two pin their big title above the chips (#61); the bar's own title is blank and nothing collapses.
+                let pinned = app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
+                XCTAssertTrue(pinned.waitForExistence(timeout: 5), "\(title)/\(theme): no pinned title")
+                let before = pinned.frame
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssertTrue(pinned.isHittable, "\(title)/\(theme): the pinned title scrolled away")
+                XCTAssertEqual(pinned.frame.minY, before.minY, accuracy: 1, "\(title)/\(theme): the pinned title moved")
+                app.swipeDown()
+                continue
+            }
             let bar = app.navigationBars[title]
             XCTAssertTrue(bar.waitForExistence(timeout: 5), "\(title)/\(theme): no navigation bar")
             let rest = bar.frame
