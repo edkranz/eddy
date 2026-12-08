@@ -4,6 +4,8 @@ name: Factory review
 # Waits for PR checks, runs an independent read-only Claude review, guards migrations and protected paths,
 # then squash-merges, dispatches CI on main (the deploy) and checks https://api.eddy.au/v1/health.
 # A changes verdict or failed check sends the PR back to factory.yml, at most MAX_REPAIRS times.
+# A PR that conflicts with main (before review, or when the merge itself fails) goes back to factory.yml in sync mode
+# to merge main and resolve the conflicts, at most MAX_SYNCS times; it is then checked and reviewed again.
 on:
   workflow_dispatch:
     inputs:
@@ -24,6 +26,7 @@ permissions:
 
 env:
   MAX_REPAIRS: '2'
+  MAX_SYNCS: '3'
   LIMIT_RETRIES: '3'
   HEALTH_URL: https://api.eddy.au/v1/health
 
@@ -62,8 +65,23 @@ jobs:
           gh label create factory:limited --color 5319e7 --force >/dev/null
           gh pr edit "$PR" --remove-label factory:limited >/dev/null
 
+      # GitHub runs no pull_request checks while a PR conflicts with its base, so look for a conflict before
+      # waiting on checks; GitHub computes mergeability lazily, so poll until it answers.
+      - name: Check for conflicts with main
+        id: conflict
+        run: |
+          set -uo pipefail
+          for _ in $(seq 1 12); do
+            state=$(gh pr view "$PR" --json mergeable --jq .mergeable)
+            [[ "$state" != UNKNOWN ]] && break
+            sleep 10
+          done
+          echo "Mergeable: $state"
+          [[ "$state" == CONFLICTING ]] && echo "conflicting=true" >> "$GITHUB_OUTPUT" || echo "conflicting=false" >> "$GITHUB_OUTPUT"
+
       - name: Wait for PR checks
         id: checks
+        if: steps.conflict.outputs.conflicting != 'true'
         run: |
           set -uo pipefail
           sleep 60   # let pull_request workflows register their checks
@@ -85,12 +103,14 @@ jobs:
           fi
 
       - uses: actions/checkout@v7
+        if: steps.conflict.outputs.conflicting != 'true'
         with:
           ref: ${{ steps.pr.outputs.sha }}
           fetch-depth: 0
 
       - name: Guard migrations and protected paths
         id: guard
+        if: steps.conflict.outputs.conflicting != 'true'
         run: |
           set -euo pipefail
           git fetch --quiet origin main
@@ -154,6 +174,7 @@ jobs:
         id: decide
         if: always() && steps.pr.outcome == 'success'
         env:
+          CONFLICTING: ${{ steps.conflict.outputs.conflicting }}
           CHECKS_OK: ${{ steps.checks.outputs.ok }}
           CHECKS_FAILED: ${{ steps.checks.outputs.failed }}
           GUARD_OK: ${{ steps.guard.outputs.ok }}
@@ -192,7 +213,34 @@ jobs:
             gh workflow run factory.yml -f issue="$ISSUE" -f repair="$PR"
             echo "Sent back for repair attempt $next"
           }
+          # Main moved under the PR. Conflict resolution has its own budget, separate from review repairs.
+          sync_with_main() {
+            marker='<!-- factory:sync -->'
+            syncs=$(gh pr view "$PR" --json comments --jq "[.comments[].body | select(contains(\"$marker\"))] | length")
+            if (( syncs >= MAX_SYNCS )); then
+              hand_to_owner "$(printf 'Still conflicts with main after %s automatic syncs. %s' "$syncs" "$1")"
+              return
+            fi
+            gh pr comment "$PR" --body "$(printf '%s\nFactory: %s Sending it back to merge main and resolve the conflicts (sync %s of %s). Run: %s' \
+              "$marker" "$1" "$(( syncs + 1 ))" "$MAX_SYNCS" "$RUN_URL")" >/dev/null
+            gh workflow run factory.yml -f issue="$ISSUE" -f repair="$PR" -f sync=true
+            echo "Sent back to sync with main ($(( syncs + 1 )) of $MAX_SYNCS)"
+          }
+          # Poll until GitHub has computed mergeability for the current base and head.
+          mergeable_now() {
+            local state=UNKNOWN
+            for _ in $(seq 1 12); do
+              state=$(gh pr view "$PR" --json mergeable --jq .mergeable)
+              [[ "$state" != UNKNOWN ]] && break
+              sleep 10
+            done
+            echo "$state"
+          }
 
+          if [[ "$CONFLICTING" == "true" ]]; then
+            sync_with_main "This PR conflicts with main, which moved after it was built."
+            exit 0
+          fi
           if [[ "$GUARD_OK" != "true" ]]; then
             hand_to_owner "$(printf 'The release guard stopped this PR.\n\n%s' "${GUARD_PROBLEMS:-The guard step failed.}")"
             exit 0
@@ -226,7 +274,12 @@ jobs:
           # Merge only the exact reviewed commit.
           gh pr comment "$PR" --body "$(printf '## Factory review: approved\n\n%s\n\nReviewed commit: %s' "$report" "$SHA")" >/dev/null
           if ! gh pr merge "$PR" --squash --delete-branch --match-head-commit "$SHA"; then
-            hand_to_owner "The merge failed (conflict, or the branch moved after review)."
+            # Most often main moved during review (a release commit or another merge) and now conflicts.
+            if [[ "$(mergeable_now)" == CONFLICTING ]]; then
+              sync_with_main "The approved PR conflicts with main, which moved during review."
+            else
+              hand_to_owner "The merge failed and the PR does not conflict with main (the branch may have moved after review)."
+            fi
             exit 0
           fi
           merged_at=$(gh pr view "$PR" --json mergedAt --jq .mergedAt)
@@ -259,9 +312,23 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       # release.yml rolls any [Unreleased] changelog entries into the next version and tags it; Xcode Cloud then builds
-      # that commit for TestFlight. It does nothing when the merge added no entry. Fire and forget.
-      - name: Dispatch the release on main
-        run: gh workflow run release.yml --ref main
+      # that commit for TestFlight. It does nothing when the merge added no entry. Wait for it, so its version commit
+      # lands on main before the next queued review (same concurrency group) checks that PR against main.
+      - name: Release on main
+        run: |
+          set -uo pipefail
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run release.yml --ref main
+          id=""
+          for _ in $(seq 1 20); do
+            sleep 10
+            id=$(gh run list --workflow release.yml --branch main --event workflow_dispatch --limit 5 --json databaseId,createdAt \
+              --jq "[.[] | select(.createdAt >= \"$since\")] | .[0].databaseId // empty")
+            [[ -n "$id" ]] && break
+          done
+          [[ -n "$id" ]] || { echo "::warning::release.yml run not found; continuing"; exit 0; }
+          gh run watch "$id" --interval 15 >/dev/null || true
+          echo "Release run $id: $(gh run view "$id" --json conclusion --jq .conclusion)"
 
       - name: App-only change
         if: needs.review.outputs.deploy != 'true'

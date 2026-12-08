@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.4.0",
+      "date": "2026-12-08",
+      "sections": [
+        {
+          "title": "Changed",
+          "items": [
+            "Reporting a bug is now a three-finger swipe instead of a double shake. Turn it on under Settings › About › Three-finger swipe to report a bug."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.3.2",
       "date": "2026-12-05",
       "sections": [

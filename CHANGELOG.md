@@ -9,6 +9,11 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 ### Added
 - GTG: start a program for today even when it isn't scheduled (say pull-ups on a Tuesday), or end it early on a day it is, from the program's screen. It only affects today.
 
+## [1.4.0] - 2026-12-08
+
+### Changed
+- Reporting a bug is now a three-finger swipe instead of a double shake. Turn it on under Settings › About › Three-finger swipe to report a bug.
+
 ## [1.3.2] - 2026-12-05
 
 ### Fixed
