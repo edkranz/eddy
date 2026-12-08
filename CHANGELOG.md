@@ -6,6 +6,12 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Added
+- Timed exercises with a load, like a suitcase carry for time, now have an optional weight field next to the seconds.
+
+### Changed
+- Dumbbell Bulgarian split squat is now logged left and right, like the other one-sided exercises.
+
 ## [1.4.0] - 2026-12-08
 
 ### Changed

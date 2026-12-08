@@ -24,8 +24,7 @@ enum SetTable {
         switch tracking {
         case .weightReps, .repsPerSide: return [weightUnit, "Reps"]
         case .bodyweightReps: return ["Load", "Reps"]
-        case .hold, .holdPerSide: return weight + ["Sec"]
-        case .duration: return ["Sec"]
+        case .hold, .holdPerSide, .duration: return weight + ["Sec"]
         case .distanceDuration: return weight + [distanceUnit, "Sec"]
         }
     }
@@ -39,13 +38,16 @@ enum SetTable {
     /// Whether a set row has a kg field (spec §8). Always for weighted reps. For hold, hold-per-side and carry
     /// (distance + time) sets, which the server accepts a weight on, only when the exercise has load equipment, the
     /// set's target has a weight, or the previous set had one, so a bodyweight plank or a dead hang stays a single
-    /// seconds field. Timed `duration` sets (rower, bike) never do: the server takes no weight there. Bodyweight reps
-    /// have their own load menu.
+    /// seconds field. Timed `duration` sets follow the same rule (a suitcase carry for time with a dumbbell), except
+    /// that a machine alone (rower, bike) is not a load. Bodyweight reps have their own load menu.
     static func showsWeight(tracking: TrackingType, exerciseEquipment: [String], target: SetTargets?,
                             previous: SetSnapshot?) -> Bool {
         switch tracking {
         case .weightReps, .repsPerSide: return true
-        case .bodyweightReps, .duration: return false
+        case .bodyweightReps: return false
+        case .duration:
+            return exerciseEquipment.contains(where: { $0 != "machine" && loadEquipment.contains($0) })
+                || (target?.weightKg ?? 0) > 0 || (previous?.weightKg ?? 0) > 0
         case .hold, .holdPerSide, .distanceDuration:
             return exerciseEquipment.contains(where: loadEquipment.contains)
                 || (target?.weightKg ?? 0) > 0 || (previous?.weightKg ?? 0) > 0
@@ -62,7 +64,7 @@ enum SetTable {
     /// fits a 375 pt phone's 335. Everything else keeps `previous`.
     static func previousMin(_ tracking: TrackingType, showsWeight: Bool, showRIR: Bool) -> CGFloat {
         switch tracking {
-        case .hold, .holdPerSide: showsWeight && showRIR ? 52 : previous
+        case .hold, .holdPerSide, .duration: showsWeight && showRIR ? 52 : previous
         default: previous
         }
     }
@@ -253,6 +255,7 @@ struct SetRowView: View {
             if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             secondsInput(\.holdS, id: "hold", aim: aim.holdS).setColumn(SetTable.field)
         case .duration:
+            if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }
             secondsInput(\.durationS, id: "duration", aim: aim.durationS).setColumn(SetTable.field)
         case .distanceDuration:
             if showsWeight { weightInput(\.weightKg, id: "weight").setColumn(SetTable.field) }

@@ -35,7 +35,7 @@ describe('curated/hevy-aliases.json (Hevy exercise title → exercise id)', () =
     expect(hevy['Romanian Deadlift (Dumbbell)']).toBe('dumbbell-romanian-deadlift');
     expect(hevy['Bulgarian Split Squat']).toBe('dumbbell-bulgarian-split-squat');
     expect(byId.get('dumbbell-romanian-deadlift')).toMatchObject({ name: 'Dumbbell Romanian Deadlift', equipment: ['dumbbell'] });
-    expect(byId.get('dumbbell-bulgarian-split-squat')).toMatchObject({ name: 'Dumbbell Bulgarian Split Squat' });
+    expect(byId.get('dumbbell-bulgarian-split-squat')).toMatchObject({ name: 'Dumbbell Bulgarian Split Squat', tracking_type: 'reps_per_side' });
   });
 
   it('no longer aliases loose movements to the reported Hevy titles', () => {
