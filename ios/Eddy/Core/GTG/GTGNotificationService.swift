@@ -63,6 +63,7 @@ struct GTGScheduleInput {
         let primary = Dictionary(exercises.map { ($0.id, Set($0.primaryMuscleIds)) }, uniquingKeysWith: { first, _ in first })
         let muscleNames = Dictionary(try context.fetch(FetchDescriptor<Muscle>()).map { ($0.id, $0.name.lowercased()) },
                                      uniquingKeysWith: { first, _ in first })
+        let today = DayKey.string(now, timeZone: timeZone)
         let since = now.addingTimeInterval(-36 * 3600)
         let sets = try context.fetch(FetchDescriptor<GTGSet>(predicate: #Predicate { $0.at >= since && $0.deletedAt == nil }))
         let workouts = try context.fetch(FetchDescriptor<Workout>(
@@ -75,7 +76,10 @@ struct GTGScheduleInput {
             $0.deletedAt == nil && $0.kind == rest && $0.status != skipped && $0.date >= firstRestDate
         })).map(\.date)
         return GTGScheduleInput(
-            programs: programs.map { $0.snapshot(exerciseName: names[$0.exerciseId] ?? $0.exerciseId) },
+            programs: programs.map {
+                $0.snapshot(exerciseName: names[$0.exerciseId] ?? $0.exerciseId,
+                            dayOverride: GTGDayOverrides.mode($0.id, day: today), day: today)
+            },
             timeZone: timeZone,
             activeWorkoutStartedAt: workoutStartedAt,
             prefs: settings?.notificationPrefs ?? NotificationPrefs(),

@@ -108,6 +108,16 @@ extension AppModel {
         Task { await notifications.rescheduleAll(reason: "gtg hold ignored") }
     }
 
+    /// "Start for today" / "End for today" (issue #77): run the program today although its weekdays skip it, or stop
+    /// it for today; nil goes back to the schedule. Prompts, countdowns and the day activity follow at once.
+    func setGTGDayOverride(_ program: GTGProgram, _ mode: GTGDayOverrides.Mode?) {
+        GTGDayOverrides.set(mode, for: program.id, day: DayKey.string(.now, timeZone: timeZone))
+        Breadcrumbs.add(.action, "GTG day override \(mode?.rawValue ?? "cleared"): \(program.exerciseId)")
+        invalidateGTGScheduleInput()
+        refreshGTGDayActivity(canStart: mode == .start && Feedback.appIsActive)
+        Task { await notifications.rescheduleAll(reason: "gtg day override") }
+    }
+
     /// The next local midnight in the settings time zone.
     func nextLocalMidnight(after now: Date = .now) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
