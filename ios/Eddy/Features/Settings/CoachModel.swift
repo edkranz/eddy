@@ -13,13 +13,25 @@ final class CoachModel {
     }
 
     private(set) var phase: Phase = .loading
+    private(set) var checkInError: String?
     @ObservationIgnored private let api: any CoachAPI
 
     init(api: any CoachAPI) {
         self.api = api
     }
 
+    /// Answers "how is it going?" for a limitation, then reloads. A failure leaves the question on screen.
+    func checkIn(_ limitation: CoachLimitation, status: String) async {
+        do {
+            try await api.checkIn(limitationId: limitation.id, status: status)
+            await load()
+        } catch {
+            checkInError = "Couldn't save that. \(APIError.message(for: error))"
+        }
+    }
+
     func load() async {
+        checkInError = nil
         do {
             phase = .loaded(try await api.coach())
         } catch {

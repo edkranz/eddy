@@ -115,6 +115,12 @@ enum Endpoints {
         Endpoint(method: .get, path: "/v1/coach")
     }
 
+    /// POST /v1/coach/limitations/:id/check-in: the athlete's answer to "how is it going?".
+    static func limitationCheckIn(id: String, status: String) -> Endpoint {
+        Endpoint(method: .post, path: "/v1/coach/limitations/\(id)/check-in",
+                 body: json(LimitationCheckInBody(status: status)), contentType: "application/json")
+    }
+
     static func hevyPreview(csv: Data) -> Endpoint {
         Endpoint(method: .post, path: "/v1/import/hevy/preview", body: csv, contentType: "text/csv")
     }

@@ -257,8 +257,10 @@ final class WorkoutSession {
 
     /// Moves exercises like `List.onMove`. A dragged plan exercise becomes the athlete's (as a swap does), so a coach's
     /// revision of the plan leaves it where the athlete put it instead of putting it back in the doc's order.
-    func moveExercises(from source: IndexSet, to destination: Int) throws {
+    /// Dragging a superset member moves the whole superset, and a drop inside another superset lands beside it.
+    func moveExercises(from requested: IndexSet, to requestedDestination: Int) throws {
         var list = exercises
+        let (source, destination) = SupersetGrouping.moveTarget(list.map(\.superset), from: requested, to: requestedDestination)
         for i in source where list.indices.contains(i) && list[i].fromPlan {
             list[i].fromPlan = false
             list[i].touch(at: clock())
@@ -470,8 +472,12 @@ final class WorkoutSession {
     /// the timer only runs after the last exercise of the group (you move straight on otherwise).
     func restSeconds(after wex: WorkoutExercise, defaultRestS: Int) -> Int? {
         if let label = wex.superset {
-            let members = exercises.filter { $0.superset == label }
-            if let last = members.last, last.id != wex.id { return nil }
+            // Only the run of neighbours sharing the label counts: a member the coach added further down the list is
+            // its own run, so it must not stop the timer after this one.
+            let list = exercises
+            if let i = list.firstIndex(where: { $0.id == wex.id }), i + 1 < list.count, list[i + 1].superset == label {
+                return nil
+            }
         }
         let rest = self.rest(for: wex, defaultRestS: defaultRestS)
         return rest > 0 ? rest : nil

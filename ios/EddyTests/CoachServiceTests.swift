@@ -67,6 +67,27 @@ struct CoachServiceTests {
         #expect(Endpoints.coach().path == "/v1/coach")
     }
 
+    @Test func checkInPostsTheStatusToTheLimitation() async throws {
+        let tokens = InMemoryTokenStore(AuthTokens(accessToken: "A1", refreshToken: "R1", expiresIn: 900, userId: "u"))
+        let calls = Locked<[String]>([])
+        let session = MockURLProtocol.session { request, _ in
+            calls.mutate { $0.append("\(request.httpMethod ?? "") \(request.url!.path)") }
+            return (200, Data(#"{"limitation":{}}"#.utf8))
+        }
+        let client = APIClient(baseURL: URL(string: "http://localhost:8787")!, session: session, tokens: tokens)
+        try await client.checkIn(limitationId: "l1", status: "watch")
+        #expect(calls.value == ["POST /v1/coach/limitations/l1/check-in"])
+    }
+
+    @Test func aLimitationIsDueACheckInOnlyWhenTheServerSaysSo() throws {
+        let due = try JSONDecoder().decode(CoachLimitation.self, from: Data(
+            #"{"id":"l1","area":"Knee","muscle_ids":[],"exercise_ids":[],"status":"active","rule":"r","started_on":"2026-10-01","resolved_on":null,"check_in_due":true}"#.utf8))
+        let older = try JSONDecoder().decode(CoachLimitation.self, from: Data(
+            #"{"id":"l2","area":"Knee","muscle_ids":[],"exercise_ids":[],"status":"active","rule":"r","started_on":"2026-10-01","resolved_on":null}"#.utf8))
+        #expect(due.isCheckInDue)
+        #expect(!older.isCheckInDue)
+    }
+
     @Test func describesASession() {
         let routines = ["0192a000-0000-7000-8000-000000000001": "Upper A"]
         let strength = CoachSlot(kind: "strength", routineId: "0192a000-0000-7000-8000-000000000001", run: nil, startTime: "07:00", note: "Heavy")

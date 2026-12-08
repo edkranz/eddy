@@ -7,7 +7,7 @@ import Foundation
 /// `active_workout` and the last breadcrumbs readably; the rest goes in its JSON block.
 struct BugTelemetry: Codable, Equatable, Sendable {
     enum Trigger: String, Codable, Sendable {
-        case shake, settings
+        case swipe, shake, settings
     }
 
     struct AppInfo: Codable, Equatable, Sendable {

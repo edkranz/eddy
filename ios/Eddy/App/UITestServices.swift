@@ -51,6 +51,8 @@ struct UITestCoachService: CoachAPI {
          {"weekday":7,"sessions":[{"kind":"rest","note":"Walk"}]}]
         """
 
+    func checkIn(limitationId: String, status: String) async throws {}
+
     func coach() async throws -> CoachSnapshot {
         let days = arguments.contains(Self.emptyArgument) ? "[]" : Self.days
         let json = """

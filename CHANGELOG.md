@@ -12,6 +12,37 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 ### Changed
 - Dumbbell Bulgarian split squat is now logged left and right, like the other one-sided exercises.
 
+## [1.4.0] - 2026-12-08
+
+### Changed
+- Reporting a bug is now a three-finger swipe instead of a double shake. Turn it on under Settings › About › Three-finger swipe to report a bug.
+
+## [1.3.2] - 2026-12-05
+
+### Fixed
+- Reordering exercises: dragging one exercise of a superset moves the whole superset together, and dropping inside another superset places it beside it, so pairs stay in order.
+
+## [1.3.1] - 2026-12-05
+
+### Fixed
+- Live workout: the rest timer now keeps running after a superset when your coach adds another exercise to it mid-workout.
+
+## [1.3.0] - 2026-12-03
+
+### Added
+- Coach: when an injury or limitation hasn't been updated for a week, Settings › Agent › Coach asks how it's going (still bad, getting better, healed), so your agent doesn't have to keep asking or remembering it.
+
+### Changed
+- Shake to report a bug is easier to trigger: the second shake can come up to six seconds after the first.
+- Your agent now logs injuries as limitations instead of carrying them in its notes, and leaves the follow-up questions to the app.
+
+## [1.2.0] - 2026-12-03
+
+### Added
+- Live workout: tap "Deload suggested" to see what a deload is and why it was suggested.
+- Live workout: every exercise shows its rep range, including the range you set on the exercise itself.
+- Live workout: tap the "Your coach updated this session" banner to jump to the changed exercise.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

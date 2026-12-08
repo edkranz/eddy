@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Eddy
 
 private let at = Date(timeIntervalSince1970: 1_791_000_000)   // whole seconds: ISO 8601 drops fractions
@@ -348,26 +349,22 @@ struct TelemetryCaptureTests {
     }
 }
 
-struct ShakeGateTests {
-    @Test func aSingleShakeDoesNotFire() {
-        var gate = ShakeGate()
-        #expect(gate.register(at: Date(timeIntervalSince1970: 100)) == false)
+@MainActor
+struct SwipeToReportTests {
+    @Test func installsOneThreeFingerSwipeOnAWindowOnce() {
+        let window = UIWindow(frame: .zero)
+        SwipeToReport.shared.install(on: window)
+        SwipeToReport.shared.install(on: window)
+        let swipes = (window.gestureRecognizers ?? []).compactMap { $0 as? ReportSwipeRecognizer }
+        #expect(swipes.count == 1)
+        #expect(swipes.first?.numberOfTouchesRequired == 3)
+        #expect(swipes.first?.cancelsTouchesInView == false)
     }
 
-    @Test func twoShakesWithinTheWindowFireAndThenReset() {
-        var gate = ShakeGate()
-        let t = Date(timeIntervalSince1970: 100)
-        #expect(gate.register(at: t) == false)
-        #expect(gate.register(at: t.addingTimeInterval(1.5)) == true)
-        #expect(gate.register(at: t.addingTimeInterval(2)) == false)
-    }
-
-    @Test func aLateSecondShakeOnlyRearms() {
-        var gate = ShakeGate()
-        let t = Date(timeIntervalSince1970: 100)
-        #expect(gate.register(at: t) == false)
-        #expect(gate.register(at: t.addingTimeInterval(ShakeGate.window + 1)) == false)
-        #expect(gate.register(at: t.addingTimeInterval(ShakeGate.window + 2)) == true)
+    @Test func theReportWindowGetsNoSwipe() {
+        let window = BugReportWindow(frame: .zero)
+        SwipeToReport.shared.install(on: window)
+        #expect((window.gestureRecognizers ?? []).isEmpty)
     }
 }
 
