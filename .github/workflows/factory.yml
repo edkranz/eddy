@@ -66,6 +66,23 @@ jobs:
       ISSUE_NUMBER: ${{ inputs.issue || github.event.issue.number }}
       REPAIR_PR: ${{ inputs.repair }}
       SYNC: ${{ inputs.sync }}
+      # Sync-mode instructions, added to the prompt only when sync is 'true' so other modes never see them.
+      SYNC_GUIDE: |
+        Sync mode: PR #${{ inputs.repair }} conflicts with main, which moved after it was built (often a release
+        commit that rolled CHANGELOG.md's [Unreleased] into a version). The branch is checked out. Do only this:
+        - `git fetch origin main && git merge origin/main`. Resolve every conflict so main's changes stay exactly as
+          they are and this PR's change is re-applied on top. Do not add, drop or redesign behaviour.
+        - CHANGELOG.md: keep main's released version sections untouched; this PR's bullets go under
+          `## [Unreleased]` (create it and its section if main has none). Never put a bullet in a released section.
+        - Generated reference data (backend/seed/reference.sql, ios/Eddy/Resources/reference.json, data/version.json):
+          resolve the source files (data/curated, data/src), then regenerate as README.md's "Reference data" says
+          instead of hand-merging generated output.
+        - Run the step 4 checks for what the merge touched, fix what the merge broke, commit the merge with a message
+          ending in "(#${{ inputs.issue }} - <short issue title>)", `git push`, comment on the PR listing the files
+          you resolved and how, and return status "synced".
+        - If a conflict needs a product decision (both sides changed the same behaviour in incompatible ways),
+          `git merge --abort`, push nothing, comment on the PR saying exactly what conflicts, and return "blocked".
+        In sync mode skip steps 3, 5 and 6 below.
       MODE: ${{ inputs.sync == 'true' && 'sync' || (inputs.repair != '' && inputs.repair != null) && 'repair' || 'new build' }}
       EVENT: ${{ github.event_name }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -181,21 +198,7 @@ jobs:
             You are the Build worker of Eddy's software factory, running unattended in GitHub Actions for edkranz/eddy.
             Issue: #${{ env.ISSUE_NUMBER }}. Mode: ${{ env.MODE }}. PR: ${{ env.REPAIR_PR || 'none yet' }}.
 
-            Sync mode: PR #${{ env.REPAIR_PR }} conflicts with main, which moved after it was built (often a release
-            commit that rolled CHANGELOG.md's [Unreleased] into a version). The branch is checked out. Do only this:
-            - `git fetch origin main && git merge origin/main`. Resolve every conflict so main's changes stay exactly as
-              they are and this PR's change is re-applied on top. Do not add, drop or redesign behaviour.
-            - CHANGELOG.md: keep main's released version sections untouched; this PR's bullets go under
-              `## [Unreleased]` (create it and its section if main has none). Never put a bullet in a released section.
-            - Generated reference data (backend/seed/reference.sql, ios/Eddy/Resources/reference.json, data/version.json):
-              resolve the source files (data/curated, data/src), then regenerate as README.md's "Reference data" says
-              instead of hand-merging generated output.
-            - Run the step 4 checks for what the merge touched, fix what the merge broke, commit the merge with a message
-              ending in "(#${{ env.ISSUE_NUMBER }} - <short issue title>)", `git push`, comment on the PR listing the files
-              you resolved and how, and return status "synced".
-            - If a conflict needs a product decision (both sides changed the same behaviour in incompatible ways),
-              `git merge --abort`, push nothing, comment on the PR saying exactly what conflicts, and return "blocked".
-            In sync mode skip steps 3, 5 and 6 below.
+            ${{ env.SYNC == 'true' && env.SYNC_GUIDE || '' }}
 
             1. Read .software-factory/boundaries.md and .software-factory/policy.md, then follow the factory-plan and
                factory-build skills in .software-factory/.claude/skills/. Read README.md and
@@ -234,7 +237,7 @@ jobs:
             --max-turns 120
             --add-dir .software-factory
             --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["pr_opened","repaired","synced","blocked"]},"pr_number":{"type":["integer","null"]},"summary":{"type":"string"}},"required":["status","pr_number","summary"]}'
-            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(pnpm:*),Bash(git:*),Bash(node:*),Bash(ls:*),Bash(bash ios/scripts/check-design.sh),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh run view:*),Bash(gh run list:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,TodoWrite,Skill,Bash(pnpm:*),Bash(git:*),Bash(node:*),Bash(ls:*),Bash(bash ios/scripts/check-design.sh),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh run view:*),Bash(gh run list:*)"
 
       - name: Hand off to review
         if: always() && steps.gate.outputs.go == 'true'
@@ -279,7 +282,9 @@ jobs:
             fi
           else
             gh issue edit "$ISSUE_NUMBER" --add-label factory:needs-human >/dev/null
-            gh issue comment "$ISSUE_NUMBER" --body "Factory stopped: the build ended with status \`$status\`. Run: $RUN_URL" >/dev/null
+            summary=$(printf '%s' "${RESULT:-}" | jq -r '.summary // empty' 2>/dev/null)
+            gh issue comment "$ISSUE_NUMBER" --body "$(printf 'Factory stopped: the build ended with status `%s`.\n\n%s\n\nReply on this issue to resume it. Run: %s' \
+              "$status" "${summary:-No summary was returned.}" "$RUN_URL")" >/dev/null
             echo "Build ended with status $status; handed to the owner"
           fi
 
