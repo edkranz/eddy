@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.6.1",
+      "date": "2026-12-08",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Train and Body: the big title now stays pinned above the tabs like the buttons around it, instead of scrolling up through them."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-08",
       "sections": [
