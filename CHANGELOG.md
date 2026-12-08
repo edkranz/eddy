@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-08
+
 ### Added
 - Timed exercises with a load, like a suitcase carry for time, now have an optional weight field next to the seconds.
 
