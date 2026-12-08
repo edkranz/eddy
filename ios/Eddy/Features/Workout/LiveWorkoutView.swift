@@ -436,7 +436,7 @@ struct LiveWorkoutView: View {
     static func showsWeight(tracking: TrackingType, equipment: [String], sets: [WorkoutSet], previous: [SetSnapshot]) -> Bool {
         sets.contains { set in
             let match = PreviousPerformance.match(previous: previous, type: set.setType, index: typeIndex(of: set, in: sets))
-            return (set.weightKg ?? 0) > 0 && tracking != .duration && tracking != .bodyweightReps
+            return (set.weightKg ?? 0) > 0 && tracking != .bodyweightReps
                 || SetTable.showsWeight(tracking: tracking, exerciseEquipment: equipment, target: set.targets, previous: match)
         } || (sets.isEmpty && SetTable.showsWeight(tracking: tracking, exerciseEquipment: equipment, target: nil, previous: previous.first))
     }

@@ -39,11 +39,15 @@ struct SetRowInputsTests {
                                      previous: SetSnapshot(weightKg: 12, holdS: 20)))
     }
 
-    /// The server takes no weight on a timed `duration` set, so a rower or bike never grows a kg field.
-    @Test func timedDurationSetsNeverShowKg() {
-        #expect(!SetTable.showsWeight(tracking: .duration, exerciseEquipment: ["machine"], target: SetTargets(weightKg: 10),
-                                      previous: SetSnapshot(weightKg: 12, durationS: 60)))
-        #expect(SetTable.inputHeaders(.duration, weightUnit: "kg", distanceUnit: "km", showsWeight: true) == ["Sec"])
+    /// A timed `duration` set takes an optional kg (a suitcase carry for time); a rower or bike alone never grows one.
+    @Test func timedDurationSetsShowKgForALoad() {
+        #expect(SetTable.showsWeight(tracking: .duration, exerciseEquipment: ["dumbbell"], target: SetTargets(), previous: nil))
+        #expect(SetTable.showsWeight(tracking: .duration, exerciseEquipment: [], target: SetTargets(weightKg: 10), previous: nil))
+        #expect(SetTable.showsWeight(tracking: .duration, exerciseEquipment: [], target: nil,
+                                     previous: SetSnapshot(weightKg: 12, durationS: 60)))
+        #expect(!SetTable.showsWeight(tracking: .duration, exerciseEquipment: ["machine"], target: SetTargets(), previous: nil))
+        #expect(SetTable.inputHeaders(.duration, weightUnit: "kg", distanceUnit: "km", showsWeight: true) == ["kg", "Sec"])
+        #expect(SetTable.inputHeaders(.duration, weightUnit: "kg", distanceUnit: "km") == ["Sec"])
     }
 
     @Test func aTargetOrPreviousWeightShowsKgWithoutEquipment() {
@@ -68,7 +72,8 @@ struct SetRowInputsTests {
         // Last time's matching row: the second set had a weight.
         #expect(LiveWorkoutView.showsWeight(tracking: .hold, equipment: [], sets: plain,
                                             previous: [SetSnapshot(holdS: 30), SetSnapshot(weightKg: 6, holdS: 30)]))
-        #expect(!LiveWorkoutView.showsWeight(tracking: .duration, equipment: ["machine"], sets: [set(0, weight: 5)], previous: []))
+        #expect(!LiveWorkoutView.showsWeight(tracking: .duration, equipment: ["machine"], sets: [set(0)], previous: []))
+        #expect(LiveWorkoutView.showsWeight(tracking: .duration, equipment: ["machine"], sets: [set(0, weight: 5)], previous: []))
     }
 
     /// 362 pt of row against a 375 pt phone's 335: a weighted carry gives up its RIR column, nothing else does.

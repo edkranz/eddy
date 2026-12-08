@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "1.5.0",
+      "date": "2026-12-08",
+      "sections": [
+        {
+          "title": "Added",
+          "items": [
+            "Timed exercises with a load, like a suitcase carry for time, now have an optional weight field next to the seconds."
+          ]
+        },
+        {
+          "title": "Changed",
+          "items": [
+            "Dumbbell Bulgarian split squat is now logged left and right, like the other one-sided exercises."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.4.0",
       "date": "2026-12-08",
       "sections": [
