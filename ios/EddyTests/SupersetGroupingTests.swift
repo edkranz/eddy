@@ -52,7 +52,7 @@ struct SupersetPieceMoveTests {
     let labels: [String?] = [nil, "A", "A", nil]
 
     @Test func draggingASupersetPieceMovesBothExercises() {
-        let move = SupersetGrouping.expandMove(labels, fromPieces: [1], toPiece: 3)
+        let move = SupersetGrouping.expandMove(labels, fromPieces: [1], toPiece: 2)
         #expect(move.source == IndexSet([1, 2]))
         #expect(move.destination == 3)
     }
