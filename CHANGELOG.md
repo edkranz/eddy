@@ -6,6 +6,12 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Changed
+- Reorder exercises: a superset now shows as one block and moves as a pair when you drag it.
+
+### Fixed
+- The three-finger swipe to report a bug now works on every screen, including over sheets and the workout.
+
 ## [1.6.1] - 2026-12-08
 
 ### Fixed

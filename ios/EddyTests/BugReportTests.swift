@@ -357,8 +357,16 @@ struct SwipeToReportTests {
         SwipeToReport.shared.install(on: window)
         let swipes = (window.gestureRecognizers ?? []).compactMap { $0 as? ReportSwipeRecognizer }
         #expect(swipes.count == 1)
-        #expect(swipes.first?.numberOfTouchesRequired == 3)
+        #expect(swipes.first?.minimumNumberOfTouches == 3)
+        #expect(swipes.first?.maximumNumberOfTouches == 3)
         #expect(swipes.first?.cancelsTouchesInView == false)
+    }
+
+    @Test func onlyAMostlySidewaysDragCounts() {
+        #expect(SwipeToReport.isHorizontalSwipe(CGPoint(x: 90, y: 10)))
+        #expect(SwipeToReport.isHorizontalSwipe(CGPoint(x: -90, y: 20)))
+        #expect(!SwipeToReport.isHorizontalSwipe(CGPoint(x: 20, y: 5)))
+        #expect(!SwipeToReport.isHorizontalSwipe(CGPoint(x: 80, y: 90)))
     }
 
     @Test func theReportWindowGetsNoSwipe() {

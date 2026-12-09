@@ -64,6 +64,15 @@ enum SupersetGrouping {
         return (moving, dest)
     }
 
+    /// A drag in a list that shows one row per `segments` piece, as the exercise indices it means: the pieces dragged
+    /// and the exercise offset of the piece they are dropped before (`List.onMove` numbers pieces, not exercises).
+    static func expandMove(_ labels: [String?], fromPieces pieces: IndexSet, toPiece destination: Int) -> (source: IndexSet, destination: Int) {
+        let runs = segments(labels)
+        var source = IndexSet()
+        for i in pieces where runs.indices.contains(i) { source.formUnion(IndexSet(integersIn: runs[i])) }
+        return (source, runs.indices.contains(destination) ? runs[destination].lowerBound : labels.count)
+    }
+
     /// The list cut into what is drawn as one piece: each run of neighbours sharing a superset label, and every other
     /// exercise on its own, as index ranges in order. A superset whose members were moved apart (Reorder) is two runs.
     static func segments(_ labels: [String?]) -> [Range<Int>] {

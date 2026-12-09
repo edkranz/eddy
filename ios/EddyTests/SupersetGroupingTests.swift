@@ -46,3 +46,26 @@ struct SupersetGroupingTests {
         #expect(SupersetGrouping.members(of: "b", in: start) == [])
     }
 }
+
+struct SupersetPieceMoveTests {
+    // Pieces: a | b c (superset A) | d
+    let labels: [String?] = [nil, "A", "A", nil]
+
+    @Test func draggingASupersetPieceMovesBothExercises() {
+        let move = SupersetGrouping.expandMove(labels, fromPieces: [1], toPiece: 2)
+        #expect(move.source == IndexSet([1, 2]))
+        #expect(move.destination == 3)
+    }
+
+    @Test func droppingAtTheEndMeansAfterTheLastExercise() {
+        let move = SupersetGrouping.expandMove(labels, fromPieces: [0], toPiece: 3)
+        #expect(move.source == IndexSet([0]))
+        #expect(move.destination == 4)
+    }
+
+    @Test func droppingBeforeASupersetLandsAtItsFirstExercise() {
+        let move = SupersetGrouping.expandMove(labels, fromPieces: [2], toPiece: 1)
+        #expect(move.source == IndexSet([3]))
+        #expect(move.destination == 1)
+    }
+}
