@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-09
+
 ### Changed
 - Reorder exercises: a superset now shows as one block and moves as a pair when you drag it.
 
