@@ -28,6 +28,7 @@ final class BugReporter {
     func attach(_ app: AppModel) {
         self.app = app
         NetworkStatus.shared.start()
+        SwipeToReport.shared.start()
         Breadcrumbs.add(.app, "Launched")
         if app.isUITesting, ProcessInfo.processInfo.arguments.contains(Self.launchArgument) {
             Task { @MainActor in
@@ -78,30 +79,77 @@ final class BugReporter {
     }
 }
 
-/// Recognises the three-finger swipe on every app window. It never cancels or delays touches, so scrolling and taps
-/// behave as before.
+/// Recognises the three-finger swipe on every app window. A pan with exactly three touches, because a three-finger
+/// `UISwipeGestureRecognizer` is easily starved by scroll views and the system's own three-finger gestures. It never
+/// cancels or delays touches, so scrolling and taps behave as before.
 @MainActor
 final class SwipeToReport: NSObject, UIGestureRecognizerDelegate {
     static let shared = SwipeToReport()
 
+    /// Sideways travel (points) that counts, and it must clearly beat the vertical travel.
+    nonisolated static func isHorizontalSwipe(_ translation: CGPoint) -> Bool {
+        abs(translation.x) >= 60 && abs(translation.x) > abs(translation.y) * 1.2
+    }
+
+    private var observing = false
+
+    /// Called once at launch: covers the windows that exist now and every one that appears later.
+    func start() {
+        guard !observing else { return }
+        observing = true
+        let center = NotificationCenter.default
+        for name in [UIWindow.didBecomeVisibleNotification, UIWindow.didBecomeKeyNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { note in
+                guard let window = note.object as? UIWindow else { return }
+                MainActor.assumeIsolated { SwipeToReport.shared.install(on: window) }
+            }
+        }
+        for name in [UIScene.didActivateNotification, UIApplication.didBecomeActiveNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { SwipeToReport.shared.installOnAllWindows() }
+            }
+        }
+        installOnAllWindows()
+    }
+
+    func installOnAllWindows() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows { install(on: window) }
+        }
+    }
+
     func install(on window: UIWindow) {
         guard !(window is BugReportWindow),
               !(window.gestureRecognizers ?? []).contains(where: { $0 is ReportSwipeRecognizer }) else { return }
-        let swipe = ReportSwipeRecognizer(target: self, action: #selector(swiped))
-        swipe.numberOfTouchesRequired = 3
-        swipe.direction = [.left, .right]
+        let swipe = ReportSwipeRecognizer(target: self, action: #selector(panned(_:)))
+        swipe.minimumNumberOfTouches = 3
+        swipe.maximumNumberOfTouches = 3
         swipe.cancelsTouchesInView = false
+        swipe.delaysTouchesBegan = false
+        swipe.delaysTouchesEnded = false
         swipe.delegate = self
         window.addGestureRecognizer(swipe)
     }
 
-    @objc private func swiped() { BugReporter.shared.deviceSwiped() }
+    @objc private func panned(_ pan: ReportSwipeRecognizer) {
+        guard pan.state == .changed || pan.state == .ended, !pan.fired,
+              Self.isHorizontalSwipe(pan.translation(in: pan.view)) else { return }
+        pan.fired = true
+        BugReporter.shared.deviceSwiped()
+    }
 
     nonisolated func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
-final class ReportSwipeRecognizer: UISwipeGestureRecognizer {}
+/// The three-finger pan; `fired` makes one swipe report once however long the fingers keep moving.
+final class ReportSwipeRecognizer: UIPanGestureRecognizer {
+    var fired = false
+    override func reset() {
+        super.reset()
+        fired = false
+    }
+}
 
 /// The report's own window (`BugReporter`). Its type tells the telemetry to look past it for the app's.
 final class BugReportWindow: UIWindow {}
@@ -119,15 +167,5 @@ private struct BugReportHost: View {
                 BugReportView(model: model)
             }
             .onAppear { isPresented = true }
-    }
-}
-
-extension UIWindow {
-    /// Three-finger swipe to report a bug. Every window of the app is a `UIWindow` made by SwiftUI, so a subclass
-    /// would never be used; the recogniser is added as each window joins the app.
-    override open func didMoveToWindow() {
-        super.didMoveToWindow()
-        guard window != nil else { return }
-        MainActor.assumeIsolated { SwipeToReport.shared.install(on: self) }
     }
 }

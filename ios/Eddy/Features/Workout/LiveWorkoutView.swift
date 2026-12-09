@@ -746,10 +746,24 @@ struct ReorderExercisesView: View {
         NavigationStack {
             List {
                 EddyListSection {
-                    ForEach(session.exercises) { wex in
-                        Text(session.exercise(for: wex)?.name ?? wex.exerciseId).eddyText(.body)
+                    // One row per piece: a superset is a single row holding its exercises, so it drags as a unit.
+                    let exercises = session.exercises
+                    let labels = exercises.map(\.superset)
+                    let pieces = SupersetGrouping.segments(labels).map { Array(exercises[$0]) }
+                    ForEach(pieces, id: \.first?.id) { piece in
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(piece) { wex in
+                                Text(session.exercise(for: wex)?.name ?? wex.exerciseId).eddyText(.body)
+                            }
+                            if let label = piece.first?.superset, piece.count > 1 {
+                                Text("Superset \(label)").eddyText(.label)
+                            }
+                        }
                     }
-                    .onMove { from, to in try? session.moveExercises(from: from, to: to) }
+                    .onMove { from, to in
+                        let move = SupersetGrouping.expandMove(labels, fromPieces: from, toPiece: to)
+                        try? session.moveExercises(from: move.source, to: move.destination)
+                    }
                 }
             }
             .eddyList()
