@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-11",
+      "sections": [
+        {
+          "title": "Added",
+          "items": [
+            "GTG: hold the tick on Today to log a custom number of reps for a set, or to take back the last set you logged."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.7.0",
       "date": "2026-12-09",
       "sections": [

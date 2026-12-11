@@ -1,2 +1,2 @@
 // Generated from CHANGELOG.md by `pnpm -C data changelog build` (or release). Do not edit.
-MARKETING_VERSION = 1.7.0
+MARKETING_VERSION = 1.8.0
