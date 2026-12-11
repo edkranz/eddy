@@ -24,6 +24,9 @@ struct GTGTodayCard: View {
     @Query private var plans: [PlannedWorkout]
     /// Taps per program: drives the haptic and the check animation.
     @State private var ticks: [UUID: Int] = [:]
+    /// The program whose tick was held and asked for "Log custom reps…".
+    @State private var customRepsProgram: GTGProgram?
+    @State private var customRepsText = ""
     /// The program whose tick just logged (the block shows it for a moment, and a second tap waits).
     @State private var justLogged: UUID?
     /// The minute's schedule lookups, kept across redraws (`GTGTodayLookups`).
@@ -101,7 +104,29 @@ struct GTGTodayCard: View {
             .eddySheet(item: $testingMax) { program in
                 NavigationStack { GTGMaxTestSheet(program: program, exerciseName: names[program.id] ?? program.exerciseId) }
             }
+            .alert("Log custom reps", isPresented: Binding(get: { customRepsProgram != nil },
+                                                           set: { if !$0 { customRepsProgram = nil } })) {
+                TextField("Reps", text: $customRepsText).keyboardType(.numberPad)
+                Button("Log") {
+                    if let program = customRepsProgram, let reps = Self.customReps(customRepsText) {
+                        let id = program.id
+                        ticks[id] = (ticks[id] ?? 0) + 1
+                        SoundEffects.shared.play(.gtgLogged)
+                        Task { await model.logGTGSetNow(programId: id, reps: reps) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("How many reps did you do? It logs as one set.")
+            }
         }
+    }
+
+    /// The reps typed into the hold menu's alert: a whole number from 1 to 200; anything else logs nothing.
+    static func customReps(_ text: String) -> Int? {
+        guard let reps = Int(text.trimmingCharacters(in: .whitespaces)),
+              (1...GTGActionParser.maxReps).contains(reps) else { return nil }
+        return reps
     }
 
     // MARK: Header: the countdown
@@ -273,6 +298,16 @@ struct GTGTodayCard: View {
         }
         .loggedHaptic(trigger: count) { old, new in new > old }
         .accessibilityIdentifier("gtgTick-\(name)")
+        // Hold for the other ways to answer: a different number of reps, or take the last set back.
+        .contextMenu {
+            Button("Log custom reps…") {
+                customRepsText = ""
+                customRepsProgram = program
+            }
+            Button("Remove last set", role: .destructive) {
+                Task { await model.removeLastGTGSet(programId: program.id) }
+            }
+        }
     }
 
     private var muscleNames: [String: String] {
