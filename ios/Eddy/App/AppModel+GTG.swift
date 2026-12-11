@@ -77,9 +77,11 @@ extension AppModel {
     /// (spec §9.3: these are never deduplicated). The activity shows the new count at once, before the sync.
     /// `playFeedback`: the Live Activity path plays the sound and haptic itself (only while the app is in front);
     /// the Today card uses `.sensoryFeedback` and plays its own sound.
-    func logGTGSetNow(programId: UUID, playFeedback: Bool = false) async {
+    /// `reps`: a custom count from the tick's hold menu; nil logs the program's reps per set.
+    func logGTGSetNow(programId: UUID, reps: Int? = nil, playFeedback: Bool = false) async {
         guard let program = try? GTGProgram.find(id: programId, in: context), program.deletedAt == nil else { return }
-        context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: program.repsPerSet,
+        let count = min(max(reps ?? program.repsPerSet, 0), GTGActionParser.maxReps)
+        context.insert(GTGSet(programId: program.id, exerciseId: program.exerciseId, reps: count,
                               status: .done, at: .now))
         try? context.save()
         Breadcrumbs.add(.action, "GTG set logged: \(program.exerciseId)")
@@ -87,6 +89,24 @@ extension AppModel {
         // From Today (in front) the tick may also start the day's activity if it is not running yet.
         refreshGTGDayActivity(canStart: Feedback.appIsActive)
         await syncAfterGTGLog()
+    }
+
+    /// The tick's hold menu: take back the program's most recent set logged today (a tombstone that syncs). Returns
+    /// whether a set was removed.
+    @discardableResult
+    func removeLastGTGSet(programId: UUID, now: Date = .now) async -> Bool {
+        let start = Calendar.current.startOfDay(for: now)
+        var descriptor = FetchDescriptor<GTGSet>(
+            predicate: #Predicate { $0.programId == programId && $0.deletedAt == nil && $0.at >= start },
+            sortBy: [SortDescriptor(\GTGSet.at, order: .reverse)])
+        descriptor.fetchLimit = 1
+        guard let last = try? context.fetch(descriptor).first else { return false }
+        last.markDeleted()
+        try? context.save()
+        Breadcrumbs.add(.action, "GTG set removed: \(last.exerciseId)")
+        refreshGTGDayActivity()
+        await syncAfterGTGLog()
+        return true
     }
 
     /// Pause until the next local midnight (GTG detail screen, spec §9.4); nil resumes.

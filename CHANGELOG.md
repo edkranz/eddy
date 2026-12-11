@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Added
+- GTG: hold the tick on Today to log a custom number of reps for a set, or to take back the last set you logged.
+
 ## [1.7.0] - 2026-12-09
 
 ### Changed
