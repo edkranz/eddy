@@ -193,6 +193,8 @@ struct GTGDayActivityNow: Equatable, Sendable {
     }
     /// The tick logs one set per program; nil when the day is over.
     var showsTicks: Bool
+    /// While `status` is `.due`: when the prompt came due, so the activity counts up from it instead of a bare "Due".
+    var dueSince: Date? = nil
 
     static func make(_ state: GTGDayAttributes.ContentState, isStale: Bool, now: Date = .now) -> GTGDayActivityNow {
         let rows = state.programs.map { program in
@@ -203,18 +205,22 @@ struct GTGDayActivityNow: Equatable, Sendable {
                                      showsTicks: false)
         }
         let status: Status
+        var dueSince: Date?
         if let until = state.heldUntil, until > now {
             status = .held(until: until, reason: state.holdReason)
         } else if state.dueSince != nil {
             // Held until an answer arrives (spec §4 D): a refresh does not start a new countdown.
             status = .due
+            dueSince = state.dueSince
         } else if let next = state.nextPromptAt {
             // The activity goes stale at the next prompt (or when a hold ends, and then the prompt is still ahead).
-            status = next <= now || (isStale && state.heldUntil == nil) ? .due : .next(next)
+            let due = next <= now || (isStale && state.heldUntil == nil)
+            status = due ? .due : .next(next)
+            if due { dueSince = min(next, now) }
         } else {
             status = .none
         }
-        return GTGDayActivityNow(rows: rows, status: status, showsTicks: true)
+        return GTGDayActivityNow(rows: rows, status: status, showsTicks: true, dueSince: dueSince)
     }
 
     /// "4/9 sets · 20 reps"; "1 done · 4 more fit · 9 planned · 5 reps" once the plan is out of reach.

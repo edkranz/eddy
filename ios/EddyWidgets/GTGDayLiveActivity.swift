@@ -19,7 +19,7 @@ struct GTGDayLiveActivity: Widget {
                     ActivityEyebrow("Grease the groove").padding(.leading, 4).islandStyle()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    GTGCountdown(status: now.status)
+                    GTGCountdown(status: now.status, dueSince: now.dueSince)
                         .font(.eddy(.headline, weight: .bold))
                         .frame(maxWidth: 110, alignment: .trailing)
                         .padding(.trailing, 4)
@@ -38,7 +38,7 @@ struct GTGDayLiveActivity: Widget {
             } compactTrailing: {
                 Group {
                     if now.countdownTo != nil {
-                        GTGCountdown(status: now.status).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
+                        GTGCountdown(status: now.status, dueSince: now.dueSince).font(.eddy(.caption, weight: .bold)).frame(maxWidth: 44)
                     } else if let first = context.state.programs.first {
                         Text("\(first.setsToday)").font(.eddy(.caption, weight: .bold))
                     }
@@ -62,9 +62,11 @@ struct GTGDayLiveActivity: Widget {
     }
 }
 
-/// The countdown to the next prompt; "Due" once it has passed; nothing otherwise.
+/// The countdown to the next prompt; once it has passed, the time since it came due (counting up, "Due" alone when
+/// that is unknown); nothing otherwise.
 private struct GTGCountdown: View {
     let status: GTGDayActivityNow.Status
+    var dueSince: Date?
 
     var body: some View {
         switch status {
@@ -72,7 +74,11 @@ private struct GTGCountdown: View {
             let now = Date.now   // one read: two could straddle a clock step and make an invalid range (a trap)
             Text(timerInterval: now...max(now, date), countsDown: true)
         case .due:
-            Text("Due")
+            if let since = dueSince {
+                Text(timerInterval: since...Date.distantFuture, countsDown: false)
+            } else {
+                Text("Due")
+            }
         default:
             EmptyView()
         }
@@ -157,7 +163,7 @@ private struct GTGDayLockScreenView: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 4)
-                GTGCountdown(status: now.status)
+                GTGCountdown(status: now.status, dueSince: now.dueSince)
                     .font(now.rows.count > 1 ? .eddy(.headline, weight: .bold) : .eddy(.countdown))
                     .lineLimit(1)
                     .frame(maxWidth: 140, alignment: .trailing)

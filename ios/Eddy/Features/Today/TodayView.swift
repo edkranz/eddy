@@ -25,7 +25,8 @@ struct TodayView: View {
 
     /// An active program runs today and is not paused for the rest of it (`GTGStats.dueToday`).
     private var hasGTGToday: Bool {
-        !GTGStats.dueToday(gtgPrograms.map { $0.snapshot(exerciseName: $0.exerciseId) }, now: .now, timeZone: app.timeZone).isEmpty
+        !GTGStats.dueToday(gtgPrograms.map { $0.todaySnapshot(exerciseName: $0.exerciseId, day: today) },
+                           now: .now, timeZone: app.timeZone).isEmpty
     }
 
     /// M7: suggest a bundled mobility routine when a flexibility-goal muscle is under 10 stretch minutes this week.

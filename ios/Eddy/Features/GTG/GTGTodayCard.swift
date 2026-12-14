@@ -52,7 +52,8 @@ struct GTGTodayCard: View {
         let exerciseNames = Exercise.names(for: programs.map(\.exerciseId), in: context)   // one fetch
         let names = Dictionary(programs.map { ($0.id, exerciseNames[$0.exerciseId] ?? $0.exerciseId) },
                                uniquingKeysWith: { first, _ in first })
-        let snapshots = programs.map { $0.snapshot(exerciseName: names[$0.id] ?? $0.exerciseId) }
+        let day = DayKey.string(.now, timeZone: timeZone)
+        let snapshots = programs.map { $0.todaySnapshot(exerciseName: names[$0.id] ?? $0.exerciseId, day: day) }
         let due = GTGStats.dueToday(snapshots, now: .now, timeZone: timeZone)
         let dueIds = Set(due.map(\.id))
         let input = model.gtgScheduleInput()

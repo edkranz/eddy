@@ -6,6 +6,10 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- GTG: when a prompt is due, the Live Activity now shows a timer counting up from when it came due instead of a bare "Due".
+- GTG: a program you start for today on a day it doesn't normally run now shows on the Today screen with its countdown.
+
 ## [1.8.1] - 2026-12-14
 
 ### Fixed
