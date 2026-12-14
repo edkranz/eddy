@@ -220,6 +220,27 @@ extension ButtonStyle where Self == EddyLinkButtonStyle {
     }
 }
 
+/// A plain action row in a List (`Button("Pause until tomorrow")`): the label over the row's whole tap area, dimmed
+/// while pressed. The card row backgrounds hide the system's highlight, so a bare Button gave no sign it was touched.
+struct EddyActionRowButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .eddyText(.body)
+            .foregroundStyle(.ink)
+            .multilineTextAlignment(.leading)
+            .eddyRowTapArea()
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.5 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == EddyActionRowButtonStyle {
+    /// A plain action row with press feedback (`EddyActionRowButtonStyle`).
+    static var eddyActionRow: EddyActionRowButtonStyle { EddyActionRowButtonStyle() }
+}
+
 // MARK: - Selection rows
 
 /// A choice in a list of choices (Settings → Appearance, a time zone, an exercise to pick, a superset's partners): an
