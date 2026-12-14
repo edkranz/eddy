@@ -108,6 +108,7 @@ struct GTGProgramDetailView: View {
             #endif
         }
         .eddyList()
+        .buttonStyle(.eddyActionRow)
         .navigationTitle(name)
         .diagnosticsScreen("GTG program")
         .eddySheet(isPresented: $editing) {
