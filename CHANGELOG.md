@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-14
+
 ### Fixed
 - GTG program screen: buttons like Start for today, End for today and Pause now dim while you press them, so you can see the tap register.
 

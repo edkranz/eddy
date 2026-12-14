@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.8.1",
+      "date": "2026-12-14",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "GTG program screen: buttons like Start for today, End for today and Pause now dim while you press them, so you can see the tap register."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.8.0",
       "date": "2026-12-11",
       "sections": [
