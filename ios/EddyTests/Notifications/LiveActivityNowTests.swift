@@ -200,6 +200,10 @@ import Testing
         // Past the prompt time (the activity went stale) it is due.
         #expect(GTGDayActivityNow.make(state, isStale: true, now: t0).status == .due)
         #expect(GTGDayActivityNow.make(state, isStale: false, now: next).status == .due)
+        // A due prompt keeps a timer: it counts up from when it came due.
+        #expect(GTGDayActivityNow.make(state, isStale: true, now: t0).dueSince == t0)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: next.addingTimeInterval(300)).dueSince == next)
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).dueSince == nil)
     }
 
     @Test func gtgHeldAndFinishedStates() {
@@ -232,6 +236,7 @@ import Testing
                                                   finishedSummary: nil, dueSince: t0.addingTimeInterval(-5_400))
         let now = GTGDayActivityNow.make(state, isStale: false, now: t0)
         #expect(now.status == .due)
+        #expect(now.dueSince == t0.addingTimeInterval(-5_400))
         #expect(now.rows.map(\.progress) == ["0 done · 7 more fit · 9 planned · 0 reps"])
         #expect(now.showsTicks)
         state.heldUntil = t0.addingTimeInterval(3_600)

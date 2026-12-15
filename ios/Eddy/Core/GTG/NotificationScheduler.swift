@@ -235,6 +235,12 @@ extension GTGProgram {
         return snapshot
     }
 
+    /// The snapshot for local day `day` with that day's "Start/End for today" choice applied, as the schedule and the
+    /// Live Activity see it.
+    func todaySnapshot(exerciseName: String, day: String) -> GTGProgramSnapshot {
+        snapshot(exerciseName: exerciseName, dayOverride: GTGDayOverrides.mode(id, day: day), day: day)
+    }
+
     /// Changes whenever anything that affects scheduling changes (used by `.onChange`).
     var scheduleSignature: String {
         "\(id.uuidString)|\(updatedAt.timeIntervalSince1970)|\(active)|\(deletedAt != nil)|\(pausedUntil?.timeIntervalSince1970 ?? 0)"
