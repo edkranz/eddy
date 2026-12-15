@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "1.8.2",
+      "date": "2026-12-15",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "GTG: when a prompt is due, the Live Activity now shows a timer counting up from when it came due instead of a bare \"Due\".",
+            "GTG: a program you start for today on a day it doesn't normally run now shows on the Today screen with its countdown."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.8.1",
       "date": "2026-12-14",
       "sections": [
