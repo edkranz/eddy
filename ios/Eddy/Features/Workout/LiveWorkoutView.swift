@@ -60,7 +60,8 @@ struct LiveWorkoutView: View {
     var body: some View {
         Group {
             if let summary {
-                WorkoutSummaryView(summary: summary, formatter: app.formatter, workoutId: session.workout.id) { app.closeFinishedWorkout() }
+                WorkoutSummaryView(summary: summary, formatter: app.formatter, workoutId: session.workout.id,
+                                   onNotes: { text in try? session.setWorkoutNotes(text) }) { app.closeFinishedWorkout() }
             } else {
                 workoutBody
             }
