@@ -475,4 +475,16 @@ struct WorkoutSessionTests {
         #expect(session.fetchCount - start == 6)
         #expect(session.sets(for: session.exercises[0]).count == 5)
     }
+
+    @Test func workoutNotesAreSavedTrimmedAndClearable() throws {
+        let context = try seededContext()
+        let doc = TemplateDoc(blocks: [TemplateBlock(kind: .main, items: [
+            TemplateItem(exerciseId: "bench", sets: [TemplateSet(repsMin: 6, repsMax: 10, weightKg: 60, rirTarget: 2)]),
+        ])])
+        let session = try WorkoutSession.start(template: doc, name: "Push", defaultRestS: 120, in: context, clock: clock)
+        try session.setWorkoutNotes("  Felt strong  ")
+        #expect(session.workout.notes == "Felt strong")
+        try session.setWorkoutNotes("   ")
+        #expect(session.workout.notes == nil)
+    }
 }

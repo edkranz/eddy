@@ -228,7 +228,10 @@ struct WorkoutSummaryView: View {
     let formatter: UnitFormatter
     /// The finished workout. Its PRs (M2 rules: every record kind, measured against earlier history) are listed.
     var workoutId: UUID?
+    /// Called with the "How did it go?" note when Done is tapped.
+    var onNotes: (String) -> Void = { _ in }
     let onDone: () -> Void
+    @State private var notes = ""
 
     var body: some View {
         NavigationStack {
@@ -243,6 +246,10 @@ struct WorkoutSummaryView: View {
                     }
                     LabeledContent("Volume", value: formatter.format(kg: summary.volumeKg))
                 }
+                EddyListSection("How did it go?") {
+                    TextField("Add a note", text: $notes, axis: .vertical)
+                        .accessibilityIdentifier("summaryNotes")
+                }
                 if let workoutId {
                     WorkoutPRSection(workoutId: workoutId)
                 }
@@ -251,7 +258,10 @@ struct WorkoutSummaryView: View {
             .navigationTitle("Workout complete")
             .diagnosticsScreen("Workout complete")
             .toolbar {
-                EddyConfirmItem("Done", identifier: "summaryDone", action: onDone)
+                EddyConfirmItem("Done", identifier: "summaryDone") {
+                    onNotes(notes)
+                    onDone()
+                }
             }
         }
     }

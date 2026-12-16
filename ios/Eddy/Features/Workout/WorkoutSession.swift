@@ -321,6 +321,14 @@ final class WorkoutSession {
         }
     }
 
+    /// The athlete's note on the whole workout ("how did it go?"); empty clears it.
+    func setWorkoutNotes(_ notes: String) throws {
+        let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        workout.notes = trimmed.isEmpty ? nil : trimmed
+        workout.touch(at: clock())
+        try commit()
+    }
+
     func setNotes(_ notes: String, for wex: WorkoutExercise) throws {
         wex.notes = notes.isEmpty ? nil : notes
         wex.touch(at: clock())
