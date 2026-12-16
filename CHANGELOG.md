@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-16
+
 ### Added
 - After you finish a workout, the summary now asks "How did it go?" so you can add a note about the session. It shows up in that workout's history.
 

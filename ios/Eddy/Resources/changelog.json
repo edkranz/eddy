@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-16",
+      "sections": [
+        {
+          "title": "Added",
+          "items": [
+            "After you finish a workout, the summary now asks \"How did it go?\" so you can add a note about the session. It shows up in that workout's history."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.8.2",
       "date": "2026-12-15",
       "sections": [
