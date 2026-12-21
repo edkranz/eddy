@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- GTG: while a prompt is held, the Live Activity and Dynamic Island now show a timer counting down to when the hold ends.
+
 ## [1.9.0] - 2026-12-16
 
 ### Added
