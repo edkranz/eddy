@@ -212,6 +212,8 @@ import Testing
                                                   nextPromptAt: until.addingTimeInterval(600), heldUntil: until,
                                                   holdReason: "Pull day at 17:30", finishedSummary: nil)
         #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).status == .held(until: until, reason: "Pull day at 17:30"))
+        // A hold has a timer too, counting down to its end.
+        #expect(GTGDayActivityNow.make(state, isStale: false, now: t0).countdownTo == until)
         // The hold ended (stale at its end): count down to the prompt after it.
         #expect(GTGDayActivityNow.make(state, isStale: true, now: until).status == .next(until.addingTimeInterval(600)))
         state.finish(targetMet: true)

@@ -186,10 +186,13 @@ struct GTGDayActivityNow: Equatable, Sendable {
     var rows: [Row]
     var status: Status
 
-    /// The next prompt while counting down to it.
+    /// What the activity counts down to: the next prompt, or the end of a hold.
     var countdownTo: Date? {
-        guard case .next(let date) = status else { return nil }
-        return date
+        switch status {
+        case .next(let date): date
+        case .held(let until, _): until
+        default: nil
+        }
     }
     /// The tick logs one set per program; nil when the day is over.
     var showsTicks: Bool
