@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-21",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "GTG: while a prompt is held, the Live Activity and Dynamic Island now show a timer counting down to when the hold ends."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-16",
       "sections": [
