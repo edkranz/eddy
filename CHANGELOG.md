@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-22
+
 ### Added
 - Body → Recovery now has a "Back in time" strip: pick a past night to see your body map and muscle recovery as they were then, and tap Now to come back. Eddy saves a snapshot every night.
 
