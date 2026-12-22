@@ -82,6 +82,12 @@ enum Endpoints {
         Endpoint(method: .get, path: TrainingStateStore.path)
     }
 
+    /// GET /v1/training-state/history: the stored nightly recovery snapshots, newest first.
+    static func trainingStateHistory(limit: Int = RecoveryHistoryStore.limit) -> Endpoint {
+        Endpoint(method: .get, path: "\(TrainingStateStore.path)/history",
+                 query: [URLQueryItem(name: "limit", value: String(limit))])
+    }
+
     /// GET /v1/skills/:id/progress (M5): the server engine's progress on one skill ladder.
     static func skillProgress(skillId: String) -> Endpoint {
         let encoded = skillId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? skillId

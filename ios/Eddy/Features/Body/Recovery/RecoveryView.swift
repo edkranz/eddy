@@ -18,6 +18,10 @@ struct RecoveryView: View {
     @State private var selection: MuscleSelection?
     /// The bands shown; empty shows every muscle.
     @State private var bands: Set<RecoveryBand>
+    /// The stored nightly snapshots, behind the "Back in time" strip.
+    @State private var history = RecoveryHistoryStore(fetch: { throw URLError(.notConnectedToInternet) })
+    /// The night being looked at; nil is live.
+    @State private var pastNight: Date?
 
     init(bands: Set<RecoveryBand> = []) {
         _bands = State(initialValue: bands)
@@ -25,13 +29,16 @@ struct RecoveryView: View {
 
     var body: some View {
         let store = app.trainingState
-        let states = store.musclesById
+        let nights = RecoverySnapshot.onePerDay(history.snapshots, timeZone: app.timeZone)
+        let past = nights.first { $0.at == pastNight }
+        let states = past?.musclesById ?? store.musclesById
         let names = Dictionary(muscles.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
         let sorted = sortedStates(states)
         let shown = RecoverySummary.filter(sorted, bands: bands)
         // With a filter the map colours only the shown muscles (the rest go `muted`) and outlines them.
-        let recovery = bands.isEmpty ? store.recoveryById
-            : store.recoveryById.filter { id, _ in shown.contains { $0.id == id } }
+        let allRecovery = past?.recoveryById ?? store.recoveryById
+        let recovery = bands.isEmpty ? allRecovery
+            : allRecovery.filter { id, _ in shown.contains { $0.id == id } }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 EddySummaryGrid(items: counts(sorted), columns: 3)
@@ -49,9 +56,28 @@ struct RecoveryView: View {
                     .accessibilityHint("Tap a muscle for details. Pinch to zoom, double-tap to reset.")
 
                     legend
-                    if store.isStale() {
+                    if let past {
+                        EddyWarning(past.bannerText(in: app.timeZone), style: .caption)
+                    } else if store.isStale() {
                         EddyWarning(RecoverySummary.asOfText(store.asOf, failed: store.lastError != nil,
                                                              timeZone: app.timeZone), style: .caption)
+                    }
+                }
+
+                if !nights.isEmpty {
+                    EddySection("Back in time") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                EddyChip(title: "Now", isSelected: past == nil) { pastNight = nil }
+                                    .accessibilityIdentifier("recoveryNow")
+                                ForEach(nights) { night in
+                                    EddyChip(title: night.chipTitle(in: app.timeZone), isSelected: night.at == past?.at) {
+                                        pastNight = night.at
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                 }
 
@@ -80,8 +106,15 @@ struct RecoveryView: View {
         .eddyScreen()
         .refreshable { await store.refresh() }
         .task { await store.refresh() }
+        .task {
+            if !app.isUITesting {
+                let api = app.api
+                history = RecoveryHistoryStore(fetch: { try await api.sendData(Endpoints.trainingStateHistory()) })
+            }
+            await history.load()
+        }
         .eddySheet(item: $selection) { sel in
-            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: store.asOf,
+            MuscleDetailSheet(muscleIds: sel.ids, names: names, states: states, asOf: past?.at ?? store.asOf,
                               timeZone: app.timeZone)
                 .presentationDetents([.medium, .large])
         }
