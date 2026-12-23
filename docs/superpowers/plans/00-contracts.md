@@ -264,7 +264,7 @@ export const SYNC_TABLES: Record<string, SyncTableDef> = { /* one entry per sync
 SyncRequest  = { cursor: number /* int >= 0 */, changes: { table: string, row: Record<string, unknown> }[] /* max 500 */,
                  contract?: number /* client sync contract version; absent = 3 (§19) */ }
 SyncResponse = { cursor: number, has_more: boolean,
-                 changes: { table: string, row: Record<string, unknown> }[],   // max 1000 per page
+                 changes: { table: string, row: Record<string, unknown> }[],   // max 250 per page
                  rejected: { table: string, id: string, reason: string }[] }
 ```
 
@@ -275,11 +275,11 @@ SyncResponse = { cursor: number, has_more: boolean,
 3a. **Natural keys (M6):** if the table's `naturalKey` columns match another row of the same user with a different `id` (on the server, or earlier in the same push), the row is rejected with reason `duplicate: <cols> already used by <id>`. `activities` uses `naturalKey: ['hk_uuid']`.
 4. **Upsert** when no row exists, or when `incoming.updated_at >= existing.updated_at`. Otherwise the change is skipped, which is not a rejection: the newer server row is returned by the pull.
 5. Every applied row gets a fresh `server_seq` from `allocateSeq`.
-6. The pull runs after the push. It returns rows with `server_seq > cursor` across all tables, ordered by `server_seq`, with a limit of 1000, and `cursor = max server_seq returned`. It includes the client's own just-pushed rows, which is harmless and confirms the push.
+6. The pull runs after the push. It returns rows with `server_seq > cursor` across all tables, ordered by `server_seq`, with a limit of 250 (Workers Free allows 10 ms of CPU per request), and `cursor = max server_seq returned`. It includes the client's own just-pushed rows, which is harmless and confirms the push.
 7. **Tombstones:** rows with `deleted_at` set are synced like any other row, and are never hard-deleted in M1–M9.
 
 **Client loop:**
-1. Push dirty rows in batches of up to 500.
+1. Push dirty rows in batches of up to 500. A `user_settings` row that has never been pulled is held back until step 2 is done, then sent merged with the server's row.
 2. Pull while `has_more`.
 3. Save `cursor` to `UserDefaults` key `eddy.sync.cursor`.
 

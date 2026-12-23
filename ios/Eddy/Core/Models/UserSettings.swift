@@ -150,6 +150,36 @@ final class UserSettings {
     }
 }
 
+extension UserSettings {
+    /// True until the server's row has been pulled: this one holds defaults (`current`) and any edits made on top of them.
+    /// The server creates a settings row with every account, so there is always a real one to wait for.
+    var isPlaceholder: Bool { serverSeq == 0 }
+
+    /// `server` with the columns, and the keys inside `preferences` and `notifications`, that differ here from a new row's
+    /// defaults. The rest was never chosen by the user on this install.
+    fileprivate func editsMerged(into server: Row) -> Row {
+        var defaults = UserSettings(id: id).toRow()
+        // The first notification edit writes every preference, so the untouched ones are compared with their defaults.
+        defaults["notifications"] = try? JSONDecoder().decode(JSONValue.self, from: NotificationPrefs.defaults.merged(into: Data()))
+        var local = toRow()
+        if notifications.isEmpty { local["notifications"] = defaults["notifications"] }
+        var merged = server
+        for (column, value) in local where syncColumns()[column] == nil {
+            merged[column] = Self.merge(value, over: server[column], default: defaults[column])
+        }
+        return merged
+    }
+
+    private static func merge(_ local: JSONValue, over server: JSONValue?, default base: JSONValue?) -> JSONValue? {
+        if local == base { return server }
+        guard case .object(let localKeys) = local, case .object(var keys)? = server else { return local }
+        for (key, value) in localKeys {
+            keys[key] = merge(value, over: keys[key], default: base?.objectValue?[key])
+        }
+        return .object(keys)
+    }
+}
+
 extension UserSettings: SyncRecord {
     static let tableName = "user_settings"
     var syncId: String { id.wireString }
@@ -186,6 +216,15 @@ extension UserSettings: SyncRecord {
         let id = try row.requireUUID("id")
         let incoming = try row.requireDate("updated_at")
         let existing = try SyncPagePrefetch.existing(id.wireString) { try find(id: id, in: context) }
+        if let existing, existing.isPlaceholder, existing.needsSync {
+            // Settings changed before the first download: the server's row is the base, and only what was changed goes on top.
+            let editedAt = max(existing.updatedAt, incoming)
+            let merged = existing.editsMerged(into: row)
+            existing.needsSync = false
+            try apply(row: merged, in: context)
+            existing.touch(at: editedAt)
+            return
+        }
         guard shouldApply(incomingUpdatedAt: incoming, over: existing) else { return }
         let s = existing ?? {
             let s = UserSettings(id: id)
