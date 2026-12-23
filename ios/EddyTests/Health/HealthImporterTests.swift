@@ -94,6 +94,7 @@ import Testing
     @Test func profileFillsOnlyMissingFieldsAndRestingHR() async throws {
         let settings = UserSettings(id: UUID())
         settings.birthYear = 1985
+        settings.serverSeq = 1
         context.insert(settings)
         settings.needsSync = false
         fake.healthProfile = HealthProfile(birthYear: 1990, sex: "male")
@@ -111,8 +112,20 @@ import Testing
         #expect(settings.needsSync == false)
     }
 
+    /// After a reinstall the row holds defaults until the first download. Filling it in would make it look like the user's
+    /// newest edit; the import fills what is missing on a later run, once the real row is here.
+    @Test func profileLeavesAPlaceholderSettingsRowAlone() async throws {
+        let settings = try UserSettings.current(userId: UUID(), in: context)
+        fake.healthProfile = HealthProfile(birthYear: 1990, sex: "male")
+        fake.restingHR = 51.6
+        #expect(try await importer().importProfile() == false)
+        #expect(settings.birthYear == nil)
+        #expect(settings.needsSync == false)
+    }
+
     @Test func restingHRNotWrittenWhenToggleOff() async throws {
         let settings = UserSettings(id: UUID())
+        settings.serverSeq = 1
         context.insert(settings)
         defaults.set(false, forKey: HealthDefaults.useHealthRestingHR)
         fake.restingHR = 50

@@ -186,6 +186,33 @@ describe('pullChanges', () => {
     expect(p3).toEqual({ cursor: 6, has_more: false, changes: [] });
   });
 
+  // Reading a row costs CPU even when the page leaves it out, so a table is only read up to where the page already ends.
+  it('does not read later rows of other tables once the page is full', async () => {
+    const { userId } = await createTestUser();
+    const early = Array.from({ length: 6 }, (_, i) => folder(uuidv7(), `F${i}`, T1));
+    await applyChanges(env.DB, userId, early);
+    await applyChanges(env.DB, userId, Array.from({ length: 6 }, () => ({
+      table: 'body_measurements',
+      row: { id: uuidv7(), kind: 'weight', value: 80, unit: 'kg', source: 'manual', at: T1, updated_at: T1 },
+    })));
+    const read: Record<string, number> = {};
+    const counting = {
+      prepare: (sql: string) => ({
+        bind: (...params: unknown[]) => ({
+          all: async () => {
+            const res = await env.DB.prepare(sql).bind(...params).all();
+            read[/FROM (\w+)/.exec(sql)![1]!] = res.results.length;
+            return res;
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    const page = await pullChanges(counting, userId, 0, 3);
+    expect(page.changes.map((c) => c.row.name)).toEqual([undefined, 'F0', 'F1']);
+    expect(page.has_more).toBe(true);
+    expect(read.body_measurements).toBe(0);
+  });
+
   it('never returns another user rows or global exercises', async () => {
     const a = await createTestUser();
     const b = await createTestUser();

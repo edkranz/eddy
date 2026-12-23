@@ -9,8 +9,8 @@ struct SyncReport: Equatable, Sendable {
     var cursor = 0
 }
 
-/// Client sync loop (contracts §5): push dirty rows in batches of ≤500, pull pages while
-/// `has_more`, persist the cursor in UserDefaults `eddy.sync.cursor`.
+/// Client sync loop (contracts §5): push dirty rows in batches of ≤500 (settings only after the first download), pull
+/// pages while `has_more`, persist the cursor in UserDefaults `eddy.sync.cursor`.
 @MainActor
 final class SyncEngine {
     nonisolated static let cursorKey = "eddy.sync.cursor"
@@ -115,7 +115,11 @@ final class SyncEngine {
     private func run() async throws -> SyncReport {
         var report = SyncReport()
         report.pulled += try await repullIfContractChanged()
-        let outbox = try collectOutbox()
+        let dirty = try collectOutbox()
+        // Settings changed on a fresh install before the first download: they wait until every page is in, and are then
+        // merged with the account's own row (`UserSettings.apply`). Sent now, they would replace it with defaults.
+        let outbox = dirty.filter { !$0.isPlaceholderSettings }
+        let holdsSettings = outbox.count < dirty.count
         let batches = stride(from: 0, to: outbox.count, by: Self.pushBatchSize).map {
             Array(outbox[$0..<min($0 + Self.pushBatchSize, outbox.count)])
         }
@@ -123,22 +127,26 @@ final class SyncEngine {
         var hasMore = true
         // At least one request, even with nothing to push, so we always pull.
         for batch in (batches.isEmpty ? [[]] : batches) {
-            try Task.checkCancellation()
-            let response = try await api.sync(SyncRequest(cursor: cursor, changes: batch.map(\.change)))
-            try markPushed(batch, rejected: response.rejected)
-            report.pushed += batch.count - response.rejected.count
-            report.rejected += response.rejected
-            report.pulled += try applyPage(response)
-            hasMore = response.hasMore
+            hasMore = try await exchange(batch, into: &report)
         }
-        while hasMore {
-            try Task.checkCancellation()
-            let response = try await api.sync(SyncRequest(cursor: cursor, changes: []))
-            report.pulled += try applyPage(response)
-            hasMore = response.hasMore
+        while hasMore { hasMore = try await exchange([], into: &report) }
+        if holdsSettings {
+            hasMore = try await exchange(collectOutbox().filter { $0.record is UserSettings }, into: &report)
+            while hasMore { hasMore = try await exchange([], into: &report) }
         }
         report.cursor = cursor
         return report
+    }
+
+    /// One request: pushes `batch`, applies the page that comes back, and returns whether more pages wait.
+    private func exchange(_ batch: [Pending], into report: inout SyncReport) async throws -> Bool {
+        try Task.checkCancellation()
+        let response = try await api.sync(SyncRequest(cursor: cursor, changes: batch.map(\.change)))
+        try markPushed(batch, rejected: response.rejected)
+        report.pushed += batch.count - response.rejected.count
+        report.rejected += response.rejected
+        report.pulled += try applyPage(response)
+        return response.hasMore
     }
 
     /// After an upgrade that reads new columns: pulls every row again from cursor 0 before pushing anything, so rows
@@ -169,6 +177,8 @@ final class SyncEngine {
         let record: any SyncRecord
         let updatedAt: Date
         let change: SyncChange
+
+        var isPlaceholderSettings: Bool { (record as? UserSettings)?.isPlaceholder == true }
     }
 
     private func collectOutbox() throws -> [Pending] {

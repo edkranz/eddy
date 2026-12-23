@@ -6,6 +6,9 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+### Fixed
+- Reinstalling Eddy: your settings and coach notes are no longer replaced with defaults before your data has downloaded, and the download now comes in smaller steps.
+
 ## [1.10.0] - 2026-12-22
 
 ### Added

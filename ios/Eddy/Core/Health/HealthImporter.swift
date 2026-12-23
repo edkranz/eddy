@@ -97,8 +97,10 @@ final class HealthImporter {
     }
 
     /// Fills birth year and sex only when unset; keeps hr_rest in step with Health unless the user turned that off.
+    /// Leaves a placeholder row alone (a fresh install before its first download): what is unset there may be set on the
+    /// server. A later run fills in what the real row lacks.
     func importProfile() async throws -> Bool {
-        guard let settings = try context.fetch(FetchDescriptor<UserSettings>()).first else { return false }
+        guard let settings = try context.fetch(FetchDescriptor<UserSettings>()).first, !settings.isPlaceholder else { return false }
         let profile = try await service.profile()
         var changed = false
         if settings.birthYear == nil, let year = profile.birthYear {

@@ -473,16 +473,20 @@ export async function pullChanges(
   limit: number = MAX_PULL,
   contract: number = 3,
 ): Promise<{ cursor: number; has_more: boolean; changes: SyncChange[] }> {
-  const merged: { seq: number; change: SyncChange }[] = [];
+  // The first limit + 1 rows found so far, in seq order. Once there are that many, the last one's seq bounds the reads of
+  // the remaining tables, and only the page's own rows are decoded: every row read or decoded costs Worker CPU.
+  let first: { seq: number; table: string; def: SyncTableDef; raw: Record<string, unknown> }[] = [];
   for (const [table, def] of Object.entries(SYNC_TABLES)) {
-    const results = await readRowsPage(db, table, userId, { after: cursor, limit: limit + 1 });
-    for (const r of results) merged.push({ seq: r.server_seq as number, change: { table, row: decodeRow(def, r) } });
+    const through = first.length > limit ? first[limit]!.seq : undefined;
+    const results = await readRowsPage(db, table, userId, { after: cursor, limit: limit + 1, through });
+    if (results.length === 0) continue;
+    for (const raw of results) first.push({ seq: raw.server_seq as number, table, def, raw });
+    first = first.sort((a, b) => a.seq - b.seq).slice(0, limit + 1);
   }
-  merged.sort((a, b) => a.seq - b.seq);
-  const page = merged.slice(0, limit);
+  const page = first.slice(0, limit).map((r) => ({ seq: r.seq, change: { table: r.table, row: decodeRow(r.def, r.raw) } }));
   return {
     cursor: page.length > 0 ? page[page.length - 1]!.seq : cursor,
-    has_more: merged.length > limit,
+    has_more: first.length > limit,
     changes: page
       .map((p) => p.change)
       .filter((c) => contract >= PLAN_KIND_CONTRACT || c.table !== 'planned_workouts' || (c.row.kind ?? 'strength') === 'strength'),
