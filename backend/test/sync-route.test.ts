@@ -27,22 +27,29 @@ describe('POST /v1/sync', () => {
     expect(again).toEqual({ cursor: 2, has_more: false, changes: [], rejected: [] });
   });
 
-  it('pages past 1000 rows with has_more', async () => {
+  // Workers Free allows 10 ms of CPU per request: a reinstalled app pulls everything from cursor 0, so each page has to be small.
+  it('sends a full download in pages of at most 250 rows, each row once', async () => {
     const u = await createTestUser();
-    const stmts = Array.from({ length: 1001 }, (_, i) =>
+    const ids = Array.from({ length: 600 }, () => uuidv7());
+    await env.DB.batch(ids.map((id, i) =>
       env.DB.prepare(
         `INSERT INTO routine_folders (id, name, sort, user_id, created_at, updated_at, server_seq) VALUES (?, ?, 0, ?, 'x', 'x', ?)`,
-      ).bind(uuidv7(), `F${i}`, u.userId, 100 + i),
-    );
-    await env.DB.batch(stmts);
+      ).bind(id, `F${i}`, u.userId, 100 + i),
+    ));
     const call = authed(api, u.accessToken);
-    const p1 = await (await call('/v1/sync', jsonBody({ cursor: 0, changes: [] }))).json<SyncResponse>();
-    expect(p1.changes).toHaveLength(1000);
-    expect(p1.has_more).toBe(true);
-    const p2 = await (await call('/v1/sync', jsonBody({ cursor: p1.cursor, changes: [] }))).json<SyncResponse>();
-    expect(p2.changes).toHaveLength(2);
-    expect(p2.has_more).toBe(false);
-    expect(p2.cursor).toBe(1100);
+    const sizes: number[] = [];
+    const pulled: unknown[] = [];
+    let cursor = 0;
+    for (let more = true; more;) {
+      const page = await (await call('/v1/sync', jsonBody({ cursor, changes: [] }))).json<SyncResponse>();
+      sizes.push(page.changes.length);
+      pulled.push(...page.changes.filter((c) => c.table === 'routine_folders').map((c) => c.row.id));
+      cursor = page.cursor;
+      more = page.has_more;
+    }
+    expect(sizes).toEqual([250, 250, 101]); // 600 folders and the settings row
+    expect(pulled).toEqual(ids);
+    expect(cursor).toBe(699);
   });
 
   it('rejects malformed requests with 400', async () => {

@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 export const MAX_PUSH = 500;
-export const MAX_PULL = 1000;
+/**
+ * Rows per pull page; clients page while `has_more`. Kept small because Workers Free allows 10 ms of CPU per request
+ * (docs/cloudflare-free-tier.md) and a reinstalled app pulls the whole account from cursor 0.
+ */
+export const MAX_PULL = 250;
 
 export const SyncChange = z.object({ table: z.string().min(1), row: z.record(z.string(), z.unknown()) });
 export const SyncRequest = z.object({
