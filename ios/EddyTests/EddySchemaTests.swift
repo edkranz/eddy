@@ -155,22 +155,18 @@ struct EddySchemaTests {
     }
 
     /// A store written by a build without the indexes (`Fixtures/legacy-schema-v1.store`, every synced table with a
-    /// row) opens in place by lightweight migration: no rows lost, the sync cursor kept (a replaced store would reset
-    /// it), and the indexes created.
+    /// row) opens in place by lightweight migration: no rows lost, the store not replaced, and the indexes created. The
+    /// cursor and the reference version start over once, as for any store without a mark (`StoreReplacedTests`).
     @Test func aStoreFromBeforeTheIndexesMigratesInPlace() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appending(path: "Eddy.store")
         try FileManager.default.copyItem(at: RepoFixtures.repoRoot.appending(path: "ios/EddyTests/Fixtures/legacy-schema-v1.store"),
                                          to: url)
-        let defaults = makeDefaults()
-        defaults.set(42, forKey: SyncEngine.cursorKey)
-        defaults.set(7, forKey: ReferenceLoader.versionKey)
 
-        let container = try EddySchema.makeContainer(url: url, defaults: defaults)
+        let container = try EddySchema.makeContainer(url: url, defaults: makeDefaults())
 
-        #expect(defaults.integer(forKey: SyncEngine.cursorKey) == 42)
-        #expect(defaults.integer(forKey: ReferenceLoader.versionKey) == 7)
+        #expect(!FileManager.default.fileExists(atPath: EddySchema.recoveredStoresDirectory(for: url).path))
         let context = ModelContext(container)
         #expect(try context.fetchCount(FetchDescriptor<Muscle>()) == 1)
         #expect(try context.fetchCount(FetchDescriptor<WorkoutSet>()) == 1)

@@ -418,7 +418,8 @@ struct AccountDataTests {
 
     @Test func forgettingTheAccountKeepsOnlyDevicePreferences() {
         let defaults = makeDefaults()
-        let kept = [EddyAppearance.storageKey, FeedbackSettings.soundsKey, HealthDefaults.requested, ReferenceLoader.versionKey]
+        let kept = [EddyAppearance.storageKey, FeedbackSettings.soundsKey, HealthDefaults.requested, ReferenceLoader.versionKey,
+                    StoreMark.defaultsKey]
         let removed = [SyncEngine.cursorKey, LocalStore.ownerKey, AppModel.lastSyncedAtKey, HealthDefaults.exportedWorkoutIds,
                        "notifications.planReady.snapshot", "eddy.mobility.dismissedOn", AccountDefaults.deletionPendingKey]
         for key in kept + removed { defaults.set("x", forKey: key) }

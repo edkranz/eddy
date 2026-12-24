@@ -6,7 +6,7 @@ enum EddySchema {
     static let models: [any PersistentModel.Type] = [
         Muscle.self, Exercise.self, UserSettings.self, EquipmentProfile.self,
         RoutineFolder.self, Routine.self, Workout.self, WorkoutExercise.self, WorkoutSet.self,
-        RejectedChange.self,
+        RejectedChange.self, StoreMark.self,
         BodyMeasurement.self, ProgressPhoto.self,
         MuscleOverride.self, ExerciseSettings.self,
         PlannedWorkout.self,
@@ -25,8 +25,9 @@ enum EddySchema {
     /// Opens the store. If an on-disk store cannot be opened (a migration SwiftData can't perform, for example), its
     /// files are moved aside to `Application Support/Recovered stores/<date>/` — never deleted: rows not yet synced (a
     /// workout in progress, offline GTG sets) stay recoverable — and a fresh store is created. The sync cursor and
-    /// reference version in `defaults` describe the old store, so they are cleared too: the next launch reloads the
-    /// bundled reference data and the next sync re-downloads everything the server has.
+    /// reference version in `defaults` are cleared whenever they describe another store than the one opened
+    /// (`StoreMark`): the launch reloads the bundled reference data and the next sync re-downloads everything the
+    /// server has.
     static func makeContainer(inMemory: Bool = false, url: URL? = nil,
                               defaults: UserDefaults = .standard) throws -> ModelContainer {
         let schema = Schema(models)
@@ -44,9 +45,8 @@ enum EddySchema {
         } catch where !inMemory {
             moveStoreFilesAside(at: config.url)
             container = try ModelContainer(for: schema, configurations: [config])
-            defaults.removeObject(forKey: SyncEngine.cursorKey)
-            defaults.removeObject(forKey: ReferenceLoader.versionKey)
         }
+        StoreMark.match(container, defaults: defaults)
         if !inMemory { applyFileProtection(at: config.url) }
         return container
     }
