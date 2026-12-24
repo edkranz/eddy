@@ -281,7 +281,7 @@ SyncResponse = { cursor: number, has_more: boolean,
 **Client loop:**
 1. Push dirty rows in batches of up to 500. A `user_settings` row that has never been pulled is held back until step 2 is done, then sent merged with the server's row.
 2. Pull while `has_more`.
-3. Save `cursor` to `UserDefaults` key `eddy.sync.cursor`.
+3. Save `cursor` to `UserDefaults` key `eddy.sync.cursor`. It only counts for the store it was saved with: when the store's own id (`StoreMark`) differs from `eddy.store.mark`, the app clears the cursor and the reference version at launch and downloads everything again.
 
 ## 6. REST endpoints (all under `/v1`, all require `Authorization: Bearer <access>` except `/auth/*`)
 

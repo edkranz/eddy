@@ -3,9 +3,11 @@ import Foundation
 /// What account deletion removes from UserDefaults and the temporary directory, beyond sign-out's reset.
 enum AccountDefaults {
     /// Kept: this iPhone's preferences and state that names no account (appearance, sounds, haptics, the bundled
-    /// reference data's version, and whether Health access was asked for and from when Eddy writes workouts to Health).
+    /// reference data's version and the store it is loaded in, and whether Health access was asked for and from when
+    /// Eddy writes workouts to Health).
     static let deviceKeys: Set<String> = [
         EddyAppearance.storageKey, FeedbackSettings.soundsKey, FeedbackSettings.hapticsKey, ReferenceLoader.versionKey,
+        StoreMark.defaultsKey,
         HealthDefaults.requested, HealthDefaults.exportSince, WhatsNew.lastSeenKey,
     ]
 
