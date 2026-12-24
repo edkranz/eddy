@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.10.2",
+      "date": "2026-12-24",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "After your iPhone ran out of storage or offloaded Eddy, the app could say \"Synced\" with your history, routines and exercise names missing. Eddy now notices and downloads everything again by itself. The first launch after this update does that once."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.10.1",
       "date": "2026-12-23",
       "sections": [

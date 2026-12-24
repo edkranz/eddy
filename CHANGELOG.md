@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-24
+
 ### Fixed
 - After your iPhone ran out of storage or offloaded Eddy, the app could say "Synced" with your history, routines and exercise names missing. Eddy now notices and downloads everything again by itself. The first launch after this update does that once.
 
