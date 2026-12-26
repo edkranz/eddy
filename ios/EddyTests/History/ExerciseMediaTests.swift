@@ -3,6 +3,7 @@ import ImageIO
 import Testing
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 @testable import Eddy
 
 @MainActor
@@ -104,6 +105,53 @@ struct ExerciseMediaTests {
         #expect(YouTubeEmbed.allowsInPlayer(URL(string: "about:blank")!, mainFrame: false))
         #expect(!YouTubeEmbed.allowsInPlayer(URL(string: "https://www.youtube.com/watch?v=7p-Ma0eksaY")!, mainFrame: true))
         #expect(!YouTubeEmbed.allowsInPlayer(URL(string: "https://evil.example/x")!, mainFrame: false))
+    }
+
+    // MARK: Player cache
+
+    final class Counter { var count = 0 }
+
+    private func fakeCache(ttl: Duration, made: Counter) -> YouTubePlayerCache {
+        YouTubePlayerCache(ttl: ttl) { _, _, _ in
+            made.count += 1
+            return YouTubePlayerCache.Entry(view: WKWebView(frame: .zero), coordinator: YouTubePlayerView.Coordinator())
+        }
+    }
+
+    /// Closing the pane keeps the loaded player; reopening within the window reuses it instead of loading again.
+    @Test func cacheReusesPlayerAfterRelease() {
+        let made = Counter()
+        let cache = fakeCache(ttl: .seconds(60), made: made)
+        let first = cache.acquire(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        cache.release(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        let second = cache.acquire(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        #expect(first === second)
+        #expect(made.count == 1)
+    }
+
+    /// A released player is dropped after the delay, and not before.
+    @Test func cacheDropsPlayerAfterTtl() async throws {
+        let cache = fakeCache(ttl: .milliseconds(100), made: Counter())
+        _ = cache.acquire(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        cache.release(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        #expect(cache.cachedKeys.count == 1)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(cache.cachedKeys.isEmpty)
+    }
+
+    /// Reopening before the delay ends cancels the pending drop.
+    @Test func cacheReacquireCancelsDrop() async throws {
+        let cache = fakeCache(ttl: .milliseconds(100), made: Counter())
+        _ = cache.acquire(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        cache.release(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        _ = cache.acquire(videoId: "7p-Ma0eksaY", startS: nil, endS: nil)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(cache.cachedKeys.count == 1)
+    }
+
+    /// Invalid ids are never cached.
+    @Test func cacheRejectsInvalidId() {
+        #expect(YouTubePlayerCache(ttl: .seconds(1)).acquire(videoId: "bad'id", startS: nil, endS: nil) == nil)
     }
 
     @Test func attributionJoinsCreditAndLicense() {
