@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "1.11.0",
+      "date": "2026-12-26",
+      "sections": [
+        {
+          "title": "Changed",
+          "items": [
+            "Exercise demo videos now stay loaded for a few minutes after you close them, so reopening one during a workout shows it straight away instead of waiting for it to load."
+          ]
+        }
+      ]
+    },
+    {
       "version": "1.10.2",
       "date": "2026-12-24",
       "sections": [

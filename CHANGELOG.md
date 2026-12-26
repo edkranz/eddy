@@ -6,6 +6,8 @@ an update (and under Settings › About › What's new). Sections: Added, Change
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
 ### Changed
 - Exercise demo videos now stay loaded for a few minutes after you close them, so reopening one during a workout shows it straight away instead of waiting for it to load.
 
