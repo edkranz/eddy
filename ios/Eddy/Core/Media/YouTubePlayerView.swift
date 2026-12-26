@@ -31,7 +31,7 @@ enum YouTubeEmbed {
         <script src="https://www.youtube.com/iframe_api"></script>
         <script>
         function onYouTubeIframeAPIReady() {
-          new YT.Player('player', { width: '100%', height: '100%', videoId: '\(videoId)',
+          window.eddyPlayer = new YT.Player('player', { width: '100%', height: '100%', videoId: '\(videoId)',
             playerVars: { \(vars.joined(separator: ", ")) },
             events: {
               onReady: function (e) { e.target.mute(); e.target.playVideo(); },
@@ -57,7 +57,102 @@ enum YouTubeEmbed {
     }
 }
 
-/// Plays a YouTube clip inline (muted autoplay) with YouTube's own controls. Nothing is downloaded or cached by Eddy.
+/// Keeps the web view of each opened clip alive after its pane closes, so reopening it does not wait for YouTube to
+/// load again. A clip is paused while nobody shows it and dropped `ttl` after it was last released.
+@MainActor
+final class YouTubePlayerCache {
+    static let shared = YouTubePlayerCache()
+
+    /// One loaded clip. The entry holds the coordinator because a web view only keeps its delegates weakly.
+    final class Entry {
+        let view: WKWebView
+        let coordinator: YouTubePlayerView.Coordinator
+        var evictTask: Task<Void, Never>?
+        var inUse = 0
+        init(view: WKWebView, coordinator: YouTubePlayerView.Coordinator) {
+            self.view = view
+            self.coordinator = coordinator
+        }
+    }
+
+    let ttl: Duration
+    private let makeEntry: @MainActor (_ videoId: String, _ startS: Int?, _ endS: Int?) -> Entry?
+    private(set) var entries: [String: Entry] = [:]
+
+    init(ttl: Duration = .seconds(300),
+         makeEntry: @escaping @MainActor (String, Int?, Int?) -> Entry? = YouTubePlayerCache.makeWebEntry) {
+        self.ttl = ttl
+        self.makeEntry = makeEntry
+    }
+
+    static func key(videoId: String, startS: Int?, endS: Int?) -> String {
+        "\(videoId)|\(startS ?? 0)|\(endS ?? 0)"
+    }
+
+    var cachedKeys: Set<String> { Set(entries.keys) }
+
+    /// The loaded player for a clip (reused when still cached, else created and loaded), cancelling any pending drop.
+    func acquire(videoId: String, startS: Int?, endS: Int?) -> Entry? {
+        let key = Self.key(videoId: videoId, startS: startS, endS: endS)
+        if let entry = entries[key] {
+            entry.evictTask?.cancel()
+            entry.evictTask = nil
+            entry.inUse += 1
+            Self.run(entry.view, "window.eddyPlayer && eddyPlayer.playVideo()")
+            return entry
+        }
+        guard let entry = makeEntry(videoId, startS, endS) else { return nil }
+        entry.inUse = 1
+        entries[key] = entry
+        return entry
+    }
+
+    /// The pane closed: pause the clip and drop it after `ttl` unless it is acquired again first.
+    func release(videoId: String, startS: Int?, endS: Int?) {
+        let key = Self.key(videoId: videoId, startS: startS, endS: endS)
+        guard let entry = entries[key] else { return }
+        entry.inUse = max(0, entry.inUse - 1)
+        guard entry.inUse == 0 else { return }
+        Self.run(entry.view, "window.eddyPlayer && eddyPlayer.pauseVideo()")
+        entry.evictTask?.cancel()
+        entry.evictTask = Task { [weak self, ttl] in
+            try? await Task.sleep(for: ttl)
+            guard !Task.isCancelled else { return }
+            self?.evict(key)
+        }
+    }
+
+    private func evict(_ key: String) {
+        guard let entry = entries[key], entry.inUse == 0 else { return }
+        entry.evictTask = nil
+        entries[key] = nil
+    }
+
+    private static func run(_ view: WKWebView, _ script: String) {
+        view.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    static func makeWebEntry(videoId: String, startS: Int?, endS: Int?) -> Entry? {
+        guard let html = YouTubeEmbed.html(videoId: videoId, startS: startS, endS: endS) else { return nil }
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []   // muted autoplay; the user taps to unmute
+        config.websiteDataStore = .nonPersistent()
+        let view = WKWebView(frame: .zero, configuration: config)
+        let coordinator = YouTubePlayerView.Coordinator()
+        view.navigationDelegate = coordinator
+        view.uiDelegate = coordinator
+        view.scrollView.isScrollEnabled = false
+        view.isOpaque = false
+        view.backgroundColor = .black
+        view.accessibilityIdentifier = "youtubePlayer"
+        view.loadHTMLString(html, baseURL: YouTubeEmbed.baseURL)
+        return Entry(view: view, coordinator: coordinator)
+    }
+}
+
+/// Plays a YouTube clip inline (muted autoplay) with YouTube's own controls. Nothing is downloaded or cached by Eddy;
+/// the loaded player is kept for a few minutes after the pane closes (see `YouTubePlayerCache`).
 struct YouTubePlayerView: UIViewRepresentable {
     let videoId: String
     var startS: Int?
@@ -65,35 +160,34 @@ struct YouTubePlayerView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []   // muted autoplay; the user taps to unmute
-        config.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.navigationDelegate = context.coordinator
-        view.uiDelegate = context.coordinator
-        view.scrollView.isScrollEnabled = false
-        view.isOpaque = false
-        view.backgroundColor = .black
-        view.accessibilityIdentifier = "youtubePlayer"
-        load(into: view, coordinator: context.coordinator)
-        return view
+    /// The caller gives each clip its own identity (`.id(videoId)`), so a view never has to switch clips.
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView()
+        container.backgroundColor = .black
+        context.coordinator.key = (videoId, startS, endS)
+        if let entry = YouTubePlayerCache.shared.acquire(videoId: videoId, startS: startS, endS: endS) {
+            entry.view.removeFromSuperview()
+            entry.view.frame = container.bounds
+            entry.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            container.addSubview(entry.view)
+            context.coordinator.acquired = true
+        }
+        return container
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {
-        if context.coordinator.loadedId != videoId { load(into: view, coordinator: context.coordinator) }
-    }
+    func updateUIView(_ view: UIView, context: Context) {}
 
-    private func load(into view: WKWebView, coordinator: Coordinator) {
-        guard let html = YouTubeEmbed.html(videoId: videoId, startS: startS, endS: endS) else { return }
-        coordinator.loadedId = videoId
-        view.loadHTMLString(html, baseURL: YouTubeEmbed.baseURL)
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        guard coordinator.acquired, let key = coordinator.key else { return }
+        coordinator.acquired = false
+        view.subviews.forEach { $0.removeFromSuperview() }
+        YouTubePlayerCache.shared.release(videoId: key.0, startS: key.1, endS: key.2)
     }
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        var loadedId: String?
+        var key: (String, Int?, Int?)?
+        var acquired = false
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard let url = action.request.url else { return .cancel }
